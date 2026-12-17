@@ -241,6 +241,7 @@ export function createHud({
   let activeThemeFilter = 'all';
   let listRenderLimit = 120;
   let lcZoomed = false;
+  let caseRateNote = '';
   let ztfOverlayOn = false;
   let activeDrawerTab = 'story';
   let activeModelOverride = null;
@@ -737,7 +738,19 @@ export function createHud({
     const tl = Number.isFinite(caseObj.t_last_marked) ? caseObj.t_last_marked : null;
     const center = Number.isFinite(caseObj.eventCenterDay) ? caseObj.eventCenterDay : (tf != null && tl != null ? (tf + tl) * 0.5 : (tAll0 + tAll1) * 0.5);
     const span = Number.isFinite(caseObj.eventSpanDays) ? Math.max(6, caseObj.eventSpanDays) : (tf != null && tl != null ? Math.max(60, (tl - tf) * 1.8) : 300);
-    const half = Math.max(3, span * 0.65);
+    let half = Math.max(16, span * 0.65);
+    // For very brief events (e.g. a single 106.5-min scan pair), widen slightly so at least one neighbouring baseline visit shows on the chart.
+    if (span < 35 && Array.isArray(real.t_day) && real.t_day.length > 2) {
+      let nearestBase = Infinity;
+      for (let i = 0; i < real.t_day.length; i++) {
+        if (real.marked && real.marked[i]) continue;
+        const dt = Math.abs(real.t_day[i] - center);
+        if (dt > 1.0 && dt < nearestBase) nearestBase = dt;
+      }
+      if (Number.isFinite(nearestBase)) {
+        half = Math.min(85, Math.max(half, nearestBase * 1.15));
+      }
+    }
     return [Math.max(tAll0 - 15, center - half), Math.min(tAll1 + 15, center + half)];
   }
 
@@ -1729,10 +1742,18 @@ export function createHud({
       el.lcCaption.textContent = 'Loading full Gaia DR4 brightness measurements...';
       return;
     }
-    const ztfTxt = (ztfOverlayOn && caseObj?.hasZtfOverlay) ? ' Green/coral = ZTF ground telescope (to 2025).' : '';
+    const ratePrefix = caseRateNote ? `${caseRateNote} · ` : '';
+    const hasZtf = !!(ztfOverlayOn && caseObj?.hasZtfOverlay);
+    if (lcZoomed) {
+      el.lcCaption.textContent = hasZtf
+        ? `${ratePrefix}Zoomed event · Click Full for 2014-2025 + ZTF.`
+        : `${ratePrefix}Zoomed event · Click Full for 5.5 yr.`;
+      return;
+    }
+    const ztfTxt = hasZtf ? ' Green/coral = ZTF (to 2025).' : '';
     el.lcCaption.textContent = real.isCompact
-      ? `Gaia DR4 brightness (${real.t_day.length} visits; shaded = ±typical error). Amber rings = flagged.${ztfTxt}`
-      : `Gaia DR4 brightness over 5.5 years. Amber rings = flagged visits. Hover dots, Zoom, or drag.${ztfTxt}`;
+      ? `${ratePrefix}${real.t_day.length} Gaia visits; amber = flagged.${ztfTxt}`
+      : `${ratePrefix}5.5 yr Gaia DR4 · Amber = flagged.${ztfTxt}`;
   }
 
   el.btnLcZtf?.addEventListener('click', async () => {
@@ -1778,8 +1799,13 @@ export function createHud({
     updateOcculterOverlay(caseObj, fromFilm);
     const navList = visibleList.some(c => c.id === caseObj.id) ? visibleList : allStars;
     currentCaseIdx = navList.findIndex(c => c.id === caseObj.id);
-    lcZoomed = false;
-    if (el.btnLcZoom) { el.btnLcZoom.classList.remove('is-on'); el.btnLcZoom.textContent = 'Zoom'; }
+    caseRateNote = '';
+    const defaultZoom = !fromFilm && !caseObj.isContext && !caseObj.is_artefact && caseObj.stageType !== 'instrument-artefact';
+    lcZoomed = defaultZoom;
+    if (el.btnLcZoom) {
+      el.btnLcZoom.classList.toggle('is-on', lcZoomed);
+      el.btnLcZoom.textContent = lcZoomed ? 'Full' : 'Zoom';
+    }
     el.caseDrawer.hidden = false;
     el.btnCloseCaseLabel.textContent = fromFilm ? 'Explore' : returnLabel;
     el.btnCloseCase.title = fromFilm ? 'Explore Star Map' : `Back to ${returnLabel} (Esc)`;
@@ -2700,6 +2726,7 @@ export function createHud({
       el.btnLcZoom.classList.toggle('is-on', lcZoomed);
       el.btnLcZoom.textContent = lcZoomed ? 'Full' : 'Zoom';
     }
+    if (currentCase) updateLcCaption(currentCase, real);
     const newWin = hasReal ? getLcWindow(currentCase, real) : [1660, 3675];
     callbacks.onToggleLcZoom?.(oldWin, newWin);
   };
@@ -3161,6 +3188,12 @@ export function createHud({
     updateLightCurve(caseObj, phase, getFluxAt) {
       if (!lcScrubbing) el.phaseSlider.value = String(phase);
       drawLightCurve(caseObj, phase, getFluxAt);
+    },
+    setCaseRateNote(note) {
+      const next = note ? String(note) : '';
+      if (next === caseRateNote) return;
+      caseRateNote = next;
+      if (currentCase) updateLcCaption(currentCase, resolveLc(currentCase));
     },
     updatePins,
     updateEarthPins,

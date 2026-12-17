@@ -2537,8 +2537,8 @@ function buildBeStarEnvelopeStage(lean, track) {
       veilFront.visible = true;
     },
     update(phase, time, flux, camera, height) {
-      // Rapid oblate stellar spin around its tilted local Y axis.
-      star.body.rotation.y = time * 1.15;
+      // Rapid oblate stellar spin around its tilted local Y axis (calm planetarium scale: ~26 s/rev, still clearly fastest).
+      star.body.rotation.y = time * 0.24;
       star.update(time, camera, height);
 
       const env = beStarEnvelope(phase);
@@ -2887,7 +2887,7 @@ function buildBrighteningOutburstStage(lean, track) {
         : star.applyCase(rc);
       star.setRenderOrder(2, 3);
       star.setRadius((isFlareMode ? 1.38 : 1.16) * prof.radiusMul);
-      rotSpeed = isFlareMode ? prof.rotSpeed * 0.65 : Math.max(0.75, prof.rotSpeed);
+      rotSpeed = isFlareMode ? Math.min(0.12, prof.rotSpeed * 0.75) : Math.max(0.14, Math.min(0.22, prof.rotSpeed * 1.35));
 
       const h = hashString(rc.raw?.source_id || rc.id);
       flareDir.set(0.32 + ((h % 7) / 6 - 0.5) * 0.45, 0.18 + (((h >> 3) % 7) / 6 - 0.5) * 0.42, 0.84).normalize();
@@ -3504,8 +3504,8 @@ function buildEclipsingBinaryStage(lean, track) {
       companion.root.position.set(st * a2, 0, ct * a2);
       primary.root.position.set(-st * a1, 0, -ct * a1);
 
-      // Synchronous tidal lock rotation for contact/semi-detached; gentle spin for detached.
-      const spin = binaryMode === 'detached' ? time * 0.24 : -theta;
+      // Synchronous tidal lock rotation for contact/semi-detached; calm planetarium spin (~63 s/rev) for detached.
+      const spin = binaryMode === 'detached' ? time * 0.10 : -theta;
       primary.body.rotation.y = spin;
       companion.body.rotation.y = spin;
 
@@ -3724,15 +3724,27 @@ function buildExoplanetTransitStage(lean, track) {
       star.applyCase(rc, { customSpots: sunspots, spotActivity: 1.05, loopIntensity: 1.05, spiculeIntensity: 1.25 });
       star.setRenderOrder(2, 3);
     },
-    update(phase, time, flux, camera, height) {
+    update(phase, time, flux, camera, height, _w, _ws, orbit) {
       // Very gentle slow solar rotation keeping the 3 bipolar sunspot groups crisply visible.
       star.body.rotation.y = Math.sin(time * 0.04) * 0.14;
       star.update(time, camera, height);
 
-      // Full 360-deg seamless orbit (phase 0.50 = front transit center, 0.00 === 1.00 = rear occultation).
-      const ang = (phase - 0.5) * Math.PI * 2.0;
-      const sa = Math.sin(ang);
-      const ca = Math.cos(ang);
+      const isArc = !!(orbit && orbit.isArc);
+      let ang, sa, ca, arcFade = 1.0;
+      if (isArc) {
+        // Wide-orbit front transit arc (no invented 360-deg orbit when orbital period is unknown).
+        ang = (phase - 0.5) * 1.48;
+        sa = Math.sin(ang);
+        ca = Math.cos(ang);
+        arcFade = smootherstep(0.0, 0.15, phase) * smootherstep(1.0, 0.85, phase);
+      } else {
+        // Full 360-deg seamless orbit (phase 0.50 = front transit center, 0.00 === 1.00 = rear occultation).
+        ang = (phase - 0.5) * Math.PI * 2.0;
+        sa = Math.sin(ang);
+        ca = Math.cos(ang);
+      }
+      planetGroup.visible = arcFade > 0.01;
+      planetGroup.scale.setScalar(isArc ? (0.35 + 0.65 * arcFade) : 1.0);
       planetGroup.position.set(sa * ORBIT_R, 0.14, ca * ORBIT_R);
 
       // Depth-sort planet & Rayleigh atmosphere behind the star when on the far half of the orbit.
@@ -4446,7 +4458,7 @@ function buildObservedStage(lean, track) {
       const prof = star.applyCase(safeRc);
       starR = 1.26 * prof.radiusMul;
       star.setRadius(starR);
-      rotSpeed = prof.rotSpeed * 0.75;
+      rotSpeed = Math.min(0.12, prof.rotSpeed * 0.75);
 
       uncRing.visible = uncertainRadius;
       uncRing.scale.setScalar(starR);
@@ -4487,7 +4499,7 @@ function buildObservedStage(lean, track) {
       else brightTint.setRGB(0.62, 0.84, 1.0);
       bHaloMat.uniforms.uColor.value.copy(brightTint);
     },
-    update(phase, time, flux, camera, height) {
+    update(phase, time, flux, camera, height, _w, _ws, orbit) {
       star.body.rotation.y = time * rotSpeed;
       if (uncRing.visible && camera) {
         uncRing.lookAt(camera.position);
@@ -4511,18 +4523,35 @@ function buildObservedStage(lean, track) {
           boxMat.uniforms.uTime.value = time;
           veilMat.uniforms.uTime.value = time;
           if (mode === 'long-fade') {
+            occGroup.visible = true;
+            veilMat.uniforms.uOpacity.value = 0.94;
             const sx = lerp(-2.75, 2.75, phase) * starR;
             occGroup.position.set(sx, 0, starR * 1.35);
             occGroup.scale.setScalar(Math.max(starR * 0.85, occR * 1.25));
             veilMat.uniforms.uBehind.value = 0.0;
             veilMesh.renderOrder = 6;
           } else {
-            const ang = (phase - 0.5) * TAU;
-            const orbitR = occOrbitR;
-            const ca = Math.cos(ang);
-            const ox = Math.sin(ang) * orbitR;
-            const oy = Math.sin(ang * 2.0) * 0.04 * starR;
-            const oz = ca * orbitR;
+            const isArc = !!(orbit && orbit.isArc);
+            const occFrac = occR / Math.max(0.5, starR);
+            let ca = 1.0, ox = 0, oy = 0, oz = occOrbitR, arcFade = 1.0;
+            if (isArc) {
+              // Wide-orbit front chord crossing: keeps the star prominent and avoids inventing an unobserved 360-deg orbit.
+              const s = (phase - 0.5) * 2.0;
+              const spanX = starR * Math.max(2.65, (1.0 + occFrac) * 2.15);
+              ox = s * spanX;
+              oy = (mode === 'complex-dips' ? Math.sin(s * Math.PI) * 0.10 : s * s * 0.06) * starR;
+              oz = occOrbitR - s * s * 0.52 * starR;
+              arcFade = smootherstep(0.0, 0.16, phase) * smootherstep(1.0, 0.84, phase);
+            } else {
+              const ang = (phase - 0.5) * TAU;
+              ca = Math.cos(ang);
+              ox = Math.sin(ang) * occOrbitR;
+              oy = Math.sin(ang * 2.0) * 0.04 * starR;
+              oz = ca * occOrbitR;
+            }
+            occGroup.visible = !isArc || arcFade > 0.004;
+            discMat.uniforms.uOpacity.value = 0.94 * arcFade;
+            boxMat.uniforms.uOpacity.value = 0.94 * arcFade;
             occGroup.position.set(ox, oy, oz);
             // Perspective compensation so r = sqrt(depth) * R_star covers the true apparent fraction of the star disc!
             const camD = camera ? Math.max(2.0, camera.position.length()) : 8.6;
@@ -4535,10 +4564,10 @@ function buildObservedStage(lean, track) {
             } else {
               occGroup.scale.setScalar(occR * persp);
             }
-            const behind = smoothstep(0.18, -0.24, ca);
+            const behind = isArc ? 0.0 : smoothstep(0.18, -0.24, ca);
             discMat.uniforms.uBehind.value = behind;
             boxMat.uniforms.uBehind.value = behind;
-            const ord = ca >= -0.05 ? 6 : 0;
+            const ord = (isArc || ca >= -0.05) ? 6 : 0;
             discMesh.renderOrder = ord;
             boxMesh.renderOrder = ord;
             cSub1.renderOrder = ord; cSub2.renderOrder = ord; cSub3.renderOrder = ord;
@@ -4680,6 +4709,7 @@ export function createHypothesisStage({ lean = false } = {}) {
       orbitHint = 0,
       realFlux = null,
       precessOff = 0,
+      isArc = false,
       active = true
     } = opts;
 
@@ -4717,6 +4747,7 @@ export function createHypothesisStage({ lean = false } = {}) {
       orbitHintSmooth = damp(orbitHintSmooth, clamp(orbitHint, 0, 1), 6.5, dt);
     }
     camState.precessOff = Number.isFinite(precessOff) ? precessOff : 0;
+    camState.isArc = Boolean(isArc);
     for (let i = 0; i < orbitGuides.length; i++) {
       const g = orbitGuides[i];
       const op = (g.userData.baseOpacity ?? 0.12) * orbitHintSmooth;

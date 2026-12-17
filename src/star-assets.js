@@ -452,7 +452,7 @@ export const STAR_ARCHETYPES = {
     diffraction: 0.13,
     outerGlow: 0.20,
     radiusMul: 1.22,
-    rotSpeed: 0.55,
+    rotSpeed: 0.13,
     intensity: 0.88
   },
   'blue-rapid': {
@@ -495,7 +495,7 @@ export const STAR_ARCHETYPES = {
     diffraction: 0.09,
     outerGlow: 0.16,
     radiusMul: 1.0,
-    rotSpeed: 0.85,
+    rotSpeed: 0.22,
     intensity: 0.88
   },
   'white-a': {
@@ -538,7 +538,7 @@ export const STAR_ARCHETYPES = {
     diffraction: 0.07,
     outerGlow: 0.14,
     radiusMul: 1.0,
-    rotSpeed: 0.45,
+    rotSpeed: 0.12,
     intensity: 0.84
   },
   'yellow-white-f': {
@@ -580,7 +580,7 @@ export const STAR_ARCHETYPES = {
     diffraction: 0.0,
     outerGlow: 0.12,
     radiusMul: 1.0,
-    rotSpeed: 0.24,
+    rotSpeed: 0.10,
     intensity: 0.88
   },
   'solar-g': {
@@ -622,7 +622,7 @@ export const STAR_ARCHETYPES = {
     diffraction: 0.0,
     outerGlow: 0.13,
     radiusMul: 1.0,
-    rotSpeed: 0.16,
+    rotSpeed: 0.085,
     intensity: 0.92
   },
   'orange-k': {
@@ -664,7 +664,7 @@ export const STAR_ARCHETYPES = {
     diffraction: 0.0,
     outerGlow: 0.14,
     radiusMul: 0.98,
-    rotSpeed: 0.18,
+    rotSpeed: 0.085,
     intensity: 0.94
   },
   'spotted-active': {
@@ -706,7 +706,7 @@ export const STAR_ARCHETYPES = {
     diffraction: 0.0,
     outerGlow: 0.14,
     radiusMul: 1.0,
-    rotSpeed: 0.22,
+    rotSpeed: 0.095,
     intensity: 0.94
   },
   'red-dwarf-m': {
@@ -748,7 +748,7 @@ export const STAR_ARCHETYPES = {
     diffraction: 0.0,
     outerGlow: 0.14,
     radiusMul: 0.80,
-    rotSpeed: 0.26,
+    rotSpeed: 0.10,
     intensity: 0.98
   },
   'red-giant': {
@@ -875,7 +875,7 @@ export const STAR_ARCHETYPES = {
     diffraction: 0.28,
     outerGlow: 0.22,
     radiusMul: 0.72,
-    rotSpeed: 0.32,
+    rotSpeed: 0.12,
     intensity: 0.94
   },
   'carbon-star': {
@@ -1417,7 +1417,7 @@ export function classifyStarProfile(rc, {
   const diffraction = isWD ? 0.34 : (radiative * 0.09 + (phys.sizeKnown && phys.rSun >= 12 && radiative > 0.5 ? 0.07 : 0.0));
   const outerGlow = isWD ? 0.24 : lerp(0.13, 0.20, max(radiative * 0.8, phys.giantness * 0.7));
   const flowSpeed = isWD ? 1.35 : lerp(lerp(0.76, 1.08, radiative), 0.24, giantMix);
-  const rotSpeed = (isWD ? 0.30 : lerp(lerp(0.16, 0.55, radiative), 0.045, giantMix)) * (0.85 + rand() * 0.30);
+  const rotSpeed = (isWD ? 0.12 : lerp(lerp(0.075, 0.13, radiative), 0.032, giantMix)) * (0.85 + rand() * 0.28);
   const contrast = isWD ? 0.65 : lerp(lerp(1.16, 0.78, radiative), 1.28, giantMix);
   const intensity = isWD ? 0.94 : lerp(0.90, 0.88, giantMix);
   const radiusMul = isCompanion ? base.radiusMul : phys.radiusMul;

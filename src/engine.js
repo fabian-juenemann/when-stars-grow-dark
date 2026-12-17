@@ -539,7 +539,12 @@ export async function createEngine(canvas, {
   let caseFlyPastTimer = 0;
   let caseStagePhaseSmooth = 0.5;
   let caseUnwrappedSmooth = 0.5;
+  let caseLastEventIdx = -1;
+  let caseFoldPhase = 0.5;
   let caseEvMagSmooth = 0;
+  const FOLD_ORBIT_SEC = 14.0;
+  const MIN_TRUE_ORBIT_SEC = 10.0;
+  const getCasePlayRate = (zoomed) => (zoomed ? 0.032 : 0.016);
   const caseFluxSmooth = { g: 1, bp: 1, rp: 1 };
   let caseFluxInit = false;
   let casePhaseSnap = true;
@@ -648,72 +653,114 @@ export async function createEngine(canvas, {
     return lerp(vArr[lo], vArr[hi], f);
   }
 
+  // Baseline-separated event clustering: do NOT split a single long dip along Gaia's ~20-45 day scan gaps.
+  // Two dip visits stay in the same event unless a bright baseline point lies between them (or gap > 180 d),
+  // while visits within <= 2.5 d always stay grouped so one noisy epoch never splits a 4.2 h FoV pair.
   function getDipCenters(caseObj, real) {
     if (dipCache.has(caseObj.id)) return dipCache.get(caseObj.id);
     const centers = [];
     if (real && Array.isArray(real.t_day) && real.t_day.length > 0) {
-      const thresh = (caseObj.stageType === 'exoplanet-transit' || caseObj.stageType === 'known-planet-candidate')
-        ? 0.014
-        : Math.max(0.028, Math.min(0.18, (caseObj.g_depth || 0.08) * 0.36));
+      const n = real.t_day.length;
+      const isPlanet = caseObj.stageType === 'exoplanet-transit' || caseObj.stageType === 'known-planet-candidate';
+      const depthRef = Math.max(0.015, Math.abs(caseObj.g_depth || 0.08));
+      const dipThresh = isPlanet ? 0.014 : Math.max(0.028, Math.min(0.18, depthRef * 0.36));
+      const baseThresh = isPlanet ? 0.008 : Math.max(0.010, Math.min(0.028, dipThresh * 0.42));
+      let sorted = true;
+      for (let i = 1; i < n; i++) {
+        if (real.t_day[i] < real.t_day[i - 1]) { sorted = false; break; }
+      }
+      const order = sorted ? null : Array.from({ length: n }, (_, i) => i).sort((a, b) => real.t_day[a] - real.t_day[b]);
       let cur = null;
-      for (let i = 0; i < real.t_day.length; i++) {
-        const t = real.t_day[i], g = real.flux_g[i];
-        if (!Number.isFinite(g)) continue;
-        const isDip = (real.marked && real.marked[i]) || (1 - g >= thresh);
-        if (!isDip) continue;
-        if (cur && t - cur.lastT <= 10) {
+      let sawBaseline = false;
+      for (let k = 0; k < n; k++) {
+        const i = order ? order[k] : k;
+        const t = real.t_day[i];
+        const g = real.flux_g[i];
+        if (!Number.isFinite(t) || !Number.isFinite(g)) continue;
+        const mk = !!(real.marked && real.marked[i]);
+        const drop = 1 - g;
+        if (drop < baseThresh) {
+          sawBaseline = true;
+          continue;
+        }
+        if (!(mk || drop >= dipThresh)) continue;
+        const sameEvent = cur && ((t - cur.lastT) <= 2.5 || (!sawBaseline && (t - cur.lastT) <= 180));
+        if (sameEvent) {
           cur.lastT = t;
+          cur.count += 1;
           if (g < cur.minG) { cur.minG = g; cur.t = t; }
         } else {
           if (cur) centers.push(cur);
-          cur = { t, lastT: t, minG: g };
+          cur = { t, firstT: t, lastT: t, minG: g, count: 1 };
         }
+        sawBaseline = false;
       }
       if (cur) centers.push(cur);
     }
     if (!centers.length && Number.isFinite(caseObj.eventCenterDay)) {
-      centers.push({ t: caseObj.eventCenterDay, minG: 1 - (caseObj.g_depth || 0.1) });
+      const c = caseObj.eventCenterDay;
+      centers.push({ t: c, firstT: c, lastT: c, minG: 1 - (caseObj.g_depth || 0.1), count: 1 });
     }
     centers.sort((a, b) => a.t - b.t);
     dipCache.set(caseObj.id, centers);
     return centers;
   }
 
-  // Maps mission day tCur onto a continuous, monotonic, wrap-safe orbital phase so
-  // eclipsing binaries & exoplanets NEVER freeze between dips or teleport across midpoints.
-  // Every observed dip center t_i lands strictly on phase 0.5 (integer + 0.5 in unwrapped space).
-  function computeContinuousOrbitPhase(tCur, dips, winSpan) {
-    if (!dips || !dips.length) return { phase: 0.5, unwrapped: 0.5 };
-    let phi = 0.5;
-    if (dips.length === 1) {
-      const period = clamp(winSpan * 0.55, 55, 520);
-      phi = 0.5 + (tCur - dips[0].t) / period;
-    } else {
-      const targetPeriod = clamp(winSpan * 0.22, 42, 320);
-      if (tCur <= dips[0].t) {
-        phi = 0.5 + (tCur - dips[0].t) / targetPeriod;
-      } else {
-        let basePhi = 0.5;
-        let placed = false;
-        for (let i = 0; i < dips.length - 1; i++) {
-          const tA = dips[i].t;
-          const tB = dips[i + 1].t;
-          const gap = tB - tA;
-          const revs = gap < 0.001 ? 0 : Math.max(1, Math.round(gap / targetPeriod));
-          if (tCur <= tB) {
-            const frac = gap < 0.001 ? 0 : (tCur - tA) / gap;
-            phi = basePhi + frac * revs;
-            placed = true;
-            break;
-          }
-          basePhi += revs;
-        }
-        if (!placed) {
-          phi = basePhi + (tCur - dips[dips.length - 1].t) / targetPeriod;
-        }
-      }
+  // Maps mission day tCur onto a single calm front-arc pass (0..1, 0.5 = dip minimum) for each observed event.
+  // Never invents a 360-deg orbit between scan gaps; outside an event's crossing it rests at 0 or 1 (faded out).
+  function computeArcPhase(tCur, dips, spanRef, fromFilm) {
+    if (!dips || !dips.length) return { phase: 0.5, unwrapped: 0.5, eventIdx: 0 };
+    let k = 0;
+    for (let i = 0; i < dips.length - 1; i++) {
+      if (tCur >= 0.5 * (dips[i].t + dips[i + 1].t)) k = i + 1;
     }
-    return { phase: ((phi % 1) + 1) % 1, unwrapped: phi };
+    const d = dips[k];
+    const firstT = Number.isFinite(d.firstT) ? d.firstT : d.t;
+    const lastT = Number.isFinite(d.lastT) ? d.lastT : d.t;
+    const rawSpan = Math.max(0, lastT - firstT);
+    const minHalf = fromFilm
+      ? Math.max(48, spanRef * 0.34)
+      : clamp(spanRef * 0.16, 0.35, 65);
+    const pad = Math.max(rawSpan * 0.18, minHalf * 0.45);
+    const maxHalf = fromFilm ? Infinity : Math.max(spanRef * 0.65, minHalf);
+    let halfLeft = Math.min(maxHalf, Math.max((d.t - firstT) + pad, minHalf));
+    let halfRight = Math.min(maxHalf, Math.max((lastT - d.t) + pad, minHalf));
+    if (k > 0) {
+      const midPrev = 0.5 * (dips[k - 1].t + d.t);
+      halfLeft = Math.min(halfLeft, Math.max(0.25, (d.t - midPrev) * 0.94));
+    }
+    if (k < dips.length - 1) {
+      const midNext = 0.5 * (d.t + dips[k + 1].t);
+      halfRight = Math.min(halfRight, Math.max(0.25, (midNext - d.t) * 0.94));
+    }
+    const phase = tCur <= d.t
+      ? clamp(0.5 - (d.t - tCur) / (2 * halfLeft), 0, 0.5)
+      : clamp(0.5 + (tCur - d.t) / (2 * halfRight), 0.5, 1);
+    return { phase, unwrapped: phase, eventIdx: k };
+  }
+
+  // Maps periodic orbital models (eclipsing-binary / known-period exoplanet) onto real (t - t0) / period_d
+  // when calm (>= MIN_TRUE_ORBIT_SEC per orbit), or onto a fixed phase-folded cadence (FOLD_ORBIT_SEC) to prevent aliasing.
+  function computePeriodicPhase(caseObj, tCur, dips, spanRef, opts = {}) {
+    const per = Number(caseObj.period_d);
+    const hasPer = Number.isFinite(per) && per > 0;
+    const t0 = dips?.[0]?.t ?? (Number.isFinite(caseObj.eventCenterDay) ? caseObj.eventCenterDay : 2667);
+    const dps = (Number.isFinite(opts.daysPerSec) && opts.daysPerSec > 0) ? opts.daysPerSec : (spanRef * 0.016);
+    if (hasPer) {
+      if (per / dps < MIN_TRUE_ORBIT_SEC) {
+        if (opts.scrubbing) {
+          const phi = 0.5 + (tCur - t0) / per;
+          return { phase: ((phi % 1) + 1) % 1, unwrapped: phi, isPhaseFolded: true, periodDays: per };
+        }
+        return { phase: ((caseFoldPhase % 1) + 1) % 1, unwrapped: caseFoldPhase, isPhaseFolded: true, periodDays: per };
+      }
+      const phi = 0.5 + (tCur - t0) / per;
+      return { phase: ((phi % 1) + 1) % 1, unwrapped: phi, isPhaseFolded: false, periodDays: per };
+    }
+    // Illustrative hypothesis without a known period: one calm orbit anchored to the primary dip (never forced per scan gap).
+    const calmPeriod = Math.max(spanRef * 0.65, dps * 18.0, 180);
+    const phi = 0.5 + (tCur - t0) / calmPeriod;
+    return { phase: ((phi % 1) + 1) % 1, unwrapped: phi, isPhaseFolded: false, periodDays: null };
   }
 
   // Build/lookup real normalized lightcurve object (full epoch array for all 1,915 walkable stars)
@@ -737,12 +784,13 @@ export async function createEngine(canvas, {
     return null;
   }
 
-  function sampleRealEvent(caseObj, uiPhase, win0, win1) {
+  function sampleRealEvent(caseObj, uiPhase, win0, win1, opts = {}) {
     const real = getRealLc(caseObj);
     const hasReal = !!(real && Array.isArray(real.t_day) && real.t_day.length > 2);
-    if (!hasReal) return { stagePhase: uiPhase, unwrappedPhase: uiPhase, isPeriodic: false, realFlux: null, precessOff: 0, tCur: 2667 };
+    if (!hasReal) return { stagePhase: uiPhase, unwrappedPhase: uiPhase, isPeriodic: false, isArc: false, isPhaseFolded: false, periodDays: null, eventIdx: -1, realFlux: null, precessOff: 0, tCur: 2667 };
 
     const winSpan = Math.max(1, win1 - win0);
+    const spanRef = (Number.isFinite(opts.sweepSpan) && opts.sweepSpan > 0) ? opts.sweepSpan : winSpan;
     const tCur = win0 + clamp(uiPhase, 0, 1) * winSpan;
     const g = interpBand(real.t_day, real.flux_g, null, tCur, false);
     const bp = interpBand(real.t_day, real.flux_bp, real.flux_g, tCur, true);
@@ -751,6 +799,10 @@ export async function createEngine(canvas, {
     let stagePhase = 0.5;
     let unwrappedPhase = 0.5;
     let isPeriodic = false;
+    let isArc = false;
+    let isPhaseFolded = false;
+    let periodDays = (Number.isFinite(Number(caseObj.period_d)) && Number(caseObj.period_d) > 0) ? Number(caseObj.period_d) : null;
+    let eventIdx = -1;
     let precessOff = 0;
 
     const st = activeCaseModelOverride || caseObj.stageType;
@@ -766,10 +818,11 @@ export async function createEngine(canvas, {
     } else if (st === 'dust-disk' || st === 'ringed-companion' || st === 'dust-cloud' || st === 'long-fade') {
       const dips = getDipCenters(caseObj, real);
       if (st === 'dust-cloud' && dips.length >= 2) {
-        const orb = computeContinuousOrbitPhase(tCur, dips, winSpan);
-        unwrappedPhase = orb.unwrapped;
-        stagePhase = orb.phase;
-        isPeriodic = true;
+        const arc = computeArcPhase(tCur, dips, spanRef, !!opts.fromFilm);
+        unwrappedPhase = arc.unwrapped;
+        stagePhase = arc.phase;
+        isArc = true;
+        eventIdx = arc.eventIdx;
       } else {
         const evC = Number.isFinite(caseObj.eventCenterDay) ? caseObj.eventCenterDay : (dips[0]?.t ?? 3000);
         const evS = Math.max(140, caseObj.eventSpanDays || 480);
@@ -807,21 +860,41 @@ export async function createEngine(canvas, {
       const halfW = clamp(winSpan * 0.04, 10, 65);
       stagePhase = clamp(0.5 + ((tCur - evC) / halfW) * 0.12, 0.05, 0.95);
       unwrappedPhase = stagePhase;
-    } else if (
-      st === 'eclipsing-binary' || st === 'known-eclipsing-binary' ||
-      st === 'exoplanet-transit' || st === 'known-planet-candidate' ||
-      st === 'single-dip' || st === 'repeated-dips' || st === 'box-dip' || st === 'complex-dips'
-    ) {
+    } else if (st === 'eclipsing-binary' || st === 'known-eclipsing-binary') {
       const dips = getDipCenters(caseObj, real);
-      const orb = computeContinuousOrbitPhase(tCur, dips, winSpan);
+      const orb = computePeriodicPhase(caseObj, tCur, dips, spanRef, opts);
       unwrappedPhase = orb.unwrapped;
       stagePhase = orb.phase;
       isPeriodic = true;
+      isPhaseFolded = orb.isPhaseFolded;
+      periodDays = orb.periodDays;
+    } else if (st === 'exoplanet-transit' || st === 'known-planet-candidate') {
+      const dips = getDipCenters(caseObj, real);
+      if (periodDays) {
+        const orb = computePeriodicPhase(caseObj, tCur, dips, spanRef, opts);
+        unwrappedPhase = orb.unwrapped;
+        stagePhase = orb.phase;
+        isPeriodic = true;
+        isPhaseFolded = orb.isPhaseFolded;
+      } else {
+        const arc = computeArcPhase(tCur, dips, spanRef, !!opts.fromFilm);
+        unwrappedPhase = arc.unwrapped;
+        stagePhase = arc.phase;
+        isArc = true;
+        eventIdx = arc.eventIdx;
+      }
+    } else if (st === 'single-dip' || st === 'repeated-dips' || st === 'box-dip' || st === 'complex-dips') {
+      const dips = getDipCenters(caseObj, real);
+      const arc = computeArcPhase(tCur, dips, spanRef, !!opts.fromFilm);
+      unwrappedPhase = arc.unwrapped;
+      stagePhase = arc.phase;
+      isArc = true;
+      eventIdx = arc.eventIdx;
     } else {
       stagePhase = uiPhase;
       unwrappedPhase = uiPhase;
     }
-    return { stagePhase: clamp(stagePhase, 0, 1), unwrappedPhase, isPeriodic, realFlux, precessOff, tCur };
+    return { stagePhase: clamp(stagePhase, 0, 1), unwrappedPhase, isPeriodic, isArc, isPhaseFolded, periodDays, eventIdx, realFlux, precessOff, tCur };
   }
 
   function smoothCaseEvent(ev, dt, instant) {
@@ -835,7 +908,10 @@ export async function createEngine(canvas, {
         casePhaseSnap = true;
       }
     }
-    const snap = instant || casePhaseSnap || (ev.realFlux && !caseFluxInit);
+    // Snap across the invisible midpoint between two distinct arc events so an occulter never zips backward across the star.
+    const arcEventChanged = !!(ev.isArc && caseLastEventIdx >= 0 && ev.eventIdx >= 0 && ev.eventIdx !== caseLastEventIdx);
+    caseLastEventIdx = ev.isArc ? (ev.eventIdx ?? -1) : -1;
+    const snap = instant || casePhaseSnap || arcEventChanged || (ev.realFlux && !caseFluxInit);
     if (snap) {
       caseUnwrappedSmooth = ev.isPeriodic ? ev.unwrappedPhase : ev.stagePhase;
       caseStagePhaseSmooth = ev.stagePhase;
@@ -1273,6 +1349,8 @@ export async function createEngine(canvas, {
     casePhasePlaying = true;
     casePauseHold = fromFilm ? 0 : 1.65;
     casePhaseSnap = true;
+    caseLastEventIdx = -1;
+    caseFoldPhase = 0.5;
     caseFluxInit = false;
     caseLoopWrapped = false;
     caseEvMagSmooth = 0;
@@ -1956,9 +2034,14 @@ export async function createEngine(canvas, {
           const tSweep = Number.isFinite(slot.tStart) && Number.isFinite(slot.tEnd)
             ? lerp(slot.tStart, slot.tEnd, u)
             : lerp(w0, w1, lerp(0.10, 0.88, u));
+          const effSpan = (Number.isFinite(slot.tStart) && Number.isFinite(slot.tEnd))
+            ? Math.max(10, slot.tEnd - slot.tStart)
+            : Math.max(1, w1 - w0);
+          const filmDps = effSpan / Math.max(1, slot.end - slot.start);
+          if (!isPaused) caseFoldPhase += sec / FOLD_ORBIT_SEC;
           const ph = clamp((tSweep - w0) / Math.max(1, w1 - w0), 0.002, 0.998);
           casePhase = ph;
-          const ev = sampleRealEvent(activeCaseObj, ph, w0, w1);
+          const ev = sampleRealEvent(activeCaseObj, ph, w0, w1, { fromFilm: true, sweepSpan: effSpan, daysPerSec: filmDps });
           const sm = smoothCaseEvent(ev, sec, false);
           orbitHintTimer = Math.max(0, orbitHintTimer - sec);
           hypotheses.update(sm.stagePhase, simTime, {
@@ -1966,7 +2049,8 @@ export async function createEngine(canvas, {
             orbitYaw: caseOrbit.yaw, orbitPitch: caseOrbit.pitch, orbitZoom: caseOrbit.zoom,
             orbitHint: (orbitHintTimer > 0 || caseScrubbing) ? 1 : 0,
             realFlux: sm.realFlux,
-            precessOff: ev.precessOff
+            precessOff: ev.precessOff,
+            isArc: ev.isArc
           });
           hud.updateLightCurve(activeCaseObj, ph, hypotheses.getFluxAt);
           distLabel = 'DISTANCE';
@@ -2172,11 +2256,15 @@ export async function createEngine(canvas, {
       actIndex = 5;
       if (hypotheses && activeCaseObj) {
         mountScene('hypotheses', hypotheses.scene);
+        const [w0, w1] = hud.getLcWindow(activeCaseObj);
+        const winSpan = Math.max(1, w1 - w0);
+        const playRate = getCasePlayRate(hud.isLcZoomed);
+        const daysPerSec = winSpan * playRate;
         if (casePhasePlaying) {
           if (casePauseHold > 0) {
             casePauseHold = Math.max(0, casePauseHold - sec);
           } else {
-            const playRate = hud.isLcZoomed ? 0.048 : 0.024;
+            caseFoldPhase += sec / FOLD_ORBIT_SEC;
             const nextPhase = casePhase + sec * playRate;
             if (nextPhase >= 1) {
               casePhase = nextPhase - 1;
@@ -2202,8 +2290,7 @@ export async function createEngine(canvas, {
           if (keyIn < 0) lastWheelDir = 1;
         }
         orbitHintTimer = Math.max(0, orbitHintTimer - sec);
-        const [w0, w1] = hud.getLcWindow(activeCaseObj);
-        const ev = sampleRealEvent(activeCaseObj, casePhase, w0, w1);
+        const ev = sampleRealEvent(activeCaseObj, casePhase, w0, w1, { fromFilm: false, sweepSpan: winSpan, daysPerSec, scrubbing: caseScrubbing });
         const sm = smoothCaseEvent(ev, sec, caseScrubbing);
         // Auto-align 3D camera smoothly to the recorded event when playing & tracking is enabled.
         if (casePhasePlaying && caseAutoTrack && !dragging && !caseScrubbing) {
@@ -2215,11 +2302,10 @@ export async function createEngine(canvas, {
           const evMag = caseEvMagSmooth;
           const isBurst = st === 'brightening' || st === 'brightening-outburst' || st === 'be-star-envelope' || st === 'known-emission-star' || st === 'flare-star';
           const isOccult = OBSERVATIONAL_DIP_STAGES.has(st) || st === 'eclipsing-binary' || st === 'known-eclipsing-binary' || st === 'exoplanet-transit' || st === 'known-planet-candidate' || st === 'dust-disk' || st === 'dust-cloud' || st === 'plateau-eclipse' || st === 'white-dwarf-debris' || st === 'ringed-companion';
+          // Decouple camera sway from stagePhase (52 s serene breath) and hold steady along Gaia's line of sight during a dip.
           const goalYaw = isOccult
-            ? (ev.isPeriodic
-              ? Math.sin((sm.stagePhase - 0.5) * Math.PI * 2.0) * 0.11
-              : Math.sin((sm.stagePhase - 0.5) * Math.PI) * 0.11)
-            : isBurst ? (sm.stagePhase - 0.5) * 0.24 : 0;
+            ? Math.sin(simTime * (Math.PI * 2 / 52.0)) * 0.065 * (1.0 - clamp(evMag, 0, 1) * 0.72)
+            : isBurst ? Math.sin(simTime * (Math.PI * 2 / 48.0)) * 0.09 : 0;
           const goalPitch = isBurst ? 0.05 : 0;
           const goalZoom = isBurst
             ? 0.96 + 0.10 * clamp(evMag, 0, 1)
@@ -2255,8 +2341,33 @@ export async function createEngine(canvas, {
           orbitYaw: caseOrbit.yaw, orbitPitch: caseOrbit.pitch, orbitZoom: caseOrbit.zoom,
           orbitHint: (orbitHintTimer > 0 || caseScrubbing) ? 1 : 0,
           realFlux: sm.realFlux,
-          precessOff: ev.precessOff
+          precessOff: ev.precessOff,
+          isArc: ev.isArc
         });
+        const effSt = activeCaseModelOverride || activeCaseObj.stageType || '';
+        const isArtCase = !!activeCaseObj.is_artefact || effSt === 'instrument-artefact' || effSt === 'artefact-epsl';
+        if (!caseFromFilm && !isArtCase && ev.realFlux) {
+          const fmtRate = (d) => d >= 10 ? `${Math.round(d)} d` : d >= 1 ? `${d.toFixed(1)} d` : `${Math.max(1, Math.round(d * 24))} h`;
+          const perStr = ev.periodDays ? `P = ${ev.periodDays >= 20 ? ev.periodDays.toFixed(1) : ev.periodDays.toFixed(2)} d` : '';
+          let rateNote = '';
+          if (!casePhasePlaying) {
+            rateNote = ev.isArc ? 'Paused · Illustrative arc (not to scale)'
+              : perStr ? `Paused · ${perStr} (not to scale)` : 'Paused';
+          } else if (ev.isPhaseFolded && perStr) {
+            rateNote = `Phase-folded · 1 orbit = ${FOLD_ORBIT_SEC} s (${perStr}) · not to scale`;
+          } else if (ev.isArc) {
+            rateNote = `1 s = ${fmtRate(daysPerSec)} · Illustrative arc (not to scale)`;
+          } else if (ev.isPeriodic && perStr) {
+            rateNote = `1 s = ${fmtRate(daysPerSec)} · ${perStr} (not to scale)`;
+          } else if (ev.isPeriodic) {
+            rateNote = `1 s = ${fmtRate(daysPerSec)} · Illustrative orbit (not to scale)`;
+          } else {
+            rateNote = `1 s = ${fmtRate(daysPerSec)}`;
+          }
+          hud.setCaseRateNote?.(rateNote);
+        } else {
+          hud.setCaseRateNote?.('');
+        }
         hud.updateLightCurve(activeCaseObj, casePhase, hypotheses.getFluxAt);
         distKm = activeCaseObj.distLabel;
         distLabel = 'DISTANCE';
@@ -2849,6 +2960,7 @@ export async function createEngine(canvas, {
         casePauseHold = Math.min(casePauseHold, 0.35);
       }
       casePhaseSnap = true;
+      caseLastEventIdx = -1;
       caseFluxInit = false;
       hypotheses?.setCase(getEffectiveCase(activeCaseObj));
       hud.setModelOverrideState?.(activeCaseModelOverride, { fromFilm: caseFromFilm });
@@ -2865,6 +2977,8 @@ export async function createEngine(canvas, {
         const landDay = getLandingDay(activeCaseObj, real);
         casePhase = clamp((landDay - w0) / Math.max(1, w1 - w0), 0.002, 0.998);
         casePhaseSnap = true;
+        caseLastEventIdx = -1;
+        caseFoldPhase = 0.5;
         caseFluxInit = false;
       }
       stage.request(2);
@@ -2891,6 +3005,7 @@ export async function createEngine(canvas, {
       casePhasePlaying = false;
       casePauseHold = 0;
       casePhaseSnap = true;
+      caseLastEventIdx = -1;
       if (showGuide) orbitHintTimer = 1.25;
       hud.setPhasePlayLabel(false);
     },
@@ -2912,16 +3027,13 @@ export async function createEngine(canvas, {
         if (activeCaseObj && !caseFromFilm) {
           const real = getRealLc(activeCaseObj);
           const hasReal = !!(real && Array.isArray(real.t_day) && real.t_day.length > 0);
-          const wasZoomed = !!hud.isLcZoomed;
-          if (hasReal && !wasZoomed) {
-            hud.setLcZoom?.(true);
-          }
-          // Rewind before event onset on first Play from landing or near window ends; resume mid-event pauses cleanly.
+          // Respect the viewer's current Zoom/Full choice; rewind before event onset only if near window ends or landing.
           const [zw0, zw1] = hud.getLcWindow(activeCaseObj);
           const landP = clamp((getLandingDay(activeCaseObj, real) - zw0) / Math.max(1, zw1 - zw0), 0, 1);
-          if (!wasZoomed || casePhase > 0.86 || casePhase < 0.04 || Math.abs(casePhase - landP) < 0.03) {
+          if (casePhase > 0.86 || casePhase < 0.04 || Math.abs(casePhase - landP) < 0.03) {
             casePhase = hasReal ? 0.12 : 0.16;
             casePhaseSnap = true;
+            caseLastEventIdx = -1;
           }
         }
       }
