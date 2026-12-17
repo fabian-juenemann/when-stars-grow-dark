@@ -19,7 +19,7 @@
   <meta name="twitter:image" content="https://fabian-juenemann.github.io/when-stars-grow-dark/assets/og-preview.jpg">
   <title>When Stars Grow Dark · Gaia DR4</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="./style.css?v=474e5b10">
+  <link rel="stylesheet" href="./style.css?v=b5e5459f">
   </head>
 <body data-standalone="1" class="loading">
   <!-- Mandatory themed loading overlay -->
@@ -65,10 +65,14 @@
         <span aria-hidden="true">·</span>
         <button id="btnGateSolar" class="gate-link" type="button">Solar System</button>
         <span aria-hidden="true">·</span>
+        <button id="btnGateAlphaCen" class="gate-link" type="button">Alpha Centauri</button>
+        <span aria-hidden="true">·</span>
         <button id="btnGateUniverse" class="gate-link" type="button">Universe</button>
       </div>
       <div class="gate-full-tip">
-        <span id="gateFullTip">Best in fullscreen (press <b>F</b>, <b>Esc</b> to exit) <span aria-hidden="true">·</span> <button id="btnGateFull" class="gate-link" type="button">Enter fullscreen</button> <span aria-hidden="true">·</span> </span>
+        <span id="gateFullTip"><button id="btnGateFull" class="gate-link" type="button">Enter fullscreen</button> (<b>F</b>) <span aria-hidden="true">·</span> </span>
+        <a class="gate-link" href="https://www.youtube.com/watch?v=ux_3wsRlPhg" target="_blank" rel="noopener">Watch 7-min video ↗</a>
+        <span aria-hidden="true">·</span>
         <button id="btnGateProjects" class="gate-link" type="button">Salt Engine &amp; Projects</button>
       </div>
     </div>
@@ -107,6 +111,7 @@
         <button id="btnToastTour" class="mini-btn is-gold" type="button">10-Star Tour</button>
         <button id="btnToastFeatured" class="mini-btn" type="button">All 50 Voiced</button>
         <button id="btnToastSolar" class="mini-btn" type="button">Solar System</button>
+        <button id="btnToastAlphaCen" class="mini-btn" type="button">Alpha Centauri</button>
         <button id="btnToastUniverse" class="mini-btn" type="button">Universe</button>
         <button id="btnToastDeep" class="mini-btn" type="button" title="Watch the full technical breakdown of Acts 3 to 7">Deep Dive</button>
       </div>
@@ -130,6 +135,30 @@
           <span class="neb-credit" id="nebCredit"></span>
           <button id="btnNebNext" class="mini-btn" type="button">Next →</button>
         </div>
+      </div>
+    </aside>
+    <aside id="solarCard" class="nebula-card solar-card" hidden aria-label="Solar System object info">
+      <button id="btnSolClose" class="icon-btn neb-close" type="button" aria-label="Release focus and close info">×</button>
+      <div class="sol-body">
+        <div class="sol-head-row">
+          <span class="sol-badge" id="solBadge"></span>
+          <button id="btnSolParent" class="sol-parent-btn" type="button" hidden></button>
+        </div>
+        <h3 id="solTitle"></h3>
+        <div class="sol-tagline" id="solTagline"></div>
+        <div class="sol-stats" id="solStats"></div>
+        <p class="sol-summary" id="solSummary"></p>
+        <p class="sol-highlight" id="solHighlight" hidden></p>
+        <div class="sol-children-wrap" id="solChildrenWrap" hidden>
+          <span class="sol-children-lbl" id="solChildrenLbl">IN THIS SYSTEM</span>
+          <div class="sol-children" id="solChildren"></div>
+        </div>
+        <div class="sol-foot">
+          <button id="btnSolPrev" class="mini-btn" type="button">← Prev</button>
+          <button id="btnSolOrbit" class="mini-btn sol-orbit-btn" type="button" aria-pressed="false" title="Pause or resume moon and spacecraft orbital motion">Orbits: Live</button>
+          <button id="btnSolNext" class="mini-btn" type="button">Next →</button>
+        </div>
+        <div class="sol-hint"><span class="fk-foc">Drag orbit · Scroll zoom · WASD fly free · Esc release</span><span class="fk-free">Drag look · Scroll speed · WASD fly · Esc exit</span></div>
       </div>
     </aside>
 
@@ -272,7 +301,7 @@
       <div class="dock-sub">1,914 AI-screened (+ 1 benchmark) · rings 5 / 10 / 20 kly</div>
 
       <div class="map-search-wrap">
-        <input id="caseSearch" type="search" placeholder="Search star name, Gaia ID, shape..." autocomplete="off" aria-label="Search stars">
+        <input id="caseSearch" type="search" placeholder="Search stars, BH1-26, Proxima, Sgr A*..." autocomplete="off" aria-label="Search stars and landmarks">
       </div>
 
       <button id="btnStartTour" class="tour-cta-btn" type="button">
@@ -290,10 +319,17 @@
       </div>
       <p class="map-filter-note" id="mapFilterNote">410 cleaner two-model picks (both AI readers said worth a closer look; no artefact or neighbour flag) + 16 extra featured stars.</p>
 
+      <div class="dock-quick" id="dockQuick" role="group" aria-label="Quick jump to nearby systems and black holes">
+        <button class="ctx-btn is-gold" type="button" data-ctx="SUN" title="Fly into our Solar System">Solar</button>
+        <button class="ctx-btn is-gold" type="button" data-ctx="ALPHA_CEN" title="Alpha Centauri A, B & Proxima Centauri (4.37 ly)">α Cen / Proxima</button>
+        <button class="ctx-btn is-bh" type="button" data-ctx="SGR_A" title="Sagittarius A* (~4.3M M☉, Galactic Centre)">Sgr A*</button>
+        <button class="ctx-btn is-bh" id="btnQuickBhs" type="button" title="Browse all 26 Gaia DR4 black holes & 10 nebulae">26 BHs ▾</button>
+      </div>
+
       <div class="dock-toggles">
         <button id="btnDockFilters" class="dock-sub-btn" aria-expanded="false" aria-controls="dockMore">More filters <span class="chev">▾</span></button>
         <button id="btnWarpToggle" class="dock-sub-btn is-warp" aria-pressed="false" title="Toggle 3D Milky Way warp visualization (auto-shows edge-on)">Disc Warp</button>
-        <button id="btnContextToggle" class="dock-sub-btn is-ctx is-active" aria-pressed="true" aria-expanded="false" title="Toggle published ESA Milky Way landmarks (Sgr A*, 26 Gaia DR4 black holes BH1-BH26, 10 nebulae, LMC, SMC, M31, M33; separate from dataset)">Landmarks <span class="chev">▾</span></button>
+        <button id="btnContextToggle" class="dock-sub-btn is-ctx is-active" aria-pressed="true" aria-expanded="false" title="Toggle published ESA Milky Way landmarks (Sgr A*, 26 Gaia DR4 black holes BH1-BH26, Alpha Centauri, 10 nebulae, LMC, SMC, M33; separate from dataset)">BHs &amp; More <span class="chev">▾</span></button>
       </div>
 
       <div id="dockMore" class="dock-more" hidden>
@@ -325,6 +361,8 @@
           <span class="ctx-strip-lbl">ESA Reference · Not in Dataset</span>
           <label class="ctx-3d-chk"><input id="chkCtx3d" type="checkbox" checked> 3D markers</label>
         </div>
+        <button class="ctx-btn is-gold" data-ctx="SUN" title="Our Sun & Solar System (26.5 kly from Galactic Centre)">Solar System</button>
+        <button class="ctx-btn is-gold" data-ctx="ALPHA_CEN" title="Alpha Centauri A, B & Proxima Centauri (4.37 ly)">Alpha / Proxima Cen</button>
         <button class="ctx-btn is-bh" data-ctx="SGR_A" title="Sagittarius A* (~4.3M M☉, Galactic Centre)">Sgr A*</button>
         <button class="ctx-btn is-bh" data-ctx="GAIA_BH21" title="Gaia BH21 (~10.2 M☉, ~657 ly, closest + white dwarf)">BH21</button>
         <button class="ctx-btn is-bh" data-ctx="GAIA_BH15" title="Gaia BH15 (~37.4 M☉, heaviest known Gaia BH)">BH15</button>
@@ -463,6 +501,18 @@
         <!-- Compact film-mode CTA (pauses documentary and opens full inspector) -->
         <button id="btnInspectFull" class="inspect-full-btn">Inspect full case ↗</button>
         <button id="btnFlySolar" class="inspect-full-btn is-solar" hidden>Fly our Solar System ↗</button>
+        <button id="btnVisitAlphaCen" class="inspect-full-btn is-solar" hidden>Visit Alpha Centauri (4.37 ly) ↗</button>
+        <div id="acFocusWrap" class="ac-focus-wrap" hidden>
+          <div class="ac-focus-lbl">FOCUS SUB-SYSTEM</div>
+          <div class="ac-focus-row" id="acFocusRow">
+            <button type="button" class="ac-fbtn is-active" data-ac="full">Full Triple</button>
+            <button type="button" class="ac-fbtn" data-ac="ab">A + B Binary</button>
+            <button type="button" class="ac-fbtn" data-ac="a">α Cen A · S1?</button>
+            <button type="button" class="ac-fbtn" data-ac="proxima">Proxima · d, b, c?</button>
+          </div>
+          <div class="ac-legend"><span><i class="is-solid"></i>Confirmed</span><span><i class="is-dash"></i>Candidate / disputed</span><span><i class="is-hz"></i>Habitable zone</span></div>
+        </div>
+        <div id="acWorlds" class="ac-worlds" hidden></div>
 
         <div class="case-tabs" id="caseTabs" role="tablist" aria-label="Inspector view" hidden>
           <button id="btnTabStory" class="tab-btn is-active" role="tab" aria-selected="true" aria-controls="casePaneStory">Story</button>
@@ -641,13 +691,15 @@
         <span class="fk-kbd"><b>WASD / Arrows</b> Move</span>
         <span class="fk-kbd"><b>Space ↑ · Q ↓</b></span>
         <span class="fk-kbd"><b>Shift</b> Boost</span>
-        <span><b>Drag</b> Look</span>
-        <span class="fk-kbd"><b>Scroll</b> Speed <b id="freeMul">1.0×</b></span>
+        <span><b>Drag</b> <span class="fk-free">Look</span><span class="fk-foc">Orbit</span></span>
+        <span class="fk-kbd"><b>Scroll</b> <span class="fk-free">Speed <b id="freeMul">1.0×</b></span><span class="fk-foc">Zoom</span></span>
         <button id="btnFreeLabels" class="mini-btn is-on" aria-pressed="true" title="Toggle labels in Free Flight">Labels</button>
         <button id="btnFreeSurvey" class="mini-btn" aria-pressed="false" title="Overlay real measured 3D galaxies & quasars (Cosmicflows-4 + SDSS DR18)">Real Galaxies</button>
-        <button id="btnFreeMissions" class="mini-btn" aria-pressed="false" title="Show all 9 NASA spacecraft & asteroid pins across the Solar System">Spacecraft 9</button>
+        <button id="btnFreeMissions" class="mini-btn" aria-pressed="false" title="Show spacecraft, dwarf planet Ceres, ESA Rosetta, and Comets 67P and Halley">Objects 13</button>
+        <button id="btnFreeAlphaCen" class="mini-btn" type="button" hidden title="Jump to Alpha Centauri (4.37 ly), our nearest triple star system">α Cen ↗</button>
+        <button id="btnFreeMilkyWay" class="mini-btn" type="button" hidden title="Fly out of the Solar System back into the Milky Way">← Milky Way</button>
         <button id="btnFreeGuide" class="mini-btn" type="button" title="Show Free Flight movement guide">Guide</button>
-        <button id="btnExitFree" class="ghost-btn"><b class="fk-kbd">Esc</b> Exit Flight</button>
+        <button id="btnExitFree" class="ghost-btn"><b class="fk-kbd">Esc</b> <span class="fk-free">Exit Flight</span><span class="fk-foc">Release</span></button>
       </div>
     </div>
 
@@ -705,6 +757,6 @@
   </dialog>
 
   <script>window.__GAIA_MEDIA_ROOT__="./media/";window.__GAIA_MAT_ROOT__="./media/materials/";window.__GAIA_STANDALONE__=true;</script>
-  <script type="module" src="./app.js?v=4381553d"></script>
+  <script type="module" src="./app.js?v=8e11f2d7"></script>
 </body>
 </html>

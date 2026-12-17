@@ -26,7 +26,7 @@ import {
   KM_PER_AU, KM_PER_LY, fmtInt
 } from './config.js';
 import { createCosmicScene } from './scene-cosmic.js';
-import { ESA_CONTEXT, SUN_LANDMARK } from './esa-context.js';
+import { ESA_CONTEXT, SUN_LANDMARK, ALPHA_CEN_LANDMARK } from './esa-context.js';
 import { FILTER_BY_KEY, OBSERVATIONAL_DIP_STAGES } from './pk1895-data.js';
 
 const nextFrame = () => new Promise(r => requestAnimationFrame(r));
@@ -160,7 +160,7 @@ export async function createEngine(canvas, {
   // sky + solar + 14 moons + earthGaia footprint (~240 MiB @ 4K Earth, ~176 MiB @ 2K, ~46 MiB @ 1K).
   const small = lean || (caps.memoryGiB != null ? manager.maxBytes <= 128 * MiB : (caps.touch || (caps.threads ?? 4) <= 4 || caps.maxTexture < 8192));
   const tiny = caps.memoryGiB != null ? manager.maxBytes <= 64 * MiB : (caps.touch && (caps.threads ?? 4) <= 4);
-  const images = new ImageBank({ bytes: (tiny ? 140 : small ? 280 : 480) * MiB, ...imagePolicy(manager, caps), maxWidth: tiny ? 1024 : small ? 2048 : 4096 });
+  const images = new ImageBank({ bytes: (tiny ? 160 : small ? 300 : 540) * MiB, ...imagePolicy(manager, caps), maxWidth: tiny ? 1024 : small ? 2048 : 4096 });
   stage.own(images);
 
   async function loadTex(relPath, srgb = true, width = 4096, opts = {}) {
@@ -326,7 +326,7 @@ export async function createEngine(canvas, {
     if (dUnits > 560) return { text: '~46.5+ Gly', compressed: true, rampStart, nearLocalSpiral: dLoc < 20 };
     if (compressed) {
       const startGly = (rampStart * GALAXY_RADIUS_LY) / 1e9;
-      const virgoR = Math.max(rampStart + 10, 82);
+      const virgoR = Math.max(rampStart + 2, 62);
       const gly = dUnits <= virgoR
         ? startGly * Math.pow(0.054 / startGly, clamp((dUnits - rampStart) / (virgoR - rampStart), 0, 1))
         : 0.054 * Math.pow(46.5 / 0.054, clamp((dUnits - virgoR) / (560 - virgoR), 0, 1));
@@ -970,9 +970,10 @@ export async function createEngine(canvas, {
 
   // Smooth exponential warp-flight transition to any highlight star
   let warp = null;
-  // Smooth in-domain glide for Solar System Free Flight planet/moon jumps + moon station-keeping
+  // Smooth in-domain glide for Solar System Free Flight planet/moon jumps + locked orbit-focus
   let freeGlide = null;
   let freeFollow = null; // { key, lastPos: Vector3 }
+  let solarFocus = null; // { key, az, el, dist, tAz, tEl, tDist, worldR, minDist, maxDist, isMoving }
   const _gQuatA = new T.Quaternion();
   const _gQuatB = new T.Quaternion();
   const _gQuatCur = new T.Quaternion();
@@ -1052,6 +1053,7 @@ export async function createEngine(canvas, {
     );
     if (hit) return hit;
     if (q === 'SUN' || q === 'SOL' || q === 'THE SUN (SOL)') return SUN_LANDMARK;
+    if (q === 'ALPHA_CEN' || q === 'ALPCEN' || q === 'ALPHA CENTAURI' || q === 'PROXIMA' || q === 'PROXIMA CENTAURI') return ALPHA_CEN_LANDMARK;
     return ESA_CONTEXT.find(l => l.id === q || (l.source_id && l.source_id === raw) || l.shortId.toUpperCase() === q) || null;
   }
 
@@ -1075,6 +1077,7 @@ export async function createEngine(canvas, {
     warp = null;
     freeGlide = null;
     freeFollow = null;
+    if (solarFocus) { solarFocus = null; hud.hideSolarCard?.(); }
     finalePullSec = -1;
     if (changed) {
       if (!seamless) {
@@ -1470,6 +1473,7 @@ export async function createEngine(canvas, {
     warp = null;
     freeGlide = null;
     freeFollow = null;
+    if (solarFocus) { solarFocus = null; hud.hideSolarCard?.(); }
     finalePullSec = -1;
     activeAct6Id = null;
     activeAct6Morph = null;
@@ -1504,7 +1508,59 @@ export async function createEngine(canvas, {
     stage.request(2);
   }
 
-  async function goFreeStop(which) {
+  function clearSolarFocus({ hideCard = true } = {}) {
+    if (solarFocus) {
+      freeEuler.setFromQuaternion(camera.quaternion, 'YXZ');
+      freeEuler.z = 0;
+    }
+    solarFocus = null;
+    freeFollow = null;
+    if (hideCard) hud.hideSolarCard?.();
+  }
+
+  function enterSolarFocusFromPose(key) {
+    if (!solar || freeDomain !== 'solar' || !key || key === 'solar' || key === 'overview') return;
+    const wp = solar.getBodyWorldPos?.(key, _aim);
+    const meta = solar.getBodyMeta?.(key);
+    if (!wp || !meta) return;
+    _tmp.subVectors(freePos, wp);
+    const rawDist = _tmp.length();
+    const dist = clamp(rawDist > 1e-4 ? rawDist : meta.worldR * 3.4, meta.minDist, meta.maxDist);
+    const az = rawDist > 1e-4 ? Math.atan2(_tmp.x, _tmp.z) : 0;
+    const el = rawDist > 1e-4 ? clamp(Math.asin(clamp(_tmp.y / rawDist, -1, 1)), -1.46, 1.46) : 0.22;
+    solarFocus = {
+      key: meta.key || key,
+      az, el, dist,
+      tAz: az, tEl: el, tDist: dist,
+      worldR: meta.worldR,
+      minDist: meta.minDist,
+      maxDist: meta.maxDist,
+      isMoving: !!meta.isMoving
+    };
+    freeFollow = null;
+    freeVel.set(0, 0, 0);
+    hud.showSolarCard?.(solarFocus.key, { orbitsPaused: !!solar.orbitsPaused });
+  }
+
+  async function goFreeStop(which, opts = {}) {
+    if (which === 'case:ALPHA_CEN' || which === 'alpha_cen') {
+      void warpToCase('ALPHA_CEN');
+      return;
+    }
+    if (which === 'sgr_a' || which === 'case:SGR_A') {
+      void warpToCase('SGR_A');
+      return;
+    }
+    if (typeof which === 'string' && which.startsWith('alphacen:')) {
+      const fm = which.slice(9);
+      const res = hypotheses?.setStageFocus?.(fm);
+      if (res) {
+        caseOrbit.tZoom = 1.0;
+        caseAutoTrack = false;
+        hud.setAlphaCenFocus?.(res);
+      }
+      return;
+    }
     const reqId = ++freeStopReqId;
     const wasFreeSolar = mode === 'free' && freeDomain === 'solar' && !!solar;
     const wasFreeEarthGaia = mode === 'free' && freeDomain === 'earthGaia' && !!earthGaia;
@@ -1513,12 +1569,20 @@ export async function createEngine(canvas, {
     const isCosmic = cosmicStops.has(which);
     const isEarthGaia = which === 'earth' || which === 'gaia';
     const isSolarStop = !isCosmic && !isEarthGaia;
+    const isSolarOverview = which === 'solar' || which === 'overview';
+
+    // Re-clicking the body you are already orbiting stays right at your chosen angle/zoom (no pull-back!).
+    if (isSolarStop && !isSolarOverview && wasFreeSolar && activeSceneKey === 'solar' && solarFocus && solarFocus.key === which && !opts.recenter && !freeGlide) {
+      hud.setActiveFreeStop?.(which);
+      hud.showSolarCard?.(which, { orbitsPaused: !!solar.orbitsPaused });
+      return;
+    }
 
     if (mode !== 'free') setMode('free');
     preCaseReturn = null;
     freeVel.set(0, 0, 0);
     freeGlide = null;
-    freeFollow = null;
+    clearSolarFocus({ hideCard: !isSolarStop || isSolarOverview });
     hud.setFreeDomain?.(isCosmic ? 'cosmic' : 'solar');
     hud.setActiveFreeStop?.(which);
 
@@ -1535,6 +1599,8 @@ export async function createEngine(canvas, {
       if (reqId !== freeStopReqId) return;
       freeDomain = 'solar';
       const view = solar?.getBodyView?.(which) || { pos: [196, 128, 255], target: [0, -2, 130] };
+      const focusKey = isSolarOverview ? null : which;
+      if (focusKey) hud.showSolarCard?.(focusKey, { orbitsPaused: !!solar.orbitsPaused });
       if (wasFreeSolar && activeSceneKey === 'solar') {
         // Silky in-domain camera glide between Solar System planets & moons (no black cut!)
         _gQuatA.setFromEuler(freeEuler);
@@ -1545,21 +1611,19 @@ export async function createEngine(canvas, {
         const travelDist = freePos.distanceTo(_tmp);
         freeGlide = {
           elapsed: 0,
-          duration: clamp(0.95 + Math.log10(1 + travelDist / 12) * 0.42, 0.95, 2.35),
+          duration: clamp(0.75 + Math.log10(1 + travelDist / 12) * 0.34, 0.75, 1.75),
           fromPos: freePos.clone(),
           toPos: _tmp.clone(),
           fromQ: _gQuatA.clone(),
           toQ: _gQuatB.clone(),
-          trackKey: view.isMoon ? which : null
+          trackKey: view.isMoon ? which : null,
+          focusOnArrive: focusKey
         };
       } else {
         transitionVeil = Math.max(transitionVeil, 0.96);
         hud.setWarpVeil(transitionVeil);
         setPose(view.pos[0], view.pos[1], view.pos[2], view.target[0], view.target[1], view.target[2]);
-        if (view.isMoon && solar?.getBodyWorldPos) {
-          const wp = solar.getBodyWorldPos(which);
-          if (wp) freeFollow = { key: which, lastPos: wp };
-        }
+        if (focusKey) enterSolarFocusFromPose(focusKey);
       }
       return;
     }
@@ -1636,6 +1700,7 @@ export async function createEngine(canvas, {
       } else {
         setPose(tgt.p[0], tgt.p[1], tgt.p[2], tgt.t[0], tgt.t[1], tgt.t[2]);
       }
+      hud.showSolarCard?.(which, { orbitsPaused: !!solar?.orbitsPaused, isOrbit: false });
     }
   }
 
@@ -1918,7 +1983,7 @@ export async function createEngine(canvas, {
             state.tileProgress = clamp((u - 0.30) / 0.56, 0, 1);
             state.swarmAlpha = smooth(0.64, 0.72, u) * (1 - smooth(0.90, 0.99, u));
             state.reveal = smooth(0.82, 0.97, u);
-            starLabel = u < 0.37 ? 'GAIA DR4' : u < 0.64 ? '7.075 TB' : u < 0.87 ? '20 SHARDS' : '46,337';
+            starLabel = u < 0.32 ? 'GAIA DR4' : u < 0.64 ? '7.075 TB' : u < 0.87 ? '20 SHARDS' : '46,337';
           } else {
             // c03_01 (0..0.23) -> c03_02 (0.24..0.47) 20 shards + 1,788 -> c03_03 (0.48..0.70) 41,722 -> c03_04 (0.71..1.0) 46,337
             state.tileOpacity = smooth(0.14, 0.26, u) * (1 - smooth(0.72, 0.92, u));
@@ -2023,11 +2088,11 @@ export async function createEngine(canvas, {
               hypotheses.setCase(getEffectiveCase(activeCaseObj), { soft: true });
               hud.setModelOverrideState?.(wantMorph, { fromFilm: true });
             }
-            // Symmetric dissolve envelope centered right on slot.morphAt (in before swap, out after swap).
+            // Symmetric dark-space dissolve centered right on slot.morphAt (in before swap, out after swap).
             const mIn = smooth(slot.morphAt - 0.055, slot.morphAt, u);
             const mOut = 1 - smooth(slot.morphAt, slot.morphAt + 0.075, u);
             const mEnv = mIn * mOut;
-            if (mEnv > 0.005) addVeil(mEnv * 0.62, 'starlight');
+            if (mEnv > 0.005) addVeil(mEnv * 0.72, 'dark');
           }
           mountScene('hypotheses', hypotheses.scene, { veil: 0 });
           const [w0, w1] = hud.getLcWindow(activeCaseObj);
@@ -2059,7 +2124,7 @@ export async function createEngine(canvas, {
           speedKmS = 0;
         }
         const slotFade = Math.max(1 - smooth(0.0, 0.08, u), smooth(0.92, 1.0, u));
-        if (slotFade > 0.005) addVeil(slotFade * 0.78, 'starlight');
+        if (slotFade > 0.005) addVeil(slotFade * 0.90, 'dark');
       } else {
         // ACT 7: Your Turn (242..270), then a gentle 3.2 s pull-out that hands off seamlessly into Free Flight
         mountScene('cosmic', cosmic.scene);
@@ -2198,7 +2263,7 @@ export async function createEngine(canvas, {
             if (inView && dAim < 0.018 && dCam < 0.045) {
               if (dCam < 0.04) void ensureHypotheses();
               const pull = smooth(0.036, 0.012, dCam);
-              addVeil(pull * 0.72, 'starlight');
+              addVeil(pull * 0.85, 'dark');
               camera.fov = 45 + pull * 14;
               if (dCam < 0.012) {
                 const target = zoomTargetEntry.caseObj;
@@ -2449,7 +2514,14 @@ export async function createEngine(canvas, {
       const hasMoveKey = !!(keys.f || keys.b || keys.l || keys.r || keys.u || keys.d);
       const wasGliding = !!freeGlide;
       _prevFreePos.copy(freePos);
-      if (hasMoveKey && freeGlide) freeGlide = null;
+      if (hasMoveKey) {
+        if (freeGlide) {
+          const hadSolarTarget = !!freeGlide.focusOnArrive;
+          freeGlide = null;
+          if (hadSolarTarget) clearSolarFocus();
+        }
+        if (solarFocus) clearSolarFocus();
+      }
       if (freeGlide) {
         if (freeGlide.trackKey && freeDomain === 'solar' && solar?.getBodyView) {
           const live = solar.getBodyView(freeGlide.trackKey);
@@ -2470,11 +2542,35 @@ export async function createEngine(canvas, {
         freeVel.set(0, 0, 0);
         camera.quaternion.setFromEuler(freeEuler);
         if (u >= 1) {
-          if (freeGlide.trackKey && freeDomain === 'solar' && solar?.getBodyWorldPos) {
-            const wp = solar.getBodyWorldPos(freeGlide.trackKey);
-            if (wp) freeFollow = { key: freeGlide.trackKey, lastPos: wp };
-          }
+          const arriveKey = freeGlide.focusOnArrive || null;
           freeGlide = null;
+          if (arriveKey && freeDomain === 'solar') {
+            enterSolarFocusFromPose(arriveKey);
+          }
+        }
+      } else if (solarFocus && freeDomain === 'solar' && solar?.getBodyWorldPos) {
+        // Locked, damped spherical orbit around the focused planet, moon, or spacecraft (co-orbits smoothly!).
+        const wp = solar.getBodyWorldPos(solarFocus.key, _aim);
+        if (wp) {
+          const k = 1 - Math.exp(-sec * 10.5);
+          solarFocus.az = lerp(solarFocus.az, solarFocus.tAz, k);
+          solarFocus.el = lerp(solarFocus.el, solarFocus.tEl, k);
+          solarFocus.dist = lerp(solarFocus.dist, solarFocus.tDist, k);
+          const ce = Math.cos(solarFocus.el);
+          freePos.set(
+            wp.x + solarFocus.dist * ce * Math.sin(solarFocus.az),
+            wp.y + solarFocus.dist * Math.sin(solarFocus.el),
+            wp.z + solarFocus.dist * ce * Math.cos(solarFocus.az)
+          );
+          _gMat.lookAt(freePos, wp, _up);
+          camera.quaternion.setFromRotationMatrix(_gMat);
+          freeEuler.setFromQuaternion(camera.quaternion, 'YXZ');
+          freeEuler.z = 0;
+          freeVel.set(0, 0, 0);
+          near = Math.min(near, clamp((solarFocus.dist - solarFocus.worldR) * 0.06, 0.0004, 0.25));
+          far = Math.max(far, solarFocus.dist * 12 + 4500);
+        } else {
+          clearSolarFocus();
         }
       } else {
         // Gentle co-orbit station-keeping while parked next to a moving moon (released on WASD or leaving solar).
@@ -2516,7 +2612,7 @@ export async function createEngine(canvas, {
         const rSunPost = solar.sunPos ? freePos.distanceTo(solar.sunPos) : Math.hypot(freePos.x, freePos.y, freePos.z + 205.0);
         kmPerUnit = solar.localKmPerUnit ? solar.localKmPerUnit(rSunPost) : kmPerUnit;
         distKm = (solar.radiusToAu ? solar.radiusToAu(rSunPost) : rSunPost / 151) * KM_PER_AU;
-        const isStationKeeping = !!freeFollow && !hasMoveKey && !wasGliding;
+        const isStationKeeping = (!!freeFollow || !!solarFocus) && !hasMoveKey && !wasGliding;
         speedKmS = isStationKeeping ? 0 : (stepUnits / Math.max(1e-4, sec)) * kmPerUnit;
         const speedAuS = speedKmS / KM_PER_AU;
         if (stepUnits > 1e-4) _freeStepDir.divideScalar(stepUnits);
@@ -2524,6 +2620,11 @@ export async function createEngine(canvas, {
         solarFovSmooth = damp(solarFovSmooth, targetSolarFov, 4.5, sec);
         camera.fov = solarFovSmooth;
         solar.updateStreaks?.(camera, _freeStepDir, speedAuS);
+        // Seamless exit portal: flying outward past the outer heliopause (~4950 u, well past Voyager 1) glides back to the Milky Way.
+        const rSunPrev = solar.sunPos ? _prevFreePos.distanceTo(solar.sunPos) : rSunPost;
+        if (!freeGlide && !solarFocus && hasMoveKey && rSunPost > 4950 && rSunPost > rSunPrev + 0.01) {
+          void goFreeStop('sun_gal');
+        }
       } else {
         speedKmS = freeVel.length() * kmPerUnit;
       }
@@ -2543,6 +2644,7 @@ export async function createEngine(canvas, {
           swarmAlpha: 0.16 * smooth(3.6, 0.9, freeDistToSun),
           asteroidOpacity: 0,
           raysAlpha: 0.85,
+          contextVisible: contextVisible && freePos.length() < 4.5,
           nebulaeOpacity: 0.78,
           realGalaxiesVisible,
           camDistToSun: freeDistToSun
@@ -2606,18 +2708,24 @@ export async function createEngine(canvas, {
       } else if (showGalPins) {
         ctxP = cosmic.projectContext(camera, cw, ch, curCamX, curCamY, curCamZ, { galaxiesOnly: true });
       } else if (isFreeCosmic) {
-        const satP = (camR >= 0.7 && camR < 16)
-          ? cosmic.projectContext(camera, cw, ch, curCamX, curCamY, curCamZ, { satellitesOnly: true })
+        const rawCtx = (camR < 120)
+          ? cosmic.projectContext(camera, cw, ch, curCamX, curCamY, curCamZ, { includeGalaxies: camR >= 0.7 })
           : [];
-        const m31P = (camR >= 16 && camR < 120)
-          ? cosmic.projectContext(camera, cw, ch, curCamX, curCamY, curCamZ, { galaxiesOnly: true }).filter(p => p.id === 'M31')
-          : [];
+        const filteredCtx = rawCtx.filter(p => {
+          const lm = p.lm;
+          if (!lm) return false;
+          if (lm.kind === 'galaxy') {
+            if (camR >= 16 && camR < 120) return lm.id === 'M31';
+            return camR >= 0.7 && camR < 16 && (lm.id === 'LMC' || lm.id === 'SMC');
+          }
+          return contextVisible && camR < 4.5;
+        });
         const clP = camR >= 12
           ? cosmic.projectCosmicLandmarks(camera, cw, ch, curCamX, curCamY, curCamZ)
           : [];
-        ctxP = (satP.length || m31P.length || clP.length) ? [...satP, ...m31P, ...clP] : [];
+        ctxP = (filteredCtx.length || clP.length) ? [...filteredCtx, ...clP] : [];
       }
-      hud.updatePins(proj, sunP, { visible: true, activeId: activeCaseObj?.id, mode, contextPins: ctxP, mapDist: mapOrbit.dist });
+      hud.updatePins(proj, sunP, { visible: true, activeId: activeCaseObj?.id, mode, contextPins: ctxP, mapDist: mode === 'free' ? Math.min(2.0, camR * 1.15) : mapOrbit.dist });
     } else {
       hud.updatePins([], null, { visible: false });
     }
@@ -2633,7 +2741,11 @@ export async function createEngine(canvas, {
     if (mode === 'free' && freeDomain === 'solar' && activeSceneKey === 'solar' && solar?.projectLabels) {
       const cw = canvas.clientWidth || window.innerWidth;
       const ch = canvas.clientHeight || window.innerHeight;
-      hud.updateSolarPins?.(solar.projectLabels(camera, cw, ch, { showAllMissions: !!hud.showAllMissions }), { visible: true });
+      hud.updateSolarPins?.(solar.projectLabels(camera, cw, ch, { showAllMissions: !!hud.showAllMissions, focusKey: solarFocus?.key || freeGlide?.focusOnArrive || null }), { visible: true });
+    } else if ((mode === 'case' || (mode === 'film' && caseFromFilm)) && activeCaseObj?.isAlphaCen && hypotheses?.projectLabels) {
+      const cw = canvas.clientWidth || window.innerWidth;
+      const ch = canvas.clientHeight || window.innerHeight;
+      hud.updateSolarPins?.(hypotheses.projectLabels(camera, cw, ch), { visible: true, force: true });
     } else {
       hud.updateSolarPins?.([], { visible: false });
     }
@@ -2781,10 +2893,19 @@ export async function createEngine(canvas, {
     }
     const wasDragging = dragging;
     dragging = false;
-    if (allowTap && wasDragging && dragDist < 6 && (mode === 'map' || (mode === 'free' && freeDomain === 'cosmic')) && !warp) {
-      const rect = canvas.getBoundingClientRect();
-      const hit = cosmic.pickHighlight(ev.clientX - rect.left, ev.clientY - rect.top, camera, rect.width, rect.height, curCamX, curCamY, curCamZ, 28, contextVisible);
-      if (hit) warpToCase(hit.id);
+    if (allowTap && wasDragging && dragDist < 6 && !warp) {
+      if (mode === 'map' || (mode === 'free' && freeDomain === 'cosmic')) {
+        const rect = canvas.getBoundingClientRect();
+        const hit = cosmic.pickHighlight(ev.clientX - rect.left, ev.clientY - rect.top, camera, rect.width, rect.height, curCamX, curCamY, curCamZ, 28, contextVisible);
+        if (hit) warpToCase(hit.id);
+      } else if (mode === 'free' && freeDomain === 'solar' && activeSceneKey === 'solar' && solar?.pickBody) {
+        const rect = canvas.getBoundingClientRect();
+        const hit = solar.pickBody(ev.clientX - rect.left, ev.clientY - rect.top, camera, rect.width, rect.height);
+        if (hit) {
+          hud.markMissionVisited?.(hit.key);
+          void goFreeStop(hit.key);
+        }
+      }
     }
   };
   canvas.addEventListener('pointercancel', ev => endPointer(ev, false));
@@ -2805,10 +2926,14 @@ export async function createEngine(canvas, {
           caseOrbit.tZoom = clamp(caseOrbit.tZoom * Math.pow(ratio, 1.25), 0.48, maxZ);
           if (caseAutoTrack && Math.abs(ratio - 1) > 0.02) { caseAutoTrack = false; hud.setPhaseTrackState?.(false); }
         } else if (mode === 'free') {
-          freeGlide = null;
-          const step = Math.max(0.02, freePos.length() * 0.45) * (1 - ratio) * 1.8;
-          _fwd.set(0, 0, -1).applyQuaternion(camera.quaternion);
-          freePos.addScaledVector(_fwd, step);
+          if (freeDomain === 'solar' && solarFocus && !freeGlide) {
+            solarFocus.tDist = clamp(solarFocus.tDist * Math.pow(ratio, 1.25), solarFocus.minDist, solarFocus.maxDist);
+          } else {
+            freeGlide = null;
+            const step = Math.max(0.02, freePos.length() * 0.45) * (1 - ratio) * 1.8;
+            _fwd.set(0, 0, -1).applyQuaternion(camera.quaternion);
+            freePos.addScaledVector(_fwd, step);
+          }
         }
       } else {
         pinchDist = curD;
@@ -2832,9 +2957,24 @@ export async function createEngine(canvas, {
           if (caseAutoTrack) { caseAutoTrack = false; hud.setPhaseTrackState?.(false); }
         }
       } else if (mode === 'free') {
-        freeGlide = null;
-        freeEuler.y -= dx * 0.0042;
-        freeEuler.x = clamp(freeEuler.x - dy * 0.0042, -1.48, 1.48);
+        if (freeGlide) {
+          if (dragDist < 4) return;
+          const arriveKey = freeGlide.focusOnArrive || null;
+          const prog = freeGlide.elapsed / Math.max(0.01, freeGlide.duration);
+          freeGlide = null;
+          if (arriveKey && freeDomain === 'solar' && prog >= 0.42) {
+            enterSolarFocusFromPose(arriveKey);
+          } else if (arriveKey) {
+            clearSolarFocus({ hideCard: true });
+          }
+        }
+        if (freeDomain === 'solar' && solarFocus) {
+          solarFocus.tAz -= dx * 0.0056;
+          solarFocus.tEl = clamp(solarFocus.tEl + dy * 0.0048, -1.46, 1.46);
+        } else {
+          freeEuler.y -= dx * 0.0042;
+          freeEuler.x = clamp(freeEuler.x - dy * 0.0042, -1.48, 1.48);
+        }
       } else if (mode === 'film') {
         filmLook.tYaw = clamp(filmLook.tYaw - dx * 0.0022, -0.55, 0.55);
         filmLook.tPitch = clamp(filmLook.tPitch - dy * 0.0018, -0.35, 0.35);
@@ -2848,12 +2988,19 @@ export async function createEngine(canvas, {
       }
       canvas.style.cursor = hit ? 'pointer' : 'grab';
       hud.setHoverTip?.(hit ? { x: ev.clientX, y: ev.clientY, item: hit.caseObj } : null);
+    } else if (mode === 'free' && freeDomain === 'solar' && activeSceneKey === 'solar' && solar?.pickBody) {
+      const rect = canvas.getBoundingClientRect();
+      const hit = solar.pickBody(ev.clientX - rect.left, ev.clientY - rect.top, camera, rect.width, rect.height);
+      canvas.style.cursor = (hit && hit.key !== solarFocus?.key) ? 'pointer' : 'grab';
     }
   });
   canvas.addEventListener('pointerup', ev => endPointer(ev, true));
   canvas.addEventListener('dblclick', () => {
     filmLook.tYaw = filmLook.tPitch = 0;
     caseOrbit.tYaw = caseOrbit.tPitch = 0; caseOrbit.tZoom = 1;
+    if (mode === 'free' && freeDomain === 'solar' && solarFocus) {
+      void goFreeStop(solarFocus.key, { recenter: true });
+    }
   });
   canvas.addEventListener('wheel', ev => {
     ev.preventDefault();
@@ -2900,8 +3047,12 @@ export async function createEngine(canvas, {
       caseOrbit.tZoom = clamp(caseOrbit.tZoom * factor, 0.48, maxZ);
       if (caseAutoTrack && Math.abs(ev.deltaY) > 12) { caseAutoTrack = false; hud.setPhaseTrackState?.(false); }
     } else if (mode === 'free') {
-      freeMul = clamp(freeMul * (ev.deltaY < 0 ? 1.2 : 1 / 1.2), 0.15, 16);
-      hud.setFreeMul(freeMul);
+      if (freeDomain === 'solar' && solarFocus && !freeGlide) {
+        solarFocus.tDist = clamp(solarFocus.tDist * factor, solarFocus.minDist, solarFocus.maxDist);
+      } else if (!(freeDomain === 'solar' && freeGlide)) {
+        freeMul = clamp(freeMul * (ev.deltaY < 0 ? 1.2 : 1 / 1.2), 0.15, 16);
+        hud.setFreeMul(freeMul);
+      }
     }
   }, { passive: false });
 
@@ -2941,6 +3092,24 @@ export async function createEngine(canvas, {
       if (cs) void openCaseDirect(cs, { fromFilm: false });
     },
     goFreeStop,
+    clearSolarFocus,
+    get hasSolarFocus() { return !!solarFocus; },
+    get solarFocusKey() { return solarFocus?.key || null; },
+    toggleSolarOrbits() {
+      if (!solar?.setOrbitsPaused) return false;
+      const p = solar.setOrbitsPaused(!solar.orbitsPaused);
+      hud.setSolarOrbitPaused?.(p);
+      return p;
+    },
+    setStageFocus(mode) {
+      const res = hypotheses?.setStageFocus?.(mode) ?? null;
+      if (res) {
+        caseOrbit.tZoom = 1.0;
+        caseAutoTrack = false;
+        hud.setAlphaCenFocus?.(res);
+      }
+      return res;
+    },
     setMapCamera,
     setMapFilter(f) { applyMapFilter(f); },
     get mapFilter() { return mapFilter; },

@@ -14,6 +14,7 @@ import { ScaleTrack } from '/saltkit/engine/scale-track.js';
 import { bakeVertexColor } from '/saltkit/engine/static-surface.js';
 import { clamp, lerp, random, smooth } from '/saltkit/engine/math.js';
 import { makeStarAsset } from './star-assets.js';
+import { makePlumeSystem, makePlanetExtras, makeComet67P, uvToSphereNormal } from './scene-solar-fx.js';
 import { KM_PER_AU, PALETTE, SITE } from './config.js';
 
 export const SOLAR_WAYPOINTS = [
@@ -71,6 +72,12 @@ export const JUPITER_POS   = new T.Vector3( 20.0,  0.50,  322.0); //  5.2 AU
 const JUPITER_SCALE = 14.57;
 export const MARS_POS      = new T.Vector3( -4.2,  0.12,   -3.0); //  1.52 AU
 const MARS_SCALE = 0.692;
+export const CERES_POS     = new T.Vector3( 24.5, -2.40,  108.0); //  2.77 AU (main asteroid belt)
+const CERES_SCALE = 0.34;
+export const COMET67P_POS  = new T.Vector3( 19.5, 11.20,  198.0); //  ~3.7 AU (Jupiter-family comet)
+const COMET67P_SCALE = 0.82;
+export const HALLEY_POS    = new T.Vector3( 24.0, -18.50, 1780.0); // ~24.5 AU outer Solar System showcase (retrograde 162.3 deg; next perihelion 2061)
+const HALLEY_SCALE = 1.35;
 export const EARTH_DOT_POS = new T.Vector3(  5.5,  0.06,  -54.0); //  1.00 AU
 const EARTH_DOT_SCALE = 1.30;
 const MOON_DOT_OFFSET = new T.Vector3(2.15, 1.35, -0.55);
@@ -129,7 +136,7 @@ const _sunLights = [{ position: [0, 0, -205.0], radius: 19.5, color: 0xfff4e0, i
 // Dramatic sunward 3/4 terminator lighting (classic Voyager/Cassini relief while keeping bands vivid).
 const _neptuneLight = new T.Vector3( 0.90, 0.22, 0.28).normalize();
 const _plutoLight   = new T.Vector3(-0.88, 0.20, 0.34).normalize();
-const _uranusLight  = new T.Vector3(-0.93, 0.20, 0.24).normalize();
+const _uranusLight  = new T.Vector3(-0.76, 0.34, 0.55).normalize();
 const _saturnLight  = new T.Vector3( 0.92, 0.32, 0.14).normalize();
 const _jupiterLight = new T.Vector3(-0.92, 0.18, 0.24).normalize();
 const _marsLight    = new T.Vector3( 0.90, 0.22, 0.28).normalize();
@@ -755,7 +762,7 @@ function makeAsteroidBelt(lean, rockColor) {
 
 // Photorealistic approach Earth & Moon pair at 1.0 AU using the bundled NASA/ESA textures
 // (zero extra bundle weight) so the handoff into Act 2B's sunlit Europe globe feels seamless.
-function makeDistantEarthMoon(lean, earthDayMap, earthCloudMap, moonMap, earthNightMap = null, earthWaterMap = null) {
+function makeDistantEarthMoon(lean, earthDayMap, earthCloudMap, moonMap, earthNightMap = null, earthWaterMap = null, moonHeightMap = null) {
   const root = new T.Group();
   root.name = 'Distant Earth and Moon';
   root.position.copy(EARTH_DOT_POS);
@@ -859,7 +866,10 @@ function makeDistantEarthMoon(lean, earthDayMap, earthCloudMap, moonMap, earthNi
     depthWrite: true,
     uniforms: {
       uMap: { value: moonMap },
+      uHeight: { value: moonHeightMap },
+      uHasHeight: { value: moonHeightMap ? 1.0 : 0.0 },
       uSun: { value: _earthSunDir.clone() },
+      uEarthPos: { value: EARTH_DOT_POS.clone() },
       uAlpha: { value: 0 }
     },
     vertexShader: `
@@ -878,22 +888,40 @@ function makeDistantEarthMoon(lean, earthDayMap, earthCloudMap, moonMap, earthNi
     `,
     fragmentShader: `
       uniform sampler2D uMap;
+      uniform sampler2D uHeight;
+      uniform float uHasHeight;
       uniform vec3 uSun;
-      uniform float uCloudOpacity;
+      uniform vec3 uEarthPos;
       uniform float uAlpha;
       varying vec2 vUv;
       varying vec3 vWorldN;
       varying vec3 vWorldP;
+      varying vec3 vLocalN;
       void main() {
         vec3 n = normalize(vWorldN);
+        if (uHasHeight > 0.5) {
+          vec2 e = vec2(1.0 / 2048.0, 1.0 / 1024.0);
+          float hL = texture2D(uHeight, vUv - vec2(e.x, 0.0)).r;
+          float hR = texture2D(uHeight, vUv + vec2(e.x, 0.0)).r;
+          float hD = texture2D(uHeight, vec2(vUv.x, clamp(vUv.y - e.y, 0.001, 0.999))).r;
+          float hU = texture2D(uHeight, vec2(vUv.x, clamp(vUv.y + e.y, 0.001, 0.999))).r;
+          vec3 upRef = abs(n.y) < 0.99 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
+          vec3 t = normalize(cross(upRef, n));
+          vec3 b = cross(n, t);
+          float poleAtten = smoothstep(0.995, 0.90, abs(vLocalN.y));
+          n = normalize(n + (t * (hL - hR) + b * (hD - hU)) * 3.8 * poleAtten);
+        }
         vec3 v = normalize(cameraPosition - vWorldP);
         float ndl = dot(n, uSun);
         float m = max(0.0, ndl);
         float ndv = max(0.02, dot(n, v));
         float disk = mix(m, 2.0 * m / (m + ndv), 0.65);
         vec3 tex = texture2D(uMap, vUv).rgb;
-        vec3 fill = vec3(0.32, 0.52, 0.88) * 0.08 * (0.3 + 0.7 * ndv);
-        vec3 col = tex * (disk * 1.45 * smoothstep(-0.08, 0.08, ndl) + fill);
+        // Directional blue Earthshine illuminating the Earth-facing night side
+        vec3 toEarth = normalize(uEarthPos - vWorldP);
+        float earthLit = max(0.0, dot(normalize(vWorldN), toEarth));
+        vec3 fill = vec3(0.30, 0.54, 0.94) * (0.028 + 0.095 * earthLit) * (0.45 + 0.55 * ndv);
+        vec3 col = tex * (disk * 1.48 * smoothstep(-0.07, 0.07, ndl) + fill);
         gl_FragColor = vec4(col, uAlpha);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -1003,16 +1031,16 @@ function makeInnerPlanetDot(name, pos, radius, hex, sunDir) {
   };
 }
 
-// Real-texture orbiting major moons (NASA-3D-Resources public-domain Voyager/Galileo/Cassini/MRO maps).
+// Real-texture orbiting major moons (20 bodies: all 18 non-Earth rounded/major moons + Phobos & Deimos).
 function makeMoonSystem({ lean, moonMaps, saturnRoot, jupiterRoot, marsRoot, uranusRoot, neptuneRoot, plutoRoot }) {
   const disposables = [];
   const track = (o) => { if (o?.dispose) disposables.push(o); return o; };
-  const sphereGeo = track(new T.SphereGeometry(1, lean ? 24 : 36, lean ? 16 : 24));
-  const phobosGeo = track(makeRockGeometry(lean ? 1 : 2, 911, 5));
-  const deimosGeo = track(makeRockGeometry(lean ? 1 : 2, 977, 4));
-  const unitRingPts = new Float32Array(96 * 3);
-  for (let i = 0; i < 96; i++) {
-    const a = (i / 96) * Math.PI * 2;
+  const sphereGeo = track(new T.SphereGeometry(1, lean ? 32 : 64, lean ? 24 : 44));
+  const phobosGeo = track(makeRockGeometry(lean ? 2 : 3, 911, 5));
+  const deimosGeo = track(makeRockGeometry(lean ? 2 : 3, 977, 4));
+  const unitRingPts = new Float32Array(128 * 3);
+  for (let i = 0; i < 128; i++) {
+    const a = (i / 128) * Math.PI * 2;
     unitRingPts[i * 3] = Math.cos(a);
     unitRingPts[i * 3 + 1] = 0;
     unitRingPts[i * 3 + 2] = Math.sin(a);
@@ -1026,16 +1054,32 @@ function makeMoonSystem({ lean, moonMaps, saturnRoot, jupiterRoot, marsRoot, ura
     depthWrite: false
   }));
 
-  const makeMoonMat = (map, tintHex, lightDir, bounceHex, hazeHex = null) => track(new T.ShaderMaterial({
-    name: `Moon shader ${tintHex}`,
+  // Io primary volcanic caldera unit normals for warm night-side thermal glow
+  const ioPele = uvToSphereNormal(0.790, 0.604);
+  const ioLoki = uvToSphereNormal(0.635, 0.432);
+  const ioTvashtar = uvToSphereNormal(0.165, 0.155);
+  const ioPillan = uvToSphereNormal(0.755, 0.768);
+
+  const makeMoonMat = (map, spec) => track(new T.ShaderMaterial({
+    name: `Moon shader ${spec.id}`,
     uniforms: {
       uMap: { value: map || null },
       uHasMap: { value: map ? 1.0 : 0.0 },
-      uTint: { value: new T.Color(tintHex) },
-      uSun: { value: lightDir.clone().normalize() },
-      uBounce: { value: new T.Color(bounceHex) },
-      uHaze: { value: new T.Color(hazeHex || 0x000000) },
-      uHazeAmt: { value: hazeHex ? 0.58 : 0.0 }
+      uTexel: { value: new T.Vector2(1 / (spec.isHero ? 2048 : 1024), 1 / (spec.isHero ? 1024 : 512)) },
+      uBump: { value: spec.bump ?? 1.85 },
+      uSpec: { value: spec.spec ?? 0.0 },
+      uMode: { value: spec.id === 'io' ? 1.0 : spec.id === 'titan' ? 2.0 : spec.id === 'enceladus' ? 3.0 : 0.0 },
+      uTime: { value: 0.0 },
+      uTint: { value: new T.Color(spec.tint) },
+      uSun: { value: spec.light.clone().normalize() },
+      uPlanetPos: { value: spec.root.position.clone() },
+      uBounce: { value: new T.Color(spec.bounce) },
+      uHaze: { value: new T.Color(spec.haze || 0x000000) },
+      uHazeAmt: { value: spec.haze ? 0.64 : (spec.spec > 0.25 ? 0.08 : 0.0) },
+      uIoH1: { value: ioPele },
+      uIoH2: { value: ioLoki },
+      uIoH3: { value: ioTvashtar },
+      uIoH4: { value: ioPillan }
     },
     vertexShader: `
       varying vec2 vUv;
@@ -1054,30 +1098,113 @@ function makeMoonSystem({ lean, moonMaps, saturnRoot, jupiterRoot, marsRoot, ura
     fragmentShader: `
       uniform sampler2D uMap;
       uniform float uHasMap;
+      uniform vec2 uTexel;
+      uniform float uBump;
+      uniform float uSpec;
+      uniform float uMode;
+      uniform float uTime;
       uniform vec3 uTint;
       uniform vec3 uSun;
+      uniform vec3 uPlanetPos;
       uniform vec3 uBounce;
       uniform vec3 uHaze;
       uniform float uHazeAmt;
+      uniform vec3 uIoH1;
+      uniform vec3 uIoH2;
+      uniform vec3 uIoH3;
+      uniform vec3 uIoH4;
       varying vec2 vUv;
       varying vec3 vWorldN;
       varying vec3 vWorldP;
+      varying vec3 vLocalN;
+
+      float hash3(vec3 p) {
+        p = fract(p * 0.3183099 + vec3(0.1, 0.2, 0.3));
+        p *= 17.0;
+        return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+      }
+      float luma(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
+
       void main() {
-        vec3 n = normalize(vWorldN);
+        vec3 baseN = normalize(vWorldN);
+        vec3 n = baseN;
+        vec3 ln = normalize(vLocalN);
+        vec3 tex = uHasMap > 0.5 ? texture2D(uMap, vUv).rgb : vec3(0.72);
+        // 4-tap spherical tangent-space micro-relief bump from surface luminance (crisp crater rims at terminator)
+        if (uHasMap > 0.5 && uBump > 0.01) {
+          float hL = luma(texture2D(uMap, vUv - vec2(uTexel.x, 0.0)).rgb);
+          float hR = luma(texture2D(uMap, vUv + vec2(uTexel.x, 0.0)).rgb);
+          float hD = luma(texture2D(uMap, vec2(vUv.x, clamp(vUv.y - uTexel.y, 0.002, 0.998))).rgb);
+          float hU = luma(texture2D(uMap, vec2(vUv.x, clamp(vUv.y + uTexel.y, 0.002, 0.998))).rgb);
+          vec3 upRef = abs(baseN.y) < 0.99 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
+          vec3 t = normalize(cross(upRef, baseN));
+          vec3 b = cross(baseN, t);
+          float poleAtten = smoothstep(0.994, 0.88, abs(ln.y));
+          // Subtle fine regolith grain so ultra-close-ups stay tactile without extra textures
+          float grain = (hash3(floor(ln * 520.0)) - 0.5) * 0.018 * uBump;
+          n = normalize(baseN + (t * ((hL - hR) * uBump + grain) + b * ((hD - hU) * uBump - grain)) * poleAtten);
+        }
         vec3 v = normalize(cameraPosition - vWorldP);
         float ndl = dot(n, uSun);
+        float ndlBase = dot(baseN, uSun);
         float m = max(0.0, ndl);
         float ndv = max(0.02, dot(n, v));
-        // Lommel-Seeliger regolith shading (realistic crisp lunar limb & terminator)
-        float disk = mix(m, 2.0 * m / (m + ndv), 0.62);
-        vec3 tex = uHasMap > 0.5 ? texture2D(uMap, vUv).rgb : vec3(1.0);
+        // Lommel-Seeliger regolith shading blended toward Lambertian on hazy/icy worlds
+        float lsMix = uMode > 1.5 && uMode < 2.5 ? 0.18 : (uSpec > 0.2 ? 0.42 : 0.64);
+        float disk = mix(m, 2.0 * m / (m + ndv), lsMix);
+        float termWrap = uMode > 1.5 && uMode < 2.5 ? smoothstep(-0.22, 0.18, ndlBase) : smoothstep(-0.08, 0.08, ndlBase);
         vec3 albedo = tex * uTint;
-        vec3 fill = uBounce * (0.065 + 0.055 * ndv);
-        vec3 col = albedo * (disk * 1.48 * smoothstep(-0.10, 0.08, ndl) + fill);
-        if (uHazeAmt > 0.01) {
-          float fres = pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 2.8);
-          col += uHaze * fres * (0.20 + 0.80 * smoothstep(-0.20, 0.35, ndl)) * uHazeAmt;
+
+        // Directional host-planet shine illuminating the planet-facing hemisphere (e.g. Jupiter-shine on Io/Europa)
+        vec3 toHost = normalize(uPlanetPos - vWorldP);
+        float hostLit = max(0.0, dot(baseN, toHost));
+        vec3 fill = uBounce * (0.024 + 0.095 * hostLit) * (0.45 + 0.55 * ndv);
+        vec3 col = albedo * (disk * 1.48 * termWrap + fill);
+
+        // Crisp grazing specular sheen on icy crusts (Europa, Enceladus, Triton, Mimas, etc.)
+        if (uSpec > 0.01) {
+          vec3 h = normalize(uSun + v);
+          float sp = pow(max(0.0, dot(n, h)), 28.0) * smoothstep(-0.04, 0.20, ndl) * uSpec;
+          float lumMask = smoothstep(0.18, 0.72, luma(tex));
+          col += vec3(0.92, 0.96, 1.0) * sp * (0.35 + 0.65 * lumMask);
         }
+
+        // Io: pixel-aligned incandescent night-side lava calderas + Pele/Loki/Tvashtar/Pillan thermal hotspots
+        if (uMode > 0.5 && uMode < 1.5) {
+          float night = smoothstep(0.14, -0.26, ndlBase);
+          float lum = luma(tex);
+          float caldera = smoothstep(0.088, 0.024, lum) * smoothstep(0.95, 0.78, abs(ln.y));
+          float flick = 0.72 + 0.28 * sin(uTime * 2.1 + ln.x * 19.0 + ln.z * 23.0);
+          float h1 = exp(-pow(distance(ln, uIoH1) / 0.036, 2.0)) * 1.25;
+          float h2 = exp(-pow(distance(ln, uIoH2) / 0.046, 2.0)) * 1.55; // Loki Patera lava lake
+          float h3 = exp(-pow(distance(ln, uIoH3) / 0.040, 2.0)) * 1.35;
+          float h4 = exp(-pow(distance(ln, uIoH4) / 0.034, 2.0)) * 1.05;
+          float hot = clamp(caldera * 0.95 + h1 + h2 + h3 + h4, 0.0, 2.2) * flick;
+          vec3 lavaCol = mix(vec3(1.0, 0.26, 0.04), vec3(1.0, 0.78, 0.24), clamp(hot * 0.65, 0.0, 1.0));
+          col += lavaCol * hot * (0.09 + 0.92 * night) * 0.88;
+        }
+
+        // Titan: dense golden smog + iconic Cassini detached pale-blue high-altitude nitrogen haze rim
+        if (uMode > 1.5 && uMode < 2.5) {
+          float ndvB = clamp(dot(baseN, v), 0.0, 1.0);
+          float sunSide = 0.16 + 0.84 * smoothstep(-0.28, 0.36, ndlBase);
+          float goldRim = pow(1.0 - ndvB, 2.6) * sunSide * 0.72;
+          float blueDetached = pow(1.0 - ndvB, 9.5) * sunSide * 0.92;
+          col += vec3(0.96, 0.64, 0.24) * goldRim + vec3(0.46, 0.78, 1.0) * blueDetached;
+        } else if (uHazeAmt > 0.01) {
+          float fres = pow(1.0 - clamp(dot(baseN, v), 0.0, 1.0), 3.4);
+          vec3 rimCol = uHazeAmt > 0.2 ? uHaze : vec3(0.76, 0.88, 1.0);
+          col += rimCol * fres * (0.14 + 0.86 * smoothstep(-0.18, 0.35, ndlBase)) * uHazeAmt;
+        }
+
+        // Enceladus: crisp icy glint along south-polar tiger-stripe fissures
+        if (uMode > 2.5 && ln.y < -0.70) {
+          float south = smoothstep(-0.70, -0.92, ln.y);
+          float stripe = smoothstep(0.02, 0.14, tex.b - tex.r * 0.88);
+          float pulse = 0.78 + 0.22 * sin(uTime * 1.4 + ln.x * 16.0);
+          col += vec3(0.32, 0.74, 1.0) * south * stripe * pulse * (0.18 + 0.32 * smoothstep(-0.20, 0.30, ndlBase));
+        }
+
         gl_FragColor = vec4(col, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -1088,25 +1215,31 @@ function makeMoonSystem({ lean, moonMaps, saturnRoot, jupiterRoot, marsRoot, ura
   // Parent-local radii (parent planet radius = 1.0) preserving true physical relative ordering per system.
   const specs = [
     // Mars (irregular captured/impact triaxial bodies)
-    { id: 'phobos', name: 'Phobos', parent: 'Mars', parentKey: 'mars', root: marsRoot, parentScale: MARS_SCALE, orbitR: 1.56, r: 0.14, scale: [1.22, 0.96, 0.84], speed: 0.11, phase: 2.35, incl: 0.04, tint: '#d4c6b8', light: _marsLight, bounce: '#8c4c34', geo: phobosGeo },
-    { id: 'deimos', name: 'Deimos', parent: 'Mars', parentKey: 'mars', root: marsRoot, parentScale: MARS_SCALE, orbitR: 2.25, r: 0.095, scale: [1.18, 0.94, 0.86], speed: 0.055, phase: 0.55, incl: -0.05, tint: '#cec4b8', light: _marsLight, bounce: '#8c4c34', geo: deimosGeo },
+    { id: 'phobos',    name: 'Phobos',    parent: 'Mars',    parentKey: 'mars',    root: marsRoot,    parentScale: MARS_SCALE,    orbitR: 1.56, r: 0.14,  scale: [1.22, 0.96, 0.84], speed: 0.090, phase: 2.35, incl: 0.04,  tint: '#ddd0c2', light: _marsLight,    bounce: '#8c4c34', geo: phobosGeo, bump: 1.65, spec: 0.0, isHero: true },
+    { id: 'deimos',    name: 'Deimos',    parent: 'Mars',    parentKey: 'mars',    root: marsRoot,    parentScale: MARS_SCALE,    orbitR: 2.25, r: 0.095, scale: [1.18, 0.94, 0.86], speed: 0.048, phase: 0.55, incl: -0.05, tint: '#d6ccc0', light: _marsLight,    bounce: '#8c4c34', geo: deimosGeo, bump: 1.35, spec: 0.0, isHero: false },
     // Jupiter (4 Galilean moons: Ganymede > Callisto > Io > Europa)
-    { id: 'io',       name: 'Io',       parent: 'Jupiter', parentKey: 'jupiter', root: jupiterRoot, parentScale: JUPITER_SCALE, orbitR: 1.48, r: 0.068, speed: 0.075, phase: 2.65, incl: 0.01,  tint: '#fff6d8', light: _jupiterLight, bounce: '#9a7a5c' },
-    { id: 'europa',   name: 'Europa',   parent: 'Jupiter', parentKey: 'jupiter', root: jupiterRoot, parentScale: JUPITER_SCALE, orbitR: 1.82, r: 0.060, speed: 0.048, phase: 0.38, incl: -0.02, tint: '#f4f0e8', light: _jupiterLight, bounce: '#9a7a5c' },
-    { id: 'ganymede', name: 'Ganymede', parent: 'Jupiter', parentKey: 'jupiter', root: jupiterRoot, parentScale: JUPITER_SCALE, orbitR: 2.26, r: 0.092, speed: 0.030, phase: 3.65, incl: 0.015, tint: '#ebe4da', light: _jupiterLight, bounce: '#9a7a5c' },
-    { id: 'callisto', name: 'Callisto', parent: 'Jupiter', parentKey: 'jupiter', root: jupiterRoot, parentScale: JUPITER_SCALE, orbitR: 2.82, r: 0.084, speed: 0.018, phase: 5.75, incl: -0.01, tint: '#dfd8d0', light: _jupiterLight, bounce: '#9a7a5c' },
-    // Saturn (outside Cassini rings r ~ 2.32; Titan wrapped in golden nitrogen-methane haze)
-    { id: 'enceladus', name: 'Enceladus', parent: 'Saturn', parentKey: 'saturn', root: saturnRoot, parentScale: SATURN_SCALE, orbitR: 2.62, r: 0.052, speed: 0.068, phase: 0.52, incl: 0.01,  tint: '#f8fbff', light: _saturnLight, bounce: '#a89268' },
-    { id: 'dione',     name: 'Dione',     parent: 'Saturn', parentKey: 'saturn', root: saturnRoot, parentScale: SATURN_SCALE, orbitR: 2.94, r: 0.058, speed: 0.046, phase: 2.45, incl: -0.01, tint: '#eceae4', light: _saturnLight, bounce: '#a89268' },
-    { id: 'rhea',      name: 'Rhea',      parent: 'Saturn', parentKey: 'saturn', root: saturnRoot, parentScale: SATURN_SCALE, orbitR: 3.34, r: 0.068, speed: 0.030, phase: 4.10, incl: 0.015, tint: '#e8e4dc', light: _saturnLight, bounce: '#a89268' },
-    { id: 'titan',     name: 'Titan',     parent: 'Saturn', parentKey: 'saturn', root: saturnRoot, parentScale: SATURN_SCALE, orbitR: 3.85, r: 0.106, speed: 0.018, phase: 5.55, incl: -0.02, tint: '#f6c878', light: _saturnLight, bounce: '#a89268', haze: '#f0a642' },
-    // Uranus (mounted inside 97.8-deg tilted uranus.root, outside epsilon ring r ~ 2.04)
-    { id: 'miranda', name: 'Miranda', parent: 'Uranus', parentKey: 'uranus', root: uranusRoot, parentScale: URANUS_SCALE, orbitR: 2.32, r: 0.062, speed: 0.062, phase: 1.4,  incl: 0.06,  tint: '#e6e8ec', light: _uranusLight, bounce: '#528c96' },
-    { id: 'titania', name: 'Titania', parent: 'Uranus', parentKey: 'uranus', root: uranusRoot, parentScale: URANUS_SCALE, orbitR: 2.84, r: 0.088, speed: 0.032, phase: 4.25, incl: -0.02, tint: '#e4e0dc', light: _uranusLight, bounce: '#528c96' },
+    { id: 'io',        name: 'Io',        parent: 'Jupiter', parentKey: 'jupiter', root: jupiterRoot, parentScale: JUPITER_SCALE, orbitR: 1.48, r: 0.068, speed: 0.052, phase: 2.65, incl: 0.01,  tint: '#fff8e2', light: _jupiterLight, bounce: '#b88e64', bump: 1.25, spec: 0.04, isHero: true },
+    { id: 'europa',    name: 'Europa',    parent: 'Jupiter', parentKey: 'jupiter', root: jupiterRoot, parentScale: JUPITER_SCALE, orbitR: 1.82, r: 0.060, speed: 0.036, phase: 0.38, incl: -0.02, tint: '#f8f4ec', light: _jupiterLight, bounce: '#b88e64', bump: 1.15, spec: 0.38, isHero: true },
+    { id: 'ganymede',  name: 'Ganymede',  parent: 'Jupiter', parentKey: 'jupiter', root: jupiterRoot, parentScale: JUPITER_SCALE, orbitR: 2.26, r: 0.092, speed: 0.024, phase: 3.65, incl: 0.015, tint: '#f0eae0', light: _jupiterLight, bounce: '#b88e64', bump: 1.30, spec: 0.14, isHero: true },
+    { id: 'callisto',  name: 'Callisto',  parent: 'Jupiter', parentKey: 'jupiter', root: jupiterRoot, parentScale: JUPITER_SCALE, orbitR: 2.82, r: 0.084, speed: 0.015, phase: 5.75, incl: -0.01, tint: '#ebe3da', light: _jupiterLight, bounce: '#b88e64', bump: 1.45, spec: 0.08, isHero: true },
+    // Saturn (all 7 major rounded moons, clearing Cassini F-ring r ~ 2.32; Enceladus peaks E-ring r ~ 2.68)
+    { id: 'mimas',     name: 'Mimas',     parent: 'Saturn',  parentKey: 'saturn',  root: saturnRoot,  parentScale: SATURN_SCALE,  orbitR: 2.44, r: 0.036, speed: 0.062, phase: 1.85, incl: 0.026, tint: '#f0eee8', light: _saturnLight,  bounce: '#c2a876', bump: 1.25, spec: 0.22, isHero: true },
+    { id: 'enceladus', name: 'Enceladus', parent: 'Saturn',  parentKey: 'saturn',  root: saturnRoot,  parentScale: SATURN_SCALE,  orbitR: 2.68, r: 0.044, speed: 0.048, phase: 0.52, incl: 0.008, tint: '#f8fcff', light: _saturnLight,  bounce: '#c2a876', bump: 1.10, spec: 0.48, isHero: true },
+    { id: 'tethys',    name: 'Tethys',    parent: 'Saturn',  parentKey: 'saturn',  root: saturnRoot,  parentScale: SATURN_SCALE,  orbitR: 2.94, r: 0.054, speed: 0.038, phase: 3.15, incl: 0.018, tint: '#f2f0ec', light: _saturnLight,  bounce: '#c2a876', bump: 1.20, spec: 0.26, isHero: true },
+    { id: 'dione',     name: 'Dione',     parent: 'Saturn',  parentKey: 'saturn',  root: saturnRoot,  parentScale: SATURN_SCALE,  orbitR: 3.24, r: 0.056, speed: 0.030, phase: 4.90, incl: -0.01, tint: '#f0eee8', light: _saturnLight,  bounce: '#c2a876', bump: 1.20, spec: 0.24, isHero: true },
+    { id: 'rhea',      name: 'Rhea',      parent: 'Saturn',  parentKey: 'saturn',  root: saturnRoot,  parentScale: SATURN_SCALE,  orbitR: 3.62, r: 0.066, speed: 0.022, phase: 2.15, incl: 0.014, tint: '#edeae4', light: _saturnLight,  bounce: '#c2a876', bump: 1.20, spec: 0.22, isHero: true },
+    { id: 'titan',     name: 'Titan',     parent: 'Saturn',  parentKey: 'saturn',  root: saturnRoot,  parentScale: SATURN_SCALE,  orbitR: 4.18, r: 0.106, speed: 0.014, phase: 5.55, incl: -0.02, tint: '#ffdf9c', light: _saturnLight,  bounce: '#c2a876', bump: 0.0,  spec: 0.0,  haze: '#f0a642', isHero: true },
+    { id: 'iapetus',   name: 'Iapetus',   parent: 'Saturn',  parentKey: 'saturn',  root: saturnRoot,  parentScale: SATURN_SCALE,  orbitR: 4.92, r: 0.064, speed: 0.008, phase: 2.85, incl: 0.268, tint: '#f2eee6', light: _saturnLight,  bounce: '#c2a876', bump: 1.15, spec: 0.14, isHero: true },
+    // Uranus (all 5 major rounded moons, inside 97.8-deg tilted uranus.root, clearing epsilon ring r ~ 2.04)
+    { id: 'miranda',   name: 'Miranda',   parent: 'Uranus',  parentKey: 'uranus',  root: uranusRoot,  parentScale: URANUS_SCALE,  orbitR: 2.28, r: 0.048, speed: 0.056, phase: 1.40, incl: 0.072, tint: '#eaecf0', light: _uranusLight,  bounce: '#5ca0ac', bump: 1.25, spec: 0.20, isHero: false },
+    { id: 'ariel',     name: 'Ariel',     parent: 'Uranus',  parentKey: 'uranus',  root: uranusRoot,  parentScale: URANUS_SCALE,  orbitR: 2.58, r: 0.066, speed: 0.042, phase: 3.25, incl: 0.010, tint: '#eef0f2', light: _uranusLight,  bounce: '#5ca0ac', bump: 1.20, spec: 0.24, isHero: false },
+    { id: 'umbriel',   name: 'Umbriel',   parent: 'Uranus',  parentKey: 'uranus',  root: uranusRoot,  parentScale: URANUS_SCALE,  orbitR: 2.94, r: 0.064, speed: 0.030, phase: 5.10, incl: -0.01, tint: '#d4d6dc', light: _uranusLight,  bounce: '#5ca0ac', bump: 1.15, spec: 0.08, isHero: false },
+    { id: 'titania',   name: 'Titania',   parent: 'Uranus',  parentKey: 'uranus',  root: uranusRoot,  parentScale: URANUS_SCALE,  orbitR: 3.38, r: 0.084, speed: 0.020, phase: 0.85, incl: -0.015, tint: '#eae6e2', light: _uranusLight, bounce: '#5ca0ac', bump: 1.20, spec: 0.16, isHero: false },
+    { id: 'oberon',    name: 'Oberon',    parent: 'Uranus',  parentKey: 'uranus',  root: uranusRoot,  parentScale: URANUS_SCALE,  orbitR: 3.88, r: 0.080, speed: 0.013, phase: 2.60, incl: 0.010, tint: '#e4ddd8', light: _uranusLight,  bounce: '#5ca0ac', bump: 1.20, spec: 0.14, isHero: false },
     // Neptune (Triton orbits retrograde and strongly inclined)
-    { id: 'triton',  name: 'Triton',  parent: 'Neptune', parentKey: 'neptune', root: neptuneRoot, parentScale: NEPTUNE_SCALE, orbitR: 2.22, r: 0.102, speed: -0.042, phase: 0.95, incl: 0.40, tint: '#f0e2dc', light: _neptuneLight, bounce: '#3c68b8' },
+    { id: 'triton',    name: 'Triton',    parent: 'Neptune', parentKey: 'neptune', root: neptuneRoot, parentScale: NEPTUNE_SCALE, orbitR: 2.22, r: 0.102, speed: -0.036, phase: 0.95, incl: 0.40, tint: '#f4e8e2', light: _neptuneLight, bounce: '#4678d0', bump: 1.10, spec: 0.30, isHero: true },
     // Pluto-Charon binary dwarf-planet pair (Charon is ~half Pluto's radius, tidally locked)
-    { id: 'charon',  name: 'Charon',  parent: 'Pluto',   parentKey: 'pluto',   root: plutoRoot,   parentScale: PLUTO_SCALE,   orbitR: 3.10, r: 0.51,  speed: 0.055,  phase: 0.45, incl: 0.12, tint: '#d8d2cc', light: _plutoLight,   bounce: '#8a6c58' }
+    { id: 'charon',    name: 'Charon',    parent: 'Pluto',   parentKey: 'pluto',   root: plutoRoot,   parentScale: PLUTO_SCALE,   orbitR: 3.10, r: 0.51,  speed: 0.044, phase: 0.45, incl: 0.12,  tint: '#e4ded8', light: _plutoLight,   bounce: '#9a7a64', bump: 1.20, spec: 0.14, isHero: true }
   ];
 
   const entries = [];
@@ -1119,7 +1252,7 @@ function makeMoonSystem({ lean, moonMaps, saturnRoot, jupiterRoot, marsRoot, ura
     line.renderOrder = -2;
     plane.add(line);
 
-    const mat = makeMoonMat(moonMaps[s.id], s.tint, s.light, s.bounce, s.haze);
+    const mat = makeMoonMat(moonMaps[s.id], s);
     const mesh = new T.Mesh(s.geo || sphereGeo, mat);
     mesh.name = s.name;
     if (s.scale) mesh.scale.set(s.r * s.scale[0], s.r * s.scale[1], s.r * s.scale[2]);
@@ -1127,37 +1260,71 @@ function makeMoonSystem({ lean, moonMaps, saturnRoot, jupiterRoot, marsRoot, ura
     plane.add(mesh);
 
     if (s.haze) {
-      const hGeo = track(new T.SphereGeometry(1.12, 24, 16));
-      const hMat = track(new T.MeshBasicMaterial({
-        color: 0xf4ae4a,
-        transparent: true,
-        opacity: 0.16,
-        side: T.BackSide,
-        depthWrite: false,
-        blending: T.AdditiveBlending
+      // Smooth Fresnel golden-amber haze + iconic Cassini detached pale-blue upper nitrogen haze ring (zero hard edge!)
+      const hGeo = track(new T.SphereGeometry(1.16, 48, 32));
+      const hMat = track(new T.ShaderMaterial({
+        name: 'Titan layered haze',
+        transparent: true, depthWrite: false, blending: T.AdditiveBlending, side: T.BackSide,
+        uniforms: { uSun: { value: s.light.clone().normalize() } },
+        vertexShader: `
+          varying vec3 vN; varying vec3 vV;
+          void main() {
+            vec4 wp = modelMatrix * vec4(position, 1.0);
+            vN = normalize(mat3(modelMatrix) * normal);
+            vV = normalize(cameraPosition - wp.xyz);
+            gl_Position = projectionMatrix * viewMatrix * wp;
+          }
+        `,
+        fragmentShader: `
+          uniform vec3 uSun;
+          varying vec3 vN; varying vec3 vV;
+          void main() {
+            float ndv = clamp(dot(-vN, vV), 0.0, 1.0);
+            // Solid Titan limb sits at sin(theta) = 1.0 / 1.16 -> ndv ~ 0.506
+            float t = clamp(ndv / 0.506, 0.0, 1.0);
+            float gold = pow(t, 4.2) * 0.62;
+            float blue = exp(-pow((t - 0.64) / 0.12, 2.0)) * 0.34;
+            float lit = 0.14 + 0.86 * smoothstep(-0.28, 0.38, dot(vN, uSun));
+            vec3 col = vec3(0.96, 0.64, 0.24) * gold + vec3(0.46, 0.82, 1.0) * blue;
+            float a = (gold + blue) * lit;
+            gl_FragColor = vec4(col * lit, a);
+            #include <tonemapping_fragment>
+            #include <colorspace_fragment>
+          }
+        `
       }));
-      mesh.add(new T.Mesh(hGeo, hMat));
+      const hMesh = new T.Mesh(hGeo, hMat);
+      hMesh.renderOrder = 3;
+      mesh.add(hMesh);
     }
+
+    const plumes = makePlumeSystem(s.id, lean, track);
+    if (plumes) mesh.add(plumes.group);
 
     // Initialize exact orbital position immediately so cross-domain jumps before first update() never land at (0,0,0)
     const ang0 = s.phase || 0;
     mesh.position.set(Math.cos(ang0) * s.orbitR, 0, Math.sin(ang0) * s.orbitR);
     mesh.rotation.y = -ang0 + Math.PI * 0.5;
     s.root.add(plane);
-    entries.push({ ...s, plane, line, mesh });
+    entries.push({ ...s, plane, line, mesh, mat, plumes });
   }
 
   return {
     entries,
     orbitMat,
-    update(time, isFree) {
+    update(orbitTime, fxTime, isFree) {
       orbitMat.opacity = isFree ? 0.135 : 0.045;
       for (const m of entries) {
         if (!m.root.visible) continue;
-        const ang = m.phase + time * m.speed;
+        const ang = m.phase + orbitTime * m.speed;
         m.mesh.position.set(Math.cos(ang) * m.orbitR, 0, Math.sin(ang) * m.orbitR);
         // Tidally locked face toward parent planet
         m.mesh.rotation.y = -ang + Math.PI * 0.5;
+        if (m.mat?.uniforms?.uTime) m.mat.uniforms.uTime.value = fxTime;
+        if (m.plumes) {
+          m.plumes.group.visible = isFree;
+          if (isFree) m.plumes.update(fxTime);
+        }
       }
     },
     dispose() {
@@ -1182,6 +1349,7 @@ function makeGeekMissions({ assetRoot, scene }) {
     { id: 'jwst',    name: 'James Webb (JWST)',  sub: 'Sun-Earth L2 · Gaia pair',    file: 'jwst.glb',    pos: [EARTH_DOT_POS.x + 5.4, 2.0, EARTH_DOT_POS.z + 6.8], size: 1.05, spinY: 0.03, maxVis: 18, pinDist: 44 },
     { id: 'roman',   name: 'Nancy Grace Roman',  sub: 'Sun-Earth L2 · wide-field IR', file: 'roman.glb',  pos: [EARTH_DOT_POS.x + 7.2, 0.9, EARTH_DOT_POS.z + 8.6], size: 0.92, spinY: 0.03, maxVis: 18, pinDist: 48 },
     { id: 'bennu',   name: '101955 Bennu',       sub: 'OSIRIS-REx asteroid',         file: 'bennu.glb',   pos: [-16.0, 4.2, 106.0], size: 2.4, spinY: 0.14, maxVis: 80, pinDist: 115 },
+    { id: 'rosetta', name: 'ESA Rosetta',        sub: 'Comet 67P · 2014-2016',       file: 'rosetta.glb', center: COMET67P_POS, orbitR: 2.95,               speed: 0.055, phase: 0.55, incl: 0.42, size: 1.05, spinY: 0.04, maxVis: 85,  pinDist: 145 },
     { id: 'juno',    name: 'Juno',               sub: 'Jupiter polar orbiter',       file: 'juno.glb',    center: JUPITER_POS,   orbitR: 20.4,              speed: 0.062, phase: 1.45, incl: 1.36, size: 1.95, spinY: 0.09, maxVis: 78,  pinDist: 140 },
     { id: 'cassini', name: 'Cassini-Huygens',    sub: 'Saturn · 1997-2017',          file: 'cassini.glb', center: SATURN_POS,    orbitR: 32.5,              speed: 0.048, phase: 3.65, incl: 0.58, size: 1.80, spinY: 0.04, maxVis: 95,  pinDist: 170 },
     { id: 'voyager', name: 'Voyager 1',          sub: 'Interstellar · >165 AU',      file: 'voyager.glb', pos: [-72.0, 24.0, 3995.0], size: 3.4, spinY: 0.025, maxVis: 220, pinDist: 4800 }
@@ -1608,33 +1776,41 @@ export async function createSolarScene({ lean = false, lens = null, load, maxAni
 
   const [
     jupiterMap, marsMapRaw, saturnMap, uranusMapRaw, neptuneMapRaw, venusMap, mercuryMap,
-    rockColor, earthDayMap, earthCloudMap, moonMap, earthNightMap, earthWaterMap
+    rockColor, earthDayMap, earthCloudMap, moonMap, moonHeightMap, earthNightMap, earthWaterMap
   ] = await Promise.all([
-    load(pRoot + 'jupiter-4k.webp', true, lean ? 1024 : 2048, { globe: true, anisotropy: aniso })
+    load(pRoot + 'jupiter-4k.webp', true, lean ? 1024 : 4096, { globe: true, anisotropy: aniso })
       .catch(() => load('space/jupiter.webp', true, lean ? 1024 : 2048, { globe: true, anisotropy: aniso })),
-    load(pRoot + 'mars-4k.webp', true, lean ? 1024 : 2048, { globe: true, anisotropy: aniso }).catch(() => null),
-    load(pRoot + 'saturn-2k.webp', true, lean ? 1024 : 2048, { globe: true, anisotropy: aniso }).catch(() => null),
-    load(pRoot + 'uranus-2k.webp', true, lean ? 1024 : 2048, { globe: true, anisotropy: aniso }).catch(() => null),
-    load(pRoot + 'neptune-2k.webp', true, lean ? 1024 : 2048, { globe: true, anisotropy: aniso }).catch(() => null),
-    load(pRoot + 'venus-2k.webp', true, lean ? 1024 : 2048, { globe: true, anisotropy: aniso }).catch(() => null),
+    load(pRoot + 'mars-4k.webp', true, lean ? 1024 : 4096, { globe: true, anisotropy: aniso }).catch(() => null),
+    load(pRoot + 'saturn-4k.webp', true, lean ? 1024 : 2048, { globe: true, anisotropy: aniso }).catch(() => null),
+    load(pRoot + 'uranus-2k.webp', true, lean ? 512 : 1024, { globe: true, anisotropy: aniso }).catch(() => null),
+    load(pRoot + 'neptune-2k.webp', true, lean ? 512 : 1024, { globe: true, anisotropy: aniso }).catch(() => null),
+    load(pRoot + 'venus-4k.webp', true, lean ? 1024 : 2048, { globe: true, anisotropy: aniso }).catch(() => null),
     load(pRoot + 'mercury-2k.webp', true, lean ? 1024 : 2048, { globe: true, anisotropy: aniso }).catch(() => null),
     load(SITE.matRoot + 'acg_granite001a-color.webp', true, 512, { tiled: true, anisotropy: Math.min(4, maxAniso) }).catch(() => null),
     load(lean ? 'space/earth-day-2k.webp' : 'space/earth-day.webp', true, lean ? 2048 : 4096, { globe: true, anisotropy: aniso })
       .catch(() => load('space/earth-day-2k.webp', true, 2048, { globe: true, anisotropy: aniso })),
     load('space/earth-clouds.webp', false, lean ? 1024 : 2048, { globe: true, anisotropy: aniso }),
     load('space/moon.webp', true, lean ? 1024 : 2048, { globe: true, anisotropy: aniso }),
+    load('space/moon-height.webp', false, lean ? 1024 : 2048, { globe: true, anisotropy: Math.min(4, aniso) }).catch(() => null),
     load('space/earth-night.webp', true, lean ? 1024 : 2048, { globe: true, anisotropy: aniso }).catch(() => null),
     load('space/earth-water.webp', false, lean ? 512 : 1024, { globe: true, anisotropy: Math.min(4, aniso) }).catch(() => null)
   ]);
 
-  // Stream Pluto now (used to construct Giant) and stream the 14 smaller moon textures lazily after
-  // scene creation so createSolarScene resolves fast without stalling Act 1 on 14 parallel decodes.
+  // Stream Pluto now (used to construct Giant) and stream the 20 orbiting moon textures lazily after
+  // scene creation so createSolarScene resolves fast without stalling Act 1 on parallel decodes.
   const mRoot = pRoot + 'moons/';
-  const moonIds = ['io', 'europa', 'ganymede', 'callisto', 'titan', 'enceladus', 'rhea', 'dione', 'phobos', 'deimos', 'titania', 'miranda', 'triton', 'charon'];
-  const heroMoons = new Set(['io', 'europa', 'ganymede', 'callisto', 'titan', 'enceladus']);
+  const moonIds = [
+    'io', 'europa', 'enceladus', 'titan', 'mimas', 'iapetus', 'ganymede', 'callisto',
+    'triton', 'charon', 'tethys', 'dione', 'rhea', 'phobos', 'deimos',
+    'miranda', 'ariel', 'umbriel', 'titania', 'oberon'
+  ];
+  const heroMoons = new Set([
+    'io', 'europa', 'ganymede', 'callisto', 'enceladus', 'mimas', 'iapetus', 'triton'
+  ]);
   const moonMaps = {};
+  const moonLoading = new Map();
   let solarDisposed = false;
-  moonMaps.pluto = wrapEqui(await load(mRoot + 'pluto.webp', true, lean ? 256 : 512, { globe: true, anisotropy: Math.min(4, aniso) }).catch(() => null));
+  moonMaps.pluto = wrapEqui(await load(mRoot + 'pluto.webp', true, lean ? 512 : 2048, { globe: true, anisotropy: aniso }).catch(() => null));
 
   wrapEqui(jupiterMap);
   wrapEqui(saturnMap);
@@ -1698,7 +1874,7 @@ export async function createSolarScene({ lean = false, lens = null, load, maxAni
   const plutoObj = pluto.root || pluto.mesh;
   plutoObj.position.copy(PLUTO_POS);
   plutoObj.scale.setScalar(PLUTO_SCALE);
-  plutoObj.rotation.set(0.18, 0.85, -0.15);
+  plutoObj.rotation.set(0.28, -2.05, -0.14);
   plutoObj.visible = false;
   if (pluto.shell) pluto.shell.material.name = 'Pluto surface';
 
@@ -1708,8 +1884,8 @@ export async function createSolarScene({ lean = false, lens = null, load, maxAni
   uranus.root.add(uranusRings.mesh);
   uranus.root.position.copy(URANUS_POS);
   uranus.root.scale.setScalar(URANUS_SCALE);
-  // Real 97.8-degree axial tilt so its whisper-thin rings stand nearly vertical.
-  uranus.root.rotation.set(0.22, 0.30, 1.707);
+  // Real 97.8-degree axial tilt (1986 Voyager 2 southern-summer solstice so all 5 imaged southern moon hemispheres face the Sun!).
+  uranus.root.rotation.set(0.22, 0.30, -1.707);
 
   const saturn = new Giant({ map: saturnMap, rings: true, flatten: 0.902, lean });
   saturn.shell.material.name = 'Saturn atmosphere';
@@ -1733,7 +1909,7 @@ export async function createSolarScene({ lean = false, lens = null, load, maxAni
   mars.root.rotation.set(0.46, 1.05, -0.34);
 
   const belt = makeAsteroidBelt(lean, rockColor);
-  const distantEarth = makeDistantEarthMoon(lean, earthDayMap, earthCloudMap, moonMap, earthNightMap, earthWaterMap);
+  const distantEarth = makeDistantEarthMoon(lean, earthDayMap, earthCloudMap, moonMap, earthNightMap, earthWaterMap, moonHeightMap);
   const venus = venusMap
     ? new Giant({ map: venusMap, flatten: 0.999, haze: 0xf4dfb4, lean })
     : makeInnerPlanetDot('Venus', VENUS_POS, 1.0, '#f0d8a8', _venusLight);
@@ -1759,22 +1935,106 @@ export async function createSolarScene({ lean = false, lens = null, load, maxAni
     neptuneRoot: neptune.root,
     plutoRoot: plutoObj
   });
-  // Gently stream the 14 moon textures in the background (1 at a time) so they never spike documentary frames.
+  const extraDisposables = [];
+  const trackExtra = (o) => { if (o?.dispose) extraDisposables.push(o); return o; };
+  const planetExtras = makePlanetExtras({ lean, jupiter, saturn, plutoObj, neptune, uranus, track: trackExtra });
+  const ioEntry = moons.entries.find(e => e.id === 'io');
+
+  // 1 Ceres (dwarf planet in the main asteroid belt, NASA Dawn HAMO mosaic with Occator bright salt spots)
+  const ceresLight = new T.Vector3().subVectors(SUN_POS, CERES_POS).add(new T.Vector3(-40, 26, 40)).normalize();
+  const ceresGeo = trackExtra(new T.SphereGeometry(1.0, lean ? 28 : 48, lean ? 20 : 32));
+  const ceresMat = trackExtra(new T.ShaderMaterial({
+    name: '1 Ceres Dawn shader',
+    uniforms: { uMap: { value: null }, uHasMap: { value: 0.0 }, uSun: { value: ceresLight } },
+    vertexShader: `
+      varying vec2 vUv; varying vec3 vWN; varying vec3 vWP;
+      void main() { vUv = uv; vec4 wp = modelMatrix * vec4(position, 1.0); vWP = wp.xyz; vWN = normalize(mat3(modelMatrix) * normal); gl_Position = projectionMatrix * viewMatrix * wp; }
+    `,
+    fragmentShader: `
+      uniform sampler2D uMap; uniform float uHasMap; uniform vec3 uSun;
+      varying vec2 vUv; varying vec3 vWN; varying vec3 vWP;
+      void main() {
+        vec3 n = normalize(vWN); vec3 v = normalize(cameraPosition - vWP);
+        if (uHasMap > 0.5) {
+          vec2 e = vec2(1.0/1024.0, 1.0/512.0);
+          float hL = texture2D(uMap, vUv - vec2(e.x,0.0)).r, hR = texture2D(uMap, vUv + vec2(e.x,0.0)).r;
+          float hD = texture2D(uMap, vec2(vUv.x, clamp(vUv.y-e.y,0.002,0.998))).r, hU = texture2D(uMap, vec2(vUv.x, clamp(vUv.y+e.y,0.002,0.998))).r;
+          vec3 t = normalize(cross(abs(n.y)<0.99?vec3(0,1,0):vec3(1,0,0), n)); vec3 b = cross(n, t);
+          n = normalize(n + (t*(hL-hR) + b*(hD-hU)) * 1.15);
+        }
+        float ndl = dot(n, uSun); float m = max(0.0, ndl); float ndv = max(0.02, dot(n, v));
+        float disk = mix(m, 2.0*m/(m+ndv), 0.65);
+        vec3 tex = uHasMap > 0.5 ? texture2D(uMap, vUv).rgb : vec3(0.45);
+        gl_FragColor = vec4(tex * (disk * 1.48 * smoothstep(-0.08, 0.08, ndl) + 0.055), 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }
+    `
+  }));
+  const ceresMesh = new T.Mesh(ceresGeo, ceresMat);
+  ceresMesh.name = '1 Ceres';
+  ceresMesh.position.copy(CERES_POS);
+  ceresMesh.scale.setScalar(CERES_SCALE);
+  ceresMesh.rotation.y = -1.94;
+  ceresMesh.visible = false;
+  scene.add(ceresMesh);
+
+  // Comet 67P/Churyumov-Gerasimenko (dual-tail: straight blue ion tail + curved golden dust tail)
+  const comet67p = makeComet67P({ pos: COMET67P_POS, sunPos: SUN_POS, scale: COMET67P_SCALE, lean, track: trackExtra, makeRockGeo: makeRockGeometry });
+  comet67p.root.visible = false;
+  scene.add(comet67p.root);
+
+  // Comet 1P/Halley (elongated Giotto dark nucleus, sunward jets, grand cyan-blue ion + golden dust tail)
+  const halley = makeComet67P({ pos: HALLEY_POS, sunPos: SUN_POS, scale: HALLEY_SCALE, variant: 'halley', lean, track: trackExtra, makeRockGeo: makeRockGeometry });
+  halley.root.visible = false;
+  scene.add(halley.root);
+
+  let ceresLoaded = false;
+  function ensureCeresTex() {
+    if (solarDisposed || ceresLoaded) return;
+    ceresLoaded = true;
+    void load(mRoot + 'ceres.webp', true, lean ? 512 : 1024, { globe: true, anisotropy: Math.min(4, aniso) })
+      .then(raw => {
+        const t = wrapEqui(raw);
+        if (!t || solarDisposed) return;
+        ceresMat.uniforms.uMap.value = t;
+        ceresMat.uniforms.uHasMap.value = 1.0;
+      })
+      .catch(() => {});
+  }
+
+  function ensureMoonTex(id) {
+    if (solarDisposed || moonMaps[id]) return Promise.resolve(moonMaps[id] || null);
+    if (moonLoading.has(id)) return moonLoading.get(id);
+    const w = lean ? (heroMoons.has(id) ? 512 : 256) : (heroMoons.has(id) ? 2048 : 1024);
+    const p = load(mRoot + id + '.webp', true, w, { globe: true, anisotropy: aniso })
+      .then(raw => {
+        const t = wrapEqui(raw);
+        if (!t || solarDisposed) return null;
+        moonMaps[id] = t;
+        const entry = moons.entries.find(e => e.id === id);
+        const u = entry?.mesh?.material?.uniforms;
+        if (u?.uMap && u?.uHasMap) {
+          u.uMap.value = t;
+          u.uHasMap.value = 1.0;
+          if (u.uTexel && t.image?.width && t.image?.height) {
+            u.uTexel.value.set(1 / t.image.width, 1 / t.image.height);
+          }
+        }
+        return t;
+      })
+      .catch(() => null);
+    moonLoading.set(id, p);
+    return p;
+  }
+
+  // Gently stream the 20 moon textures in the background (1 at a time) so they never spike documentary frames.
   void (async () => {
     for (const id of moonIds) {
       if (solarDisposed) return;
-      await new Promise(r => setTimeout(r, 90));
+      await new Promise(r => setTimeout(r, 75));
       if (solarDisposed) return;
-      const w = lean ? 256 : (heroMoons.has(id) ? 1024 : 512);
-      const t = wrapEqui(await load(mRoot + id + '.webp', true, w, { globe: true, anisotropy: Math.min(4, aniso) }).catch(() => null));
-      if (!t || solarDisposed) continue;
-      moonMaps[id] = t;
-      const entry = moons.entries.find(e => e.id === id);
-      const u = entry?.mesh?.material?.uniforms;
-      if (u?.uMap && u?.uHasMap) {
-        u.uMap.value = t;
-        u.uHasMap.value = 1.0;
-      }
+      await ensureMoonTex(id);
     }
   })();
   const missions = makeGeekMissions({ assetRoot: SITE.assetRoot, scene });
@@ -1820,8 +2080,8 @@ export async function createSolarScene({ lean = false, lens = null, load, maxAni
     { id: 'earth',   name: 'EARTH',   sub: '1.00 AU · 1 moon', kind: 'planet', pos: EARTH_DOT_POS, r: EARTH_DOT_SCALE, stopKey: 'earth_solar' },
     { id: 'mars',    name: 'MARS',    sub: '1.52 AU · 2 moons', kind: 'planet', pos: MARS_POS,   r: MARS_SCALE,      stopKey: 'mars' },
     { id: 'jupiter', name: 'JUPITER', sub: '5.2 AU · 4 Galilean', kind: 'planet', pos: JUPITER_POS, r: JUPITER_SCALE, stopKey: 'jupiter' },
-    { id: 'saturn',  name: 'SATURN',  sub: '9.5 AU · rings & moons', kind: 'planet', pos: SATURN_POS, r: SATURN_SCALE, stopKey: 'saturn' },
-    { id: 'uranus',  name: 'URANUS',  sub: '19.2 AU · 98° tilt', kind: 'planet', pos: URANUS_POS, r: URANUS_SCALE,   stopKey: 'uranus' },
+    { id: 'saturn',  name: 'SATURN',  sub: '9.5 AU · 7 moons', kind: 'planet', pos: SATURN_POS, r: SATURN_SCALE, stopKey: 'saturn' },
+    { id: 'uranus',  name: 'URANUS',  sub: '19.2 AU · 5 moons', kind: 'planet', pos: URANUS_POS, r: URANUS_SCALE,   stopKey: 'uranus' },
     { id: 'neptune', name: 'NEPTUNE', sub: '30.1 AU · Triton', kind: 'planet', pos: NEPTUNE_POS, r: NEPTUNE_SCALE,  stopKey: 'neptune' },
     { id: 'pluto',   name: 'PLUTO',   sub: '39.5 AU · Charon', kind: 'planet', pos: PLUTO_POS,   r: PLUTO_SCALE,    stopKey: 'pluto' }
   ];
@@ -1836,11 +2096,14 @@ export async function createSolarScene({ lean = false, lens = null, load, maxAni
     if (key === 'venus') return { pos: [VENUS_POS.x + 3.2, VENUS_POS.y + 0.9, VENUS_POS.z + 4.5], target: [VENUS_POS.x, VENUS_POS.y, VENUS_POS.z], isMoon: false };
     if (key === 'earth_solar') return { pos: [EARTH_DOT_POS.x + 4.8, EARTH_DOT_POS.y + 0.68, EARTH_DOT_POS.z - 2.1], target: [EARTH_DOT_POS.x, EARTH_DOT_POS.y, EARTH_DOT_POS.z], isMoon: false };
     if (key === 'mars') return { pos: [MARS_POS.x + 2.2, MARS_POS.y + 0.75, MARS_POS.z + 3.3], target: [MARS_POS.x, MARS_POS.y, MARS_POS.z], isMoon: false };
-    if (key === 'jupiter') return { pos: [JUPITER_POS.x - 50.0, JUPITER_POS.y + 14.5, JUPITER_POS.z + 74.0], target: [JUPITER_POS.x, JUPITER_POS.y, JUPITER_POS.z], isMoon: false };
-    if (key === 'saturn') return { pos: [SATURN_POS.x + 50.0, SATURN_POS.y + 30.0, SATURN_POS.z + 94.0], target: [SATURN_POS.x, SATURN_POS.y, SATURN_POS.z], isMoon: false };
-    if (key === 'uranus') return { pos: [URANUS_POS.x - 18.8, URANUS_POS.y + 5.8, URANUS_POS.z + 29.0], target: [URANUS_POS.x, URANUS_POS.y, URANUS_POS.z], isMoon: false };
-    if (key === 'neptune') return { pos: [NEPTUNE_POS.x + 16.0, NEPTUNE_POS.y + 5.0, NEPTUNE_POS.z + 24.0], target: [NEPTUNE_POS.x, NEPTUNE_POS.y, NEPTUNE_POS.z], isMoon: false };
-    if (key === 'pluto') return { pos: [PLUTO_POS.x - 1.05, PLUTO_POS.y + 0.38, PLUTO_POS.z + 1.65], target: [PLUTO_POS.x, PLUTO_POS.y, PLUTO_POS.z], isMoon: false };
+    if (key === 'ceres') { ensureCeresTex(); return { pos: [CERES_POS.x - 0.92, CERES_POS.y + 0.32, CERES_POS.z - 1.12], target: [CERES_POS.x, CERES_POS.y, CERES_POS.z], isMoon: false }; }
+    if (key === 'comet67p') { missions.ensureLoaded(); return { pos: [COMET67P_POS.x + 18.5, COMET67P_POS.y + 5.8, COMET67P_POS.z - 2.5], target: [COMET67P_POS.x, COMET67P_POS.y, COMET67P_POS.z], isMoon: false }; }
+    if (key === 'halley') return { pos: [HALLEY_POS.x + 30.0, HALLEY_POS.y + 8.5, HALLEY_POS.z - 4.5], target: [HALLEY_POS.x, HALLEY_POS.y, HALLEY_POS.z], isMoon: false };
+    if (key === 'jupiter') return { pos: [JUPITER_POS.x - 42.0, JUPITER_POS.y + 16.0, JUPITER_POS.z + 58.0], target: [JUPITER_POS.x, JUPITER_POS.y, JUPITER_POS.z], isMoon: false };
+    if (key === 'saturn') return { pos: [SATURN_POS.x + 44.0, SATURN_POS.y + 34.0, SATURN_POS.z + 78.0], target: [SATURN_POS.x, SATURN_POS.y, SATURN_POS.z], isMoon: false };
+    if (key === 'uranus') return { pos: [URANUS_POS.x - 16.8, URANUS_POS.y + 6.2, URANUS_POS.z + 25.5], target: [URANUS_POS.x, URANUS_POS.y, URANUS_POS.z], isMoon: false };
+    if (key === 'neptune') return { pos: [NEPTUNE_POS.x + 14.5, NEPTUNE_POS.y + 4.8, NEPTUNE_POS.z + 21.0], target: [NEPTUNE_POS.x, NEPTUNE_POS.y, NEPTUNE_POS.z], isMoon: false };
+    if (key === 'pluto') return { pos: [PLUTO_POS.x - 0.62, PLUTO_POS.y + 0.28, PLUTO_POS.z + 0.92], target: [PLUTO_POS.x, PLUTO_POS.y, PLUTO_POS.z], isMoon: false };
     const mis = missions.entries.find(e => e.id === key);
     if (mis) {
       missions.ensureLoaded();
@@ -1856,21 +2119,43 @@ export async function createSolarScene({ lean = false, lens = null, load, maxAni
     }
     if (key === 'moon') {
       const mp = EARTH_DOT_POS.clone().addScaledVector(MOON_DOT_OFFSET, EARTH_DOT_SCALE);
-      return { pos: [mp.x - 1.2, mp.y + 0.45, mp.z + 1.8], target: [mp.x, mp.y, mp.z], isMoon: true };
+      return { pos: [mp.x - 1.12, mp.y + 0.38, mp.z - 0.68], target: [mp.x, mp.y, mp.z], isMoon: true };
     }
     const m = moons.entries.find(e => e.id === key);
     if (m) {
+      void ensureMoonTex(m.id);
       m.root.updateMatrixWorld(true);
       m.mesh.getWorldPosition(_wp);
       const wr = m.r * m.parentScale;
-      const d = Math.max(0.52, wr * 3.8);
-      // Place camera slightly sunward-and-outward from the host planet so the moon's lit side faces us cleanly.
+      const mult = m.id === 'enceladus' ? 4.65
+        : m.id === 'europa' ? 4.05
+        : m.id === 'triton' ? 4.05
+        : m.id === 'io' ? 3.85
+        : 3.45;
+      const d = Math.max(0.46, wr * mult);
+      // Place camera at a dramatic 3/4 terminator angle (sunlit face + glowing/shadowed limb against black space).
       const outX = _wp.x - m.root.position.x;
       const outZ = _wp.z - m.root.position.z;
       const outL = Math.hypot(outX, outZ) || 1;
-      const vx = m.light.x * 0.72 + (outX / outL) * 0.65;
-      const vy = m.light.y * 0.45 + 0.24;
-      const vz = m.light.z * 0.72 + (outZ / outL) * 0.65;
+      const tanX = -m.light.z, tanZ = m.light.x;
+      const tanSign = (tanX * outX + tanZ * outZ) >= 0 ? 1 : -1;
+      let vx, vy, vz;
+      if (m.parentKey === 'uranus') {
+        // Uranus is tilted 97.8 deg: point toward each moon's actual world-space SOUTH pole (Voyager 2 imaged hemisphere!)
+        const me = m.mesh.matrixWorld.elements;
+        const sl = Math.hypot(me[4], me[5], me[6]) || 1;
+        const sx = -me[4] / sl, sy = -me[5] / sl, sz = -me[6] / sl;
+        vx = sx * 0.62 + m.light.x * 0.34 + tanX * tanSign * 0.62;
+        vy = sy * 0.62 + m.light.y * 0.25 + 0.16;
+        vz = sz * 0.62 + m.light.z * 0.34 + tanZ * tanSign * 0.62;
+      } else {
+        const sunW = m.id === 'io' ? 0.44 : m.id === 'enceladus' ? 0.50 : m.id === 'iapetus' ? 0.72 : 0.62;
+        const tanW = m.id === 'io' ? 0.76 : m.id === 'iapetus' ? 0.42 : 0.56;
+        vx = m.light.x * sunW + tanX * tanSign * tanW + (outX / outL) * 0.24;
+        // Frame Enceladus, Europa & Triton below equator so south-polar plumes erupt boldly above the bottom bar!
+        vy = m.id === 'enceladus' ? -0.38 : m.id === 'europa' ? -0.36 : m.id === 'triton' ? -0.44 : (m.id === 'io' ? 0.08 : 0.18);
+        vz = m.light.z * sunW + tanZ * tanSign * tanW + (outZ / outL) * 0.24;
+      }
       const vl = Math.hypot(vx, vy, vz) || 1;
       return {
         pos: [_wp.x + (vx / vl) * d, _wp.y + (vy / vl) * d, _wp.z + (vz / vl) * d],
@@ -1900,13 +2185,24 @@ export async function createSolarScene({ lean = false, lens = null, load, maxAni
   const hostByPos = new Map();
   for (const b of primaryBodies) hostByPos.set(b.pos, b);
 
-  function projectLabels(camera, width, height, { showAllMissions = false } = {}) {
+  const _focPos = new T.Vector3();
+  function projectLabels(camera, width, height, { showAllMissions = false, focusKey = null } = {}) {
     _lblOut.length = 0;
     if (!camera) return _lblOut;
+    let focR = 0, focDist = Infinity;
+    if (focusKey) {
+      const fm = getBodyMeta(focusKey);
+      const fp = fm ? getBodyWorldPos(focusKey, _focPos) : null;
+      if (fp && fm) { focR = fm.worldR * 1.04; focDist = camera.position.distanceTo(fp); }
+    }
     const tanHalf = Math.tan(((camera.fov || 52) * 0.5) * (Math.PI / 180));
     let outIdx = 0;
     const push = (id, name, sub, kind, worldPos, worldR, stopKey) => {
       const dist = camera.position.distanceTo(worldPos);
+      // Keep the actively focused hero clean without a floating label stamped above it
+      if (focusKey && stopKey === focusKey && dist < Math.max(4, worldR * 9.5)) return;
+      // Never stamp background Sun/planet/moon pins across the face of the currently focused hero sphere
+      if (focR > 0 && dist > focDist + focR * 0.5 && isOccludedBySphere(camera.position, worldPos, _focPos, focR)) return;
       _proj.copy(worldPos).project(camera);
       if (_proj.z < -1 || _proj.z > 1) return;
       const screenR = worldR > 0 ? clamp((worldR / Math.max(0.1, dist * tanHalf)) * (height * 0.5), 4, 180) : 0;
@@ -1928,6 +2224,14 @@ export async function createSolarScene({ lean = false, lens = null, load, maxAni
     for (const b of primaryBodies) {
       // Hide SUN floating pin when already parked right beside the Sun so it never stamps over the solar disc
       if (b.id === 'sun' && camera.position.distanceTo(SUN_POS) < SUN_RADIUS * 6.0) continue;
+      // Also hide distant background planet/Sun pins when occluded behind a much closer foreground planet
+      const bd = camera.position.distanceTo(b.pos);
+      let occ = false;
+      for (const o of primaryBodies) {
+        if (o === b) continue;
+        if (camera.position.distanceTo(o.pos) < bd && isOccludedBySphere(camera.position, b.pos, o.pos, o.r * 0.98)) { occ = true; break; }
+      }
+      if (occ) continue;
       push(b.id, b.name, b.sub, b.kind, b.pos, b.r, b.stopKey);
     }
     // Show Earth's Moon when near Earth
@@ -1937,10 +2241,10 @@ export async function createSolarScene({ lean = false, lens = null, load, maxAni
         push('moon', 'Moon', 'Earth', 'moon', _wp, EARTH_DOT_SCALE * 0.273, 'moon');
       }
     }
-    // Show major moons when within 18 parent radii of their host planet (skipping moons behind their planet!)
+    // Show major moons when within 24 parent radii of their host planet (skipping moons behind their planet!)
     for (const m of moons.entries) {
       if (!m.root.visible) continue;
-      if (camera.position.distanceTo(m.root.position) > m.parentScale * 18) continue;
+      if (camera.position.distanceTo(m.root.position) > m.parentScale * 24) continue;
       m.mesh.getWorldPosition(_wp);
       if (isOccludedBySphere(camera.position, _wp, m.root.position, m.parentScale * 0.96)) continue;
       push(m.id, m.name, m.parent, 'moon', _wp, m.r * m.parentScale, m.id);
@@ -1955,6 +2259,12 @@ export async function createSolarScene({ lean = false, lens = null, load, maxAni
       }
       push(ms.id, ms.name, ms.sub, 'mission', ms.anchor.position, ms.size * 0.55, ms.id);
     }
+    const dCeres = camera.position.distanceTo(CERES_POS);
+    if (showAllMissions || dCeres < 135) push('ceres', 'Ceres', '2.77 AU · dwarf planet', 'moon', CERES_POS, CERES_SCALE, 'ceres');
+    const dComet = camera.position.distanceTo(COMET67P_POS);
+    if (showAllMissions || dComet < 190) push('comet67p', 'Comet 67P', 'Rosetta · dual tail', 'mission', COMET67P_POS, 1.4, 'comet67p');
+    const dHalley = camera.position.distanceTo(HALLEY_POS);
+    if (showAllMissions || dHalley < 420) push('halley', 'Comet 1P/Halley', '75-79 yr · dual tail', 'mission', HALLEY_POS, 2.4, 'halley');
     return _lblOut;
   }
 
@@ -1964,10 +2274,19 @@ export async function createSolarScene({ lean = false, lens = null, load, maxAni
   const _velDir = new T.Vector3(0, 0, -1);
   let lastU = 0;
   let lastFree = false;
+  let orbitsPaused = false;
+  let orbitTimeAcc = 0;
+  let lastOrbitWall = null;
 
   function update(uRaw, timeRaw, ctx = {}) {
     const u = clamp(Number.isFinite(uRaw) ? uRaw : 0, 0, 1);
     const time = Number.isFinite(timeRaw) ? timeRaw : 0;
+    if (lastOrbitWall === null) {
+      orbitTimeAcc = time;
+    } else if (!orbitsPaused && !ctx.paused) {
+      orbitTimeAcc += clamp(time - lastOrbitWall, 0, 0.25);
+    }
+    lastOrbitWall = time;
     lastU = u;
 
     const { camera, lens: activeLens, glare, sky, free = false, paused = false } = ctx;
@@ -2008,6 +2327,13 @@ export async function createSolarScene({ lean = false, lens = null, load, maxAni
     const nearBelt = !camera || (Math.abs(zRef - 106) < 145 && Math.hypot(camera.position.x, camera.position.y) < 180);
     belt.root.visible    = (isFree && nearBelt) || (!isFree && u > 0.59 && u < 0.72);
     mars.root.visible    = isFree || zRef > -12;
+    ceresMesh.visible    = isFree;
+    if (isFree) {
+      ensureCeresTex();
+      ceresMesh.rotation.y = -1.94 + time * 0.008;
+    }
+    comet67p.update(time, isFree);
+    halley.update(time, isFree);
     venusObj.visible     = isFree || (u > 0.72 && u < 0.88);
     mercuryObj.visible   = isFree || (u > 0.75 && u < 0.88);
 
@@ -2032,8 +2358,8 @@ export async function createSolarScene({ lean = false, lens = null, load, maxAni
     const elevFade = camera ? smooth(4.0, 26.0, Math.abs(camera.position.y)) : 1.0;
     const sunFade = camera ? smooth(SUN_RADIUS * 2.5, SUN_RADIUS * 6.5, camera.position.distanceTo(SUN_POS)) : 1.0;
     hairlines.setBoost((isFree ? 1.85 : 0.95) * (0.08 + 0.92 * elevFade) * (0.12 + 0.88 * sunFade));
-    moons.update(time, isFree);
-    missions.update(time, isFree, camera);
+    moons.update(orbitTimeAcc, time, isFree);
+    missions.update(orbitTimeAcc, isFree, camera);
 
     if (sky?.set) {
       sky.set(0.72 - 0.14 * smooth(0.65, 0.95, u));
@@ -2147,6 +2473,7 @@ export async function createSolarScene({ lean = false, lens = null, load, maxAni
       jupiter.root.updateMatrixWorld();
       jupiter.sample(time, camera, _jupiterLight);
     }
+    planetExtras.update(time, lastFree, camera, ioEntry?.mesh);
     if (mars.root.visible) {
       mars.root.updateMatrixWorld();
       mars.sample(time * 0.15, camera, _marsLight);
@@ -2168,6 +2495,11 @@ export async function createSolarScene({ lean = false, lens = null, load, maxAni
     solarDisposed = true;
     belt.dispose();
     moons.dispose();
+    ceresMesh.removeFromParent();
+    comet67p.dispose();
+    halley.dispose();
+    planetExtras.dispose();
+    for (const d of extraDisposables) { try { d.dispose(); } catch {} }
     missions.dispose();
     pluto.dispose();
     sun.root.removeFromParent();
@@ -2194,6 +2526,9 @@ export async function createSolarScene({ lean = false, lens = null, load, maxAni
   }
 
   function getBodyWorldPos(key, out = new T.Vector3()) {
+    if (key === 'ceres') return out.copy(CERES_POS);
+    if (key === 'comet67p') return out.copy(COMET67P_POS);
+    if (key === 'halley') return out.copy(HALLEY_POS);
     if (key === 'moon') return out.copy(EARTH_DOT_POS).addScaledVector(MOON_DOT_OFFSET, EARTH_DOT_SCALE);
     const ms = missions.entries.find(e => e.id === key);
     if (ms) return out.copy(ms.anchor.position);
@@ -2201,6 +2536,83 @@ export async function createSolarScene({ lean = false, lens = null, load, maxAni
     if (m) { m.root.updateMatrixWorld(true); return m.mesh.getWorldPosition(out); }
     const b = primaryBodies.find(p => p.id === key || p.stopKey === key);
     return b ? out.copy(b.pos) : null;
+  }
+
+  function getBodyMeta(key) {
+    if (key === 'ceres') return { key, worldR: CERES_SCALE, isMoving: false, minDist: CERES_SCALE * 1.5, maxDist: 45 };
+    if (key === 'comet67p') return { key, worldR: 1.15, isMoving: false, minDist: 1.8, maxDist: 110 };
+    if (key === 'halley') return { key, worldR: 1.9, isMoving: false, minDist: 2.8, maxDist: 220 };
+    if (key === 'moon') {
+      const r = EARTH_DOT_SCALE * 0.273;
+      return { key, worldR: r, isMoving: false, minDist: r * 1.48, maxDist: r * 36 };
+    }
+    const ms = missions.entries.find(e => e.id === key);
+    if (ms) {
+      const r = Math.max(0.28, ms.size * 0.55);
+      return { key, worldR: r, isMoving: !!ms.isMoving, minDist: Math.max(0.55, r * 1.6), maxDist: Math.max(18, r * 42) };
+    }
+    const m = moons.entries.find(e => e.id === key);
+    if (m) {
+      const r = m.r * m.parentScale;
+      return { key, worldR: r, isMoving: true, minDist: r * 1.45, maxDist: Math.max(r * 38, m.parentScale * 8.5) };
+    }
+    const b = primaryBodies.find(p => p.id === key || p.stopKey === key);
+    if (b) {
+      const isRinged = b.id === 'saturn' || b.id === 'uranus';
+      return {
+        key: b.stopKey,
+        worldR: b.r,
+        isMoving: false,
+        minDist: b.r * (b.id === 'sun' ? 1.55 : 1.42),
+        maxDist: b.r * (isRinged ? 22 : b.id === 'jupiter' ? 20 : 48)
+      };
+    }
+    return null;
+  }
+
+  // Direct 3D screen-space pick on any Sun, planet, moon, or spacecraft (nearest to cursor wins).
+  function pickBody(px, py, camera, width, height) {
+    if (!camera || !width || !height) return null;
+    const tanHalf = Math.tan(((camera.fov || 52) * 0.5) * (Math.PI / 180));
+    let bestKey = null, bestName = '', bestScore = Infinity;
+    const test = (key, name, wp, wr, padPx = 8) => {
+      const dist = camera.position.distanceTo(wp);
+      if (dist < 0.05) return;
+      _proj.copy(wp).project(camera);
+      if (_proj.z < -1 || _proj.z > 1) return;
+      const sx = (_proj.x * 0.5 + 0.5) * width;
+      const sy = (-_proj.y * 0.5 + 0.5) * height;
+      const sr = (wr / Math.max(0.05, dist * tanHalf)) * (height * 0.5);
+      const hitR = clamp(sr, 7, Math.max(width, height) * 0.65) + padPx;
+      const dPx = Math.hypot(px - sx, py - sy);
+      if (dPx <= hitR) {
+        // Prefer moons/missions slightly over huge host planet when cursor sits right on them
+        const score = dPx + dist * 0.0005;
+        if (score < bestScore) { bestScore = score; bestKey = key; bestName = name; }
+      }
+    };
+    for (const m of moons.entries) {
+      if (!m.root.visible) continue;
+      if (camera.position.distanceTo(m.root.position) > m.parentScale * 30) continue;
+      m.mesh.getWorldPosition(_wp);
+      if (isOccludedBySphere(camera.position, _wp, m.root.position, m.parentScale * 0.96)) continue;
+      test(m.id, m.name, _wp, m.r * m.parentScale, 10);
+    }
+    for (const ms of missions.entries) {
+      if (camera.position.distanceTo(ms.anchor.position) > ms.pinDist) continue;
+      test(ms.id, ms.name, ms.anchor.position, ms.size * 0.65, 10);
+    }
+    if (camera.position.distanceTo(EARTH_DOT_POS) < EARTH_DOT_SCALE * 26) {
+      _wp.copy(EARTH_DOT_POS).addScaledVector(MOON_DOT_OFFSET, EARTH_DOT_SCALE);
+      test('moon', 'Moon', _wp, EARTH_DOT_SCALE * 0.273, 10);
+    }
+    if (ceresMesh.visible && camera.position.distanceTo(CERES_POS) < 160) test('ceres', 'Ceres', CERES_POS, CERES_SCALE, 10);
+    if (comet67p.root.visible && camera.position.distanceTo(COMET67P_POS) < 220) test('comet67p', 'Comet 67P', COMET67P_POS, 1.8, 12);
+    if (halley.root.visible && camera.position.distanceTo(HALLEY_POS) < 420) test('halley', 'Comet 1P/Halley', HALLEY_POS, 3.0, 14);
+    for (const b of primaryBodies) {
+      test(b.stopKey, b.name, b.pos, b.r * (b.id === 'saturn' ? 1.15 : 1.0), 6);
+    }
+    return bestKey ? { key: bestKey, name: bestName } : null;
   }
 
   return {
@@ -2211,6 +2623,10 @@ export async function createSolarScene({ lean = false, lens = null, load, maxAni
     projectLabels,
     getBodyView,
     getBodyWorldPos,
+    getBodyMeta,
+    pickBody,
+    setOrbitsPaused(v) { orbitsPaused = !!v; return orbitsPaused; },
+    get orbitsPaused() { return orbitsPaused; },
     sunPos: SUN_POS,
     radiusToAu,
     auToRadius,

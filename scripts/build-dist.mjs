@@ -7,6 +7,7 @@
 // Usage: node scripts/build-dist.mjs [--allow-source-ids]
 
 import { createHash } from 'node:crypto';
+import { gzipSync } from 'node:zlib';
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -235,9 +236,9 @@ function main() {
     '',
     '## Space & Planetary Textures (`media/space/`, `assets/planets/`)',
     '',
-    'High-resolution equirectangular planetary textures (`assets/planets/jupiter-4k.webp`, `mars-4k.webp`, `saturn-2k.webp`, `uranus-2k.webp`, `neptune-2k.webp`, `venus-2k.webp`, `mercury-2k.webp`): derived from Solar System Scope (https://www.solarsystemscope.com/textures/), based on NASA elevation and imagery data, licensed under Creative Commons Attribution 4.0 International (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/). Resized and converted to WebP for web delivery.',
+    'High-resolution equirectangular planetary textures (`assets/planets/jupiter-4k.webp`, `mars-4k.webp`, `saturn-4k.webp`, `venus-4k.webp`, `mercury-2k.webp`, `uranus-2k.webp`, `neptune-2k.webp`): derived from Solar System Scope (https://www.solarsystemscope.com/textures/), based on NASA elevation and imagery data, licensed under Creative Commons Attribution 4.0 International (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/). Resized and converted to WebP for web delivery.',
     '',
-    'Major moon & dwarf-planet textures (`assets/planets/moons/*.webp`: Io, Europa, Ganymede, Callisto, Titan, Enceladus, Rhea, Dione, Phobos, Deimos, Titania, Miranda, Triton, Pluto, Charon) and lazy-loaded 3D spacecraft/asteroid models (`assets/spacecraft/*.glb`: Voyager 1, ISS, James Webb Space Telescope, Nancy Grace Roman Space Telescope, Juno, Cassini-Huygens, Parker Solar Probe, TESS, 101955 Bennu): derived from official NASA 3D Resources (`github.com/nasa/NASA-3D-Resources`, NASA/JPL-Caltech/GSFC/ARC/USGS public domain, no copyright). Textures resized and converted to WebP for web delivery.',
+    'Major moon & dwarf-planet textures (`assets/planets/moons/*.webp`, 21 bodies including Ceres & Pluto plus Earth\'s Moon in `media/space/`) and lazy-loaded 3D spacecraft/asteroid models (`assets/spacecraft/*.glb`): derived from public-domain / CC0 NASA, JPL-Caltech, USGS, LPI, and ESA/DLR mission archives (no copyright): Io, Ganymede, and Callisto global mosaics from USGS Astrogeology Science Center (Voyager/Galileo SSI); Europa global color mosaic (Wikimedia Commons `File:Moon Europa color map.jpg`, CC0, derived from NASA/USGS Voyager/Galileo); Mimas, Enceladus, Tethys, Dione, Rhea, and Iapetus Cassini enhanced-color global mosaics (NASA/JPL-Caltech/SSI/LPI, P. Schenk, PIA18434-PIA18439, color-balanced for natural rendering); Titan global ISS surface mosaic (NASA/JPL-Caltech/SSI, veiled beneath stylized golden haze); Triton Voyager 2 global mosaic (NASA/JPL/USGS/LPI, P. Schenk); Pluto and Charon New Horizons global mosaics (NASA/JHUAPL/SwRI/LPI); Phobos Viking global mosaic (NASA/JPL/DLR); 1 Ceres Dawn HAMO global mosaic (NASA/JPL-Caltech/UCLA/MPS/DLR/IDA, PIA20354, converted to natural grayscale); Deimos and Uranus\'s five major moons (Miranda, Ariel, Umbriel, Titania, Oberon) plus the 10 spacecraft/asteroid GLBs (including ESA Rosetta) from NASA 3D Resources (`github.com/nasa/NASA-3D-Resources`, public domain; Rosetta fallback PNG copies stripped while preserving embedded WebP textures and Draco geometry). Comets 67P/Churyumov-Gerasimenko and 1P/Halley and the Alpha Centauri triple-star & exoplanet showcase (context only, referencing published NASA/JWST/ESO/Gaia figures including Beichman & Sanghi 2025 for candidate S1) are rendered procedurally. Unimaged polar winter caps on Pluto, Charon, Triton, and Uranus\'s moons are softly feathered with low-detail fill solely to avoid hard mosaic borders. Textures resized, seam-wrapped, and converted to WebP for web delivery.',
     '',
     'Lazy-loaded deep-sky nebula reference images (`assets/nebulae/*.webp`, context only, not part of the Gaia DR4 dip candidate catalogue): public-domain NASA/ESA/CSA/STScI/JPL-Caltech/NOAO telescope imagery via NASA Image and Video Library (`PIA03606` M1 Crab Nebula / Hubble; `PIA18164` NGC 7293 Helix Nebula / Hubble-NOAO; `GSFC_20171208_Archive_e001464` M57 Ring Nebula / Hubble; `GSFC_20171208_Archive_e000637` M2-9 Twin Jet Nebula / Hubble; `PIA08653` M42 Orion Nebula / Spitzer; `carina_nebula` NGC 3324 Cosmic Cliffs / JWST NIRCam; `GSFC_20171208_Archive_e002155` NGC 6543 Cat\'s Eye Nebula / Hubble; `PIA14442` MyCn18 Hourglass Nebula / Hubble; `GSFC_20171208_Archive_e000383` NGC 7635 Bubble Nebula / Hubble; `GSFC_20171208_Archive_e000842` M16 Pillars of Creation / Hubble IR). Radially feathered and converted to 640x640 WebP for web delivery.',
     '',
@@ -322,6 +323,43 @@ function main() {
 
   const mb = (dirSize(DIST) / (1024 * 1024)).toFixed(2);
   console.log(`Built standalone dist/ (${mb} MB) with 0 hygiene issues -> ${DIST}`);
+
+  // 7. Salt delivery & VRAM budget audit (gzip estimates, uncompressed-asset check, WebP/GLB hygiene)
+  const kb = (n) => (n / 1024).toFixed(1) + ' KB';
+  const jsBuf = readFileSync(join(DIST, 'app.js'));
+  const cssBuf = readFileSync(join(DIST, 'style.css'));
+  let dataRaw = 0, dataGz = 0;
+  const auditWarns = [];
+  function walkAudit(dir) {
+    for (const e of readdirSync(dir, { withFileTypes: true })) {
+      const p = join(dir, e.name);
+      if (e.isDirectory()) { walkAudit(p); continue; }
+      const rel = p.slice(DIST.length + 1).replace(/\\/g, '/');
+      const sz = statSync(p).size;
+      if (/\.(json|csv|bin)$/i.test(e.name)) {
+        dataRaw += sz;
+        dataGz += gzipSync(readFileSync(p), { level: 6 }).length;
+      }
+      if (/\.(wav|bmp|tiff?)$/i.test(e.name) && sz > 16384) auditWarns.push(`uncompressed media: ${rel} (${kb(sz)})`);
+      if (/\.png$/i.test(e.name) && sz > 65536 && !rel.includes('og-preview')) auditWarns.push(`large PNG (prefer WebP): ${rel} (${kb(sz)})`);
+      if (/\.glb$/i.test(e.name) && sz > 524288) {
+        const head = readFileSync(p).subarray(0, 65536).toString('latin1');
+        if (!head.includes('KHR_draco_mesh_compression') && !head.includes('EXT_meshopt_compression')) {
+          auditWarns.push(`large uncompressed GLB: ${rel} (${kb(sz)})`);
+        }
+      }
+    }
+  }
+  walkAudit(DIST);
+  const vram = (w, h) => (w * h * 4 * 1.333) / (1024 * 1024); // RGBA8 + mipmaps (MiB)
+  const solarVramDesktop = 2 * vram(4096, 2048) + 3 * vram(2048, 1024) + 2 * vram(1024, 512)
+    + vram(4096, 2048) + 4 * vram(2048, 1024) + vram(1024, 512)
+    + 9 * vram(2048, 1024) + 13 * vram(1024, 512);
+  console.log(`[salt-audit] app.js ${kb(jsBuf.length)} (gzip ${kb(gzipSync(jsBuf, { level: 6 }).length)}) | style.css ${kb(cssBuf.length)} (gzip ${kb(gzipSync(cssBuf, { level: 6 }).length)})`);
+  console.log(`[salt-audit] data/*.json|csv|bin ${ (dataRaw/1048576).toFixed(2) } MB (gzip ${ (dataGz/1048576).toFixed(2) } MB)`);
+  console.log(`[salt-audit] est. Solar VRAM (desktop): ~${solarVramDesktop.toFixed(0)} MiB (ImageBank cap 540 MiB incl. skybox)`);
+  if (auditWarns.length) console.log('[salt-audit] WARN:\n - ' + auditWarns.join('\n - '));
+  else console.log('[salt-audit] 0 uncompressed-asset warnings');
 }
 
 main();

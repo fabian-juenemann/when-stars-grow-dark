@@ -251,7 +251,12 @@ async function boot() {
       onTogglePhasePlay: () => engine?.togglePhasePlay(),
       onTogglePhaseTrack: () => engine?.togglePhaseTrack(),
       onFlySolar: () => engine?.goFreeStop('sun'),
+      onVisitAlphaCen: () => engine?.warpToCase('ALPHA_CEN'),
+      onReturnMilkyWay: () => engine?.goFreeStop('sun_gal'),
+      onSetAlphaCenFocus: m => engine?.setStageFocus?.(m),
       onFreeStop: w => engine?.goFreeStop(w),
+      onClearSolarFocus: () => engine?.clearSolarFocus?.(),
+      onToggleSolarOrbits: () => engine?.toggleSolarOrbits?.(),
       onSelectModelOverride: modelId => engine?.setCaseModelOverride?.(modelId)
     }
   });
@@ -296,6 +301,7 @@ async function boot() {
   };
   document.getElementById('btnGateMap')?.addEventListener('click', () => { void jumpFromGate(() => engine.setMode('map')); });
   document.getElementById('btnGateSolar')?.addEventListener('click', () => { void jumpFromGate(() => engine.goFreeStop('solar')); });
+  document.getElementById('btnGateAlphaCen')?.addEventListener('click', () => { void jumpFromGate(() => engine.warpToCase('ALPHA_CEN', true)); });
   document.getElementById('btnGateUniverse')?.addEventListener('click', () => { void jumpFromGate(() => engine.goFreeStop('observable')); });
 
   // Compact Controls & Glossary popover
@@ -329,6 +335,7 @@ async function boot() {
       }
       if (tag === 'INPUT' || tag === 'TEXTAREA') { ev.target.blur(); return; }
       if (engine.mode === 'case') engine.closeCase();
+      else if (engine.mode === 'free' && engine.hasSolarFocus) engine.clearSolarFocus();
       else if (engine.mode === 'free') engine.setMode('map');
       return;
     }

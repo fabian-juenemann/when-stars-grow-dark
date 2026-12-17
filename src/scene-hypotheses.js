@@ -5,6 +5,7 @@
 import * as T from 'three';
 import { bpRpToRgb, PALETTE } from './config.js';
 import { buildBlackHoleStage } from './black-hole-stage.js';
+import { buildAlphaCentauriStage } from './stage-alpha-cen.js';
 import {
   makeStarAsset,
   makeMassTransferStream,
@@ -110,6 +111,7 @@ const STAGE_FALLBACK = {
   'flare-star':           { stageType: 'flare-star', bp_rp: 1.95, g: -0.65, bp: -0.95, rp: -0.35, peak: 1.85, tint: '#FF7048' },
   'ringed-companion':     { stageType: 'ringed-companion', bp_rp: 1.05, g: 0.45, bp: 0.46, rp: 0.44, tint: '#FFD294' },
   'solar-home':             { stageType: 'solar-home', bp_rp: 0.82, g: 0.0, tint: '#FFF2CC' },
+  'triple-star':            { stageType: 'triple-star', bp_rp: 0.80, g: 0.0, tint: '#FFF2CC' },
   'black-hole':             { stageType: 'black-hole', bp_rp: 0.7, g: 0.0, tint: '#FFE2B8' },
   'single-dip':             { stageType: 'single-dip', bp_rp: 1.0, g: 0.14, bp: 0.16, rp: 0.12, tint: '#FFE0B0' },
   'repeated-dips':          { stageType: 'repeated-dips', bp_rp: 1.0, g: 0.18, bp: 0.19, rp: 0.17, tint: '#FFE0B0' },
@@ -4617,6 +4619,7 @@ export function createHypothesisStage({ lean = false } = {}) {
     'starspot-rotation':    buildStarspotRotationStage(lean, track),
     'pulsating-star':       buildPulsatingStarStage(lean, track),
     'solar-home':           buildSolarHomeStage(lean, track),
+    'triple-star':          buildAlphaCentauriStage(lean, track),
     'black-hole':           buildBlackHoleStage(lean, track),
     'observed':             buildObservedStage(lean, track)
   };
@@ -4674,8 +4677,8 @@ export function createHypothesisStage({ lean = false } = {}) {
     parallax.pts.visible = !activeStage.hideParallax;
     activeStage.configure?.(currentCase);
     const skipScale = !currentCase || currentCase.raw?.isContext || currentCase.raw?.kind === 'black-hole'
-      || currentCase.stageType === 'solar-home' || currentCase.stageType === 'black-hole'
-      || currentCase.stageType === 'microlensing';
+      || currentCase.stageType === 'solar-home' || currentCase.stageType === 'triple-star'
+      || currentCase.stageType === 'black-hole' || currentCase.stageType === 'microlensing';
     const phys = skipScale ? null : estimateStarPhysics(currentCase);
     if (phys && phys.sizeKnown) {
       const lo = activeStage.minScaleZoom ?? 0.72;
@@ -4729,7 +4732,7 @@ export function createHypothesisStage({ lean = false } = {}) {
 
     const tgtYaw = Number.isFinite(orbitYaw) ? clamp(orbitYaw, -Math.PI, Math.PI) : 0;
     const tgtPitch = Number.isFinite(orbitPitch) ? clamp(orbitPitch, -1.05, 1.05) : 0;
-    const tgtZoom = Number.isFinite(orbitZoom) ? clamp(orbitZoom, 0.48, 4.2) : 1;
+    const tgtZoom = Number.isFinite(orbitZoom) ? clamp(orbitZoom, activeStage.getAimOffset ? 0.28 : 0.48, 4.2) : 1;
 
     const rawDt = camState.lastTime === null ? 0 : t - camState.lastTime;
     const snap = camState.needsSnap || !camState.wasActive || rawDt < 0 || rawDt > 0.45;
@@ -4776,7 +4779,9 @@ export function createHypothesisStage({ lean = false } = {}) {
       // Shift lookAt slightly right on desktop (clear of right-side HUD card),
       // and slightly downward on portrait phones so the star sits cleanly above the bottom sheet.
       const portraitShift = clamp((0.88 - aspect) / 0.42, 0, 1);
-      aimVec.set(0, 0, 0)
+      if (activeStage.getAimOffset) activeStage.getAimOffset(aimVec);
+      else aimVec.set(0, 0, 0);
+      aimVec
         .addScaledVector(rightVec, cfg.shiftX * hw * widescreen)
         .addScaledVector(upVec, ((cfg.shiftY || 0) - portraitShift * 0.44) * hh);
 
@@ -4852,5 +4857,9 @@ export function createHypothesisStage({ lean = false } = {}) {
     }));
   }
 
-  return { scene, root, setCase, update, getFluxAt, getPrewarmItems, dispose };
+  return {
+    scene, root, setCase, update, getFluxAt, getPrewarmItems, dispose,
+    setStageFocus(mode) { return activeStage?.setFocus?.(mode) ?? null; },
+    projectLabels(camera, width, height) { return activeStage?.projectLabels?.(camera, width, height) || []; }
+  };
 }

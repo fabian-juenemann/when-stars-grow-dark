@@ -5,8 +5,9 @@ import { SITE, KM_PER_SEC_C, formatClock, formatDistance, formatSpeed, formatGai
 import { createInfographics } from './infographics.js';
 import { createHrDiagram } from './hr-diagram.js';
 import { buildMethodsChartsHtml } from './methods-charts.js';
-import { ESA_CONTEXT } from './esa-context.js';
+import { ESA_CONTEXT, SUN_LANDMARK, ALPHA_CEN_LANDMARK } from './esa-context.js';
 import { DEEP_SKY_NEBULAE } from './scene-nebulae.js';
+import { SOLAR_INFO, SOLAR_PLANET_ORDER } from './solar-info.js';
 import {
   FILTER_BY_KEY, OBSERVATIONAL_DIP_STAGES, STAGE_LABELS, MODEL_LABELS,
   COLOUR_BADGE_META, ARTEFACT_MECH_LABELS, ZTF_STATUS_LABELS, gaiaDayToUtc, GUIDED_TOUR_10
@@ -97,6 +98,12 @@ export function createHud({
     btnReplayCase: $('btnReplayCase'),
     btnInspectFull: $('btnInspectFull'),
     btnFlySolar: $('btnFlySolar'),
+    btnVisitAlphaCen: $('btnVisitAlphaCen'),
+    acFocusWrap: $('acFocusWrap'),
+    acFocusRow: $('acFocusRow'),
+    acWorlds: $('acWorlds'),
+    btnFreeAlphaCen: $('btnFreeAlphaCen'),
+    btnFreeMilkyWay: $('btnFreeMilkyWay'),
     caseTestsWrap: $('caseTestsWrap'),
     caseStatsAcc: $('caseStatsAcc'),
     caseTechAcc: $('caseTechAcc'),
@@ -178,6 +185,21 @@ export function createHud({
     nebCredit: $('nebCredit'),
     btnNebPrev: $('btnNebPrev'),
     btnNebNext: $('btnNebNext'),
+    solarCard: $('solarCard'),
+    btnSolClose: $('btnSolClose'),
+    solBadge: $('solBadge'),
+    btnSolParent: $('btnSolParent'),
+    solTitle: $('solTitle'),
+    solTagline: $('solTagline'),
+    solStats: $('solStats'),
+    solSummary: $('solSummary'),
+    solHighlight: $('solHighlight'),
+    solChildrenWrap: $('solChildrenWrap'),
+    solChildrenLbl: $('solChildrenLbl'),
+    solChildren: $('solChildren'),
+    btnSolPrev: $('btnSolPrev'),
+    btnSolOrbit: $('btnSolOrbit'),
+    btnSolNext: $('btnSolNext'),
     caseStats: $('caseStats'),
     caseTests: $('caseTests'),
     caseSummaryHead: $('caseSummaryHead'),
@@ -236,6 +258,7 @@ export function createHud({
   let earthLeaderLines = new Map();
   let earthLeaderDots = new Map();
   let sunPin = null;
+  let alphaCenPin = null;
   let lastSpeed = 0;
   let activeLayerFilter = 'default426';
   let activeThemeFilter = 'all';
@@ -307,7 +330,9 @@ export function createHud({
       { key: 'local_group', label: 'Local Group' },
       { key: 'lmc', label: 'LMC & SMC' },
       { key: 'galaxy', label: 'Milky Way' },
-      { key: 'sun_gal', label: 'Sun (Galaxy)' }
+      { key: 'sun_gal', label: 'Sun (Galaxy)' },
+      { key: 'alpha_cen', label: 'α Cen ↗' },
+      { key: 'sgr_a', label: 'Sgr A*' }
     ],
     solar: [
       { key: 'solar', label: 'Overview' },
@@ -379,9 +404,13 @@ export function createHud({
     { id: 'tess',    label: 'TESS',      title: 'TESS (Transit & dip survey)' },
     { id: 'jwst',    label: 'JWST',      title: 'James Webb Space Telescope (Sun-Earth L2)' },
     { id: 'roman',   label: 'Roman',     title: 'Nancy Grace Roman Space Telescope (Sun-Earth L2)' },
-    { id: 'bennu',   label: 'Bennu',     title: '101955 Bennu (OSIRIS-REx asteroid)' },
-    { id: 'juno',    label: 'Juno',      title: 'Juno (Jupiter polar orbiter)' },
+    { id: 'bennu',    label: 'Bennu',     title: '101955 Bennu (OSIRIS-REx asteroid)' },
+    { id: 'ceres',    label: 'Ceres',     title: '1 Ceres (Asteroid belt dwarf planet · NASA Dawn)' },
+    { id: 'comet67p', label: 'Comet 67P', title: '67P/Churyumov-Gerasimenko (ESA Rosetta · dual tail)' },
+    { id: 'rosetta',  label: 'Rosetta',   title: 'ESA Rosetta & Philae (Comet 67P · 2014-2016)' },
+    { id: 'juno',     label: 'Juno',      title: 'Juno (Jupiter polar orbiter)' },
     { id: 'cassini', label: 'Cassini',   title: 'Cassini-Huygens (Saturn · 1997-2017)' },
+    { id: 'halley',  label: 'Halley',    title: 'Comet 1P/Halley (75-79 yr retrograde · next perihelion 2061)' },
     { id: 'voyager', label: 'Voyager 1', title: 'Voyager 1 (Interstellar · >165 AU)' }
   ];
   const MISSION_IDS = new Set(MISSIONS_LIST.map(m => m.id));
@@ -390,7 +419,7 @@ export function createHud({
   const updateMissionBtnLabel = () => {
     if (!el.btnFreeMissions) return;
     const n = visitedMissions.size;
-    el.btnFreeMissions.textContent = n > 0 ? `Spacecraft ${n}/${MISSIONS_LIST.length}` : `Spacecraft ${MISSIONS_LIST.length}`;
+    el.btnFreeMissions.textContent = n > 0 ? `Objects ${n}/${MISSIONS_LIST.length}` : `Objects ${MISSIONS_LIST.length}`;
   };
   const markMissionVisited = (key) => {
     if (!MISSION_IDS.has(key) || visitedMissions.has(key)) return;
@@ -419,20 +448,27 @@ export function createHud({
   let showAllMissions = false;
   const syncMissionTray = () => {
     if (el.btnFreeMissions) el.btnFreeMissions.hidden = activeFreeDomain !== 'solar';
+    if (el.btnFreeAlphaCen) el.btnFreeAlphaCen.hidden = activeFreeDomain !== 'solar';
+    if (el.btnFreeMilkyWay) el.btnFreeMilkyWay.hidden = activeFreeDomain !== 'solar';
     const bSurv = $('btnFreeSurvey');
     if (bSurv) bSurv.hidden = activeFreeDomain !== 'cosmic';
     const sLeg = $('surveyLegend');
     if (sLeg && activeFreeDomain !== 'cosmic') sLeg.hidden = true;
     if (el.missionTray) el.missionTray.hidden = activeFreeDomain !== 'solar' || !showAllMissions;
+    document.body.classList.toggle('has-mission-tray', !!(el.missionTray && !el.missionTray.hidden && el.freeBar && !el.freeBar.hidden));
   };
   const setFreeDomain = (dom) => {
     const next = dom === 'solar' ? 'solar' : 'cosmic';
     if (el.btnFreeMissions) el.btnFreeMissions.hidden = next !== 'solar';
+    if (el.btnFreeAlphaCen) el.btnFreeAlphaCen.hidden = next !== 'solar';
+    if (el.btnFreeMilkyWay) el.btnFreeMilkyWay.hidden = next !== 'solar';
     const bSurv = $('btnFreeSurvey');
     if (bSurv) bSurv.hidden = next !== 'cosmic';
     const sLeg = $('surveyLegend');
     if (sLeg) sLeg.hidden = next !== 'cosmic' || !bSurv?.classList.contains('is-on');
     if (el.missionTray) el.missionTray.hidden = next !== 'solar' || !showAllMissions;
+    document.body.classList.toggle('has-mission-tray', !!(el.missionTray && !el.missionTray.hidden && el.freeBar && !el.freeBar.hidden));
+    if (next !== 'solar') hideSolarCard();
     if (next === activeFreeDomain) return;
     activeFreeDomain = next;
     for (const [dk, db] of Object.entries(domBtns)) {
@@ -466,11 +502,22 @@ export function createHud({
   }
 
   // Populate Case List in Star Map dock (supports all 1,915 walkable stars with fast batched DOM)
+  const SEARCH_LANDMARKS = [
+    { c: ALPHA_CEN_LANDMARK, tag: 'TRIPLE', col: '#ffd980', hay: 'alpha centauri proxima centauri a b c rigil kentaurus toliman triple star nearest exoplanet s1 c1 jwst 4.24 4.37 ly' },
+    { c: SUN_LANDMARK, tag: 'HOME', col: '#ffe28a', hay: 'sun sol solar system sonne sonnensystem earth erde planets monde moons ceres comet halley 67p rosetta gaia l2' },
+    ...ESA_CONTEXT.filter(l => !l.nonClickable).map(l => ({
+      c: l,
+      tag: l.kind === 'black-hole' ? 'BH' : l.kind === 'nebula' ? 'NEBULA' : 'GALAXY',
+      col: l.kind === 'black-hole' ? '#d492ee' : l.kind === 'nebula' ? '#78daf2' : '#9ad4ff',
+      hay: `${l.id || ''} ${l.publicId || ''} ${l.shortId || ''} ${l.shortName || ''} ${l.source_id || ''} ${l.kind === 'black-hole' ? 'black hole schwarzes loch bh' : l.kind === 'nebula' ? 'nebula nebel' : 'galaxy galaxie'} ${l.id === 'SGR_A' ? 'sagittarius sgr a* galactic centre center milky way' : ''}`.toLowerCase()
+    }))
+  ];
   function renderCaseList(query = '', keepLimit = false) {
     if (!keepLimit) listRenderLimit = 120;
     const q = query.trim().toLowerCase().replace(/^gaia\s*dr4\s+/i, '');
     el.caseList.innerHTML = '';
     const layerObj = FILTER_BY_KEY.get(activeLayerFilter);
+    const matchedLandmarks = q ? SEARCH_LANDMARKS.filter(item => item.hay.includes(q)) : [];
     const filtered = [];
     for (let i = 0; i < allStars.length; i++) {
       const c = allStars[i];
@@ -484,10 +531,29 @@ export function createHud({
       filtered.push(c);
     }
     visibleList = filtered;
-    const countTxt = filtered.length.toLocaleString('en-US');
+    const totalShown = filtered.length + matchedLandmarks.length;
+    const countTxt = totalShown.toLocaleString('en-US');
     if (el.mapListHint) el.mapListHint.textContent = `${countTxt} shown`;
     if (el.dockExpandLabel) el.dockExpandLabel.textContent = `Stars · ${countTxt}`;
     const frag = document.createDocumentFragment();
+    for (const item of matchedLandmarks) {
+      const c = item.c;
+      const btn = document.createElement('button');
+      btn.className = 'case-row is-ctx-row' + (currentCase?.id === c.id ? ' is-active' : '');
+      btn.dataset.id = c.id;
+      btn.innerHTML = `
+        <span class="case-swatch" style="background:${item.col}"></span>
+        <div class="case-row-main">
+          <div class="case-row-top">
+            <span class="case-row-title" title="${escHtml(c.shortName || c.publicId)}">${escHtml(c.publicId || c.shortId)}</span>
+            <span class="case-row-met">${escHtml(c.headlineMetric || '')}</span>
+          </div>
+          <div class="case-row-sub"><span class="top-tag">${item.tag}</span> ${escHtml(c.shortName || '')} · ${escHtml(c.distLabel || '')}</div>
+        </div>
+      `;
+      btn.addEventListener('click', () => callbacks.onWarpToCase(c.id));
+      frag.appendChild(btn);
+    }
     const limit = Math.min(filtered.length, listRenderLimit);
     for (let i = 0; i < limit; i++) {
       const c = filtered[i];
@@ -1273,6 +1339,122 @@ export function createHud({
   el.btnNebPrev?.addEventListener('click', () => stepNebula(-1));
   el.btnNebNext?.addEventListener('click', () => stepNebula(1));
 
+  // Solar System Orbit-Focus Info Card
+  let activeSolarKey = null;
+  function setSolarOrbitPaused(paused) {
+    if (!el.btnSolOrbit) return;
+    const p = !!paused;
+    el.btnSolOrbit.textContent = p ? 'Orbits: Hold' : 'Orbits: Live';
+    el.btnSolOrbit.classList.toggle('is-paused', p);
+    el.btnSolOrbit.setAttribute('aria-pressed', String(p));
+  }
+  function hideSolarCard() {
+    activeSolarKey = null;
+    if (el.solarCard) el.solarCard.hidden = true;
+    document.body.classList.remove('has-solar-focus');
+  }
+  function showSolarCard(key, { orbitsPaused, isOrbit = true } = {}) {
+    if (!el.solarCard) return;
+    const info = SOLAR_INFO[key];
+    if (!info) { hideSolarCard(); return; }
+    activeSolarKey = key;
+    hideFreeTutorial(false);
+    document.body.classList.toggle('has-solar-focus', !!isOrbit);
+    markMissionVisited(key);
+    if (el.solBadge) el.solBadge.textContent = info.badge || 'SOLAR SYSTEM';
+    if (el.btnSolParent) {
+      if (info.parent && info.parentLabel) {
+        el.btnSolParent.textContent = `↑ ${info.parentLabel}`;
+        el.btnSolParent.dataset.stop = info.parent;
+        el.btnSolParent.hidden = false;
+      } else {
+        el.btnSolParent.hidden = true;
+      }
+    }
+    if (el.solTitle) el.solTitle.textContent = info.name;
+    if (el.solTagline) el.solTagline.textContent = info.tagline || '';
+    if (el.solStats) {
+      el.solStats.innerHTML = (info.stats || []).slice(0, 3)
+        .map(s => `<div class="sol-stat"><small>${escHtml(s.k)}</small><b>${escHtml(s.v)}</b></div>`).join('');
+    }
+    if (el.solSummary) el.solSummary.textContent = info.summary || '';
+    if (el.solHighlight) {
+      if (info.highlight) { el.solHighlight.textContent = info.highlight; el.solHighlight.hidden = false; }
+      else { el.solHighlight.textContent = ''; el.solHighlight.hidden = true; }
+    }
+    if (el.solChildrenWrap && el.solChildren) {
+      const kids = info.children || [];
+      if (kids.length) {
+        el.solChildren.innerHTML = '';
+        for (const c of kids) {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'sol-chip' + (c.kind === 'mission' ? ' is-mission' : '');
+          b.textContent = c.label;
+          b.addEventListener('click', () => {
+            callbacks.onUiSfx?.('filter');
+            callbacks.onFreeStop?.(c.key);
+          });
+          el.solChildren.appendChild(b);
+        }
+        el.solChildrenWrap.hidden = false;
+      } else {
+        el.solChildren.innerHTML = '';
+        el.solChildrenWrap.hidden = true;
+      }
+    }
+    if (el.btnSolOrbit) el.btnSolOrbit.hidden = !isOrbit;
+    if (typeof orbitsPaused === 'boolean') setSolarOrbitPaused(orbitsPaused);
+    el.solarCard.hidden = false;
+  }
+  const stepSolarBody = (dir) => {
+    if (!activeSolarKey) return;
+    const info = SOLAR_INFO[activeSolarKey];
+    let list = SOLAR_PLANET_ORDER;
+    if (info?.parent && SOLAR_INFO[info.parent]?.children?.length > 1) {
+      const kids = SOLAR_INFO[info.parent].children.map(c => c.key);
+      if (kids.includes(activeSolarKey)) list = kids;
+    }
+    const i = list.indexOf(activeSolarKey);
+    const next = list[((i < 0 ? 0 : i) + dir + list.length) % list.length];
+    if (next && next !== activeSolarKey) {
+      callbacks.onUiSfx?.('filter');
+      callbacks.onFreeStop?.(next);
+    }
+  };
+  el.btnSolClose?.addEventListener('click', () => {
+    callbacks.onUiSfx?.('filter');
+    if (callbacks.onClearSolarFocus) callbacks.onClearSolarFocus();
+    else hideSolarCard();
+  });
+  el.btnSolParent?.addEventListener('click', () => {
+    const t = el.btnSolParent.dataset.stop;
+    if (t) { callbacks.onUiSfx?.('filter'); callbacks.onFreeStop?.(t); }
+  });
+  el.btnSolPrev?.addEventListener('click', () => stepSolarBody(-1));
+  el.btnSolNext?.addEventListener('click', () => stepSolarBody(1));
+  el.btnSolOrbit?.addEventListener('click', () => {
+    callbacks.onUiSfx?.('filter');
+    const p = callbacks.onToggleSolarOrbits?.();
+    if (typeof p === 'boolean') setSolarOrbitPaused(p);
+  });
+  el.btnFreeAlphaCen?.addEventListener('click', () => { callbacks.onUiSfx?.('filter'); callbacks.onVisitAlphaCen?.(); });
+  el.btnFreeMilkyWay?.addEventListener('click', () => { callbacks.onUiSfx?.('filter'); callbacks.onReturnMilkyWay?.(); });
+  el.btnVisitAlphaCen?.addEventListener('click', () => { callbacks.onUiSfx?.('filter'); callbacks.onVisitAlphaCen?.(); });
+  function setAlphaCenFocus(mode) {
+    if (!el.acFocusRow) return;
+    for (const b of el.acFocusRow.querySelectorAll('.ac-fbtn')) {
+      b.classList.toggle('is-active', b.dataset.ac === mode);
+    }
+  }
+  el.acFocusRow?.addEventListener('click', ev => {
+    const b = ev.target.closest?.('.ac-fbtn[data-ac]');
+    if (!b) return;
+    callbacks.onUiSfx?.('filter');
+    setAlphaCenFocus(b.dataset.ac);
+    callbacks.onSetAlphaCenFocus?.(b.dataset.ac);
+  });
+
   // Guided 10-Stop Highlights Tour
   function updateTourBar() {
     if (!el.tourBar) return;
@@ -1312,6 +1494,12 @@ export function createHud({
     mapToastDismissed = true;
     if (el.mapGuideToast) el.mapGuideToast.hidden = true;
     callbacks.onFreeStop?.('solar');
+  });
+  $('btnToastAlphaCen')?.addEventListener('click', () => {
+    callbacks.onUiSfx?.('filter');
+    mapToastDismissed = true;
+    if (el.mapGuideToast) el.mapGuideToast.hidden = true;
+    callbacks.onWarpToCase?.('ALPHA_CEN');
   });
   $('btnToastUniverse')?.addEventListener('click', () => {
     callbacks.onUiSfx?.('filter');
@@ -1814,7 +2002,30 @@ export function createHud({
       el.modeFree.classList.toggle('is-active', fromFree);
       el.modeMap.classList.toggle('is-active', !fromFree);
     }
-    if (el.btnFlySolar) el.btnFlySolar.hidden = !(caseObj.isHome && !fromFilm);
+    if (el.btnFlySolar) el.btnFlySolar.hidden = !((caseObj.isHome || caseObj.isAlphaCen) && !fromFilm);
+    if (el.btnVisitAlphaCen) el.btnVisitAlphaCen.hidden = !(caseObj.isHome && !fromFilm);
+    if (el.acFocusWrap) {
+      el.acFocusWrap.hidden = !caseObj.isAlphaCen;
+      if (caseObj.isAlphaCen) setAlphaCenFocus('full');
+    }
+    if (el.acWorlds) {
+      if (caseObj.isAlphaCen && Array.isArray(caseObj.worlds)) {
+        el.acWorlds.innerHTML = caseObj.worlds.map(w => `
+          <button type="button" class="ac-world" data-ac="${escHtml(w.focus)}" title="Focus camera on ${escHtml(w.name)}">
+            <div class="ac-w-top">
+              <b>${escHtml(w.name)}<span class="ac-w-aka">${escHtml(w.aka || '')}</span></b>
+              <span class="ac-w-tag is-${escHtml(w.tone || 'gold')}">${escHtml(w.status)}</span>
+            </div>
+            <div class="ac-w-spec">${escHtml(w.spec)}</div>
+            <p class="ac-w-note">${escHtml(w.note)}</p>
+          </button>
+        `).join('');
+        el.acWorlds.hidden = false;
+      } else {
+        el.acWorlds.innerHTML = '';
+        el.acWorlds.hidden = true;
+      }
+    }
     hrDiagram.setActive(caseObj.id);
 
     const isCtx = !!caseObj.isContext;
@@ -1884,8 +2095,8 @@ export function createHud({
       if (el.caseStatsAcc) el.caseStatsAcc.open = true;
       if (el.btnReplayCase) el.btnReplayCase.hidden = true;
       if (el.caseModelsBlock) el.caseModelsBlock.hidden = true;
-      if (el.caseSummaryHead) el.caseSummaryHead.textContent = isHome ? 'Our Home Star' : 'Published Reference';
-      if (el.caseHypHead) el.caseHypHead.textContent = isHome ? 'Physical Profile' : 'Visualized Hypothesis';
+      if (el.caseSummaryHead) el.caseSummaryHead.textContent = isHome ? 'Our Home Star' : caseObj.isAlphaCen ? 'The Triple System' : 'Published Reference';
+      if (el.caseHypHead) el.caseHypHead.textContent = isHome ? 'Physical Profile' : caseObj.isAlphaCen ? 'Reading the Orbits' : 'Visualized Hypothesis';
       el.caseSummary.textContent = caseObj.summary;
       el.caseHypothesis.textContent = caseObj.hypothesis;
       el.caseCaveat.textContent = caseObj.caveat;
@@ -1996,8 +2207,26 @@ export function createHud({
       sunPin.style.left = `${sunProj.x.toFixed(1)}px`;
       sunPin.style.top = `${sunProj.y.toFixed(1)}px`;
       placed.push({ x: sunProj.x, y: sunProj.y, w: 146 });
+      if (!alphaCenPin) {
+        alphaCenPin = document.createElement('button');
+        alphaCenPin.type = 'button';
+        alphaCenPin.className = 'star-pin is-sun is-ac';
+        alphaCenPin.innerHTML = 'α Cen <span>Proxima · 4.37 ly</span>';
+        alphaCenPin.title = 'Alpha Centauri A, B & Proxima Centauri (4.37 ly, closest star system)';
+        alphaCenPin.addEventListener('click', ev => { ev.stopPropagation(); callbacks.onWarpToCase('ALPHA_CEN'); });
+        el.starPins.appendChild(alphaCenPin);
+      }
+      if (mapDist < 2.15 && !isBlocked(sunProj.x, sunProj.y + 23, 142)) {
+        alphaCenPin.style.display = 'inline-flex';
+        alphaCenPin.style.left = `${sunProj.x.toFixed(1)}px`;
+        alphaCenPin.style.top = `${(sunProj.y + 23).toFixed(1)}px`;
+        placed.push({ x: sunProj.x, y: sunProj.y + 23, w: 142 });
+      } else {
+        alphaCenPin.style.display = 'none';
+      }
     } else {
       sunPin.style.display = 'none';
+      if (alphaCenPin) alphaCenPin.style.display = 'none';
     }
 
     const overlapsPlaced = (x, y, w = 146) => {
@@ -2175,9 +2404,9 @@ export function createHud({
 
   // Projected 3D Solar System planet & moon callout pins (clickable smooth glide in Free Flight)
   const solarPinNodes = new Map();
-  function updateSolarPins(labels, { visible = false } = {}) {
+  function updateSolarPins(labels, { visible = false, force = false } = {}) {
     if (!el.solarPins) return;
-    const show = visible && freeLabelsVisible && Array.isArray(labels) && labels.length > 0;
+    const show = visible && (force || freeLabelsVisible) && Array.isArray(labels) && labels.length > 0;
     el.solarPins.style.display = show ? 'block' : 'none';
     if (!show) return;
     const vw = window.innerWidth, vh = window.innerHeight;
@@ -2188,14 +2417,25 @@ export function createHud({
     placed.length = 0;
     const active = _activeSolarSet;
     active.clear();
+    const avoidRects = [];
+    if (el.solarCard && !el.solarCard.hidden) avoidRects.push(el.solarCard.getBoundingClientRect());
+    if (el.caseDrawer && !el.caseDrawer.hidden) avoidRects.push(el.caseDrawer.getBoundingClientRect());
+    const hitsAvoid = (x, y, w) => avoidRects.some(r => x + w > r.left - 8 && x < r.right + 8 && y + 18 > r.top - 8 && y < r.bottom + 8);
     for (const lb of sorted) {
       const subLen = lb.kind === 'moon' ? 0 : (lb.sub?.length || 0);
       const estW = Math.ceil(lb.name.length * 7.6 + (subLen ? subLen * 6.5 + 12 : 0) + 34);
-      if (lb.x < 14 || lb.x + estW > vw - 14 || lb.y < 58 || lb.y > vh - 108) continue;
+      if (lb.y < 58 || lb.y > vh - 108) continue;
+      let px = lb.x;
+      if (px + estW > vw - 14 || hitsAvoid(px, lb.y, estW)) {
+        const flipped = lb.x - estW - 10;
+        if (flipped >= 14 && !hitsAvoid(flipped, lb.y, estW)) px = flipped;
+        else continue;
+      }
+      if (px < 14) continue;
       let hit = false;
       for (const q of placed) {
-        const minDx = (lb.x >= q.x ? q.w : estW) + 6;
-        if (Math.abs(lb.x - q.x) < minDx && Math.abs(lb.y - q.y) < 17) { hit = true; break; }
+        const minDx = (px >= q.x ? q.w : estW) + 6;
+        if (Math.abs(px - q.x) < minDx && Math.abs(lb.y - q.y) < 17) { hit = true; break; }
       }
       if (hit) continue;
       let node = solarPinNodes.get(lb.id);
@@ -2214,9 +2454,9 @@ export function createHud({
         solarPinNodes.set(lb.id, node);
       }
       node.style.display = 'inline-flex';
-      node.style.left = `${lb.x.toFixed(1)}px`;
+      node.style.left = `${px.toFixed(1)}px`;
       node.style.top = `${lb.y.toFixed(1)}px`;
-      placed.push({ x: lb.x, y: lb.y, w: estW });
+      placed.push({ x: px, y: lb.y, w: estW });
       active.add(lb.id);
     }
     for (const [id, node] of solarPinNodes.entries()) {
@@ -2684,6 +2924,22 @@ export function createHud({
       `<button class="ctx-btn is-bh" data-ctx="${b.id}" title="${b.publicId} · ${b.headlineMetric} · ${b.distLabel} · ${b.shortName}">BH${b.bhNum}</button>`
     ).join('');
   }
+  $('dockQuick')?.addEventListener('click', ev => {
+    const btn = ev.target.closest('button');
+    if (!btn) return;
+    callbacks.onUiSfx?.('filter');
+    if (btn.id === 'btnQuickBhs') {
+      if (el.ctxStrip) {
+        const opening = el.ctxStrip.hidden;
+        el.ctxStrip.hidden = false;
+        el.btnContextToggle?.setAttribute('aria-expanded', 'true');
+        const det = el.ctxBhAll?.closest('details');
+        if (det) det.open = opening ? true : !det.open;
+      }
+      return;
+    }
+    if (btn.dataset.ctx) callbacks.onWarpToCase(btn.dataset.ctx);
+  });
   el.ctxStrip?.addEventListener('click', ev => {
     const btn = ev.target.closest('.ctx-btn');
     if (btn?.dataset.ctx) callbacks.onWarpToCase(btn.dataset.ctx);
@@ -2812,7 +3068,21 @@ export function createHud({
   });
   el.btnClosePng.addEventListener('click', () => el.pngDialog.close());
   el.pngDialog.addEventListener('click', ev => { if (ev.target === el.pngDialog) el.pngDialog.close(); });
-  el.btnExitFree.addEventListener('click', () => callbacks.onSetMode('map'));
+  el.acWorlds?.addEventListener('click', ev => {
+    const b = ev.target.closest?.('.ac-world[data-ac]');
+    if (!b) return;
+    callbacks.onUiSfx?.('filter');
+    setAlphaCenFocus(b.dataset.ac);
+    callbacks.onSetAlphaCenFocus?.(b.dataset.ac);
+  });
+  el.btnExitFree.addEventListener('click', () => {
+    if (document.body.classList.contains('has-solar-focus') && callbacks.onClearSolarFocus) {
+      callbacks.onUiSfx?.('filter');
+      callbacks.onClearSolarFocus();
+    } else {
+      callbacks.onSetMode('map');
+    }
+  });
 
   let dockAutoCollapsedOnce = false;
   let freeIdleTimer = null;
@@ -2920,14 +3190,6 @@ export function createHud({
       if (key === lastVeilKey) return;
       lastVeilKey = key;
       const s = a * a * (3 - 2 * a);
-      if (tint === 'starlight') {
-        const coreA = Math.min(0.92, s * 0.95);
-        const midA = Math.min(0.42, s * 0.44);
-        const haloA = Math.min(0.18, s * 0.20);
-        const edgeA = Math.min(0.46, 0.22 + s * 0.24);
-        el.warpVeil.style.background = `radial-gradient(circle at center, rgba(255,250,236,${coreA.toFixed(3)}) 0%, rgba(255,222,150,${midA.toFixed(3)}) 12%, rgba(120,140,185,${haloA.toFixed(3)}) 30%, rgba(4,7,14,${edgeA.toFixed(3)}) 76%)`;
-        return;
-      }
       if (tint === 'atmo') {
         const coreA = Math.min(0.52, s * 0.52);
         const midA = Math.min(0.28, s * 0.28);
@@ -3004,9 +3266,11 @@ export function createHud({
       }
       if (mode !== 'map' && el.starHoverTip) el.starHoverTip.hidden = true;
       if (mode !== 'map') hideNebulaCard();
+      if (mode !== 'free') { hideSolarCard(); document.body.classList.remove('has-mission-tray'); }
       if (el.mapGuideToast) el.mapGuideToast.hidden = !(mode === 'map' && !mapToastDismissed && !inCase);
       if (mode !== 'free' || inCase) hideFreeTutorial(false);
       el.freeBar.hidden = mode !== 'free';
+      document.body.classList.toggle('has-mission-tray', !!(mode === 'free' && el.missionTray && !el.missionTray.hidden));
       el.transport.hidden = mode === 'map' || mode === 'free' || (inCase && !fromFilm);
       if (mode !== 'film' && !inCase) {
         infographics.hide();
@@ -3088,6 +3352,11 @@ export function createHud({
     hideCase,
     showNebulaCard,
     hideNebulaCard,
+    showSolarCard,
+    hideSolarCard,
+    setSolarOrbitPaused,
+    setAlphaCenFocus,
+    markMissionVisited,
     setScaleRibbon(info) {
       if (!el.scaleRibbon) return;
       if (!info) { el.scaleRibbon.hidden = true; return; }
@@ -3104,9 +3373,9 @@ export function createHud({
         if (d > 560) distStr = '~46.5+ Gly';
         else if (d > 58) {
           const startGly = (58 * 50000) / 1e9;
-          const gly = d <= 82
-            ? startGly * Math.pow(0.054 / startGly, (d - 58) / 24)
-            : 0.054 * Math.pow(46.5 / 0.054, Math.min(1, (d - 82) / 478));
+          const gly = d <= 62
+            ? startGly * Math.pow(0.054 / startGly, (d - 58) / 4)
+            : 0.054 * Math.pow(46.5 / 0.054, Math.min(1, (d - 62) / 498));
           distStr = gly >= 1
             ? `~${gly.toFixed(gly >= 10 ? 0 : 1)} Gly`
             : gly >= 0.01 ? `~${Math.round(gly * 1000)} Mly` : `~${(gly * 1000).toFixed(2)} Mly`;

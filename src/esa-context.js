@@ -67,6 +67,72 @@ export const SUN_LANDMARK = {
   caveat: 'Not part of the Gaia DR4 dip candidate catalogue (Gaia is far too sensitive to point at the Sun and keeps a 10-metre sunshield turned permanently toward it). Shown as our home reference landmark; photosphere contrast is HDR-adapted.'
 };
 
+// Nearest star system to the Sun (hierarchical triple star + all confirmed & candidate exoplanets).
+// Strictly context-only published reference (NOT part of the Gaia DR4 dip candidate catalogue).
+export const ALPHA_CEN_LANDMARK = (() => {
+  const ra = hmsToDeg(14, 39, 36.5);
+  const dec = dmsToDeg(-1, 60, 50, 2);
+  const [l, b] = equToGal(ra, dec);
+  // Real distance is 4.37 ly (0.000087 units at 50 kly/unit); place slightly offset only for display pin clarity.
+  const pos = galToGalaxyUnits(l, b, 4.37);
+  return {
+    id: 'ALPHA_CEN',
+    source_id: null,
+    publicId: 'Alpha Centauri',
+    shortId: 'α Cen',
+    kind: 'triple-star',
+    isContext: true,
+    isHome: false,
+    isAlphaCen: true,
+    stageType: 'triple-star',
+    stageLabel: 'Nearest Star System · Hierarchical Triple',
+    shortName: 'Our Closest Stellar Neighbour (A, B & Proxima)',
+    headlineMetric: '4.37 ly',
+    headlineUnit: 'Proxima: 4.24 ly',
+    bp_rp: 0.80,
+    abs_g: 4.38,
+    ra_deg: +ra.toFixed(4),
+    dec_deg: +dec.toFixed(4),
+    gal_l: +l.toFixed(4),
+    gal_b: +b.toFixed(4),
+    distLy: 4.37,
+    distLabel: '4.37 ly (AB) · 4.24 ly (Proxima)',
+    massLabel: '1.10 + 0.91 + 0.12 M☉',
+    spectralLabel: 'G2V + K1V + M5.5Ve',
+    companionLabel: '2 confirmed · 2 candidate exoplanets',
+    x: pos[0], y: pos[1], z: pos[2],
+    coordsExact: true,
+    statusBadge: 'NEARBY CONTEXT · NOT IN DATASET',
+    classLabel: 'Hierarchical Triple Star · Not in Catalogue',
+    summary: 'Just over four light-years from Earth sits a hierarchical triple star system: the Sun-like pair Alpha Centauri A (Rigil Kentaurus, G2V) and Alpha Centauri B (Toliman, K1V) locked in an eccentric 79.9-year orbit, orbited far outside (~8,700-13,000 AU, ~550,000 yr) by the faint flaring red dwarf Proxima Centauri.',
+    hypothesis: 'Solid rings mark confirmed worlds (Proxima d and habitable-zone Proxima b); dashed rings mark unconfirmed or disputed candidates (the August 2025 JWST/MIRI gas-giant candidate S1 around Alpha Centauri A, and the outer disputed super-Earth Proxima c). Green translucent bands mark the approximate habitable zones.',
+    caveat: 'Not part of the Gaia DR4 dip candidate catalogue. Faint Proxima Centauri (G ~ 8.95) is measured directly by Gaia, whereas ultra-bright Alpha Centauri A and B saturate Gaia\'s standard detectors. Stellar sizes, speeds, and Proxima\'s ~0.21-light-year separation are compressed so the entire system can be explored together. A historical 2012 signal around Alpha Centauri B ("Bb") was retracted in 2015 as an observing-window alias.',
+    worlds: [
+      { id: 'a', name: 'Alpha Centauri A', aka: 'Rigil Kentaurus', focus: 'a', status: 'STAR', tone: 'gold',
+        spec: 'G2V · 1.10 M☉ · 1.22 R☉ · 5,790 K',
+        note: 'Closest Sun-like star to Earth, slightly larger and ~1.5x brighter than the Sun. Too bright for standard Gaia photometry; sweeps 11.2 to 35.6 AU from star B every 79.91 yr (e = 0.52).' },
+      { id: 's1', name: 'Alpha Cen A S1 / C1', aka: 'JWST/MIRI 2025', focus: 'a', status: 'CANDIDATE', tone: 'warn',
+        spec: '~1.0-1.1 R_Jup · ~225 K · P ~ 2-3 yr · ~1.5-2 AU',
+        note: 'Direct 15.5 µm point source imaged by JWST/MIRI in Aug 2024 (Beichman, Sanghi et al., Aug 2025 ApJL; linked to 2019 VLT/NEAR C1 hint). Missed in Feb/Apr 2025 follow-ups, likely hidden behind the coronagraph on an eccentric (e ~ 0.4) habitable-zone orbit. Unconfirmed pending follow-up; large moons would sit in the habitable zone.' },
+      { id: 'b', name: 'Alpha Centauri B', aka: 'Toliman', focus: 'ab', status: 'STAR', tone: 'gold',
+        spec: 'K1V · 0.91 M☉ · 0.86 R☉ · 5,260 K',
+        note: 'Cooler orange dwarf paired with A. No confirmed planets: the 2012 radial-velocity claim "Bb" (3.2 d) was withdrawn in 2015 as a sampling artefact, and JWST limits rule out bright giants nearby.' },
+      { id: 'prox', name: 'Proxima Centauri', aka: 'α Cen C · 4.24 ly', focus: 'proxima', status: 'STAR', tone: 'red',
+        spec: 'M5.5Ve · 0.12 M☉ · 0.15 R☉ · ~3,050 K',
+        note: 'The single closest star to the Sun (~8,700-13,000 AU from A+B, P ~ 550,000 yr). Active flare star with frequent X-ray/UV outbursts; measured directly by Gaia (G ~ 8.95).' },
+      { id: 'pd', name: 'Proxima d', aka: 'Faria et al. 2022', focus: 'proxima', status: 'CONFIRMED', tone: 'ok',
+        spec: '≥ 0.26 M⊕ · P = 5.12 d · 0.0289 AU',
+        note: 'Sub-Earth roughly twice Mars\'s mass, found via ultra-precise VLT/ESPRESSO radial velocities. Orbits well inside the habitable zone on a hot, tight 5-day track.' },
+      { id: 'pb', name: 'Proxima b', aka: 'Anglada-Escudé 2016', focus: 'proxima', status: 'CONFIRMED · HZ', tone: 'ok',
+        spec: '≥ 1.07 M⊕ · P = 11.18 d · 0.0485 AU',
+        note: 'Closest known exoplanet to Earth, receiving ~65% of Earth\'s total irradiance inside Proxima\'s habitable zone. Likely tidally locked; whether it kept an atmosphere despite intense flares is an open JWST target.' },
+      { id: 'pc', name: 'Proxima c', aka: 'Damasso et al. 2020', focus: 'proxima', status: 'DISPUTED', tone: 'warn',
+        spec: '~5.8-7 M⊕ · P ~ 5.2 yr · ~1.49 AU',
+        note: 'Cold outer super-Earth or mini-Neptune candidate (~39 K). Challenged by independent radial-velocity re-analyses (e.g. Artigau et al. 2022); shown on a dashed outer orbit pending resolution.' }
+    ]
+  };
+})();
+
 // [num, source_id, ra, dec, distPc, distLy, m2, m2lo, m2hi, m1, periodD, ecc, incDeg, gMag, bp0, mg0, solType, tag]
 const GAIA_DR4_BH_ROWS = [
   [1, "4373465352415301632", 262.1712, -0.5811, 486, 1584, 8.69, 8.5, 8.9, 0.93, 185.42, 0.43, 124.7, 13.79, 0.8, 4.64, "AS1", "DR3"],

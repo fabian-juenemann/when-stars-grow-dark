@@ -390,7 +390,7 @@ export function createInfographics(container) {
         const setHtml = (n, h) => { if (n && n._h !== h) { n._h = h; n.innerHTML = h; } };
         const scan = isStory ? clamp((u - 0.64) / 0.30, 0, 1) : clamp((u - 0.22) / 0.36, 0, 1);
         const bigH = isStory
-          ? (u < 0.38 ? '~2.0B<span>Gaia DR4 stars</span>'
+          ? (u < 0.32 ? '~2.0B<span>Gaia DR4 stars</span>'
             : u < 0.64 ? '7.075 TB<span>33,470 brightness files</span>'
             : u < 0.87 ? '20<span>parallel cloud shards</span>'
             : `${fmtInt(STATS.runlist)}<span>stars on run list</span>`)

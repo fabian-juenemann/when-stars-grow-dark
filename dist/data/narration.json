@@ -751,22 +751,23 @@
       "text": "From July 2014 to January 2020, Gaia spun once every six hours with twin fields of view 106.5 minutes apart, measuring G, BP, and RP light before retiring to a solar orbit in 2025."
     },
     {
-      "id": "c03_01",
+      "id": "s03_01",
       "act": "act3",
       "start": 70.3,
-      "end": 84,
-      "subtitle": "Gaia was built by thousands across Europe. What comes next was designed and engineered independently by one person: combining years of complex IT and critical-infrastructure experience with AI, machine learning, and product design, using AI agents to turn over seven terabytes of open starlight into something anyone can explore.",
-      "spoken": "Gaia was built by thousands across Europe. [0.4s] What comes next was designed and engineered independently by one person: combining years of complex IT and critical-infrastructure experience with AI, machine learning, and product design, using AI agents to turn over seven terabytes of open starlight into something anyone can explore.",
-      "voiceHint": "warm, grounded, understated pride, steady documentary poise",
-      "audio": "c03_01.mp3"
+      "end": 81.6,
+      "subtitle": "Gaia was built by thousands across Europe. Its full archive, covering about two billion stars, runs to hundreds of terabytes across all data products, far beyond any private setup.",
+      "spoken": "[calm, clear documentary] Gaia was built by thousands across Europe. Its full archive, covering about two billion stars, runs to hundreds of terabytes across all data products, far beyond any private setup.",
+      "voiceHint": "calm, clear documentary",
+      "audio": "s03_01_story.mp3"
     },
     {
       "id": "s03_02",
       "act": "act3",
-      "start": 84.4,
+      "start": 82,
       "end": 93.8,
-      "subtitle": "Gaia's full archive, covering about two billion stars, runs to hundreds of terabytes across all data products, far beyond any private setup. So this search used only those published brightness files, every single one checksum-verified.",
-      "spoken": "[calm, clear documentary] Gaia's full archive, covering about two billion stars, runs to hundreds of terabytes across all data products, far beyond any private setup. So this search used only those published brightness files, every single one checksum-verified.",
+      "subtitle": "So what comes next focused strictly on the published brightness files: just over seven terabytes, every single one checksum-verified, engineered independently by one person combining IT, critical-infrastructure experience, and AI agents so anyone can explore them.",
+      "spoken": "[warm, grounded documentary] So what comes next focused strictly on the published brightness files: just over seven terabytes, every single one checksum-verified, engineered independently by one person combining IT, critical-infrastructure experience, and AI agents so anyone can explore them.",
+      "voiceHint": "warm, grounded documentary",
       "audio": "s03_02_story.mp3"
     },
     {
