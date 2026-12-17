@@ -1,0 +1,881 @@
+{
+  "title": "When Stars Grow Dark",
+  "subtitle": "A Private Search Through Gaia DR4 (v1.0.0)",
+  "duration": 270,
+  "acts": [
+    {
+      "id": "act1",
+      "num": "01",
+      "short": "Vastness",
+      "kicker": "ACT I · 01 / 07",
+      "title": "The Vastness",
+      "lead": "From the observable universe through the cosmic web to our warped Milky Way.",
+      "start": 0,
+      "end": 28,
+      "showTitleFrom": 1.1,
+      "showTitleTo": 3.6
+    },
+    {
+      "id": "act2",
+      "num": "02",
+      "short": "Europe & Gaia",
+      "kicker": "ACT II · 02 / 07",
+      "title": "One Satellite at L2",
+      "lead": "Inward past the planets, a pause over Europe, then out to Gaia.",
+      "start": 28,
+      "end": 70,
+      "showTitleFrom": 28.2,
+      "showTitleTo": 30.6
+    },
+    {
+      "id": "act3",
+      "num": "03",
+      "short": "Machine",
+      "kicker": "ACT III · 03 / 07",
+      "title": "The Machine",
+      "lead": "20 Spot shards in parallel plus control machines. 46,337 stars on the run list.",
+      "start": 70,
+      "end": 108,
+      "showTitleFrom": 71,
+      "showTitleTo": 80,
+      "leadStory": "Up to 20 cloud machines in parallel. About 46,000 candidates."
+    },
+    {
+      "id": "act4",
+      "num": "04",
+      "short": "Sieve",
+      "kicker": "ACT IV · 04 / 07",
+      "title": "The Sieve",
+      "lead": "278,022 artefact-test rows. Only what survives stays standing.",
+      "start": 108,
+      "end": 158,
+      "showTitleFrom": 109,
+      "showTitleTo": 118,
+      "leadStory": "Over 10,000 automated tests. 6 strict checks. 27 left."
+    },
+    {
+      "id": "act5",
+      "num": "05",
+      "short": "Follow-up",
+      "kicker": "ACT V · 05 / 07",
+      "title": "Going Deeper",
+      "lead": "1,914 AI-screened stars, 575 shortlist, 410 default clean, 217 pixel-audited.",
+      "start": 158,
+      "end": 194,
+      "showTitleFrom": 159,
+      "showTitleTo": 168,
+      "leadStory": "Two AI families filter the charts. 50 narrated featured stars."
+    },
+    {
+      "id": "act6",
+      "num": "06",
+      "short": "Oddities",
+      "kicker": "ACT VI · 06 / 07",
+      "title": "The Oddities",
+      "lead": "Four candidates. Default 3D views show only the observed shape.",
+      "start": 194,
+      "end": 242,
+      "showTitleFrom": 194.8,
+      "showTitleTo": 200.5,
+      "leadStory": "Three very different stars. First what Gaia saw, then one possibility."
+    },
+    {
+      "id": "act7",
+      "num": "07",
+      "short": "Star Map",
+      "kicker": "ACT VII · 07 / 07",
+      "title": "Your Turn",
+      "lead": "An open, curated catalogue, and thousands of stars still waiting.",
+      "start": 242,
+      "end": 270,
+      "showTitleFrom": 242.8,
+      "showTitleTo": 249.5,
+      "leadStory": "50 narrated stars, nearly 2,000 more, Solar System, landmarks, and the observable universe."
+    }
+  ],
+  "cues": [
+    {
+      "id": "c01_01",
+      "act": "act1",
+      "start": 0.9,
+      "end": 11.8,
+      "subtitle": "Our observable universe. Ninety-three billion light-years across, ringed by the oldest light we can ever see. Inside, galaxies weave across the cosmic web, gathering into vast clusters like frost in the dark. Each faint point holds billions of suns, burning in silence. We drift inward, through our local group, past Andromeda, toward home.",
+      "spoken": "[hushed, reverent, unhurried documentary] Our observable universe. [long pause] Ninety-three billion light-years across, ringed by the oldest light we can ever see. [pause] Inside, galaxies weave across the cosmic web, gathering into vast clusters like frost in the dark. [pause] Each faint point holds billions of suns, burning in silence. [pause] We drift inward, through our local group, past Andromeda, toward home.",
+      "voiceHint": "hushed, reverent, unhurried documentary wonder",
+      "audio": "c01_01.mp3"
+    },
+    {
+      "id": "c01_02",
+      "act": "act1",
+      "start": 12.6,
+      "end": 20.4,
+      "subtitle": "One warped spiral is our Milky Way. Most of its stars shine steadily for ages.",
+      "spoken": "One warped spiral is our Milky Way. [0.5s] Most of its stars shine steadily for ages.",
+      "voiceHint": "calm, warm, gently intimate",
+      "audio": "c01_02.mp3"
+    },
+    {
+      "id": "c01_03",
+      "act": "act1",
+      "start": 21.2,
+      "end": 26.8,
+      "subtitle": "Yet now and then, for hours, weeks, or months, one grows dark.",
+      "spoken": "Yet now and then, for hours, weeks, or months, [0.4s] one grows dark.",
+      "voiceHint": "hushed, intimate, quiet intrigue on final three words",
+      "audio": "c01_03.mp3"
+    },
+    {
+      "id": "c02_01",
+      "act": "act2",
+      "start": 29.5,
+      "end": 42.2,
+      "subtitle": "To catch those shadows, we glide inward: past Neptune, Uranus, Saturn's rings, Jupiter, the asteroid belt, and Mars, toward Earth.",
+      "spoken": "[calm, unhurried documentary] To catch those shadows, we glide inward. Past Neptune... Uranus... Saturn's rings... Jupiter... the asteroid belt... and Mars... toward Earth.",
+      "voiceHint": "warm, grounded, gentle forward motion",
+      "audio": "c02_01.mp3"
+    },
+    {
+      "id": "c02_02",
+      "act": "act2",
+      "start": 45,
+      "end": 55.4,
+      "subtitle": "This project is a tribute to Europe's Gaia teams: 23 ESA nations, roughly 450 to 500 DPAC specialists, their remarkable data processing, and 1,500 names carried in Gaia's memory.",
+      "spoken": "This project is a tribute to Europe's Gaia teams: [0.3s] twenty-three ESA nations, roughly 450 to 500 D-P-A-C specialists, their remarkable data processing, [0.3s] and 1,500 names carried in Gaia's memory.",
+      "voiceHint": "warm, grateful, inspiring, measured reverence",
+      "audio": "c02_02.mp3"
+    },
+    {
+      "id": "c02_03",
+      "act": "act2",
+      "start": 56.2,
+      "end": 63,
+      "subtitle": "1.5 million kilometres past Earth, Gaia traced a 180-day Lissajous orbit around Sun-Earth L2, steering clear of Earth's shadow.",
+      "spoken": "One point five million kilometres past Earth, [0.2s] Gaia traced a one-hundred-eighty-day Lissajous orbit around Sun-Earth L-two, steering clear of Earth's shadow.",
+      "voiceHint": "crisp, clear, quiet weight on precision",
+      "audio": "c02_03.mp3"
+    },
+    {
+      "id": "c02_04",
+      "act": "act2",
+      "start": 63.3,
+      "end": 69.6,
+      "subtitle": "From July 2014 to January 2020, Gaia spun once every six hours with twin fields of view 106.5 minutes apart, measuring G, BP, and RP light before retiring to a solar orbit in 2025.",
+      "spoken": "From July 2014 to January 2020, Gaia spun once every six hours with twin fields of view 106.5 minutes apart, measuring G, BP, and RP light before retiring to a solar orbit in 2025.",
+      "voiceHint": "clear, rhythmic, explanatory yet lyrical",
+      "audio": "c02_04_pk1895.mp3",
+      "text": "From July 2014 to January 2020, Gaia spun once every six hours with twin fields of view 106.5 minutes apart, measuring G, BP, and RP light before retiring to a solar orbit in 2025."
+    },
+    {
+      "id": "c03_01",
+      "act": "act3",
+      "start": 70.3,
+      "end": 78.7,
+      "subtitle": "Gaia was built by thousands across Europe. What comes next was designed and engineered independently by one person: combining years of complex IT and critical-infrastructure experience with AI, machine learning, and product design, using AI agents to turn over seven terabytes of open starlight into something anyone can explore.",
+      "spoken": "Gaia was built by thousands across Europe. [0.4s] What comes next was designed and engineered independently by one person: combining years of complex IT and critical-infrastructure experience with AI, machine learning, and product design, using AI agents to turn over seven terabytes of open starlight into something anyone can explore.",
+      "voiceHint": "warm, grounded, understated pride, steady documentary poise",
+      "audio": "c03_01.mp3"
+    },
+    {
+      "id": "c03_02",
+      "act": "act3",
+      "start": 79.2,
+      "end": 87.7,
+      "subtitle": "At peak, 20 ephemeral Spot shards ran in parallel alongside three persistent control machines across 1,788 adaptive HEALPix sky regions and 7.075 terabytes of bulk epoch photometry.",
+      "spoken": "At peak, 20 ephemeral Spot shards ran in parallel alongside three persistent control machines across 1,788 adaptive HEALPix sky regions and 7.075 terabytes of bulk epoch photometry.",
+      "voiceHint": "crisp, rhythmic momentum, building energy",
+      "audio": "c03_02_pk1895.mp3",
+      "text": "At peak, 20 ephemeral Spot shards ran in parallel alongside three persistent control machines across 1,788 adaptive HEALPix sky regions and 7.075 terabytes of bulk epoch photometry."
+    },
+    {
+      "id": "c03_03",
+      "act": "act3",
+      "start": 88.2,
+      "end": 96.6,
+      "subtitle": "From MD5-verified bulk files, detector v2.1 combined boosted trees and a 1D waveform model, accepting 41,722 stars.",
+      "spoken": "From M-D-five verified bulk files, detector v-two-point-one combined boosted trees and a one-D waveform model, [0.2s] accepting forty-one thousand seven hundred twenty-two stars.",
+      "voiceHint": "steady, focused, building precision",
+      "audio": "c03_03.mp3"
+    },
+    {
+      "id": "c03_04",
+      "act": "act3",
+      "start": 97.1,
+      "end": 107.6,
+      "subtitle": "Adding 3,437 detector v1 hits, 1,162 fixed-roster campaign stars, and 16 outside the campaign built a 46,337-star run list.",
+      "spoken": "Adding 3,437 detector v1 hits, 1,162 fixed-roster campaign stars, and 16 outside the campaign built a 46,337-star run list.",
+      "voiceHint": "focused, matter-of-fact, crisp poise",
+      "audio": "c03_04_pk1895.mp3",
+      "text": "Adding 3,437 detector v1 hits, 1,162 fixed-roster campaign stars, and 16 outside the campaign built a 46,337-star run list."
+    },
+    {
+      "id": "c04_01",
+      "act": "act4",
+      "start": 108.2,
+      "end": 118.8,
+      "subtitle": "Finding dips is easy. 18,322 were known eclipsing binaries, right in phase. The real work is ruling them out.",
+      "spoken": "Finding dips is easy. [0.2s] Eighteen thousand three hundred and twenty-two were known eclipsing binaries, right in phase. [0.3s] The real work is ruling them out.",
+      "voiceHint": "dry, candid, calm authority",
+      "audio": "c04_01.mp3"
+    },
+    {
+      "id": "c04_02",
+      "act": "act4",
+      "start": 119.2,
+      "end": 131.6,
+      "subtitle": "Six fixed checks, four with a vote: Gaia scan angle, neighbours, moving objects via MPCORB and SPICE, and time clusters.",
+      "spoken": "Six fixed checks, four with a vote: [0.2s] Gaia scan angle, neighbours, moving objects via M-P-C-orb and Spice, and time clusters.",
+      "voiceHint": "crisp, deliberate cadence, ticking off each check cleanly",
+      "audio": "c04_02.mp3"
+    },
+    {
+      "id": "c04_03",
+      "act": "act4",
+      "start": 132,
+      "end": 141.2,
+      "subtitle": "278,022 artefact-test rows ran across 46,337 stars, alongside 35,495 verified Gaia period sources.",
+      "spoken": "Two hundred seventy-eight thousand twenty-two artefact-test rows ran across forty-six thousand three hundred thirty-seven stars, [0.2s] alongside thirty-five thousand four hundred ninety-five verified Gaia period sources.",
+      "voiceHint": "steady, measured weight on the rigor",
+      "audio": "c04_03.mp3"
+    },
+    {
+      "id": "c04_04",
+      "act": "act4",
+      "start": 141.6,
+      "end": 148.4,
+      "subtitle": "Just 714 reached Tier A: at least two separate five-sigma dips.",
+      "spoken": "Just seven hundred and fourteen reached Tier A: [0.2s] at least two separate five-sigma dips.",
+      "voiceHint": "calm rising focus, crisp precision",
+      "audio": "c04_04.mp3"
+    },
+    {
+      "id": "c04_05",
+      "act": "act4",
+      "start": 148.8,
+      "end": 157.5,
+      "subtitle": "675 sit in Gaia DR4 binary tables and 12 in VSX. Just 27 appear in none of the compared catalogue lists.",
+      "spoken": "Six hundred seventy-five sit in Gaia D-R-four binary tables and twelve in V-S-X. [0.3s] Just twenty-seven appear in none of the compared catalogue lists.",
+      "voiceHint": "quiet hush on twenty-seven, crisp pause before the split",
+      "audio": "c04_05.mp3"
+    },
+    {
+      "id": "c05_01",
+      "act": "act5",
+      "start": 158,
+      "end": 166.7,
+      "subtitle": "An exploratory follow-up retained 1,535 core stars, leaving 1,513 after SIMBAD and 1,518 rendered, plus 396 extra targets: 1,914 AI-screened stars in all, plus one known binary benchmark.",
+      "spoken": "An exploratory follow-up retained 1,535 core stars, leaving 1,513 after SIMBAD and 1,518 rendered, plus 396 extra targets: 1,914 AI-screened stars in all, plus one known binary benchmark.",
+      "voiceHint": "clear, transparent, distinct chapter pivot",
+      "audio": "c05_01_pk1895.mp3",
+      "text": "An exploratory follow-up retained 1,535 core stars, leaving 1,513 after SIMBAD and 1,518 rendered, plus 396 extra targets: 1,914 AI-screened stars in all, plus one known binary benchmark."
+    },
+    {
+      "id": "c05_02",
+      "act": "act5",
+      "start": 167,
+      "end": 178.3,
+      "subtitle": "Two AI model families, Neon and Opus 5.5, read the exact same 1,914 light-curve PNGs as a visual screening filter, not independent measurements: 1,281 uncatalogued and 633 already known.",
+      "spoken": "Two AI model families, Neon and Opus 5.5, read the exact same 1,914 light-curve PNGs as a visual screening filter, not independent measurements: 1,281 uncatalogued and 633 already known.",
+      "voiceHint": "measured, crisp, strictly factual across the three models",
+      "audio": "c05_02_pk1895.mp3",
+      "text": "Two AI model families, Neon and Opus 5.5, read the exact same 1,914 light-curve PNGs as a visual screening filter, not independent measurements: 1,281 uncatalogued and 633 already known."
+    },
+    {
+      "id": "c05_03",
+      "act": "act5",
+      "start": 178.6,
+      "end": 186.7,
+      "subtitle": "That produced a 575-star exploratory shortlist, 410 cleaner two-model picks, 217 direct pixel audits, and 50 featured stories across all four groups.",
+      "spoken": "That produced a 575-star exploratory shortlist, 410 cleaner two-model picks, 217 direct pixel audits, and 50 featured stories across all four groups.",
+      "voiceHint": "calm, candid, generous scientific poise",
+      "audio": "c05_03_pk1895.mp3",
+      "text": "That produced a 575-star exploratory shortlist, 410 cleaner two-model picks, 217 direct pixel audits, and 50 featured stories across all four groups."
+    },
+    {
+      "id": "c05_04",
+      "act": "act5",
+      "start": 187,
+      "end": 193.9,
+      "subtitle": "Other groups also published Gaia DR4 lists, and some stars overlap. No priority is claimed; both show the search works.",
+      "spoken": "Other groups also published Gaia D-R-four lists, and some stars overlap. [0.2s] No priority is claimed; [0.2s] both show the search works.",
+      "voiceHint": "steady, grounded, quiet assurance on the final line",
+      "audio": "c05_04.mp3"
+    },
+    {
+      "id": "c06_01",
+      "act": "act6",
+      "start": 195.2,
+      "end": 207.4,
+      "subtitle": "Gaia DR4 ...996160: Twin Dips Without a Clock. Two clear drops, with a 455-day repeat ruled out by 1,360 flat ZTF observations through 2025.",
+      "spoken": "Gaia DR4 ...996160: Twin Dips Without a Clock. Two clear drops, with a 455-day repeat ruled out by 1,360 flat ZTF observations through 2025.",
+      "voiceHint": "intrigued, hushed, gentle colour on red first",
+      "audio": "c06_01_pk1895.mp3",
+      "text": "Gaia DR4 ...996160: Twin Dips Without a Clock. Two clear drops, with a 455-day repeat ruled out by 1,360 flat ZTF observations through 2025."
+    },
+    {
+      "id": "c06_02",
+      "act": "act6",
+      "start": 207.5,
+      "end": 218.6,
+      "subtitle": "Gaia DR4 ...785792: The Three-Hundred-Day Blue Drop. After four steady years, a 300-day reddened dip with a 150-day flat floor, corroborated by ground-based ZTF.",
+      "spoken": "Gaia DR4 ...785792: The Three-Hundred-Day Blue Drop. After four steady years, a 300-day reddened dip with a 150-day flat floor, corroborated by ground-based ZTF.",
+      "voiceHint": "slow, deliberate, echoing a long unfinished fade",
+      "audio": "c06_02_pk1895.mp3",
+      "text": "Gaia DR4 ...785792: The Three-Hundred-Day Blue Drop. After four steady years, a 300-day reddened dip with a 150-day flat floor, corroborated by ground-based ZTF."
+    },
+    {
+      "id": "c06_03",
+      "act": "act6",
+      "start": 219.2,
+      "end": 230.2,
+      "subtitle": "Gaia DR4 ...249408: The Textbook Eight-Month Fade. A smooth, reddened dimming lasting roughly eight months, shown here with an unknown occulter silhouette sized only from depth.",
+      "spoken": "Gaia DR4 ...249408: The Textbook Eight-Month Fade. A smooth, reddened dimming lasting roughly eight months, shown here with an unknown occulter silhouette sized only from depth.",
+      "voiceHint": "crisp, sharp surprise on the rapid drop, open cadence at the end",
+      "audio": "c06_03_pk1895.mp3",
+      "text": "Gaia DR4 ...249408: The Textbook Eight-Month Fade. A smooth, reddened dimming lasting roughly eight months, shown here with an unknown occulter silhouette sized only from depth."
+    },
+    {
+      "id": "c06_04",
+      "act": "act6",
+      "start": 231.2,
+      "end": 241.8,
+      "subtitle": "Gaia DR4 ...994176: Two Giant Flat Basins. Two wide, flat-bottomed drops separated by hundreds of quiet days. Every default 3D stage stays strictly observational.",
+      "spoken": "Gaia DR4 ...994176: Two Giant Flat Basins. Two wide, flat-bottomed drops separated by hundreds of quiet days. Every default 3D stage stays strictly observational.",
+      "voiceHint": "soft wonder, graceful lift on the repeating peaks",
+      "audio": "c06_04_pk1895.mp3",
+      "text": "Gaia DR4 ...994176: Two Giant Flat Basins. Two wide, flat-bottomed drops separated by hundreds of quiet days. Every default 3D stage stays strictly observational."
+    },
+    {
+      "id": "c07_01",
+      "act": "act7",
+      "start": 242.4,
+      "end": 251.4,
+      "subtitle": "Fifty featured stories live here, inside 1,914 AI-screened stars plus one benchmark, and 46,337 on the full run list, plus 10,059 campaign stars excluded outside it without a detector hit.",
+      "spoken": "Fifty featured stories live here, inside 1,914 AI-screened stars plus one benchmark, and 46,337 on the full run list, plus 10,059 campaign stars excluded outside it without a detector hit.",
+      "voiceHint": "calm, honest, grounded, clear emphasis on how much remains",
+      "audio": "c07_01_pk1895.mp3",
+      "text": "Fifty featured stories live here, inside 1,914 AI-screened stars plus one benchmark, and 46,337 on the full run list, plus 10,059 campaign stars excluded outside it without a detector hit."
+    },
+    {
+      "id": "c07_02",
+      "act": "act7",
+      "start": 251.8,
+      "end": 260.4,
+      "subtitle": "One person cannot read them all. That is the real value of this open, curated dataset: pre-sorted leads for research, to learn more about our galactic home.",
+      "spoken": "One person cannot read them all. [0.3s] That is the real value of this open, curated dataset: [0.2s] pre-sorted leads for research, to learn more about our galactic home.",
+      "voiceHint": "warm, sincere, inviting, matter-of-fact",
+      "audio": "c07_02.mp3"
+    },
+    {
+      "id": "c07_03",
+      "act": "act7",
+      "start": 260.9,
+      "end": 269.5,
+      "subtitle": "Above all, Gaia's data leave behind a quiet humility. Gaia brought the light of two billion stars close enough to explore on a screen. Yet in reality, every single one remains far out of reach. Across all that vastness, we travel on one small blue planet, the only home we have. It is worth taking good care of it. Now the map is yours.",
+      "spoken": "[quiet, sincere, grounded, zero pathos] Above all, Gaia's data leave behind a quiet humility. Gaia brought the light of two billion stars close enough to explore on a screen. Yet in reality, every single one remains far out of reach. Across all that vastness, we travel on one small blue planet, the only home we have. It is worth taking good care of it. Now the map is yours.",
+      "voiceHint": "quiet, grounded, understated, sincere, zero pathos",
+      "audio": "c07_03.mp3"
+    }
+  ],
+  "caseCues": {
+    "2202637663822785792": {
+      "id": "case_2202637663822785792",
+      "audio": "case_2202637663822785792.mp3",
+      "subtitle": "The Three-Hundred-Day Blue Drop. After four steady years, this star dimmed in 2019 for roughly 300 days with a 150-day flat floor, corroborated by a ground-based telescope (ZTF). It recovered in 2020 to 2021 with no repeat of that 2019-scale dip through 2025, though in 2022 to 2025 it settled slightly fainter than before (about +0.07 mag in blue-green g, +0.03 mag in red r). Open What could this be to compare competing explanations.",
+      "spoken": "[documentary] The Three-Hundred-Day Blue Drop. After four steady years, this star dimmed in 2019 for roughly 300 days with a 150-day flat floor, corroborated by a ground-based telescope, known as ZTF. It recovered in 2020 to 2021 with no repeat of that 2019-scale dip through 2025, though in 2022 to 2025 it settled slightly fainter than before (about +0.07 magnitudes in blue-green g, +0.03 magnitudes in red r)."
+    },
+    "2036041311249996160": {
+      "id": "case_2036041311249996160",
+      "audio": "case_2036041311249996160.mp3",
+      "subtitle": "Twin Dips Without a Clock. Two nearly identical, flat-bottomed 3% dips lasting four to five months appeared 455 days apart (in 2017 and 2018), then stayed completely flat for the next six years in ZTF (2019 to 2025). Open What could this be to compare competing explanations.",
+      "spoken": "[documentary] Twin Dips Without a Clock. Two nearly identical, flat-bottomed 3% dips lasting four to five months appeared 455 days apart (in 2017 and 2018), then stayed completely flat for the next six years in ZTF (2019 to 2025). Open What could this be to compare competing explanations."
+    },
+    "2055081210519927552": {
+      "id": "case_2055081210519927552",
+      "audio": "case_2055081210519927552.mp3",
+      "subtitle": "Every Six Months Like Clockwork. Gaia caught only one flat 9% drop, but 2,061 ZTF ground-based measurements reveal a previously uncatalogued double-star candidate eclipsing every 189.55 days (or 379.10 days for twin eclipses). Follow-up data from ZTF point to a periodic eclipsing binary, with spectroscopy still pending.",
+      "spoken": "[documentary] Every Six Months Like Clockwork. Gaia caught only one flat 9% drop, but 2,061 ZTF ground-based measurements reveal a previously uncatalogued double-star candidate eclipsing every 189.55 days (or 379.10 days for twin eclipses). Follow-up data from ZTF point to a periodic eclipsing binary, with spectroscopy still pending."
+    },
+    "1961716867821018624": {
+      "id": "case_1961716867821018624",
+      "audio": "case_1961716867821018624.mp3",
+      "subtitle": "The Off-Centre Fifty-Nine-Day Orbit. A stretched (oval) orbit: two stars appear to eclipse each other every 58.64 days, with the secondary eclipse arriving off-centre at phase 0.552 instead of 0.500. Follow-up data from ZTF point to a periodic eclipsing binary, with spectroscopy still pending.",
+      "spoken": "[documentary] The Off-Centre Fifty-Nine-Day Orbit. A stretched (oval) orbit: two stars appear to eclipse each other every 58.64 days, with the secondary eclipse arriving off-centre at phase 0.552 instead of 0.500. Follow-up data from ZTF point to a periodic eclipsing binary, with spectroscopy still pending."
+    },
+    "2198108637988867072": {
+      "id": "case_2198108637988867072",
+      "audio": "case_2198108637988867072.mp3",
+      "subtitle": "The Stretched Ninety-Three-Day Twins. Initially suspect because Gaia saw one deep, fast drop in April 2015 on an apparent giant, 3,941 ZTF points expose a strongly eccentric (robust lower bound e >= 0.32 from timing alone; ~0.36 from spans is indicative only) near-twin binary candidate locking 19 eclipses at > 0.10 mag (18 repeats) at 92.9029 days. Follow-up data from ZTF point to a periodic eclipsing binary, with spectroscopy still pending.",
+      "spoken": "[documentary] The Stretched Ninety-Three-Day Twins. Initially suspect because Gaia saw one deep, fast drop in April 2015 on an apparent giant, 3,941 ZTF points expose a strongly eccentric (robust lower bound e at least 0.32 from timing alone; about 0.36 from spans is indicative only) near-twin binary candidate locking 19 eclipses at > 0.10 magnitudes (18 repeats) at 92.9029 days."
+    },
+    "429787589093133824": {
+      "id": "case_429787589093133824",
+      "audio": "case_429787589093133824.mp3",
+      "subtitle": "One Month Between Dips. From just two Gaia snapshots in March 2019, ZTF recovers 10 matching eclipses repeating every 29.1390 days, each dimming the star by roughly 0.31 magnitudes. Follow-up data from ZTF point to a periodic eclipsing binary, with spectroscopy still pending.",
+      "spoken": "[documentary] One Month Between Dips. From just two Gaia snapshots in March 2019, ZTF recovers 10 matching eclipses repeating every 29.1390 days, each dimming the star by roughly 0.31 magnitudes. Follow-up data from ZTF point to a periodic eclipsing binary, with spectroscopy still pending."
+    },
+    "5241090218456161792": {
+      "id": "case_5241090218456161792",
+      "audio": "case_5241090218456161792.mp3",
+      "subtitle": "Six Hundred Fifty Days of Jagged Dimming. A bright southern star (G = 12.29) with a rock-steady 0.3% baseline interrupted by a roughly 650-day jagged, reddened dimming episode before returning to total calm. Open What could this be to compare competing explanations.",
+      "spoken": "[documentary] Six Hundred Fifty Days of Jagged Dimming. A bright southern star (G = 12.29) with a rock-steady 0.3% baseline interrupted by a roughly 650-day jagged, reddened dimming episode before returning to total calm. Open What could this be to compare competing explanations."
+    },
+    "5238818180723081600": {
+      "id": "case_5238818180723081600",
+      "audio": "case_5238818180723081600.mp3",
+      "subtitle": "A Year of Shifting Troughs. On a steady baseline, this southern star dropped through several uneven, reddened troughs for roughly 350 days, then returned completely to normal. Open What could this be to compare competing explanations.",
+      "spoken": "[documentary] A Year of Shifting Troughs. On a steady baseline, this southern star dropped through several uneven, reddened troughs for roughly 350 days, then returned completely to normal. Open What could this be to compare competing explanations."
+    },
+    "1303827280792590336": {
+      "id": "case_1303827280792590336",
+      "audio": "case_1303827280792590336.mp3",
+      "subtitle": "The Steps That Grew Deeper. A series of sharp, uneven, reddened dips grew steadily deeper over time, ending in a crisp 5.5-day flat-bottomed 2.8% drop in May 2019. Open What could this be to compare competing explanations.",
+      "spoken": "[documentary] The Steps That Grew Deeper. A series of sharp, uneven, reddened dips grew steadily deeper over time, ending in a crisp 5.5-day flat-bottomed 2.8% drop in May 2019. Open What could this be to compare competing explanations."
+    },
+    "5869912531996629504": {
+      "id": "case_5869912531996629504",
+      "audio": "case_5869912531996629504.mp3",
+      "subtitle": "The Two-Year Storm of Dips. After 1,200 quiet days, this star underwent a ~650-day, strongly reddened multi-dip sequence down to 0.886, bouncing cleanly back to normal in the middle before a second drop. Open What could this be to compare competing explanations.",
+      "spoken": "[documentary] The Two-Year Storm of Dips. After 1,200 quiet days, this star underwent a about 650-day, strongly reddened multi-dip sequence down to 0.886, bouncing cleanly back to normal in the middle before a second drop. Open What could this be to compare competing explanations."
+    },
+    "6019852967002069760": {
+      "id": "case_6019852967002069760",
+      "audio": "case_6019852967002069760.mp3",
+      "subtitle": "The Plunge and the Flat Shelf. A sudden 9% drop followed immediately by a flat 3% shelf across four consecutive transits, making an asymmetric L-shaped profile in reddened starlight. Open What could this be to compare competing explanations.",
+      "spoken": "[documentary] The Plunge and the Flat Shelf. A sudden 9% drop followed immediately by a flat 3% shelf across four consecutive transits, making an asymmetric L-shaped profile in reddened starlight. Open What could this be to compare competing explanations."
+    },
+    "1990958723158994176": {
+      "id": "case_1990958723158994176",
+      "audio": "case_1990958723158994176.mp3",
+      "subtitle": "Two Giant Flat Basins. Two huge, ~500-day, ~7.5% reddened dips with flat 115-day floors, separated by roughly 1,175 days (if periodic, later repeats would have hit near April 2021 and July 2024). Open What could this be to compare competing explanations.",
+      "spoken": "[documentary] Two Giant Flat Basins. Two huge, about 500-day, about 7.5% reddened dips with flat 115-day floors, separated by roughly 1,175 days (if periodic, later repeats would have hit near April 2021 and July 2024). Open What could this be to compare competing explanations."
+    },
+    "394778550441424256": {
+      "id": "case_394778550441424256",
+      "audio": "case_394778550441424256.mp3",
+      "subtitle": "A Quiet Dimming on a Sun-Like Star. One of the calmest, closest stars in our showcase (about 1,000 light-years away, G = 12.53): like a slightly dimmer cousin of our Sun, it faded by 1.5% for at least 55 days in 2017 and recovered cleanly. Open What could this be to compare competing explanations.",
+      "spoken": "[documentary] A Quiet Dimming on a Sun-Like Star. One of the calmest, closest stars in our showcase (about 1,000 light-years away, G = 12.53): like a slightly dimmer cousin of our Sun, it faded by 1.5% for at least 55 days in 2017 and recovered cleanly. Open What could this be to compare competing explanations."
+    },
+    "5870406212707686144": {
+      "id": "case_5870406212707686144",
+      "audio": "case_5870406212707686144.mp3",
+      "subtitle": "The One-Day Flat-Bottomed Trapezoid. A textbook symmetric 1.15-day flat-bottomed 5% dip in April 2015, equally deep in blue, broad (white), and red light, as if a solid dark body crossed the star. Open What could this be to compare competing explanations.",
+      "spoken": "[documentary] The One-Day Flat-Bottomed Trapezoid. A textbook symmetric 1.15-day flat-bottomed 5% dip in April 2015, equally deep in blue, broad (white), and red light, as if a solid dark body crossed the star. Open What could this be to compare competing explanations."
+    },
+    "1825045506605748608": {
+      "id": "case_1825045506605748608",
+      "audio": "case_1825045506605748608.mp3",
+      "subtitle": "The Sharp-Edged Thirty-Hour Trapezoid. An isolated 1.25-day trapezoidal dip with both falling and rising walls cleanly resolved and a 0.75-day flat floor 6% below normal brightness. Open What could this be to compare competing explanations.",
+      "spoken": "[documentary] The Sharp-Edged Thirty-Hour Trapezoid. An isolated 1.25-day trapezoidal dip with both falling and rising walls cleanly resolved and a 0.75-day flat floor 6% below normal brightness. Open What could this be to compare competing explanations."
+    },
+    "4262901074490907776": {
+      "id": "case_4262901074490907776",
+      "audio": "case_4262901074490907776.mp3",
+      "subtitle": "The Twelve-Point Flat-Bottomed Dip. Twelve crisp Gaia snapshots in February 2019 trace a 1.58-day flat-bottomed 4% dip, and an unmarked, matching three-band pair in November 2019 (277.65 days later) catches a likely repeat. Open What could this be to compare competing explanations.",
+      "spoken": "[documentary] The Twelve-Point Flat-Bottomed Dip. Twelve crisp Gaia snapshots in February 2019 trace a 1.58-day flat-bottomed 4% dip, and an unmarked, matching three-band pair in November 2019 (277.65 days later) catches a likely repeat. Open What could this be to compare competing explanations."
+    },
+    "5866699071767988864": {
+      "id": "case_5866699071767988864",
+      "audio": "case_5866699071767988864.mp3",
+      "subtitle": "The Fifteen-Hour Symmetric Bowl. A cleanly traced 0.6-day symmetric U-shaped dip (5.5% deep) framed by 13 flat points, plus a fainter unmarked three-band dip in October 2016 (roughly 180 days later). Open What could this be to compare competing explanations.",
+      "spoken": "[documentary] The Fifteen-Hour Symmetric Bowl. A cleanly traced 0.6-day symmetric U-shaped dip (5.5% deep) framed by 13 flat points, plus a fainter unmarked three-band dip in October 2016 (roughly 180 days later). Open What could this be to compare competing explanations."
+    },
+    "6069294328383249408": {
+      "id": "case_6069294328383249408",
+      "audio": "case_6069294328383249408.mp3",
+      "subtitle": "The Textbook Eight-Month Fade. Rock-steady for 1,580 days, then this star sank smoothly by 7% over roughly 250 to 300 days, turned slightly redder at the bottom (delta BP-RP ~ 0.02 mag), and recovered completely right before Gaia stopped. Open What could this be to compare competing explanations.",
+      "spoken": "[documentary] The Textbook Eight-Month Fade. Rock-steady for 1,580 days, then this star sank smoothly by 7% over roughly 250 to 300 days, turned slightly redder at the bottom (delta blue-band-red-band ~ 0.02 magnitudes), and recovered completely right before Gaia stopped. Open What could this be to compare competing explanations."
+    },
+    "5300890113229345280": {
+      "id": "case_5300890113229345280",
+      "audio": "case_5300890113229345280.mp3",
+      "subtitle": "A Luminous Blue Star's Slow Dimming. A bright, luminous blue star roughly 53,600 light-years away (~16.4 kpc, with large distance uncertainty because its parallax is tiny) sank smoothly by 9% over nearly 570 days and recovered completely. Open What could this be to compare competing explanations.",
+      "spoken": "[documentary] A Luminous Blue Star's Slow Dimming. A bright, luminous blue star roughly 53,600 light-years away (about 16.4 kpc, with large distance uncertainty because its parallax is tiny) sank smoothly by 9% over nearly 570 days and recovered completely. Open What could this be to compare competing explanations."
+    },
+    "2923620629650476160": {
+      "id": "case_2923620629650476160",
+      "audio": "case_2923620629650476160.mp3",
+      "subtitle": "One Hundred Quiet Days Dimmer. A bright Sun-like star (about 1,760 light-years away) dipped smoothly by up to 3.6% for ~108 days early in Gaia's run, then stayed calm for over 1,500 days. Open What could this be to compare competing explanations.",
+      "spoken": "[documentary] One Hundred Quiet Days Dimmer. A bright Sun-like star (about 1,760 light-years away) dipped smoothly by up to 3.6% for about 108 days early in Gaia's run, then stayed calm for over 1,500 days. Open What could this be to compare competing explanations."
+    },
+    "5889475352109299840": {
+      "id": "case_5889475352109299840",
+      "audio": "case_5889475352109299840.mp3",
+      "subtitle": "A Quarter of the Light Gone. On a gently waving red star, brightness plunged by 25% (keeping 75% of its light) in a sharp, symmetric, reddened V-shape over ~54 days and bounced straight back up. Open What could this be to compare competing explanations.",
+      "spoken": "[documentary] A Quarter of the Light Gone. On a gently waving red star, brightness plunged by 25% (keeping 75% of its light) in a sharp, symmetric, reddened V-shape over about 54 days and bounced straight back up. Open What could this be to compare competing explanations."
+    },
+    "5924145599401009664": {
+      "id": "case_5924145599401009664",
+      "audio": "case_5924145599401009664.mp3",
+      "subtitle": "Nine Percent Darker After Three Flat Years. Steady for 1,100 days, then a strongly reddened 9% dip caught across seven transits before recovering, despite Gaia's automated long-period-variable tag. Open What could this be to compare competing explanations.",
+      "spoken": "[documentary] Nine Percent Darker After Three Flat Years. Steady for 1,100 days, then a strongly reddened 9% dip caught across seven transits before recovering, despite Gaia's automated long-period-variable tag. Open What could this be to compare competing explanations."
+    },
+    "4468485284733308032": {
+      "id": "case_4468485284733308032",
+      "audio": "case_4468485284733308032.mp3",
+      "subtitle": "The Fade That Had Not Stopped. A slow, accelerating reddened fade dropping 12% over five years (8% in the final 550 days) that had not recovered yet when Gaia's DR4 measurements ended in early 2020 - an open test for DR5 and ZTF. Open What could this be to compare competing explanations.",
+      "spoken": "[documentary] The Fade That Had Not Stopped. A slow, accelerating reddened fade dropping 12% over five years (8% in the final 550 days) that had not recovered yet when Gaia's DR4 measurements ended in early 2020, an open test for DR5 and ZTF. Open What could this be to compare competing explanations."
+    },
+    "4063864696477806848": {
+      "id": "case_4063864696477806848",
+      "audio": "case_4063864696477806848.mp3",
+      "subtitle": "Two-Year Dimming Toward the Galaxy's Core. Looking straight toward the crowded Galactic Centre (l ~ 5, b ~ -1), this star sank smoothly by 10% over more than 600 days and had recovered about 60% by early 2020. Open What could this be to compare competing explanations.",
+      "spoken": "[documentary] Two-Year Dimming Toward the Galaxy's Core. Looking straight toward the crowded Galactic Centre (l ~ 5, b ~ -1), this star sank smoothly by 10% over more than 600 days and had recovered about 60% by early 2020. Open What could this be to compare competing explanations."
+    },
+    "5254339127429052672": {
+      "id": "case_5254339127429052672",
+      "audio": "case_5254339127429052672.mp3",
+      "subtitle": "The Basin Between Bright Shoulders. A bright blue star dipped by 10% for ~270 days right in the middle of the mission, curiously flanked on both sides by slight +2% brightening shoulders. Open What could this be to compare competing explanations.",
+      "spoken": "[documentary] The Basin Between Bright Shoulders. A bright blue star dipped by 10% for about 270 days right in the middle of the mission, curiously flanked on both sides by slight +2% brightening shoulders. Open What could this be to compare competing explanations."
+    },
+    "415663434513194496": {
+      "id": "case_415663434513194496",
+      "audio": "case_415663434513194496.mp3",
+      "subtitle": "The Accelerating Star With a Crisp Exit. A bright northern star (G = 12.33) whose path across the sky curves slightly under an unseen companion's pull also dimmed by 3% before snapping back cleanly in 0.8 days in April 2019. Open What could this be to compare competing explanations.",
+      "spoken": "[documentary] The Accelerating Star With a Crisp Exit. A bright northern star (G = 12.33) whose path across the sky curves slightly under an unseen companion's pull also dimmed by 3% before snapping back cleanly in 0.8 days in April 2019. Open What could this be to compare competing explanations."
+    },
+    "6239951825929022720": {
+      "id": "case_6239951825929022720",
+      "audio": "case_6239951825929022720.mp3",
+      "subtitle": "Wobbling Star, One Dip in Five Snapshots. Bright enough for small telescopes (G = 11.83), this star is tugged sideways by an unseen partner and dimmed smoothly by 2.2% across five tightly matching snapshots over 16 days. Open What could this be to compare competing explanations.",
+      "spoken": "[documentary] Wobbling Star, One Dip in Five Snapshots. Bright enough for small telescopes (G = 11.83), this star is tugged sideways by an unseen partner and dimmed smoothly by 2.2% across five tightly matching snapshots over 16 days. Open What could this be to compare competing explanations."
+    },
+    "4056455877983713280": {
+      "id": "case_4056455877983713280",
+      "audio": "case_4056455877983713280.mp3",
+      "subtitle": "Two Jagged Years on a Bright Wobbler. One of the brightest stars in the showcase (G = 10.82), tugged by an unseen companion: after two jagged, 13%-deep dipping years, it fell silent for over 1,000 days. Open What could this be to compare competing explanations.",
+      "spoken": "[documentary] Two Jagged Years on a Bright Wobbler. One of the brightest stars in the showcase (G = 10.82), tugged by an unseen companion: after two jagged, 13%-deep dipping years, it fell silent for over 1,000 days. Open What could this be to compare competing explanations."
+    },
+    "4659535360061544448": {
+      "id": "case_4659535360061544448",
+      "audio": "case_4659535360061544448.mp3",
+      "subtitle": "The Colour-Inverted Dip in the Large Cloud. Sitting in the sky footprint of the Large Magellanic Cloud (~163,000 light-years away, outside the Milky Way), this luminous blue star faded 9% and turned slightly bluer as it dimmed. Open What could this be to compare competing explanations.",
+      "spoken": "[documentary] The Colour-Inverted Dip in the Large Cloud. Sitting in the sky footprint of the Large Magellanic Cloud (about 163,000 light-years away, outside the Milky Way), this luminous blue star faded 9% and turned slightly bluer as it dimmed. Open What could this be to compare competing explanations."
+    },
+    "4660733312316976512": {
+      "id": "case_4660733312316976512",
+      "audio": "case_4660733312316976512.mp3",
+      "subtitle": "The Thousand-Day Dimming in the LMC. A luminous blue star in the sky footprint of the Large Magellanic Cloud (~163,000 light-years away) sank smoothly by 21% over more than 1,150 days and was still climbing back in early 2020. Open What could this be to compare competing explanations.",
+      "spoken": "[documentary] The Thousand-Day Dimming in the LMC. A luminous blue star in the sky footprint of the Large Magellanic Cloud (about 163,000 light-years away) sank smoothly by 21% over more than 1,150 days and was still climbing back in early 2020. Open What could this be to compare competing explanations."
+    },
+    "4660246400484964352": {
+      "id": "case_4660246400484964352",
+      "audio": "case_4660246400484964352.mp3",
+      "subtitle": "Twin Dips That Turn Bluer. Also in the sky footprint of the Large Magellanic Cloud (~163,000 light-years away), this blue star dipped twice ~630 days apart, turning bluer each time it dimmed. Open What could this be to compare competing explanations.",
+      "spoken": "[documentary] Twin Dips That Turn Bluer. Also in the sky footprint of the Large Magellanic Cloud (about 163,000 light-years away), this blue star dipped twice about 630 days apart, turning bluer each time it dimmed. Open What could this be to compare competing explanations."
+    },
+    "5236194299339482624": {
+      "id": "case_5236194299339482624",
+      "audio": "case_5236194299339482624.mp3",
+      "subtitle": "Three Slow Reddening Swells. Not a dip at all: this bright, luminous blue-white star (G = 10.96) swelled brightly three times roughly 617 days apart (+24%, +12%, +38%), glowing redder each time it brightened. Open What could this be to compare competing explanations.",
+      "spoken": "[documentary] Three Slow Reddening Swells. Not a dip at all: this bright, luminous blue-white star (G = 10.96) swelled brightly three times roughly 617 days apart (+24%, +12%, +38%), glowing redder each time it brightened. Open What could this be to compare competing explanations."
+    },
+    "1997098877126219648": {
+      "id": "case_1997098877126219648",
+      "audio": "case_1997098877126219648.mp3",
+      "subtitle": "A Blue Glow on an Accelerating Star. An unseen companion tugs this bright star (G = 12.07), which briefly brightened by 7.1% in broad (white) light (+9.4% in blue BP) over ~80 to 110 days near the start of Gaia's measurements, then stayed flat for 1,800 days. Open What could this be to compare competing explanations.",
+      "spoken": "[documentary] A Blue Glow on an Accelerating Star. An unseen companion tugs this bright star (G = 12.07), which briefly brightened by 7.1% in broad (white) light (+9.4% in blue blue-band) over about 80 to 110 days near the start of Gaia's measurements, then stayed flat for 1,800 days. Open What could this be to compare competing explanations."
+    },
+    "2946383750160742400": {
+      "id": "case_2946383750160742400",
+      "audio": "case_2946383750160742400.mp3",
+      "subtitle": "The Seventy-Six-Percent Reddening Surge. After a flat baseline, this distant luminous star surged by +76% in brightness (RP nearly doubling to 1.99x) across two crisp FoV pairs before decaying slowly. Open What could this be to compare competing explanations.",
+      "spoken": "[documentary] The Seventy-Six-Percent Reddening Surge. After a flat baseline, this distant luminous star surged by +76% in brightness (red-band nearly doubling to 1.99x) across two crisp FoV pairs before decaying slowly. Open What could this be to compare competing explanations."
+    },
+    "5905982354485061248": {
+      "id": "case_5905982354485061248",
+      "audio": "case_5905982354485061248.mp3",
+      "subtitle": "Falling Fast, Ninety-Five Days Apart. On a steady baseline, Gaia caught a single deep drop to 0.62 and, 95 days later, watched the star drop steeply from 0.988 to 0.862 in just 107 minutes. Open What could this be to compare competing explanations.",
+      "spoken": "[documentary] Falling Fast, Ninety-Five Days Apart. On a steady baseline, Gaia caught a single deep drop to 0.62 and, 95 days later, watched the star drop steeply from 0.988 to 0.862 in just 107 minutes. Open What could this be to compare competing explanations."
+    },
+    "5897226531076853120": {
+      "id": "case_5897226531076853120",
+      "audio": "case_5897226531076853120.mp3",
+      "subtitle": "Three Plunges to Half-Light. Three separate times during Gaia's mission, this star dropped by 43% to 48% across all three colours, consistent with a deep, uncatalogued eclipsing binary candidate (period still unknown). Open What could this be to compare competing explanations.",
+      "spoken": "[documentary] Three Plunges to Half-Light. Three separate times during Gaia's mission, this star dropped by 43% to 48% across all three colours, consistent with a deep, uncatalogued eclipsing binary candidate (period still unknown). Open What could this be to compare competing explanations."
+    },
+    "5530139524577020032": {
+      "id": "case_5530139524577020032",
+      "audio": "case_5530139524577020032.mp3",
+      "subtitle": "The Dimming That Flickers Only While Faint. Steady outside the event, this star entered a ~270-day dip, and inside that dip alone every pair of snapshots jumped by 1.0% to 4.2% in just 1.8 to 4.2 hours. Open What could this be to compare competing explanations.",
+      "spoken": "[documentary] The Dimming That Flickers Only While Faint. Steady outside the event, this star entered a about 270-day dip, and inside that dip alone every pair of snapshots jumped by 1.0% to 4.2% in just 1.8 to 4.2 hours. Open What could this be to compare competing explanations."
+    },
+    "419404144874927104": {
+      "id": "case_419404144874927104",
+      "audio": "case_419404144874927104.mp3",
+      "subtitle": "The Known Binary Benchmark (P = 2.42 d). A textbook known eclipsing binary (Gaia DR4 NSS period 2.4172 days, VSX EA type) kept as a visual reference so you can see how a real, rapid double-star eclipse looks in Gaia.",
+      "spoken": "[warmly] The Known Binary Benchmark (P = 2.42 d). A textbook known eclipsing binary (Gaia DR4 NSS period 2.4172 days, VSX EA type) kept as a visual reference so you can see how a real, rapid double-star eclipse looks in Gaia."
+    },
+    "6436057941023190784": {
+      "id": "case_6436057941023190784",
+      "audio": "case_6436057941023190784.mp3",
+      "subtitle": "Gaia's Known Planet-Candidate Benchmark. A star already listed in Gaia DR4's official exoplanet-candidate table, showing how a single crisp 2.4% transit pair looks alongside our open candidates.",
+      "spoken": "[warmly] Gaia's Known Planet-Candidate Benchmark. A star already listed in Gaia DR4's official exoplanet-candidate table, showing how a single crisp 2.4% transit pair looks alongside our open candidates."
+    },
+    "6056825656062924800": {
+      "id": "case_6056825656062924800",
+      "audio": "case_6056825656062924800.mp3",
+      "subtitle": "The Known Emission-Line Star Benchmark. Previously featured as an open candidate, cross-matching shows this bright star (G = 11.98) is already a known emission-line star (SIMBAD Em*), offering a real-world anchor for Be-star-like dips.",
+      "spoken": "[warmly] The Known Emission-Line Star Benchmark. Previously featured as an open candidate, cross-matching shows this bright star (G = 11.98) is already a known emission-line star (SIMBAD emission-line star), offering a real-world anchor for Be-star-like dips."
+    },
+    "374971196360866816": {
+      "id": "case_374971196360866816",
+      "audio": "case_374971196360866816.mp3",
+      "subtitle": "The Known Blue Star Benchmark (SIMBAD HS*). Previously featured as a mystery, this luminous blue star (G = 12.75, BP-RP = -0.13) is already listed in SIMBAD as HS* (hot subdwarf, 9 references), though Gaia's measured brightness strongly points to a much larger, normal luminous B star instead.",
+      "spoken": "[warmly] The Known Blue Star Benchmark (SIMBAD hot subdwarf). Previously featured as a mystery, this luminous blue star (G = 12.75, blue-band-red-band = -0.13) is already listed in SIMBAD as hot subdwarf (hot subdwarf, 9 references), though Gaia's measured brightness strongly points to a much larger, normal luminous B star instead."
+    },
+    "5901702883442562432": {
+      "id": "case_5901702883442562432",
+      "audio": "case_5901702883442562432.mp3",
+      "subtitle": "The Seesaw Between Two Telescopes. How Gaia fools the eye: the star snaps up and down between 0.994 and 0.951 every 106.5 minutes - the exact spacing between Gaia's two separate fields of view. This star stays in the gallery as an instrumental artefact lesson, not a real dimming.",
+      "spoken": "[intrigued] The Seesaw Between Two Telescopes. How Gaia fools the eye: the star snaps up and down between 0.994 and 0.951 every 106.5 minutes, the exact spacing between Gaia's two separate fields of view. This star stays in the gallery as an instrumental artefact lesson, not a real dimming."
+    },
+    "6427641282587712128": {
+      "id": "case_6427641282587712128",
+      "audio": "case_6427641282587712128.mp3",
+      "subtitle": "The Impossible Colour Split. Once ranked #10 on an early shortlist, this star tripped our sharpest physics check: broad (white) G light dropped to 0.61 (with blue BP at 0.60) while red RP stayed at 0.96 - physically inconsistent for a single unblended star because Gaia's G band covers both BP and RP. This star stays in the gallery as an instrumental artefact lesson, not a real dimming.",
+      "spoken": "[intrigued] The Impossible Colour Split. Once ranked #10 on an early shortlist, this star tripped our sharpest physics check: broad (white) G light dropped to 0.61 (with blue blue-band at 0.60) while red red-band stayed at 0.96, physically inconsistent for a single unblended star because Gaia's G band covers both blue-band and red-band. This star stays in the gallery as an instrumental artefact lesson, not a real dimming."
+    },
+    "5655718492786070912": {
+      "id": "case_5655718492786070912",
+      "audio": "case_5655718492786070912.mp3",
+      "subtitle": "When Broad Light Drops and Red Ignores It. A dramatic 0.26 flux jump in a single 106.5-minute pair: first broad (white) light dropped to 0.886 while the red prism stayed flat at 1.007 (blue missing), and 106.5 minutes later all three bands sat near 0.627. This star stays in the gallery as an instrumental artefact lesson, not a real dimming.",
+      "spoken": "[intrigued] When Broad Light Drops and Red Ignores It. A dramatic 0.26 flux jump in a single 106.5-minute pair: first broad (white) light dropped to 0.886 while the red prism stayed flat at 1.007 (blue missing), and 106.5 minutes later all three bands sat near 0.627. This star stays in the gallery as an instrumental artefact lesson, not a real dimming."
+    },
+    "2011515845389333760": {
+      "id": "case_2011515845389333760",
+      "audio": "case_2011515845389333760.mp3",
+      "subtitle": "The Forty-Two-Day Dip That Wasn't. What looked like a continuous 42-day dip breaks apart when you inspect every unmarked point: an ordinary, full-brightness measurement (G = 1.000) sits inside the gap in July 2019 (day 3474.3), leaving three marked transits spanning 11% to 20% across two epochs (deepest G/BP/RP = 0.800/0.792/0.804 at day 3486.6). This star stays in the gallery as an instrumental artefact lesson, not a real dimming.",
+      "spoken": "[intrigued] The Forty-Two-Day Dip That Wasn't. What looked like a continuous 42-day dip breaks apart when you inspect every unmarked point: an ordinary, full-brightness measurement (G = 1.000) sits inside the gap in July 2019 (day 3474.3), though the three brief about 20% three-band drops themselves remain unexplained. This star stays in the gallery as an instrumental artefact lesson, not a real dimming."
+    },
+    "1441142126890054272": {
+      "id": "case_1441142126890054272",
+      "audio": "case_1441142126890054272.mp3",
+      "subtitle": "The Ecliptic-Pole Glitch (Even in Tier A). Proof that even our strictest automated class (Tier A, partial) needs a sanity check: two single-scan glitches during Gaia's first month (EPSL), with massive 8.65x CCD scatter and flat red light (RP = 1.003). This star stays in the gallery as an instrumental artefact lesson, not a real dimming.",
+      "spoken": "[intrigued] The Ecliptic-Pole Glitch (Even in Tier A). Proof that even our strictest automated class (Tier A, partial) needs a sanity check: two single-scan glitches during Gaia's first month (EPSL), with massive 8.65x CCD scatter and flat red light (red-band = 1.003). This star stays in the gallery as an instrumental artefact lesson, not a real dimming."
+    },
+    "4656699616450650240": {
+      "id": "case_4656699616450650240",
+      "audio": "case_4656699616450650240.mp3",
+      "subtitle": "Two Stray Dots in Month One. Another star in our strictest automated class (partial Tier A) that fails a close look: just two outlier points sitting right among ~15 completely flat measurements in July 2014 (day 1668), while red light stays untouched at 0.994. This star stays in the gallery as an instrumental artefact lesson, not a real dimming.",
+      "spoken": "[intrigued] Two Stray Dots in Month One. Another star in our strictest automated class (partial Tier A) that fails a close look: just two outlier points sitting right among about 15 completely flat measurements in July 2014 (day 1668), while red light stays untouched at 0.994. This star stays in the gallery as an instrumental artefact lesson, not a real dimming."
+    },
+    "4207869727236263936": {
+      "id": "case_4207869727236263936",
+      "audio": "case_4207869727236263936.mp3",
+      "subtitle": "The Neighbour That Only Appears Sideways. At first glance an exciting +38% outburst, this star turned out to have a bright twin just 1.05 arcseconds away (dG = 0.52) that spills light into Gaia's detector strictly whenever the telescope scans along 164 or -16 degrees. This star stays in the gallery as an instrumental artefact lesson, not a real dimming.",
+      "spoken": "[intrigued] The Neighbour That Only Appears Sideways. At first glance an exciting +38% outburst, this star turned out to have a bright twin just 1.05 arcseconds away (dG = 0.52) that spills light into Gaia's detector strictly whenever the telescope scans along 164 or -16 degrees. This star stays in the gallery as an instrumental artefact lesson, not a real dimming."
+    },
+    "2990849649654146688": {
+      "id": "case_2990849649654146688",
+      "audio": "case_2990849649654146688.mp3",
+      "subtitle": "Half-Light in a Single Scan Pair. Honest corner (maybe nothing, maybe real): in one single 106.5-minute pair of snapshots in November 2015, this star dropped 45% across all three bands, and showed no repeat during the rest of Gaia DR4. With so few points, this remains an honest open question waiting for a second survey.",
+      "spoken": "[thoughtfully] Half-Light in a Single Scan Pair. Honest corner (maybe nothing, maybe real): in one single 106.5-minute pair of snapshots in November 2015, this star dropped 45% across all three bands, and showed no repeat during the rest of Gaia DR4. With so few points, this remains an honest open question waiting for a second survey."
+    },
+    "5826382969704340352": {
+      "id": "case_5826382969704340352",
+      "audio": "case_5826382969704340352.mp3",
+      "subtitle": "Rising From Half-Light. Just two snapshots 4.2 hours apart (Gaia's opposing-FoV spacing, NOT a measured 4-hour event): the star climbs from 0.557 to 0.824 in all three bands, then stays quiet for the rest of Gaia DR4. With so few points, this remains an honest open question waiting for a second survey.",
+      "spoken": "[thoughtfully] Rising From Half-Light. Just two snapshots 4.2 hours apart (Gaia's opposing-FoV spacing, NOT a measured 4-hour event): the star climbs from 0.557 to 0.824 in all three bands, then stays quiet for the rest of Gaia DR4. With so few points, this remains an honest open question waiting for a second survey."
+    }
+  },
+  "cuesStory": [
+    {
+      "id": "c01_01",
+      "act": "act1",
+      "start": 0.9,
+      "end": 11.8,
+      "subtitle": "Our observable universe. Ninety-three billion light-years across, ringed by the oldest light we can ever see. Inside, galaxies weave across the cosmic web, gathering into vast clusters like frost in the dark. Each faint point holds billions of suns, burning in silence. We drift inward, through our local group, past Andromeda, toward home.",
+      "spoken": "[hushed, reverent, unhurried documentary] Our observable universe. [long pause] Ninety-three billion light-years across, ringed by the oldest light we can ever see. [pause] Inside, galaxies weave across the cosmic web, gathering into vast clusters like frost in the dark. [pause] Each faint point holds billions of suns, burning in silence. [pause] We drift inward, through our local group, past Andromeda, toward home.",
+      "voiceHint": "hushed, reverent, unhurried documentary wonder",
+      "audio": "c01_01.mp3"
+    },
+    {
+      "id": "c01_02",
+      "act": "act1",
+      "start": 12.6,
+      "end": 20.4,
+      "subtitle": "One warped spiral is our Milky Way. Most of its stars shine steadily for ages.",
+      "spoken": "One warped spiral is our Milky Way. [0.5s] Most of its stars shine steadily for ages.",
+      "voiceHint": "calm, warm, gently intimate",
+      "audio": "c01_02.mp3"
+    },
+    {
+      "id": "c01_03",
+      "act": "act1",
+      "start": 21.2,
+      "end": 26.8,
+      "subtitle": "Yet now and then, for hours, weeks, or months, one grows dark.",
+      "spoken": "Yet now and then, for hours, weeks, or months, [0.4s] one grows dark.",
+      "voiceHint": "hushed, intimate, quiet intrigue on final three words",
+      "audio": "c01_03.mp3"
+    },
+    {
+      "id": "c02_01",
+      "act": "act2",
+      "start": 29.5,
+      "end": 42.2,
+      "subtitle": "To catch those shadows, we glide inward: past Neptune, Uranus, Saturn's rings, Jupiter, the asteroid belt, and Mars, toward Earth.",
+      "spoken": "[calm, unhurried documentary] To catch those shadows, we glide inward. Past Neptune... Uranus... Saturn's rings... Jupiter... the asteroid belt... and Mars... toward Earth.",
+      "voiceHint": "warm, grounded, gentle forward motion",
+      "audio": "c02_01.mp3"
+    },
+    {
+      "id": "c02_02",
+      "act": "act2",
+      "start": 45,
+      "end": 55.4,
+      "subtitle": "This project is a tribute to Europe's Gaia teams: 23 ESA nations, roughly 450 to 500 DPAC specialists, their remarkable data processing, and 1,500 names carried in Gaia's memory.",
+      "spoken": "This project is a tribute to Europe's Gaia teams: [0.3s] twenty-three ESA nations, roughly 450 to 500 D-P-A-C specialists, their remarkable data processing, [0.3s] and 1,500 names carried in Gaia's memory.",
+      "voiceHint": "warm, grateful, inspiring, measured reverence",
+      "audio": "c02_02.mp3"
+    },
+    {
+      "id": "c02_03",
+      "act": "act2",
+      "start": 56.2,
+      "end": 63,
+      "subtitle": "1.5 million kilometres past Earth, Gaia traced a 180-day Lissajous orbit around Sun-Earth L2, steering clear of Earth's shadow.",
+      "spoken": "One point five million kilometres past Earth, [0.2s] Gaia traced a one-hundred-eighty-day Lissajous orbit around Sun-Earth L-two, steering clear of Earth's shadow.",
+      "voiceHint": "crisp, clear, quiet weight on precision",
+      "audio": "c02_03.mp3"
+    },
+    {
+      "id": "c02_04",
+      "act": "act2",
+      "start": 63.3,
+      "end": 69.6,
+      "subtitle": "From July 2014 to January 2020, Gaia spun once every six hours with twin fields of view 106.5 minutes apart, measuring G, BP, and RP light before retiring to a solar orbit in 2025.",
+      "spoken": "From July 2014 to January 2020, Gaia spun once every six hours with twin fields of view 106.5 minutes apart, measuring G, BP, and RP light before retiring to a solar orbit in 2025.",
+      "voiceHint": "clear, rhythmic, explanatory yet lyrical",
+      "audio": "c02_04_pk1895.mp3",
+      "text": "From July 2014 to January 2020, Gaia spun once every six hours with twin fields of view 106.5 minutes apart, measuring G, BP, and RP light before retiring to a solar orbit in 2025."
+    },
+    {
+      "id": "c03_01",
+      "act": "act3",
+      "start": 70.3,
+      "end": 84,
+      "subtitle": "Gaia was built by thousands across Europe. What comes next was designed and engineered independently by one person: combining years of complex IT and critical-infrastructure experience with AI, machine learning, and product design, using AI agents to turn over seven terabytes of open starlight into something anyone can explore.",
+      "spoken": "Gaia was built by thousands across Europe. [0.4s] What comes next was designed and engineered independently by one person: combining years of complex IT and critical-infrastructure experience with AI, machine learning, and product design, using AI agents to turn over seven terabytes of open starlight into something anyone can explore.",
+      "voiceHint": "warm, grounded, understated pride, steady documentary poise",
+      "audio": "c03_01.mp3"
+    },
+    {
+      "id": "s03_02",
+      "act": "act3",
+      "start": 84.4,
+      "end": 93.8,
+      "subtitle": "Gaia's full archive, covering about two billion stars, runs to hundreds of terabytes across all data products, far beyond any private setup. So this search used only those published brightness files, every single one checksum-verified.",
+      "spoken": "[calm, clear documentary] Gaia's full archive, covering about two billion stars, runs to hundreds of terabytes across all data products, far beyond any private setup. So this search used only those published brightness files, every single one checksum-verified.",
+      "audio": "s03_02_story.mp3"
+    },
+    {
+      "id": "s03_03",
+      "act": "act3",
+      "start": 94.2,
+      "end": 107.6,
+      "subtitle": "Even that stretches a single laptop. Up to twenty cloud machines ran in parallel beside three control machines, near the practical limit of a private project. AI agents helped build the workflow, not replace the engineering. A small, custom-trained neural network paired with decision trees scanned roughly sixty-seven million stars, an earlier upstream count not recounted here, helping build a run list of about forty-six thousand candidates.",
+      "spoken": "[warm, grounded documentary] Even that stretches a single laptop. Up to twenty cloud machines ran in parallel beside three control machines, near the practical limit of a private project. AI agents helped build the workflow, not replace the engineering. A small, custom-trained neural network paired with decision trees scanned roughly sixty-seven million stars, an earlier upstream count not recounted here, helping build a run list of about forty-six thousand candidates.",
+      "audio": "s03_03_story.mp3"
+    },
+    {
+      "id": "s04_01",
+      "act": "act4",
+      "start": 108.5,
+      "end": 156.8,
+      "fillSlot": true,
+      "subtitle": "Finding a dip is easy. Not fooling yourself is the hard part. Over ten thousand automated tests guard the frozen core code, and six strict checks hunt for known double stars, spacecraft quirks, crowded neighbours, and even passing asteroids. Over a third were known eclipsing pairs. Just twenty-seven cleared the strictest repeat bar without a match in the compared catalogues.",
+      "spoken": "[candid, poised documentary] Finding a dip is easy. Not fooling yourself is the hard part. Over ten thousand automated tests guard the frozen core code, and six strict checks hunt for known double stars, spacecraft quirks, crowded neighbours, and even passing asteroids. Over a third were known eclipsing pairs. Just twenty-seven cleared the strictest repeat bar without a match in the compared catalogues.",
+      "audio": "s04_01_story.mp3"
+    },
+    {
+      "id": "s05_01",
+      "act": "act5",
+      "start": 158.4,
+      "end": 193.5,
+      "fillSlot": true,
+      "subtitle": "Next, to sort a wider set of promising charts for human eyes, two separate AI model families read the exact same images: strictly as a sorting filter, never an independent measurement or proof. Over two hundred were checked down to the chart pixels, leaving fifty featured stars. Some also appear on other teams' lists, a reassuring sign. Want every exact rule and number? Switch to Deep Dive or open Methods any time. First, let us look closely at three very different stars.",
+      "spoken": "[transparent, engaging documentary] Next, to sort a wider set of promising charts for human eyes, two separate AI model families read the exact same images: strictly as a sorting filter, never an independent measurement or proof. Over two hundred were checked down to the chart pixels, leaving fifty featured stars. Some also appear on other teams' lists, a reassuring sign. Want every exact rule and number? Switch to Deep Dive or open Methods any time. First, let us look closely at three very different stars.",
+      "audio": "s05_01_story.mp3"
+    },
+    {
+      "id": "s06_01",
+      "act": "act6",
+      "start": 194.2,
+      "end": 209.8,
+      "subtitle": "First, a star that dimmed by nearly half its light. Here is only what Gaia actually recorded: a shadow, not a guess. Together with a ground telescope, nineteen dips fell into a clean rhythm, every ninety-three days. One likely picture: two stars locked in a stretched orbit, though spectra are still needed. Wide pairs like this help astronomers weigh stars and trace how orbits evolve.",
+      "spoken": "[intrigued, clear documentary] First, a star that dimmed by nearly half its light. Here is only what Gaia actually recorded: a shadow, not a guess. Together with a ground telescope, nineteen dips fell into a clean rhythm, every ninety-three days. One likely picture: two stars locked in a stretched orbit, though spectra are still needed. Wide pairs like this help astronomers weigh stars and trace how orbits evolve.",
+      "audio": "s06_01_story.mp3"
+    },
+    {
+      "id": "s06_02",
+      "act": "act6",
+      "start": 210.2,
+      "end": 225.8,
+      "subtitle": "Next, a puzzle that broke its own clock. Gaia caught two matching, flat-bottomed dips four hundred fifty-five days apart. Then ground telescopes watched for six straight years, and saw nothing. One possible picture: a companion wrapped in vast, dusty rings on a far wider orbit. Shadows like that can preserve rare clues to how discs and planets take shape.",
+      "spoken": "[curious, hushed wonder] Next, a puzzle that broke its own clock. Gaia caught two matching, flat-bottomed dips four hundred fifty-five days apart. Then ground telescopes watched for six straight years, and saw nothing. One possible picture: a companion wrapped in vast, dusty rings on a far wider orbit. Shadows like that can preserve rare clues to how discs and planets take shape.",
+      "audio": "s06_02_story.mp3"
+    },
+    {
+      "id": "s06_03",
+      "act": "act6",
+      "start": 226.2,
+      "end": 241.8,
+      "subtitle": "Finally, far across the galaxy, a scorching blue-white star that faded smoothly for nearly a year and a half, then returned to full brightness. Maybe a swirling disc of its own gas and dust dimmed its light, or a vast companion disc. We do not know yet. Watching massive stars shed and clear material helps show how galaxies seed new generations of worlds.",
+      "spoken": "[quiet wonder, unhurried] Finally, far across the galaxy, a scorching blue-white star that faded smoothly for nearly a year and a half, then returned to full brightness. Maybe a swirling disc of its own gas and dust dimmed its light, or a vast companion disc. We do not know yet. Watching massive stars shed and clear material helps show how galaxies seed new generations of worlds.",
+      "audio": "s06_03_story.mp3"
+    },
+    {
+      "id": "s07_01",
+      "act": "act7",
+      "start": 242.4,
+      "end": 253.8,
+      "subtitle": "Those are just three of fifty featured stars, each with its own narrated story, from a three-hundred-day dust veil to brightening stars, set among nearly two thousand more you can fly straight to. Beyond the catalogue, you can return to our own Solar System, switch on landmarks for black holes and nebulae, or fly out across the entire observable universe.",
+      "spoken": "[warm, inviting documentary] Those are just three of fifty featured stars, each with its own narrated story, from a three-hundred-day dust veil to brightening stars, set among nearly two thousand more you can fly straight to. Beyond the catalogue, you can return to our own Solar System, switch on landmarks for black holes and nebulae, or fly out across the entire observable universe.",
+      "audio": "s07_01_story.mp3"
+    },
+    {
+      "id": "c07_02",
+      "act": "act7",
+      "start": 254.2,
+      "end": 261.2,
+      "subtitle": "One person cannot read them all. That is the real value of this open, curated dataset: pre-sorted leads for research, to learn more about our galactic home.",
+      "spoken": "One person cannot read them all. [0.3s] That is the real value of this open, curated dataset: [0.2s] pre-sorted leads for research, to learn more about our galactic home.",
+      "voiceHint": "warm, sincere, inviting, matter-of-fact",
+      "audio": "c07_02.mp3"
+    },
+    {
+      "id": "c07_03",
+      "act": "act7",
+      "start": 261.6,
+      "end": 269.6,
+      "subtitle": "Above all, Gaia's data leave behind a quiet humility. Gaia brought the light of two billion stars close enough to explore on a screen. Yet in reality, every single one remains far out of reach. Across all that vastness, we travel on one small blue planet, the only home we have. It is worth taking good care of it. Now the map is yours.",
+      "spoken": "[quiet, sincere, grounded, zero pathos] Above all, Gaia's data leave behind a quiet humility. Gaia brought the light of two billion stars close enough to explore on a screen. Yet in reality, every single one remains far out of reach. Across all that vastness, we travel on one small blue planet, the only home we have. It is worth taking good care of it. Now the map is yours.",
+      "voiceHint": "quiet, grounded, understated, sincere, zero pathos",
+      "audio": "c07_03.mp3"
+    }
+  ],
+  "storyAct6": [
+    {
+      "source_id": "2198108637988867072",
+      "morphModel": "eclipsing-binary",
+      "morphAt": 0.57,
+      "start": 194,
+      "end": 210
+    },
+    {
+      "source_id": "2036041311249996160",
+      "morphModel": "ringed-companion",
+      "morphAt": 0.55,
+      "start": 210,
+      "end": 226
+    },
+    {
+      "source_id": "5300890113229345280",
+      "morphModel": "be-star-envelope",
+      "morphAt": 0.4,
+      "start": 226,
+      "end": 242
+    }
+  ]
+}

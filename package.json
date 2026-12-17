@@ -1,0 +1,31 @@
+{
+  "name": "when-stars-grow-dark",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Interactive 3D science documentary exploring the ESA Gaia DR4 dip candidate catalogue (v1.0.0-stage1-pk1896c, DOI 10.5281/zenodo.25324447). Source code Apache-2.0; embedded Gaia DR4 data files CC BY-NC 4.0.",
+  "author": "Fabian Juenemann",
+  "license": "Apache-2.0",
+  "homepage": "https://fabian-juenemann.github.io/when-stars-grow-dark/",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/fabian-juenemann/when-stars-grow-dark.git"
+  },
+  "bugs": {
+    "url": "https://github.com/fabian-juenemann/when-stars-grow-dark/issues"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "build": "node scripts/build-dist.mjs --allow-source-ids",
+    "set-release": "node scripts/set-release.mjs"
+  },
+  "dependencies": {
+    "saltkit-webgl": "file:../salt-engine",
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

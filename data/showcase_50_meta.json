@@ -1,0 +1,1914 @@
+[
+  {
+    "id": "2202637663822785792",
+    "source_id": "2202637663822785792",
+    "publicId": "Gaia DR4 2202637663822785792",
+    "shortId": "DR4 ...785792",
+    "showcase_index": 1,
+    "showcase_group": "mystery",
+    "showcase_sub": "ztf_corroborated_dip",
+    "act_vi_order": 2,
+    "ztf_eb_badge": false,
+    "title_en": "The Three-Hundred-Day Blue Drop",
+    "stage_type": "box-dip",
+    "colour_badge": "strongly-reddened",
+    "artefact_mechanism": "",
+    "lay_hook_en": "After four steady years, this star dimmed in 2019 for roughly 300 days with a 150-day flat floor, corroborated by a ground-based telescope (ZTF). It recovered in 2020 to 2021 with no repeat of that 2019-scale dip through 2025, though in 2022 to 2025 it settled slightly fainter than before (about +0.07 mag in blue-green g, +0.03 mag in red r).",
+    "falsification_en": "A spectrum during a future dip showing no colour shift or an optical image resolving a close bright blend would overturn the fine-dust or blue-companion eclipse picture.",
+    "ztf_status": "corroborated_dip",
+    "period_d": null,
+    "lmc_smc_region": "",
+    "repeat_window": null,
+    "competing_models": [
+      {
+        "id": "dust-disk",
+        "pro_en": "A ~300-day reddened dip with a flat 150-day floor matches a dusty disc or broad cloud crossing the star; ZTF shows recovery in 2020 to 2021 (+0.026 g / +0.009 r vs 2018) and no second 2019-scale (+0.20 mag) dip through 2025.",
+        "contra_en": "The measured ZTF colour ratio A_g/A_r = 2.44 (2.59 from unrounded MJD 58650 to 58850 medians vs 2018) is steeper than typical interstellar dust (~1.44), pointing to grains smaller than typical ISM grains. Note also that 2022 to 2025 (MJD > 59600, excluded from the baseline) settled ~+0.068 mag fainter in g and ~+0.026 mag in r (g/r ~ 2.6). In Gaia, the single deepest transit has G = 0.9192 +- 0.0083, BP = 0.9273, RP = 0.9589 (G sits slightly deeper than BP, a mild tension still within 1 sigma of the G error; BP/RP mag ratio ~1.80, flux-depth ratio 1.77), whereas in-dip medians (BP = 0.8924, RP = 0.9630) give flux-depth ratio r_med = 2.91 (equivalent to A_BP/A_RP = 3.02 magnitude ratio)."
+      },
+      {
+        "id": "eclipsing-binary",
+        "pro_en": "Gaia measures an astrometric acceleration (nss_acceleration_astro), and eclipsing a hotter bluer companion naturally makes the dip much deeper in blue light (ZTF A_g/A_r = 2.44).",
+        "contra_en": "No second 2019-scale eclipse occurred between 2019 and late 2025, so any orbit must exceed ~6 years or sit in seasonal gaps; the ~+0.068 mag g offset in 2022 to 2025 also needs explanation."
+      },
+      {
+        "id": "dust-cloud",
+        "pro_en": "A single transient or very-long-period circumstellar cloud explains the 1,600-day calm before the dip and the 2020 to 2021 recovery, with residual thin dust possibly causing the mild 2022 to 2025 offset.",
+        "contra_en": "A random single cloud alone does not explain the astrometric acceleration signal."
+      }
+    ]
+  },
+  {
+    "id": "2036041311249996160",
+    "source_id": "2036041311249996160",
+    "publicId": "Gaia DR4 2036041311249996160",
+    "shortId": "DR4 ...996160",
+    "showcase_index": 2,
+    "showcase_group": "mystery",
+    "showcase_sub": "ztf_corroborated_dip",
+    "act_vi_order": 1,
+    "ztf_eb_badge": false,
+    "title_en": "Twin Dips Without a Clock",
+    "stage_type": "repeated-dips",
+    "colour_badge": "reddened",
+    "artefact_mechanism": "",
+    "lay_hook_en": "Two nearly identical, flat-bottomed 3% dips lasting four to five months appeared 455 days apart (in 2017 and 2018), then stayed completely flat for the next six years in ZTF (2019 to 2025).",
+    "falsification_en": "A steady 455-day repeat is already ruled out by Gaia and ZTF (2019 to 2025); finding a flat-spectrum blend or long-period spot cycle would rule out occulting clouds.",
+    "ztf_status": "corroborated_dip",
+    "period_d": null,
+    "lmc_smc_region": "",
+    "repeat_window": {
+      "status": "ruled_out",
+      "tested_period_d": 455,
+      "next_windows": [],
+      "note": "Ruled out by 1,360 flat ZTF points (2019 to 2025, yearly medians -0.002 to +0.004 mag) and flat Gaia scans in Dec 2015 (day 2168) and Sep 2019 (day 3533)."
+    },
+    "competing_models": [
+      {
+        "id": "dust-cloud",
+        "pro_en": "Two matching reddened U-shaped dips without strict periodicity fit two clumps or streams orbiting at a much longer or irregular cadence.",
+        "contra_en": "The two dips are strikingly similar in depth (~3%) and length (~120 to 150 d), which is an unusual coincidence for unrelated clouds."
+      },
+      {
+        "id": "ringed-companion",
+        "pro_en": "Flat bottoms and colour-consistent drops match an extended translucent structure, and a very eccentric orbit could avoid repeating for >6 years.",
+        "contra_en": "No third dip occurred across 1,360 flat ZTF points (2019 to 2025), and Gaia is flat at days 2168 and 3533, ruling out a 455-day clock."
+      },
+      {
+        "id": "dust-disk",
+        "pro_en": "Warped inner-disc clumps can produce repeated flat-ish dips in bursts followed by quiet years.",
+        "contra_en": "No infrared excess or accretion line has been checked yet in stage 1."
+      }
+    ]
+  },
+  {
+    "id": "2055081210519927552",
+    "source_id": "2055081210519927552",
+    "publicId": "Gaia DR4 2055081210519927552",
+    "shortId": "DR4 ...927552",
+    "showcase_index": 3,
+    "showcase_group": "mystery",
+    "showcase_sub": "ztf_solved_eb",
+    "act_vi_order": null,
+    "ztf_eb_badge": true,
+    "title_en": "Every Six Months Like Clockwork",
+    "stage_type": "repeated-dips",
+    "colour_badge": "reddened",
+    "artefact_mechanism": "",
+    "lay_hook_en": "Gaia caught only one flat 9% drop, but 2,061 ZTF ground-based measurements reveal a previously uncatalogued double-star candidate eclipsing every 189.55 days (or 379.10 days for twin eclipses).",
+    "falsification_en": "Missing a predicted ~2.5-day eclipse in June 2027 (outside the +-2 d phase margin) or seeing a flat radial-velocity curve would refute the eclipsing-binary period.",
+    "ztf_status": "solved_eb",
+    "period_d": 189.55,
+    "lmc_smc_region": "",
+    "repeat_window": {
+      "status": "ztf_solved",
+      "period_d": 189.55,
+      "epoch_type": "mid_eclipse",
+      "alias_note": "Could be subharmonic 379.10 d with nearly equal alternating eclipses (phases 0.00 and 0.504); shorter harmonics P/2 = 94.78 d (rejected by 20 bright ZTF points < 0.04 mag, 0 faint > 0.06 mag), P/3, and P/4 are rejected by bright out-of-eclipse points.",
+      "epoch_tgaia": 3522.3,
+      "duration_d": 2.5,
+      "next_windows": [
+        {
+          "date": "2027-06-06",
+          "kind": "any",
+          "approx": false,
+          "conditional": false,
+          "sigma_d": 2
+        },
+        {
+          "date": "2027-12-13",
+          "kind": "any",
+          "approx": false,
+          "conditional": false,
+          "sigma_d": 2
+        }
+      ],
+      "uncertainty_note": "~+-2 d (quick phase-fold estimate, grows with cycle count); floor UTC dates"
+    },
+    "competing_models": [
+      {
+        "id": "eclipsing-binary",
+        "pro_en": "Eight ZTF eclipses plus two Gaia epochs lock strictly onto P = 189.55 d (0 bright points inside the core phase) with chromatic depth (g +0.16, r +0.11, i +0.09 mag).",
+        "contra_en": "Radial-velocity follow-up is still needed to tell 189.55 d apart from 379.10 d and measure stellar masses."
+      },
+      {
+        "id": "ringed-companion",
+        "pro_en": "A ~2.5-day flat-bottomed eclipse on a subgiant/giant is wide enough for a large companion or faint disc to contribute.",
+        "contra_en": "Standard stellar eclipses of two evolved stars already match the duration and colour with no exotic ring required."
+      }
+    ]
+  },
+  {
+    "id": "1961716867821018624",
+    "source_id": "1961716867821018624",
+    "publicId": "Gaia DR4 1961716867821018624",
+    "shortId": "DR4 ...018624",
+    "showcase_index": 4,
+    "showcase_group": "mystery",
+    "showcase_sub": "ztf_solved_eb",
+    "act_vi_order": null,
+    "ztf_eb_badge": true,
+    "title_en": "The Off-Centre Fifty-Nine-Day Orbit",
+    "stage_type": "repeated-dips",
+    "colour_badge": "reddened",
+    "artefact_mechanism": "",
+    "lay_hook_en": "A stretched (oval) orbit: two stars appear to eclipse each other every 58.64 days, with the secondary eclipse arriving off-centre at phase 0.552 instead of 0.500.",
+    "falsification_en": "Observing steady baseline brightness across the predicted primary (Jan/Mar 2027) and secondary (Feb/Apr 2027) windows would refute this eccentric orbit.",
+    "ztf_status": "solved_eb",
+    "period_d": 58.64,
+    "lmc_smc_region": "",
+    "repeat_window": {
+      "status": "ztf_solved",
+      "period_d": 58.64,
+      "epoch_type": "mid_eclipse",
+      "alias_note": "P/2 = 29.32 d is rejected by 31 bright ZTF points; secondary eclipse sits at phase 0.552 (e*cos(omega) ~ 0.082).",
+      "epoch_tgaia": 3516.91,
+      "secondary_phase": 0.552,
+      "next_windows": [
+        {
+          "date": "2027-01-06",
+          "kind": "pri",
+          "approx": false,
+          "conditional": false,
+          "sigma_d": 1
+        },
+        {
+          "date": "2027-02-07",
+          "kind": "sec",
+          "approx": false,
+          "conditional": false,
+          "sigma_d": 1
+        },
+        {
+          "date": "2027-03-05",
+          "kind": "pri",
+          "approx": false,
+          "conditional": false,
+          "sigma_d": 1
+        },
+        {
+          "date": "2027-04-07",
+          "kind": "sec",
+          "approx": false,
+          "conditional": false,
+          "sigma_d": 1
+        }
+      ],
+      "uncertainty_note": "~+-1 d (quick phase-fold estimate); floor UTC dates"
+    },
+    "competing_models": [
+      {
+        "id": "eclipsing-binary",
+        "pro_en": "Gaia caught both the secondary (day 3491.1) and primary (day 3516.9) eclipses, and 1,847 ZTF points lock P = 58.64 d with e*cos(omega) ~ 0.082.",
+        "contra_en": "A refined orbital fit and spectra are needed to pin down eccentricity, radii, and exact eclipse durations."
+      },
+      {
+        "id": "starspot-rotation",
+        "pro_en": "At 3% depth on a cool subgiant, spots are often suspected before seeing the ZTF phase fold.",
+        "contra_en": "Sharp, narrow, off-centre primary and secondary eclipses cleanly rule out smooth sinusoidal spot rotation."
+      }
+    ]
+  },
+  {
+    "id": "2198108637988867072",
+    "source_id": "2198108637988867072",
+    "publicId": "Gaia DR4 2198108637988867072",
+    "shortId": "DR4 ...867072",
+    "showcase_index": 5,
+    "showcase_group": "mystery",
+    "showcase_sub": "ztf_solved_eb",
+    "act_vi_order": null,
+    "ztf_eb_badge": true,
+    "title_en": "The Stretched Ninety-Three-Day Twins",
+    "stage_type": "repeated-dips",
+    "colour_badge": "achromatic",
+    "artefact_mechanism": "",
+    "lay_hook_en": "Initially suspect because Gaia saw one deep, fast drop in April 2015 on an apparent giant, 3,941 ZTF points expose a strongly eccentric (robust lower bound e >= 0.32 from timing alone; ~0.36 from spans is indicative only) near-twin binary candidate locking 19 eclipses at > 0.10 mag (18 repeats) at 92.9029 days.",
+    "falsification_en": "High-resolution spectroscopy showing only a single broad giant without orbital Doppler shifts would force a blended-background-binary explanation instead.",
+    "ztf_status": "solved_eb",
+    "period_d": 92.9029,
+    "lmc_smc_region": "",
+    "repeat_window": {
+      "status": "ztf_solved",
+      "period_d": 92.9029,
+      "epoch_type": "primary_minimum",
+      "alias_note": "Strongly eccentric near-twin EB candidate: Gaia day 1929.38 (G_rel = 0.5279, +0.694 mag) is the deeper primary (phase 0.00, 11 ZTF cycles, span ~0.87 d >0.05 mag, ZTF g to +0.72 mag); shallower secondary at phase ~0.295 (7 ZTF cycles >0.10 mag, 8 >0.05 mag, span ~0.63 d, ZTF g to +0.59 mag); |e*cos(omega)| ~ 0.322 gives robust lower bound e >= 0.32 from timing alone (~0.36 from the asymmetric 0.87 vs 0.63 d spans is indicative only because a fixed-mag threshold truncates the shallower secondary).",
+      "epoch_tgaia": 1929.38,
+      "secondary_phase": 0.295,
+      "duration_d": 0.87,
+      "next_windows": [
+        {
+          "date": "2026-12-25",
+          "kind": "pri",
+          "approx": false,
+          "conditional": false,
+          "sigma_d": 0.1
+        },
+        {
+          "date": "2027-01-22",
+          "kind": "sec",
+          "approx": false,
+          "conditional": false,
+          "sigma_d": 0.1
+        },
+        {
+          "date": "2027-03-28",
+          "kind": "pri",
+          "approx": false,
+          "conditional": false,
+          "sigma_d": 0.1
+        },
+        {
+          "date": "2027-04-25",
+          "kind": "sec",
+          "approx": false,
+          "conditional": false,
+          "sigma_d": 0.1
+        }
+      ],
+      "uncertainty_note": "~+-0.1 d (quick phase-fold estimate); floor UTC dates"
+    },
+    "competing_models": [
+      {
+        "id": "eclipsing-binary",
+        "pro_en": "18 ZTF eclipse nights > 0.10 mag (2018 to 2025, plus 1 marginal +0.065 mag wing point) plus the Gaia primary eclipse on day 1929.38 (+0.694 mag) align with P = 92.9029 d: primary span ~0.87 d (to +0.72 mag g, phase 0.00) and secondary span ~0.63 d (to +0.59 mag g, phase ~0.295).",
+        "contra_en": "At apparent abs_g ~ 0.78 (uncorrected for extinction), two compact main-sequence stars behind dust or a smaller pair must explain the 0.63 to 0.87 d eclipse widths; the single deepest Gaia transit is nearly achromatic (r_deep = 1.04), though the egress point is reddened (rat_med = 1.17)."
+      },
+      {
+        "id": "dust-cloud",
+        "pro_en": "A single deep drop in Gaia initially looked like a compact dust clump.",
+        "contra_en": "18 exact repeats over 10 years (19 eclipses > 0.10 mag) eliminate an irregular single dust clump."
+      }
+    ]
+  },
+  {
+    "id": "429787589093133824",
+    "source_id": "429787589093133824",
+    "publicId": "Gaia DR4 429787589093133824",
+    "shortId": "DR4 ...133824",
+    "showcase_index": 6,
+    "showcase_group": "mystery",
+    "showcase_sub": "ztf_solved_eb",
+    "act_vi_order": null,
+    "ztf_eb_badge": true,
+    "title_en": "One Month Between Dips",
+    "stage_type": "repeated-dips",
+    "colour_badge": "achromatic",
+    "artefact_mechanism": "",
+    "lay_hook_en": "From just two Gaia snapshots in March 2019, ZTF recovers 10 matching eclipses repeating every 29.1390 days, each dimming the star by roughly 0.31 magnitudes.",
+    "falsification_en": "Zero dimming during predicted late-2026/early-2027 windows or a resolved background eclipsing binary in high-resolution imaging would overturn the primary-star EB solution.",
+    "ztf_status": "solved_eb",
+    "period_d": 29.139,
+    "lmc_smc_region": "",
+    "repeat_window": {
+      "status": "ztf_solved",
+      "period_d": 29.139,
+      "epoch_type": "ingress",
+      "alias_note": "10 ZTF nights + Gaia ingress at day 3372.72 (note: epoch_tgaia is ingress, not mid-eclipse, so mid-eclipse is offset later by roughly half the eclipse duration); no secondary eclipse > 0.08 mag detected yet.",
+      "epoch_tgaia": 3372.72,
+      "next_windows": [
+        {
+          "date": "2026-12-22",
+          "kind": "pri",
+          "approx": false,
+          "conditional": false,
+          "sigma_d": 0.1
+        },
+        {
+          "date": "2027-01-20",
+          "kind": "pri",
+          "approx": false,
+          "conditional": false,
+          "sigma_d": 0.1
+        }
+      ],
+      "uncertainty_note": "~+-0.1 d (quick phase-fold estimate, plus half-duration ingress offset); floor UTC dates"
+    },
+    "competing_models": [
+      {
+        "id": "eclipsing-binary",
+        "pro_en": "Periodic ~0.31 mag dips across 10 ZTF nights plus Gaia ingress at day 3372.72 match an uncatalogued 29.1390-day eclipsing binary candidate.",
+        "contra_en": "No secondary eclipse deeper than 0.08 mag has been detected yet, so the companion may be fainter or eccentric and missed."
+      },
+      {
+        "id": "plateau-eclipse",
+        "pro_en": "A grazing eclipse of a hot star (abs_g ~ 0.93 uncorrected for dust) by a smaller, cooler companion matches the fast 0.18 d ingress and nearly achromatic deepest point (r_deep = 1.09, rat_med = 1.14).",
+        "contra_en": "Only 2 Gaia points sit in ingress; ZTF and Gaia still lack a densely sampled single full eclipse profile."
+      }
+    ]
+  },
+  {
+    "id": "5241090218456161792",
+    "source_id": "5241090218456161792",
+    "publicId": "Gaia DR4 5241090218456161792",
+    "shortId": "DR4 ...161792",
+    "showcase_index": 7,
+    "showcase_group": "mystery",
+    "showcase_sub": "multi_trough",
+    "act_vi_order": null,
+    "ztf_eb_badge": false,
+    "title_en": "Six Hundred Fifty Days of Jagged Dimming",
+    "stage_type": "complex-dips",
+    "colour_badge": "strongly-reddened",
+    "artefact_mechanism": "",
+    "lay_hook_en": "A bright southern star (G = 12.29) with a rock-steady 0.3% baseline interrupted by a roughly 650-day jagged, reddened dimming episode before returning to total calm.",
+    "falsification_en": "Archival ASAS-SN photometry showing a strictly steady baseline across 2016 to 2017 or an instrumental trend in southern Gaia scans would undercut this candidate.",
+    "ztf_status": "south_no_ztf",
+    "period_d": null,
+    "lmc_smc_region": "",
+    "repeat_window": null,
+    "competing_models": [
+      {
+        "id": "dust-cloud",
+        "pro_en": "Irregular 1.5% to 3% strongly reddened troughs (r_deep = 2.50, rat_med = 2.27) over ~650 days on a 0.3%-flat baseline resemble clumpy dusty occultation complexes.",
+        "contra_en": "No southern-sky external archive check (ASAS-SN/TESS) has been run yet in stage 1 (dec ~ -65 deg), and the drops are only 1.5% to 3% deep."
+      },
+      {
+        "id": "dust-disk",
+        "pro_en": "A tilted, clumpy circumstellar disc explains repeated reddened fades followed by full recovery.",
+        "contra_en": "Infrared photometry (WISE) is not yet checked for warm dust emission."
+      },
+      {
+        "id": "starspot-rotation",
+        "pro_en": "Long-lived starspot complexes on an active star can dim it by 1.5% to 3% with mild reddening.",
+        "contra_en": "The star is strikingly quiet (~0.3% scatter) for years both before and after the single ~650-day episode."
+      }
+    ]
+  },
+  {
+    "id": "5238818180723081600",
+    "source_id": "5238818180723081600",
+    "publicId": "Gaia DR4 5238818180723081600",
+    "shortId": "DR4 ...081600",
+    "showcase_index": 8,
+    "showcase_group": "mystery",
+    "showcase_sub": "multi_trough",
+    "act_vi_order": null,
+    "ztf_eb_badge": false,
+    "title_en": "A Year of Shifting Troughs",
+    "stage_type": "complex-dips",
+    "colour_badge": "strongly-reddened",
+    "artefact_mechanism": "",
+    "lay_hook_en": "On a steady baseline, this southern star dropped through several uneven, reddened troughs for roughly 350 days, then returned completely to normal.",
+    "falsification_en": "Flat simultaneous ground-based photometry or a resolved companion causing the colour-dependent drop would falsify a single-star dimming complex.",
+    "ztf_status": "south_no_ztf",
+    "period_d": null,
+    "lmc_smc_region": "",
+    "repeat_window": null,
+    "competing_models": [
+      {
+        "id": "dust-cloud",
+        "pro_en": "An isolated ~350-day multi-trough ~3% reddened complex (BP deeper than RP, r_deep = 2.63) fits passing uneven dust clumps.",
+        "contra_en": "Only 7 transits are marked inside the ~112 d core window; gaps hide fine substructure."
+      },
+      {
+        "id": "dust-disk",
+        "pro_en": "Warped circumstellar material could cause a single year-long dip burst.",
+        "contra_en": "No infrared excess or repeat cycle is observed in DR4."
+      },
+      {
+        "id": "be-star-envelope",
+        "pro_en": "At BP-RP = 0.65 (abs_g ~ 1.8 uncorrected), disc-building or clearing in a warm star is plausible.",
+        "contra_en": "No emission-line classification exists in SIMBAD or Gaia."
+      }
+    ]
+  },
+  {
+    "id": "1303827280792590336",
+    "source_id": "1303827280792590336",
+    "publicId": "Gaia DR4 1303827280792590336",
+    "shortId": "DR4 ...590336",
+    "showcase_index": 9,
+    "showcase_group": "mystery",
+    "showcase_sub": "multi_trough",
+    "act_vi_order": null,
+    "ztf_eb_badge": false,
+    "title_en": "The Steps That Grew Deeper",
+    "stage_type": "complex-dips",
+    "colour_badge": "reddened",
+    "artefact_mechanism": "",
+    "lay_hook_en": "A series of sharp, uneven, reddened dips grew steadily deeper over time, ending in a crisp 5.5-day flat-bottomed 2.8% drop in May 2019.",
+    "falsification_en": "ZTF photometry from the northern sky (dec ~ +25 deg, unstaged tile) contradicting the 2018 to 2019 drops or showing pure sinusoidal spot rotation would refute it.",
+    "ztf_status": "not_staged_ztf",
+    "period_d": null,
+    "lmc_smc_region": "",
+    "repeat_window": null,
+    "competing_models": [
+      {
+        "id": "dust-cloud",
+        "pro_en": "Deepening, irregular reddened dips ending in a flat-bottomed 5.5-day event fit a trailing or fragmenting dust stream.",
+        "contra_en": "The final 5.5-day dip is sampled across only 10 transits in 2 scan-angle clusters."
+      },
+      {
+        "id": "dust-disk",
+        "pro_en": "A structured occulting disc edge can create both ragged dips and a brief flat shelf.",
+        "contra_en": "The star sits in the northern ZTF sky, but its tile was not yet staged for checking."
+      },
+      {
+        "id": "starspot-rotation",
+        "pro_en": "Evolving starspot groups naturally grow deeper over consecutive rotations.",
+        "contra_en": "A crisp, flat-bottomed 5.5-day dip is sharper than ordinary rotating starspots."
+      }
+    ]
+  },
+  {
+    "id": "5869912531996629504",
+    "source_id": "5869912531996629504",
+    "publicId": "Gaia DR4 5869912531996629504",
+    "shortId": "DR4 ...629504",
+    "showcase_index": 10,
+    "showcase_group": "mystery",
+    "showcase_sub": "multi_trough",
+    "act_vi_order": null,
+    "ztf_eb_badge": false,
+    "title_en": "The Two-Year Storm of Dips",
+    "stage_type": "complex-dips",
+    "colour_badge": "reddened",
+    "artefact_mechanism": "",
+    "lay_hook_en": "After 1,200 quiet days, this star underwent a ~650-day, strongly reddened multi-dip sequence down to 0.886, bouncing cleanly back to normal in the middle before a second drop.",
+    "falsification_en": "Flat external southern photometry (ASAS-SN) during 2018 to 2019 or strong pulsation periodicity before 2014 would challenge an isolated dust-occultation complex.",
+    "ztf_status": "south_no_ztf",
+    "period_d": null,
+    "lmc_smc_region": "",
+    "repeat_window": null,
+    "competing_models": [
+      {
+        "id": "dust-disk",
+        "pro_en": "18 marked transits across 5 scan-angle clusters, smooth 2% recovery across 7 transits, full mid-event bounce to 1.007, and reddening match a clumpy UXor-like dust event.",
+        "contra_en": "Carries a generic automated Gaia LPV tag (possibly triggered by the fade itself), and full final recovery sits right at mission end."
+      },
+      {
+        "id": "dust-cloud",
+        "pro_en": "A succession of dense dust clouds crossing the line of sight explains the 11% main dip, mid-complex bounce, and second ~5% dip.",
+        "contra_en": "No infrared excess check or pre-2014 baseline has been run yet."
+      },
+      {
+        "id": "pulsating-star",
+        "pro_en": "A red star (BP-RP = 2.21) with an LPV tag could undergo irregular long-period pulsation.",
+        "contra_en": "The first 1,200 days are flat and quiet before the sudden ~650-day multi-dip burst."
+      }
+    ]
+  },
+  {
+    "id": "6019852967002069760",
+    "source_id": "6019852967002069760",
+    "publicId": "Gaia DR4 6019852967002069760",
+    "shortId": "DR4 ...069760",
+    "showcase_index": 11,
+    "showcase_group": "mystery",
+    "showcase_sub": "box_trapezoid",
+    "act_vi_order": null,
+    "ztf_eb_badge": false,
+    "title_en": "The Plunge and the Flat Shelf",
+    "stage_type": "box-dip",
+    "colour_badge": "reddened",
+    "artefact_mechanism": "",
+    "lay_hook_en": "A sudden 9% drop followed immediately by a flat 3% shelf across four consecutive transits, making an asymmetric L-shaped profile in reddened starlight.",
+    "falsification_en": "A subtle scan-angle systematic at the single sampled angle cluster, or flat external light curves, would undermine a solid-plus-disc occultation.",
+    "ztf_status": "south_no_ztf",
+    "period_d": null,
+    "lmc_smc_region": "",
+    "repeat_window": null,
+    "competing_models": [
+      {
+        "id": "ringed-companion",
+        "pro_en": "A sharp deep drop (0.908) paired with a flat shelf (0.970) across 4 transits mimics a dense core plus wider translucent ring.",
+        "contra_en": "All 7 marked transits sit in a single scan-angle cluster (n_ang = 1) with no repeat in DR4."
+      },
+      {
+        "id": "dust-cloud",
+        "pro_en": "A dusty comet-like or asymmetric clump can produce a steep leading edge and flat reddened tail (BP = 0.873, G = 0.908, RP = 0.930).",
+        "contra_en": "A single 0.75-day event with unmeasured wings cannot pin down the object's size or orbit."
+      },
+      {
+        "id": "eclipsing-binary",
+        "pro_en": "A brief deep drop on a dwarf (abs_g ~ 5.35) can be a grazing or partial eclipse.",
+        "contra_en": "A crisp asymmetric flat shelf at 0.970 is uncommon for a bare two-star eclipse."
+      }
+    ]
+  },
+  {
+    "id": "1990958723158994176",
+    "source_id": "1990958723158994176",
+    "publicId": "Gaia DR4 1990958723158994176",
+    "shortId": "DR4 ...994176",
+    "showcase_index": 12,
+    "showcase_group": "mystery",
+    "showcase_sub": "box_trapezoid",
+    "act_vi_order": 4,
+    "ztf_eb_badge": false,
+    "title_en": "Two Giant Flat Basins",
+    "stage_type": "repeated-dips",
+    "colour_badge": "reddened",
+    "artefact_mechanism": "",
+    "lay_hook_en": "Two huge, ~500-day, ~7.5% reddened dips with flat 115-day floors, separated by roughly 1,175 days (if periodic, later repeats would have hit near April 2021 and July 2024).",
+    "falsification_en": "Checking unstaged northern ZTF tiles (dec ~ +50 deg) and finding no dips near April 2021 or July 2024 would rule out a strict ~1,175-day period.",
+    "ztf_status": "not_staged_ztf",
+    "period_d": null,
+    "lmc_smc_region": "",
+    "repeat_window": {
+      "status": "provisional_two_events",
+      "period_d": 1175,
+      "epoch_type": "basin_centre",
+      "alias_note": "Only 2 dips observed (~1780 and ~2955 d); check archival ZTF first (~2021-04-23, ~2024-07-11) before treating as periodic.",
+      "epoch_tgaia": 2955,
+      "next_windows": [
+        {
+          "date": "2027-09-29",
+          "kind": "any",
+          "approx": true,
+          "conditional": true,
+          "sigma_d": 100
+        }
+      ],
+      "uncertainty_note": "~+-100 d (two broad basins only); floor UTC date"
+    },
+    "competing_models": [
+      {
+        "id": "dust-disk",
+        "pro_en": "Two massive ~500-day flat-bottomed reddened dips (13 marked transits, 5 scan angles, pixel audit CLEAN) are classic long-period disc-eclipse or circumbinary-dimming shapes.",
+        "contra_en": "Only two cycles fit inside Gaia DR4; the first dip starts near the start of Gaia's measurements (August 2014, day ~1695), so its start is missing."
+      },
+      {
+        "id": "plateau-eclipse",
+        "pro_en": "An eclipse by a huge, opaque tilted disc (similar in spirit to Epsilon Aurigae) naturally carves a ~115-day flat bottom.",
+        "contra_en": "Carries a generic Gaia rotation-modulation tag (likely triggered by the dips); the star's ZTF tile has not yet been staged."
+      },
+      {
+        "id": "starspot-rotation",
+        "pro_en": "Gaia's automated pipeline attached a generic rotation-modulation tag.",
+        "contra_en": "Smooth, steep-sided, 7.5%-deep flat-bottomed 500-day basins do not resemble ordinary rotational starspot waves."
+      }
+    ]
+  },
+  {
+    "id": "394778550441424256",
+    "source_id": "394778550441424256",
+    "publicId": "Gaia DR4 394778550441424256",
+    "shortId": "DR4 ...424256",
+    "showcase_index": 13,
+    "showcase_group": "mystery",
+    "showcase_sub": "box_trapezoid",
+    "act_vi_order": null,
+    "ztf_eb_badge": false,
+    "title_en": "A Quiet Dimming on a Sun-Like Star",
+    "stage_type": "box-dip",
+    "colour_badge": "reddened",
+    "artefact_mechanism": "",
+    "lay_hook_en": "One of the calmest, closest stars in our showcase (about 1,000 light-years away, G = 12.53): like a slightly dimmer cousin of our Sun, it faded by 1.5% for at least 55 days in 2017 and recovered cleanly.",
+    "falsification_en": "Pre-2018 northern archival photometry (e.g. ASAS-SN; note ZTF and TESS both started in 2018 and cannot test the 2017 dip itself) showing no dip in 2017, or post-2018 data showing steady 1.5% rotational modulation, would point to ordinary starspots or a rare Gaia systematic.",
+    "ztf_status": "not_staged_ztf",
+    "period_d": null,
+    "lmc_smc_region": "",
+    "repeat_window": null,
+    "competing_models": [
+      {
+        "id": "dust-cloud",
+        "pro_en": "A quiet, flat-bottomed 1.4% to 1.5% reddened box dip across 6 transits (3 scan angles) on a very steady Sun-like star (abs_g ~ 5.09).",
+        "contra_en": "Both the start and end of the dip fall inside 52-day and 93-day Gaia scanning gaps, so the true length is at least 55 days."
+      },
+      {
+        "id": "starspot-rotation",
+        "pro_en": "A large starspot group on a Sun-like star can produce a ~1.5% reddened dimming lasting ~55 days.",
+        "contra_en": "The baseline before and after (nearly 5 years total) is flat within +-0.5%, with no repeated rotational cycles."
+      },
+      {
+        "id": "ringed-companion",
+        "pro_en": "A wide, flat-bottomed dip lasting at least 55 days on a solar-type star is consistent with a tenuous translucent ring or disc.",
+        "contra_en": "Only 3 epoch pairs sample the floor, and no repeat was seen in DR4."
+      }
+    ]
+  },
+  {
+    "id": "5870406212707686144",
+    "source_id": "5870406212707686144",
+    "publicId": "Gaia DR4 5870406212707686144",
+    "shortId": "DR4 ...686144",
+    "showcase_index": 14,
+    "showcase_group": "mystery",
+    "showcase_sub": "box_trapezoid",
+    "act_vi_order": null,
+    "ztf_eb_badge": false,
+    "title_en": "The One-Day Flat-Bottomed Trapezoid",
+    "stage_type": "box-dip",
+    "colour_badge": "achromatic",
+    "artefact_mechanism": "",
+    "lay_hook_en": "A textbook symmetric 1.15-day flat-bottomed 5% dip in April 2015, equally deep in blue, broad (white), and red light, as if a solid dark body crossed the star.",
+    "falsification_en": "If a future high-precision light curve fails to find a repeat or reveals a blended faint eclipsing binary within 4 arcsec (neighbour at 3.91 arcsec, dG = 2.99), it is not a single-star transit.",
+    "ztf_status": "south_no_ztf",
+    "period_d": null,
+    "lmc_smc_region": "",
+    "repeat_window": null,
+    "competing_models": [
+      {
+        "id": "eclipsing-binary",
+        "pro_en": "A symmetric, nearly achromatic (G = 0.947, BP = 0.948, RP = 0.951; r_deep = 1.05) 5% trapezoid is the hallmark shape of a long-period, solid-body grazing or M-dwarf eclipse.",
+        "contra_en": "Only one event was caught in DR4, so the orbital period is unknown."
+      },
+      {
+        "id": "exoplanet-transit",
+        "pro_en": "A 5% flat-bottomed achromatic trapezoid resembles transit geometry on a small star.",
+        "contra_en": "A star with abs_g ~ 3.73 (roughly 1.5 Rsun) requires an occulter ~0.34 Rsun across for a 5% drop: too large for a planet or brown dwarf, so a small star or blend is required."
+      },
+      {
+        "id": "artefact-epsl",
+        "pro_en": "All 7 transits belong to a single scan-angle cluster (n_ang = 1) and Reader A did not flag it worth_closer_look.",
+        "contra_en": "It occurred mid-mission (April 2015, day 1938, outside EPSL), has RUWE = 0.95, ccd_ratio = 0.67, and tight three-band agreement."
+      }
+    ]
+  },
+  {
+    "id": "1825045506605748608",
+    "source_id": "1825045506605748608",
+    "publicId": "Gaia DR4 1825045506605748608",
+    "shortId": "DR4 ...748608",
+    "showcase_index": 15,
+    "showcase_group": "mystery",
+    "showcase_sub": "box_trapezoid",
+    "act_vi_order": null,
+    "ztf_eb_badge": false,
+    "title_en": "The Sharp-Edged Thirty-Hour Trapezoid",
+    "stage_type": "box-dip",
+    "colour_badge": "reddened",
+    "artefact_mechanism": "",
+    "lay_hook_en": "An isolated 1.25-day trapezoidal dip with both falling and rising walls cleanly resolved and a 0.75-day flat floor 6% below normal brightness.",
+    "falsification_en": "Unstaged northern ZTF data (dec ~ +20 deg) or high-resolution imaging showing a background blend (nearest neighbour 4.88 arcsec, dG = 3.02) would clarify the host star; note also two unmarked egress-side points at days 3516.1 to 3516.2 (G = 0.898 at day 3516.1, BP spike = 1.348 at day 3516.2).",
+    "ztf_status": "not_staged_ztf",
+    "period_d": null,
+    "lmc_smc_region": "",
+    "repeat_window": null,
+    "competing_models": [
+      {
+        "id": "eclipsing-binary",
+        "pro_en": "Resolved ingress, 0.75-day flat floor at 0.937, and resolved egress match a total or annular long-period stellar eclipse.",
+        "contra_en": "Only 1 event occurred in DR4, and all 6 transits share 1 scan-angle cluster (n_ang = 1)."
+      },
+      {
+        "id": "plateau-eclipse",
+        "pro_en": "A small cooler companion or dense compact ring produces a 6% slightly reddened flat bottom.",
+        "contra_en": "No repeat or radial velocity is available yet to separate a stellar companion from a ringed body."
+      },
+      {
+        "id": "exoplanet-transit",
+        "pro_en": "Classic flat-bottomed trapezoid geometry with crisp ingress and egress.",
+        "contra_en": "A 6% depth on an abs_g ~ 4.25 star (roughly 1.2 Rsun) requires a companion ~0.25 to 0.30 Rsun across: a small star or blend, not a planet or brown dwarf."
+      }
+    ]
+  },
+  {
+    "id": "4262901074490907776",
+    "source_id": "4262901074490907776",
+    "publicId": "Gaia DR4 4262901074490907776",
+    "shortId": "DR4 ...907776",
+    "showcase_index": 16,
+    "showcase_group": "mystery",
+    "showcase_sub": "box_trapezoid",
+    "act_vi_order": null,
+    "ztf_eb_badge": false,
+    "title_en": "The Twelve-Point Flat-Bottomed Dip",
+    "stage_type": "repeated-dips",
+    "colour_badge": "reddened",
+    "artefact_mechanism": "",
+    "lay_hook_en": "Twelve crisp Gaia snapshots in February 2019 trace a 1.58-day flat-bottomed 4% dip, and an unmarked, matching three-band pair in November 2019 (277.65 days later) catches a likely repeat.",
+    "falsification_en": "Monitoring the February 2027 (half-period alias) and July 2027 predicted windows with flat photometry would rule out the provisional 277.65-day (and 138.83-day) orbits.",
+    "ztf_status": "not_staged_ztf",
+    "period_d": null,
+    "lmc_smc_region": "",
+    "repeat_window": {
+      "status": "provisional_two_events",
+      "period_d": 277.65,
+      "epoch_type": "mid_eclipse",
+      "alias_note": "Exact raw-transit midpoint repeat is +277.65 d (3341.92 -> 3619.57 d, 3-band). P/3 = 92.55 d and P/6 = 46.28 d are excluded by flat Gaia scans; P/2 = 138.83 d, P/4 = 69.41 d, P/5 = 55.53 d (0 flat Gaia points within +-0.55 d), and higher harmonics P/n (n >= 7) are NOT excluded; the two events could also be primary and secondary eclipses of an eccentric orbit rather than 277.65/n.",
+      "epoch_tgaia": 3619.57,
+      "duration_d": 1.6,
+      "next_windows": [
+        {
+          "date": "2027-02-18",
+          "kind": "alias",
+          "approx": true,
+          "conditional": true,
+          "sigma_d": 1
+        },
+        {
+          "date": "2027-07-07",
+          "kind": "any",
+          "approx": true,
+          "conditional": true,
+          "sigma_d": 1
+        }
+      ],
+      "uncertainty_note": "~+-1 d (two events only; 2027-02-18 is P/2 alias, 2027-07-07 is P; P/n n>=7 and eccentric pri+sec not excluded); floor UTC dates"
+    },
+    "competing_models": [
+      {
+        "id": "eclipsing-binary",
+        "pro_en": "1.07-day flat floor (all 4 FoV pairs within 0.002; slightly reddened at deepest transit r_deep = 1.27, rat_med = 1.14) plus an equal-depth 3-band repeat +277.65 d later favour a long-period eclipsing binary.",
+        "contra_en": "Only 2 epochs are caught (the repeat has 2 transits and 2 upward BP outliers sit in the first dip); P/2, P/4, and P/5 remain untested by Gaia."
+      },
+      {
+        "id": "plateau-eclipse",
+        "pro_en": "A wide 1.6-day flat eclipse on a giant/subgiant (abs_g ~ 2.01) matches a smaller companion crossing in front.",
+        "contra_en": "Needs a third eclipse (ZTF covers dec ~ 0 deg) to pin down the exact period."
+      }
+    ]
+  },
+  {
+    "id": "5866699071767988864",
+    "source_id": "5866699071767988864",
+    "publicId": "Gaia DR4 5866699071767988864",
+    "shortId": "DR4 ...988864",
+    "showcase_index": 17,
+    "showcase_group": "mystery",
+    "showcase_sub": "box_trapezoid",
+    "act_vi_order": null,
+    "ztf_eb_badge": false,
+    "title_en": "The Fifteen-Hour Symmetric Bowl",
+    "stage_type": "repeated-dips",
+    "colour_badge": "reddened",
+    "artefact_mechanism": "",
+    "lay_hook_en": "A cleanly traced 0.6-day symmetric U-shaped dip (5.5% deep) framed by 13 flat points, plus a fainter unmarked three-band dip in October 2016 (roughly 180 days later).",
+    "falsification_en": "If the shallow unmarked October 2016 dip (day 2492) proves to be noise in southern archival data, only a single 0.6-day dip remains.",
+    "ztf_status": "south_no_ztf",
+    "period_d": null,
+    "lmc_smc_region": "",
+    "repeat_window": null,
+    "competing_models": [
+      {
+        "id": "eclipsing-binary",
+        "pro_en": "A symmetric U-shaped 0.6-day dip (5 marked transits, 13 flat brackets) plus a shallower 3-band dip ~180 d later fit an eclipsing binary (possibly eccentric or with secondary).",
+        "contra_en": "Only Reader B marked it worth_closer_look; the second dip at day 2492 is shallower (G = 0.975) and needs confirmation."
+      },
+      {
+        "id": "plateau-eclipse",
+        "pro_en": "Grazing transit of a compact companion produces a smooth U-shape rather than a sharp flat floor.",
+        "contra_en": "No orbital period measured yet."
+      }
+    ]
+  },
+  {
+    "id": "6069294328383249408",
+    "source_id": "6069294328383249408",
+    "publicId": "Gaia DR4 6069294328383249408",
+    "shortId": "DR4 ...249408",
+    "showcase_index": 18,
+    "showcase_group": "mystery",
+    "showcase_sub": "smooth_long",
+    "act_vi_order": 3,
+    "ztf_eb_badge": false,
+    "title_en": "The Textbook Eight-Month Fade",
+    "stage_type": "single-dip",
+    "colour_badge": "reddened",
+    "artefact_mechanism": "",
+    "lay_hook_en": "Rock-steady for 1,580 days, then this star sank smoothly by 7% over roughly 250 to 300 days, turned slightly redder at the bottom (delta BP-RP ~ 0.02 mag), and recovered completely right before Gaia stopped.",
+    "falsification_en": "Archival ASAS-SN photometry (dec ~ -50 deg) showing flat brightness in 2019 or repeated identical waves before 2014 would challenge a single occultation.",
+    "ztf_status": "south_no_ztf",
+    "period_d": null,
+    "lmc_smc_region": "",
+    "repeat_window": null,
+    "competing_models": [
+      {
+        "id": "dust-disk",
+        "pro_en": "An exceptionally flat 1,580-day baseline, symmetric ~250 to 300-day dip, full recovery, and mild reddening (delta BP-RP ~ 0.02 mag, r_deep = 1.32) across 14 raw transits (4 scan angles) make it a classic disc-eclipse candidate.",
+        "contra_en": "No second eclipse occurred in DR4; if periodic, the orbit exceeds several years."
+      },
+      {
+        "id": "dust-cloud",
+        "pro_en": "A single large, symmetric dusty cloud crossing the star produces the same smooth, mildly reddened profile.",
+        "contra_en": "Only a single epoch is seen, and no WISE infrared excess has been checked yet."
+      },
+      {
+        "id": "starspot-rotation",
+        "pro_en": "Long-lived spot activity can dim a cool star by a few percent and redden it slightly.",
+        "contra_en": "An isolated 7% symmetric dip after 4.3 completely flat years does not match ordinary periodic spot rotation."
+      }
+    ]
+  },
+  {
+    "id": "5300890113229345280",
+    "source_id": "5300890113229345280",
+    "publicId": "Gaia DR4 5300890113229345280",
+    "shortId": "DR4 ...345280",
+    "showcase_index": 19,
+    "showcase_group": "mystery",
+    "showcase_sub": "smooth_long",
+    "act_vi_order": null,
+    "ztf_eb_badge": false,
+    "title_en": "A Luminous Blue Star's Slow Dimming",
+    "stage_type": "single-dip",
+    "colour_badge": "reddened",
+    "artefact_mechanism": "",
+    "lay_hook_en": "A bright, luminous blue star roughly 53,600 light-years away (~16.4 kpc, with large distance uncertainty because its parallax is tiny) sank smoothly by 9% over nearly 570 days and recovered completely.",
+    "falsification_en": "External southern-sky photometry showing continuous Be-star wandering before 2014 or a steady curve in 2017 would revise this picture.",
+    "ztf_status": "south_no_ztf",
+    "period_d": null,
+    "lmc_smc_region": "",
+    "repeat_window": null,
+    "competing_models": [
+      {
+        "id": "be-star-envelope",
+        "pro_en": "A luminous blue star (G = 12.75, BP-RP = 0.06, abs_g ~ -3.32) undergoing a smooth ~570-day reddened dip (floor 0.911) and full recovery fits a Be-star disc or shell episode.",
+        "contra_en": "No emission-line spectrum is catalogued in SIMBAD yet; 5 marked transits cover the core."
+      },
+      {
+        "id": "dust-disk",
+        "pro_en": "A giant circumbinary or companion disc eclipse can dim a massive star by 9% for ~1.5 years.",
+        "contra_en": "Very high luminosity makes survival of close-in dust harder unless the disc orbits far away."
+      },
+      {
+        "id": "eclipsing-binary",
+        "pro_en": "Long-period luminous-star binaries can show ~500-day eclipses.",
+        "contra_en": "Only one dip occurred in DR4; Gaia parallax distance (~16.4 kpc / ~53,600 ly) carries large systematic zero-point uncertainty at 0.0609 +- 0.0059 mas."
+      }
+    ]
+  },
+  {
+    "id": "2923620629650476160",
+    "source_id": "2923620629650476160",
+    "publicId": "Gaia DR4 2923620629650476160",
+    "shortId": "DR4 ...476160",
+    "showcase_index": 20,
+    "showcase_group": "mystery",
+    "showcase_sub": "smooth_long",
+    "act_vi_order": null,
+    "ztf_eb_badge": false,
+    "title_en": "One Hundred Quiet Days Dimmer",
+    "stage_type": "single-dip",
+    "colour_badge": "reddened",
+    "artefact_mechanism": "",
+    "lay_hook_en": "A bright Sun-like star (about 1,760 light-years away) dipped smoothly by up to 3.6% for ~108 days early in Gaia's run, then stayed calm for over 1,500 days.",
+    "falsification_en": "Archival photometry (dec ~ -25 deg) revealing matching 3.6% rotational cycles before 2014 or after 2020 would classify it as a normal spotted star.",
+    "ztf_status": "not_staged_ztf",
+    "period_d": null,
+    "lmc_smc_region": "",
+    "repeat_window": null,
+    "competing_models": [
+      {
+        "id": "dust-cloud",
+        "pro_en": "A ~108-day reddened dip (8 marked transits, 3 scan angles, pixel audit CLEAN) followed by >1,500 quiet days fits a slow transient dust occultation.",
+        "contra_en": "Carries a generic Gaia rotation-modulation tag (possibly triggered by the dip)."
+      },
+      {
+        "id": "starspot-rotation",
+        "pro_en": "A solar-type dwarf (abs_g ~ 4.69) can dim by 2% to 3.6% during an exceptional dark-spot episode.",
+        "contra_en": "The 4+ years afterward stay remarkably quiet with no repeating dip."
+      },
+      {
+        "id": "dust-disk",
+        "pro_en": "An eccentric or very-long-period circumstellar cloud/disc could cross once in 5.5 years.",
+        "contra_en": "No repeat or infrared excess is measured yet."
+      }
+    ]
+  },
+  {
+    "id": "5889475352109299840",
+    "source_id": "5889475352109299840",
+    "publicId": "Gaia DR4 5889475352109299840",
+    "shortId": "DR4 ...299840",
+    "showcase_index": 21,
+    "showcase_group": "mystery",
+    "showcase_sub": "smooth_long",
+    "act_vi_order": null,
+    "ztf_eb_badge": false,
+    "title_en": "A Quarter of the Light Gone",
+    "stage_type": "single-dip",
+    "colour_badge": "reddened",
+    "artefact_mechanism": "",
+    "lay_hook_en": "On a gently waving red star, brightness plunged by 25% (keeping 75% of its light) in a sharp, symmetric, reddened V-shape over ~54 days and bounced straight back up.",
+    "falsification_en": "High-resolution imaging or ASAS-SN monitoring showing rapid irregular R CrB or Mira-like swings would mark it as a dusty pulsating giant rather than an isolated occultation.",
+    "ztf_status": "south_no_ztf",
+    "period_d": null,
+    "lmc_smc_region": "",
+    "repeat_window": null,
+    "competing_models": [
+      {
+        "id": "dust-cloud",
+        "pro_en": "A symmetric -25% V-dip with reddening (BP = 0.682, G = 0.751, RP = 0.784, r_deep = 1.47) and an identical 0.074-day FoV pair (0.750/0.755) fits a compact dust puff.",
+        "contra_en": "The baseline waves by +-3%, and the star carries a generic Gaia LPV tag (parallax is near zero, distance unknown)."
+      },
+      {
+        "id": "pulsating-star",
+        "pro_en": "A very red star (BP-RP = 2.50) with an LPV tag can be a semi-regular or Mira-like variable.",
+        "contra_en": "Only one deep -25% V-shaped drop occurred in the 5.5-year baseline; the rest stays within +-3%."
+      },
+      {
+        "id": "dust-disk",
+        "pro_en": "A UXor-like or binary-disc eclipse can carve a symmetric 54-day V-dip.",
+        "contra_en": "Only 3 epochs sample the dip (too few for the automated Test 1A instrument check)."
+      }
+    ]
+  },
+  {
+    "id": "5924145599401009664",
+    "source_id": "5924145599401009664",
+    "publicId": "Gaia DR4 5924145599401009664",
+    "shortId": "DR4 ...009664",
+    "showcase_index": 22,
+    "showcase_group": "mystery",
+    "showcase_sub": "smooth_long",
+    "act_vi_order": null,
+    "ztf_eb_badge": false,
+    "title_en": "Nine Percent Darker After Three Flat Years",
+    "stage_type": "single-dip",
+    "colour_badge": "strongly-reddened",
+    "artefact_mechanism": "",
+    "lay_hook_en": "Steady for 1,100 days, then a strongly reddened 9% dip caught across seven transits before recovering, despite Gaia's automated long-period-variable tag.",
+    "falsification_en": "Archival ASAS-SN data showing periodic Mira/LPV oscillations before 2014 would show the Gaia tag was intrinsic rather than triggered by this dip.",
+    "ztf_status": "south_no_ztf",
+    "period_d": null,
+    "lmc_smc_region": "",
+    "repeat_window": null,
+    "competing_models": [
+      {
+        "id": "dust-cloud",
+        "pro_en": "1,100 flat days followed by a strongly reddened 9% dip (BP = 0.862, G = 0.910, RP = 0.949, r_deep = 2.67, pixel audit CLEAN) fits an isolated dust occultation.",
+        "contra_en": "Parallax is weak (0.039 +- 0.023 mas), so absolute brightness and distance are unconstrained."
+      },
+      {
+        "id": "dust-disk",
+        "pro_en": "A circumstellar dust clump or disc transit naturally dims blue light far more than red light.",
+        "contra_en": "Only one event occurred in DR4; no infrared excess checked yet."
+      },
+      {
+        "id": "pulsating-star",
+        "pro_en": "Gaia attached a generic LPV tag.",
+        "contra_en": "Three flat years before the dip suggest the tag was likely triggered by the dip itself rather than steady pulsation."
+      }
+    ]
+  },
+  {
+    "id": "4468485284733308032",
+    "source_id": "4468485284733308032",
+    "publicId": "Gaia DR4 4468485284733308032",
+    "shortId": "DR4 ...308032",
+    "showcase_index": 23,
+    "showcase_group": "mystery",
+    "showcase_sub": "smooth_long",
+    "act_vi_order": null,
+    "ztf_eb_badge": false,
+    "title_en": "The Fade That Had Not Stopped",
+    "stage_type": "long-fade",
+    "colour_badge": "reddened",
+    "artefact_mechanism": "",
+    "lay_hook_en": "A slow, accelerating reddened fade dropping 12% over five years (8% in the final 550 days) that had not recovered yet when Gaia's DR4 measurements ended in early 2020 - an open test for DR5 and ZTF.",
+    "falsification_en": "Unstaged northern ZTF data (dec ~ +5 deg) from 2020 to 2025 showing either full recovery or a flat 2018 to 2019 baseline will immediately separate a multi-year eclipse from a mission-edge drift.",
+    "ztf_status": "not_staged_ztf",
+    "period_d": null,
+    "lmc_smc_region": "",
+    "repeat_window": null,
+    "competing_models": [
+      {
+        "id": "dust-disk",
+        "pro_en": "An accelerating, reddened drop from 1.035 to 0.916 over 1,900 days matches entering a huge dust cloud or long-period disc eclipse.",
+        "contra_en": "Mission-edge caveat: because late-mission fades cluster across the dataset, the AI review holds this on the waiting list until ZTF checks it."
+      },
+      {
+        "id": "pulsating-star",
+        "pro_en": "A very slow multi-year magnetic cycle or slow irregular variable can drift downward over five years.",
+        "contra_en": "The fade accelerates noticeably in the final 550 days while reddening cleanly."
+      },
+      {
+        "id": "be-star-envelope",
+        "pro_en": "A fading or building disc could slowly dim the star over several years.",
+        "contra_en": "No emission-line classification exists, and the post-2020 ZTF tile is not yet staged."
+      }
+    ]
+  },
+  {
+    "id": "4063864696477806848",
+    "source_id": "4063864696477806848",
+    "publicId": "Gaia DR4 4063864696477806848",
+    "shortId": "DR4 ...806848",
+    "showcase_index": 24,
+    "showcase_group": "mystery",
+    "showcase_sub": "smooth_long",
+    "act_vi_order": null,
+    "ztf_eb_badge": false,
+    "title_en": "Two-Year Dimming Toward the Galaxy's Core",
+    "stage_type": "long-fade",
+    "colour_badge": "reddened",
+    "artefact_mechanism": "",
+    "lay_hook_en": "Looking straight toward the crowded Galactic Centre (l ~ 5, b ~ -1), this star sank smoothly by 10% over more than 600 days and had recovered about 60% by early 2020.",
+    "falsification_en": "Because the field is crowded, high-resolution imaging revealing a blended variable neighbour or flat ZTF data (dec ~ -25 deg) would refute a single-star fade.",
+    "ztf_status": "not_staged_ztf",
+    "period_d": null,
+    "lmc_smc_region": "",
+    "repeat_window": null,
+    "competing_models": [
+      {
+        "id": "dust-disk",
+        "pro_en": "A quiet 1,100-day baseline followed by a smooth >600-day reddened dip (floor 0.895, 7 marked transits, 3 scan angles) and partial recovery matches a long disc occultation.",
+        "contra_en": "Sits toward the crowded Galactic Centre (higher blend risk, though nearest catalogued Gaia neighbour is 4.76 arcsec away, dG = 4.66), and BP clips below the plot floor at minimum."
+      },
+      {
+        "id": "dust-cloud",
+        "pro_en": "A giant slow-moving dust cloud creates a multi-year reddened dip with slow recovery.",
+        "contra_en": "Recovery is only ~60% complete when DR4 ends."
+      },
+      {
+        "id": "be-star-envelope",
+        "pro_en": "Slow disc clearing or buildup on an evolved star (abs_g ~ 1.77 uncorrected) can span >600 days.",
+        "contra_en": "Crowding and heavy interstellar extinction make intrinsic spectral type uncertain."
+      }
+    ]
+  },
+  {
+    "id": "5254339127429052672",
+    "source_id": "5254339127429052672",
+    "publicId": "Gaia DR4 5254339127429052672",
+    "shortId": "DR4 ...052672",
+    "showcase_index": 25,
+    "showcase_group": "mystery",
+    "showcase_sub": "smooth_long",
+    "act_vi_order": null,
+    "ztf_eb_badge": false,
+    "title_en": "The Basin Between Bright Shoulders",
+    "stage_type": "complex-dips",
+    "colour_badge": "reddened",
+    "artefact_mechanism": "",
+    "lay_hook_en": "A bright blue star dipped by 10% for ~270 days right in the middle of the mission, curiously flanked on both sides by slight +2% brightening shoulders.",
+    "falsification_en": "If southern-sky spectroscopy shows no emission lines or ASAS-SN shows a flat 2017 light curve, the Be-shell interpretation fails. (Epoch-stacking check passed: normal cadence.)",
+    "ztf_status": "south_no_ztf",
+    "period_d": null,
+    "lmc_smc_region": "",
+    "repeat_window": null,
+    "competing_models": [
+      {
+        "id": "be-star-envelope",
+        "pro_en": "A blue luminous star (G = 13.27, BP-RP = 0.39, abs_g ~ -0.84) with a ~270-day reddened dip flanked by +2% bright shoulders is a classic Be/shell-star pattern.",
+        "contra_en": "Intra-epoch variations of 0.012 to 0.026 occur, and no emission-line spectrum is catalogued yet."
+      },
+      {
+        "id": "dust-disk",
+        "pro_en": "A dusty eclipse framed by forward-scattered light from the disc edges could explain both the dip and bright shoulders.",
+        "contra_en": "No repeat or infrared excess is measured yet."
+      },
+      {
+        "id": "pulsating-star",
+        "pro_en": "A luminous blue variable can exhibit slow dips and brightenings.",
+        "contra_en": "The baseline outside the single ~270-day dip is notably quieter."
+      }
+    ]
+  },
+  {
+    "id": "415663434513194496",
+    "source_id": "415663434513194496",
+    "publicId": "Gaia DR4 415663434513194496",
+    "shortId": "DR4 ...194496",
+    "showcase_index": 26,
+    "showcase_group": "mystery",
+    "showcase_sub": "accel_astrometry",
+    "act_vi_order": null,
+    "ztf_eb_badge": false,
+    "title_en": "The Accelerating Star With a Crisp Exit",
+    "stage_type": "box-dip",
+    "colour_badge": "achromatic",
+    "artefact_mechanism": "",
+    "lay_hook_en": "A bright northern star (G = 12.33) whose path across the sky curves slightly under an unseen companion's pull also dimmed by 3% before snapping back cleanly in 0.8 days in April 2019.",
+    "falsification_en": "Unstaged northern ZTF data (dec ~ +50 deg) and radial-velocity monitoring can test whether the accelerating companion actually caused the April 2019 exit (day 3379).",
+    "ztf_status": "not_staged_ztf",
+    "period_d": null,
+    "lmc_smc_region": "",
+    "repeat_window": null,
+    "competing_models": [
+      {
+        "id": "eclipsing-binary",
+        "pro_en": "Gaia detects real astrometric acceleration (nss_acceleration_astro), directly pointing to an unseen companion, paired with a sharp 0.8-day exit from a 3% flat dip.",
+        "contra_en": "Only the exit was observed (5 transits in 1 scan-angle cluster); the star's parallax sits in the acceleration solution so abs_g is blank."
+      },
+      {
+        "id": "dust-disk",
+        "pro_en": "A tilted disc around an unseen accelerating companion can block 3% of the star with a crisp edge.",
+        "contra_en": "No strong reddening is seen (G = 0.970, BP = 0.971, RP = 0.973), favouring an opaque or large-grain occulter."
+      }
+    ]
+  },
+  {
+    "id": "6239951825929022720",
+    "source_id": "6239951825929022720",
+    "publicId": "Gaia DR4 6239951825929022720",
+    "shortId": "DR4 ...022720",
+    "showcase_index": 27,
+    "showcase_group": "mystery",
+    "showcase_sub": "accel_astrometry",
+    "act_vi_order": null,
+    "ztf_eb_badge": false,
+    "title_en": "Wobbling Star, One Dip in Five Snapshots",
+    "stage_type": "single-dip",
+    "colour_badge": "reddened",
+    "artefact_mechanism": "",
+    "lay_hook_en": "Bright enough for small telescopes (G = 11.83), this star is tugged sideways by an unseen partner and dimmed smoothly by 2.2% across five tightly matching snapshots over 16 days.",
+    "falsification_en": "TDI-gate step check already passed (+0.12% baseline diff); spectra or imaging showing no companion orbital motion matching the dip epoch would weaken the link.",
+    "ztf_status": "not_staged_ztf",
+    "period_d": null,
+    "lmc_smc_region": "",
+    "repeat_window": null,
+    "competing_models": [
+      {
+        "id": "eclipsing-binary",
+        "pro_en": "Combines Gaia astrometric acceleration, a razor-tight baseline (0.998 to 1.004), and a 2.2% slightly reddened dip across 5 transits (pairs within 0.001) with full recovery.",
+        "contra_en": "A 138-day scanning gap hides the exit, and only one dip was caught in DR4."
+      },
+      {
+        "id": "dust-disk",
+        "pro_en": "A tenuous dust ring around the accelerating companion can produce a gentle 2.2% reddened fade.",
+        "contra_en": "Only 2 epochs sample the dip; full duration could be anywhere from 16 to ~150 days."
+      },
+      {
+        "id": "ringed-companion",
+        "pro_en": "A wide translucent structure around a long-period companion explains why the dip lasts >16 days.",
+        "contra_en": "No repeat eclipse yet to show whether the same body caused both acceleration and dimming."
+      }
+    ]
+  },
+  {
+    "id": "4056455877983713280",
+    "source_id": "4056455877983713280",
+    "publicId": "Gaia DR4 4056455877983713280",
+    "shortId": "DR4 ...713280",
+    "showcase_index": 28,
+    "showcase_group": "mystery",
+    "showcase_sub": "accel_astrometry",
+    "act_vi_order": null,
+    "ztf_eb_badge": false,
+    "title_en": "Two Jagged Years on a Bright Wobbler",
+    "stage_type": "complex-dips",
+    "colour_badge": "reddened",
+    "artefact_mechanism": "",
+    "lay_hook_en": "One of the brightest stars in the showcase (G = 10.82), tugged by an unseen companion: after two jagged, 13%-deep dipping years, it fell silent for over 1,000 days.",
+    "falsification_en": "Gate-step artefact ruled out (100% constantly gated, 64/64); radial-velocity and archival ASAS-SN monitoring before 2014 will test whether the complex was a rare disc crossing.",
+    "ztf_status": "not_staged_ztf",
+    "period_d": null,
+    "lmc_smc_region": "",
+    "repeat_window": null,
+    "competing_models": [
+      {
+        "id": "dust-disk",
+        "pro_en": "A jagged ~600 to 700-day multi-dip complex (min 0.873, mildly reddened) followed by >1,000 calm days (+-0.002) on an accelerating star fits a clumpy disc or UXor-like crossing.",
+        "contra_en": "Only 1 pre-dip epoch exists before day 1720, and 150-day gaps sit between visits (too few for automated Test 1A)."
+      },
+      {
+        "id": "be-star-envelope",
+        "pro_en": "A warm bright star (BP-RP = 0.45) with a 2-year jagged reddened dip could be a Be/shell star in a binary.",
+        "contra_en": "No emission lines are listed in SIMBAD (only plain `*`)."
+      },
+      {
+        "id": "eclipsing-binary",
+        "pro_en": "Astrometric acceleration indicates a companion is present.",
+        "contra_en": "An ordinary bare two-star eclipse is smooth and brief, not a jagged 700-day series of drops."
+      }
+    ]
+  },
+  {
+    "id": "4659535360061544448",
+    "source_id": "4659535360061544448",
+    "publicId": "Gaia DR4 4659535360061544448",
+    "shortId": "DR4 ...544448",
+    "showcase_index": 29,
+    "showcase_group": "mystery",
+    "showcase_sub": "magellanic_cloud",
+    "act_vi_order": null,
+    "ztf_eb_badge": false,
+    "title_en": "The Colour-Inverted Dip in the Large Cloud",
+    "stage_type": "single-dip",
+    "colour_badge": "bluer-when-fainter",
+    "artefact_mechanism": "",
+    "lay_hook_en": "Sitting in the sky footprint of the Large Magellanic Cloud (~163,000 light-years away, outside the Milky Way), this luminous blue star faded 9% and turned slightly bluer as it dimmed.",
+    "falsification_en": "OGLE archival photometry of the LMC (if covered) or a spectrum showing no Be-star/LMC radial velocity would test membership and the inverted colour.",
+    "ztf_status": "south_no_ztf",
+    "period_d": null,
+    "lmc_smc_region": "LMC",
+    "repeat_window": null,
+    "competing_models": [
+      {
+        "id": "be-star-envelope",
+        "pro_en": "In the LMC (~50 kpc, negative parallax -0.034 mas), fading 9% with red dropping faster than broad (white) light (RP = 0.872, G = 0.905) fits the dissipation of a cool red-glowing Be-star disc.",
+        "contra_en": "Negative parallax proves only great distance; radial velocity is needed to confirm LMC membership."
+      },
+      {
+        "id": "dust-cloud",
+        "pro_en": "Scattered blue starlight peeking around an opaque dust clump can also make a dip look bluer when fainter (the blueing effect in UXors).",
+        "contra_en": "Requires a very luminous massive star (G = 15.78 at 50 kpc gives abs_g ~ -2.7 before extinction)."
+      }
+    ]
+  },
+  {
+    "id": "4660733312316976512",
+    "source_id": "4660733312316976512",
+    "publicId": "Gaia DR4 4660733312316976512",
+    "shortId": "DR4 ...976512",
+    "showcase_index": 30,
+    "showcase_group": "mystery",
+    "showcase_sub": "magellanic_cloud",
+    "act_vi_order": null,
+    "ztf_eb_badge": false,
+    "title_en": "The Thousand-Day Dimming in the LMC",
+    "stage_type": "long-fade",
+    "colour_badge": "reddened",
+    "artefact_mechanism": "",
+    "lay_hook_en": "A luminous blue star in the sky footprint of the Large Magellanic Cloud (~163,000 light-years away) sank smoothly by 21% over more than 1,150 days and was still climbing back in early 2020.",
+    "falsification_en": "OGLE/ASAS-SN LMC monitoring from 2020 onward will show whether it finished recovering or repeats like a giant eclipsing binary.",
+    "ztf_status": "south_no_ztf",
+    "period_d": null,
+    "lmc_smc_region": "LMC",
+    "repeat_window": null,
+    "competing_models": [
+      {
+        "id": "dust-disk",
+        "pro_en": "A >1,150-day smooth fade to 0.789 (recovering to 0.917 by January 2020, day 3653) across 3 scan angles matches a huge dust-disc eclipse around a luminous LMC star.",
+        "contra_en": "Recovery is incomplete at mission end; negative parallax (-0.028 mas) means distance comes from the LMC footprint (~50 kpc), not parallax."
+      },
+      {
+        "id": "be-star-envelope",
+        "pro_en": "A long, smooth 21% fade on a blue LMC star (BP-RP = -0.08) can reflect a huge shell/disc-clearing event.",
+        "contra_en": "At the single deepest transit the fade is nearly achromatic (BP = 0.791, RP = 0.805, r_deep = 1.07; mildly reddened in dip medians rat_med = 1.18), whereas pure disc clearing often turns bluer."
+      },
+      {
+        "id": "eclipsing-binary",
+        "pro_en": "Long-period luminous LMC binaries can experience multi-year disc eclipses.",
+        "contra_en": "Only one fade occurred in DR4."
+      }
+    ]
+  },
+  {
+    "id": "4660246400484964352",
+    "source_id": "4660246400484964352",
+    "publicId": "Gaia DR4 4660246400484964352",
+    "shortId": "DR4 ...964352",
+    "showcase_index": 31,
+    "showcase_group": "mystery",
+    "showcase_sub": "magellanic_cloud",
+    "act_vi_order": null,
+    "ztf_eb_badge": false,
+    "title_en": "Twin Dips That Turn Bluer",
+    "stage_type": "repeated-dips",
+    "colour_badge": "bluer-when-fainter",
+    "artefact_mechanism": "",
+    "lay_hook_en": "Also in the sky footprint of the Large Magellanic Cloud (~163,000 light-years away), this blue star dipped twice ~630 days apart, turning bluer each time it dimmed.",
+    "falsification_en": "OGLE LMC archival curves (spanning 20+ years) can immediately check whether these ~630-day bluer-when-fainter cycles repeat.",
+    "ztf_status": "south_no_ztf",
+    "period_d": null,
+    "lmc_smc_region": "LMC",
+    "repeat_window": null,
+    "competing_models": [
+      {
+        "id": "be-star-envelope",
+        "pro_en": "Two ~630-day-spaced bluer-when-fainter dips (RP = 0.860, G = 0.880, BP = 0.900) on a blue LMC star (BP-RP = 0.11) are the classic fingerprint of a Be-star disc growing and fading.",
+        "contra_en": "Only two cycles were sampled in DR4; no emission-line spectrum is catalogued yet."
+      },
+      {
+        "id": "dust-disk",
+        "pro_en": "Dust scattering (blueing effect) during a deep obscuration can turn a dipping star bluer.",
+        "contra_en": "The two drops are relatively modest (~12%), whereas the UXor blueing reversal usually appears only in deeper fades."
+      }
+    ]
+  },
+  {
+    "id": "5236194299339482624",
+    "source_id": "5236194299339482624",
+    "publicId": "Gaia DR4 5236194299339482624",
+    "shortId": "DR4 ...482624",
+    "showcase_index": 32,
+    "showcase_group": "mystery",
+    "showcase_sub": "brightening",
+    "act_vi_order": null,
+    "ztf_eb_badge": false,
+    "title_en": "Three Slow Reddening Swells",
+    "stage_type": "brightening",
+    "colour_badge": "redder-when-brighter",
+    "artefact_mechanism": "",
+    "lay_hook_en": "Not a dip at all: this bright, luminous blue-white star (G = 10.96) swelled brightly three times roughly 617 days apart (+24%, +12%, +38%), glowing redder each time it brightened.",
+    "falsification_en": "Gate check passed (constantly gated, 89/91); a spectrum without H-alpha emission or a missed outburst near February 2027 would argue against periodic Be-disc outbursts.",
+    "ztf_status": "south_no_ztf",
+    "period_d": null,
+    "lmc_smc_region": "",
+    "repeat_window": {
+      "status": "provisional_three_events",
+      "period_d": 617,
+      "epoch_type": "peak",
+      "alias_note": "Three brightenings near days ~1930 (+24%), ~2550 (+12%), and ~3164 (+38%); classified NOT_A_DIP (brightening, not a flare - flares last minutes to hours, not ~617 d).",
+      "epoch_tgaia": 3164,
+      "next_windows": [
+        {
+          "date": "2027-02-10",
+          "kind": "any",
+          "approx": true,
+          "conditional": true,
+          "sigma_d": 30
+        }
+      ],
+      "uncertainty_note": "~+-30 d (three asymmetric outbursts); floor UTC date"
+    },
+    "competing_models": [
+      {
+        "id": "be-star-envelope",
+        "pro_en": "Redder-when-brighter swells (RP = 1.463, G = 1.379, BP = 1.317) every ~617 days on a luminous star (abs_g ~ -3.72) are a classic pattern of periodic Be-star disc outbursts (possibly triggered by a companion).",
+        "contra_en": "Only Reader A marked worth_closer_look; no emission-line spectrum is in SIMBAD yet (plain `*`)."
+      },
+      {
+        "id": "brightening-outburst",
+        "pro_en": "Recurrent ~617-day outbursts with varying peak heights (+24%, +12%, +38%) fit episodic mass ejection or accretion bursts.",
+        "contra_en": "Without a spectrum, periodic disc ejection cannot be distinguished from a symbiotic or accretion outburst, and only three peaks were sampled in DR4."
+      },
+      {
+        "id": "microlensing",
+        "pro_en": "A smooth multi-month brightening peak can sometimes resemble gravitational microlensing.",
+        "contra_en": "Three repeating, chromatic, asymmetric swells rule out standard single-lens microlensing."
+      }
+    ]
+  },
+  {
+    "id": "1997098877126219648",
+    "source_id": "1997098877126219648",
+    "publicId": "Gaia DR4 1997098877126219648",
+    "shortId": "DR4 ...219648",
+    "showcase_index": 33,
+    "showcase_group": "mystery",
+    "showcase_sub": "brightening",
+    "act_vi_order": null,
+    "ztf_eb_badge": false,
+    "title_en": "A Blue Glow on an Accelerating Star",
+    "stage_type": "brightening",
+    "colour_badge": "bluer-when-brighter",
+    "artefact_mechanism": "",
+    "lay_hook_en": "An unseen companion tugs this bright star (G = 12.07), which briefly brightened by 7.1% in broad (white) light (+9.4% in blue BP) over ~80 to 110 days near the start of Gaia's measurements, then stayed flat for 1,800 days.",
+    "falsification_en": "Gate-step check passed (-0.10% diff); note the peak is a single transit near the left edge without a FoV pair, and one unmarked G-only outlier sits at day 1883.6 (G = 0.735, no BP/RP), so archival northern photometry must check the 2014 rise.",
+    "ztf_status": "not_staged_ztf",
+    "period_d": null,
+    "lmc_smc_region": "",
+    "repeat_window": null,
+    "competing_models": [
+      {
+        "id": "brightening-outburst",
+        "pro_en": "A ~80 to 110-day bluer-when-brighter glow (BP = 1.094, G = 1.071, RP = 1.052) followed by a 1,800-day flat baseline matches a mild accretion or disc outburst (possibly linked to the accelerating companion).",
+        "contra_en": "The peak sits near the left mission edge with only a single transit (no FoV pair) and 2 RP spikes; no rising wing was observed."
+      },
+      {
+        "id": "flare-star",
+        "pro_en": "A bright blue burst on a star can be a magnetic flare.",
+        "contra_en": "Ordinary stellar flares last minutes to hours, not 80 to 110 days."
+      },
+      {
+        "id": "microlensing",
+        "pro_en": "A single non-repeating ~100-day brightening matches a microlensing timescale.",
+        "contra_en": "Gravitational microlensing is essentially achromatic, whereas this brightening is clearly stronger in blue than red."
+      }
+    ]
+  },
+  {
+    "id": "2946383750160742400",
+    "source_id": "2946383750160742400",
+    "publicId": "Gaia DR4 2946383750160742400",
+    "shortId": "DR4 ...742400",
+    "showcase_index": 34,
+    "showcase_group": "mystery",
+    "showcase_sub": "brightening",
+    "act_vi_order": null,
+    "ztf_eb_badge": false,
+    "title_en": "The Seventy-Six-Percent Reddening Surge",
+    "stage_type": "brightening",
+    "colour_badge": "redder-when-brighter",
+    "artefact_mechanism": "",
+    "lay_hook_en": "After a flat baseline, this distant luminous star surged by +76% in brightness (RP nearly doubling to 1.99x) across two crisp FoV pairs before decaying slowly. Post-cutoff note (17 Dec 2026; frozen counts unchanged): this +76% NOT_A_DIP outburst also appeared briefly as a Be-star-like example in github.com/m-kuehne/gaia-dr4-anomaly-search (docs/dr4_notes.md, pushed 16 Dec 2026, 12:14 UTC).",
+    "falsification_en": "Archival photometry (dec ~ -15 deg) or a spectrum showing no emission lines or a cataclysmic-variable signature would refine the outburst type.",
+    "ztf_status": "not_staged_ztf",
+    "period_d": null,
+    "lmc_smc_region": "",
+    "repeat_window": null,
+    "competing_models": [
+      {
+        "id": "be-star-envelope",
+        "pro_en": "A +76% redder-when-brighter outburst (RP = 1.994, G = 1.759, BP = 1.577) on a luminous star (abs_g = -2.20) is a textbook Be-star-like disc-ejection surge.",
+        "contra_en": "50-day and 73-day scanning gaps hide the exact rise and full tail; no spectrum is catalogued yet."
+      },
+      {
+        "id": "brightening-outburst",
+        "pro_en": "Two 0.074-day FoV pairs lock the peak at G = 1.74 to 1.76, followed by decay to 1.21.",
+        "contra_en": "A single sampled outburst without a spectrum cannot separate an accretion/EXor burst, a symbiotic surge, or a Be-disc ejection."
+      }
+    ],
+    "post_cutoff_note_en": "Post-cutoff note (17 Dec 2026; frozen counts unchanged): this +76% NOT_A_DIP outburst also appeared briefly as a Be-star-like example in github.com/m-kuehne/gaia-dr4-anomaly-search (docs/dr4_notes.md, pushed 16 Dec 2026, 12:14 UTC)."
+  },
+  {
+    "id": "5905982354485061248",
+    "source_id": "5905982354485061248",
+    "publicId": "Gaia DR4 5905982354485061248",
+    "shortId": "DR4 ...061248",
+    "showcase_index": 35,
+    "showcase_group": "mystery",
+    "showcase_sub": "brief_deep",
+    "act_vi_order": null,
+    "ztf_eb_badge": false,
+    "title_en": "Falling Fast, Ninety-Five Days Apart",
+    "stage_type": "repeated-dips",
+    "colour_badge": "achromatic",
+    "artefact_mechanism": "",
+    "lay_hook_en": "On a steady baseline, Gaia caught a single deep drop to 0.62 and, 95 days later, watched the star drop steeply from 0.988 to 0.862 in just 107 minutes.",
+    "falsification_en": "The 95-day gap could be a multiple of a shorter eclipse period; southern archival data (TESS/ASAS-SN, dec ~ -50 deg) showing flat brightness at candidate sub-multiples or resolving a background blend would test the binary hypothesis.",
+    "ztf_status": "south_no_ztf",
+    "period_d": null,
+    "lmc_smc_region": "",
+    "repeat_window": null,
+    "competing_models": [
+      {
+        "id": "eclipsing-binary",
+        "pro_en": "A steep 3-band ingress (107 minutes) plus a separate 38% deep transit (BP = 0.619, G = 0.622, RP = 0.630) on a flat baseline strongly points to an eclipsing binary.",
+        "contra_en": "Only 3 marked transits (all in 1 scan-angle cluster); 95 days could be a multiple of the true orbital period."
+      },
+      {
+        "id": "plateau-eclipse",
+        "pro_en": "A fast achromatic drop by 38% fits a solid stellar eclipse ingress.",
+        "contra_en": "Needs ground-based monitoring to find the true period."
+      }
+    ]
+  },
+  {
+    "id": "5897226531076853120",
+    "source_id": "5897226531076853120",
+    "publicId": "Gaia DR4 5897226531076853120",
+    "shortId": "DR4 ...853120",
+    "showcase_index": 36,
+    "showcase_group": "mystery",
+    "showcase_sub": "brief_deep",
+    "act_vi_order": null,
+    "ztf_eb_badge": false,
+    "title_en": "Three Plunges to Half-Light",
+    "stage_type": "repeated-dips",
+    "colour_badge": "achromatic",
+    "artefact_mechanism": "",
+    "lay_hook_en": "Three separate times during Gaia's mission, this star dropped by 43% to 48% across all three colours, consistent with a deep, uncatalogued eclipsing binary candidate (period still unknown).",
+    "falsification_en": "Any period-finding survey (ASAS-SN/TESS, dec ~ -55 deg) showing flat brightness at the expected sub-multiples or a resolved blend would overturn the primary-star binary solution.",
+    "ztf_status": "south_no_ztf",
+    "period_d": null,
+    "lmc_smc_region": "",
+    "repeat_window": null,
+    "competing_models": [
+      {
+        "id": "eclipsing-binary",
+        "pro_en": "Three separate deep (~43% to 48%) achromatic eclipses (days 2956, 2988, 3518, plus a partial 0.947 point at 2536) strongly point to an uncatalogued eclipsing binary.",
+        "contra_en": "Only 2 marked transits sit in the primary event window (too few for automated Test 1A); only Reader A marked worth_closer_look; orbital period is not yet solved."
+      },
+      {
+        "id": "plateau-eclipse",
+        "pro_en": "Three nearly equal-depth achromatic plunges match repeated solid-body eclipses.",
+        "contra_en": "Too few points to separate period aliases from Gaia alone."
+      }
+    ]
+  },
+  {
+    "id": "5530139524577020032",
+    "source_id": "5530139524577020032",
+    "publicId": "Gaia DR4 5530139524577020032",
+    "shortId": "DR4 ...020032",
+    "showcase_index": 37,
+    "showcase_group": "mystery",
+    "showcase_sub": "complex_long",
+    "act_vi_order": null,
+    "ztf_eb_badge": false,
+    "title_en": "The Dimming That Flickers Only While Faint",
+    "stage_type": "complex-dips",
+    "colour_badge": "achromatic",
+    "artefact_mechanism": "",
+    "lay_hook_en": "Steady outside the event, this star entered a ~270-day dip, and inside that dip alone every pair of snapshots jumped by 1.0% to 4.2% in just 1.8 to 4.2 hours.",
+    "falsification_en": "Rapid jumps only inside the dip are striking but suspicious: a fixed FoV offset is ruled out (8 pairs across distinct scan angles, 4 F1<F2 and 4 F2<F1, nearest neighbour 4.18 arcsec, dG = 6.52), yet day 3217.08 shows a BP/RP vs G mismatch (0.930/0.946 vs 0.974). Continuous multi-band follow-up or a hidden systematic would settle it.",
+    "ztf_status": "south_no_ztf",
+    "period_d": null,
+    "lmc_smc_region": "",
+    "repeat_window": null,
+    "competing_models": [
+      {
+        "id": "dust-cloud",
+        "pro_en": "A clumpy, rapidly varying inner dust curtain could create hours-scale 1% to 4.2% flickers superimposed on a ~270-day dip.",
+        "contra_en": "Sharp 4.2% jumps in 1.8 hours across a huge hot star (Teff ~ 15,150 K, abs_g ~ -0.90) are hard to make with dust; day 3217.08 shows a BP/RP vs G discordance."
+      },
+      {
+        "id": "eclipsing-binary",
+        "pro_en": "A long eclipse of an already rapidly fluctuating hot star or tight inner binary (a hierarchical triple) could explain variability concentrated inside the dip.",
+        "contra_en": "Outside the dip the baseline is steady (0.1% to 0.6% pair agreement), so the un-eclipsed light would have to drown out the flicker, or it turns on only during the dip."
+      },
+      {
+        "id": "artefact-epsl",
+        "pro_en": "Rapid jumps between consecutive FoV scans (1.0% to 4.2% in 0.074 to 0.176 d) plus the day 3217.08 BP/RP conflict keep an instrumental explanation on the table.",
+        "contra_en": "Unlike a fixed FoV offset, 4 pairs have F1<F2 and 4 have F2<F1 across 8 distinct scan angles, RUWE = 1.05, ccd_ratio = 0.71, and al_off_z = 0.08."
+      }
+    ]
+  },
+  {
+    "id": "419404144874927104",
+    "source_id": "419404144874927104",
+    "publicId": "Gaia DR4 419404144874927104",
+    "shortId": "DR4 ...927104",
+    "showcase_index": 38,
+    "showcase_group": "known_ref",
+    "showcase_sub": "known_ref",
+    "act_vi_order": null,
+    "ztf_eb_badge": false,
+    "title_en": "The Known Binary Benchmark (P = 2.42 d)",
+    "stage_type": "known-eclipsing-binary",
+    "colour_badge": "achromatic",
+    "artefact_mechanism": "",
+    "lay_hook_en": "A textbook known eclipsing binary (Gaia DR4 NSS period 2.4172 days, VSX EA type) kept as a visual reference so you can see how a real, rapid double-star eclipse looks in Gaia.",
+    "falsification_en": "Not a mystery candidate: kept solely as a known calibration benchmark (outside the 1,914 exploratory review set; is_benchmark_only = true).",
+    "ztf_status": "not_staged_ztf",
+    "period_d": 2.4172,
+    "lmc_smc_region": "",
+    "repeat_window": null,
+    "competing_models": [
+      {
+        "id": "eclipsing-binary",
+        "pro_en": "Already catalogued as an eclipsing binary in Gaia DR3, Gaia DR4 NSS (P = 2.4172 d), and VSX (EA), dropping to G = 0.187 during primary eclipse.",
+        "contra_en": "Included purely as a known benchmark for comparing shapes and colours."
+      }
+    ]
+  },
+  {
+    "id": "6436057941023190784",
+    "source_id": "6436057941023190784",
+    "publicId": "Gaia DR4 6436057941023190784",
+    "shortId": "DR4 ...190784",
+    "showcase_index": 39,
+    "showcase_group": "known_ref",
+    "showcase_sub": "known_ref",
+    "act_vi_order": null,
+    "ztf_eb_badge": false,
+    "title_en": "Gaia's Known Planet-Candidate Benchmark",
+    "stage_type": "known-planet-candidate",
+    "colour_badge": "achromatic",
+    "artefact_mechanism": "",
+    "lay_hook_en": "A star already listed in Gaia DR4's official exoplanet-candidate table, showing how a single crisp 2.4% transit pair looks alongside our open candidates.",
+    "falsification_en": "Not a new candidate from our search: already published in ESA Gaia DR4 exoplanet-candidate and planetary-transit tables. Post-cutoff note (17 Dec 2026): 2 additional GitHub references were noted; status remains known.",
+    "ztf_status": "south_no_ztf",
+    "period_d": null,
+    "lmc_smc_region": "",
+    "repeat_window": null,
+    "competing_models": [
+      {
+        "id": "exoplanet-transit",
+        "pro_en": "Catalogued in official Gaia DR4 gaia_exoplanet_candidates and vari_planetary_transit tables; 2.4% achromatic drop in one 0.074-day pair.",
+        "contra_en": "Even official Gaia planet candidates are candidates until confirmed by radial velocities or secondary follow-up (included as a known benchmark)."
+      }
+    ],
+    "post_cutoff_note_en": "Post-cutoff note (17 Dec 2026): 2 additional GitHub references were noted; status remains known."
+  },
+  {
+    "id": "6056825656062924800",
+    "source_id": "6056825656062924800",
+    "publicId": "Gaia DR4 6056825656062924800",
+    "shortId": "DR4 ...924800",
+    "showcase_index": 40,
+    "showcase_group": "known_ref",
+    "showcase_sub": "known_ref",
+    "act_vi_order": null,
+    "ztf_eb_badge": false,
+    "title_en": "The Known Emission-Line Star Benchmark",
+    "stage_type": "known-emission-star",
+    "colour_badge": "reddened",
+    "artefact_mechanism": "",
+    "lay_hook_en": "Previously featured as an open candidate, cross-matching shows this bright star (G = 11.98) is already a known emission-line star (SIMBAD Em*), offering a real-world anchor for Be-star-like dips.",
+    "falsification_en": "Moved from mystery to known reference because SIMBAD already lists it as Em* (gate-step check passed: +0.10%).",
+    "ztf_status": "south_no_ztf",
+    "period_d": null,
+    "lmc_smc_region": "",
+    "repeat_window": null,
+    "competing_models": [
+      {
+        "id": "be-star-envelope",
+        "pro_en": "Already typed Em* (emission-line star) in SIMBAD; shows a smooth ~14% reddened dip and long recovery matching disc activity.",
+        "contra_en": "Emission-line status alone does not prove the exact physical cause of this specific dip; kept as a known reference."
+      }
+    ]
+  },
+  {
+    "id": "374971196360866816",
+    "source_id": "374971196360866816",
+    "publicId": "Gaia DR4 374971196360866816",
+    "shortId": "DR4 ...866816",
+    "showcase_index": 41,
+    "showcase_group": "known_ref",
+    "showcase_sub": "known_ref",
+    "act_vi_order": null,
+    "ztf_eb_badge": false,
+    "title_en": "The Known Blue Star Benchmark (SIMBAD HS*)",
+    "stage_type": "single-dip",
+    "colour_badge": "reddened",
+    "artefact_mechanism": "",
+    "lay_hook_en": "Previously featured as a mystery, this luminous blue star (G = 12.75, BP-RP = -0.13) is already listed in SIMBAD as HS* (hot subdwarf, 9 references), though Gaia's measured brightness strongly points to a much larger, normal luminous B star instead.",
+    "falsification_en": "Moved from mystery to known reference because SIMBAD already lists it as HS* (9 references); kept on a neutral stageType because Gaia parallax (0.2011 +- 0.0087 mas, SNR = 23, abs_g = -0.74) and log g = 4.10 at Teff ~ 15,465 K strongly disfavour a compact hot subdwarf (typically abs_g ~ +4 to +5, log g ~ 5.5).",
+    "ztf_status": "not_staged_ztf",
+    "period_d": null,
+    "lmc_smc_region": "",
+    "repeat_window": null,
+    "competing_models": [
+      {
+        "id": "eclipsing-binary",
+        "pro_en": "Smooth ~9% reddened dip over ~105 days (G = 0.908) on a blue star (Gaia abs_g = -0.74, SNR = 23, log g = 4.10 at Teff ~ 15,465 K strongly favour a luminous B star over a compact hot subdwarf, despite SIMBAD's HS* label with 9 refs).",
+        "contra_en": "No repeat eclipse occurred in DR4; included as a known-catalogue benchmark, and SIMBAD's HS* label itself warrants a follow-up check."
+      },
+      {
+        "id": "dust-disk",
+        "pro_en": "A ~105-day reddened dip followed by a mild post-dip brightening (+3%) could reflect circumstellar dust or disc clearing around a hot star.",
+        "contra_en": "No emission lines or infrared excess are confirmed here; only a Gaia vari_short_timescale tag is listed."
+      }
+    ]
+  },
+  {
+    "id": "5901702883442562432",
+    "source_id": "5901702883442562432",
+    "publicId": "Gaia DR4 5901702883442562432",
+    "shortId": "DR4 ...562432",
+    "showcase_index": 42,
+    "showcase_group": "artefact_lesson",
+    "showcase_sub": "artefact_lesson",
+    "act_vi_order": null,
+    "ztf_eb_badge": false,
+    "title_en": "The Seesaw Between Two Telescopes",
+    "stage_type": "instrument-artefact",
+    "colour_badge": "bandpass-conflict",
+    "artefact_mechanism": "two-fov-alternation",
+    "lay_hook_en": "How Gaia fools the eye: the star snaps up and down between 0.994 and 0.951 every 106.5 minutes - the exact spacing between Gaia's two separate fields of view.",
+    "falsification_en": "Pixel-audit ARTEFACT (Reader A caught it as artefact_or_noise; Reader B missed it). Also carries neighbour flag sc_nb_flag = 2 and tc_flag = 4.",
+    "ztf_status": "south_no_ztf",
+    "period_d": null,
+    "lmc_smc_region": "",
+    "repeat_window": null,
+    "competing_models": [
+      {
+        "id": "artefact-epsl",
+        "pro_en": "Strict 0.074-day (106.5-minute) alternation between 0.994 and 0.951 matches Gaia's twin fields of view looking across a contaminating neighbour (sc_nb_flag = 2, tc_flag = 4).",
+        "contra_en": "Used as an educational example; never count it as a real dimming."
+      }
+    ]
+  },
+  {
+    "id": "6427641282587712128",
+    "source_id": "6427641282587712128",
+    "publicId": "Gaia DR4 6427641282587712128",
+    "shortId": "DR4 ...712128",
+    "showcase_index": 43,
+    "showcase_group": "artefact_lesson",
+    "showcase_sub": "artefact_lesson",
+    "act_vi_order": null,
+    "ztf_eb_badge": false,
+    "title_en": "The Impossible Colour Split",
+    "stage_type": "instrument-artefact",
+    "colour_badge": "bandpass-flux-conflict",
+    "artefact_mechanism": "bandpass-flux-conflict",
+    "lay_hook_en": "Once ranked #10 on an early shortlist, this star tripped our sharpest physics check: broad (white) G light dropped to 0.61 (with blue BP at 0.60) while red RP stayed at 0.96 - physically inconsistent for a single unblended star because Gaia's G band covers both BP and RP.",
+    "falsification_en": "Pixel-audit ARTEFACT despite both AI readers initially voting worth_closer_look on the thumbnail.",
+    "ztf_status": "south_no_ztf",
+    "period_d": null,
+    "lmc_smc_region": "",
+    "repeat_window": null,
+    "competing_models": [
+      {
+        "id": "artefact-epsl",
+        "pro_en": "On day 2322.44, BP = 0.600 and G = 0.611 plunge while RP stays at 0.956, violating Gaia bandpass flux conservation for a single star at BP-RP = 1.17.",
+        "contra_en": "Demonstrates why direct pixel-level and raw-band checks beat AI thumbnail agreement."
+      }
+    ]
+  },
+  {
+    "id": "5655718492786070912",
+    "source_id": "5655718492786070912",
+    "publicId": "Gaia DR4 5655718492786070912",
+    "shortId": "DR4 ...070912",
+    "showcase_index": 44,
+    "showcase_group": "artefact_lesson",
+    "showcase_sub": "artefact_lesson",
+    "act_vi_order": null,
+    "ztf_eb_badge": false,
+    "title_en": "When Broad Light Drops and Red Ignores It",
+    "stage_type": "instrument-artefact",
+    "colour_badge": "bandpass-conflict",
+    "artefact_mechanism": "bandpass-jump-mismatch",
+    "lay_hook_en": "A dramatic 0.26 flux jump in a single 106.5-minute pair: first broad (white) light dropped to 0.886 while the red prism stayed flat at 1.007 (blue missing), and 106.5 minutes later all three bands sat near 0.627.",
+    "falsification_en": "Pixel-audit ARTEFACT illustrating a sharp single-pair bandpass mismatch (note: the subsequent achromatic G/BP/RP = 0.627/0.616/0.629 point itself remains unexplained; the artefact flag comes from the G = 0.886 vs RP = 1.007 contradiction and -0.260 single-pair jump from 0.886 to 0.627).",
+    "ztf_status": "not_staged_ztf",
+    "period_d": null,
+    "lmc_smc_region": "",
+    "repeat_window": null,
+    "competing_models": [
+      {
+        "id": "artefact-epsl",
+        "pro_en": "At day 2311.51, G = 0.886 contradicts flat RP = 1.007 (BP missing), followed 0.074 days later (day 2311.58) by a -0.260 jump down to an achromatic 0.627/0.616/0.629 (plus a 0.916 transit 35 days later at day 2346.23).",
+        "contra_en": "Educational artefact example; excluded from real candidates. Note the achromatic 0.627 transit alone is unexplained, unlike the contradicted 2311.51 point."
+      }
+    ]
+  },
+  {
+    "id": "2011515845389333760",
+    "source_id": "2011515845389333760",
+    "publicId": "Gaia DR4 2011515845389333760",
+    "shortId": "DR4 ...333760",
+    "showcase_index": 45,
+    "showcase_group": "artefact_lesson",
+    "showcase_sub": "artefact_lesson",
+    "act_vi_order": null,
+    "ztf_eb_badge": false,
+    "title_en": "The Forty-Two-Day Dip That Wasn't",
+    "stage_type": "instrument-artefact",
+    "colour_badge": "gap-bridge",
+    "artefact_mechanism": "gap-bridging",
+    "lay_hook_en": "What looked like a continuous 42-day dip breaks apart when you inspect every unmarked point: an ordinary, full-brightness measurement (G = 1.000) sits inside the gap in July 2019 (day 3474.3), though three marked transits spanning 11% to 20% across two epochs (deepest G/BP/RP = 0.800/0.792/0.804 at day 3486.6) themselves remain unexplained.",
+    "falsification_en": "Pixel-audit ARTEFACT, demoted from the earlier 33-star showcase to teach how scanning gaps trick automated duration detectors (the 42-day continuity is false; the three marked transits span 11% to 20% across two epochs: day 3444.622 at G/BP/RP = 0.887/0.885/0.884 [-11.3%], day 3486.611 at 0.800/0.792/0.804 [-20.1%], and day 3486.685 at 0.863/0.851/0.863 [-13.8%], which remain unexplained short dips).",
+    "ztf_status": "not_staged_ztf",
+    "period_d": null,
+    "lmc_smc_region": "",
+    "repeat_window": null,
+    "competing_models": [
+      {
+        "id": "artefact-epsl",
+        "pro_en": "An apparent 42.1-day dip (days 3444.6 to 3486.6) is broken by an unmarked G = 1.000 transit at day 3474.3, leaving only 3 marked points.",
+        "contra_en": "Shows why duration_min_d is a span between marked points, not proof of continuous dimming."
+      }
+    ]
+  },
+  {
+    "id": "1441142126890054272",
+    "source_id": "1441142126890054272",
+    "publicId": "Gaia DR4 1441142126890054272",
+    "shortId": "DR4 ...054272",
+    "showcase_index": 46,
+    "showcase_group": "artefact_lesson",
+    "showcase_sub": "artefact_lesson",
+    "act_vi_order": null,
+    "ztf_eb_badge": false,
+    "title_en": "The Ecliptic-Pole Glitch (Even in Tier A)",
+    "stage_type": "instrument-artefact",
+    "colour_badge": "bandpass-conflict",
+    "artefact_mechanism": "epsl-early-mission-glitch",
+    "lay_hook_en": "Proof that even our strictest automated class (Tier A, partial) needs a sanity check: two single-scan glitches during Gaia's first month (EPSL), with massive 8.65x CCD scatter and flat red light (RP = 1.003).",
+    "falsification_en": "Pixel-audit ARTEFACT: gated (gt = 2), ccd_ratio = 8.65, G = 0.950 vs RP = 1.003, RUWE = 1.37, days 1689 to 1692 inside the early-mission calibration scan.",
+    "ztf_status": "not_staged_ztf",
+    "period_d": null,
+    "lmc_smc_region": "",
+    "repeat_window": null,
+    "competing_models": [
+      {
+        "id": "artefact-epsl",
+        "pro_en": "Two isolated gated outlier scans during the early-mission Ecliptic Pole Scanning Law (EPSL) with ccd_ratio = 8.65 and untouched RP = 1.003.",
+        "contra_en": "Explains why Tier A is an automated filter, not a guarantee of an astrophysical event."
+      }
+    ]
+  },
+  {
+    "id": "4656699616450650240",
+    "source_id": "4656699616450650240",
+    "publicId": "Gaia DR4 4656699616450650240",
+    "shortId": "DR4 ...650240",
+    "showcase_index": 47,
+    "showcase_group": "artefact_lesson",
+    "showcase_sub": "artefact_lesson",
+    "act_vi_order": null,
+    "ztf_eb_badge": false,
+    "title_en": "Two Stray Dots in Month One",
+    "stage_type": "instrument-artefact",
+    "colour_badge": "bandpass-conflict",
+    "artefact_mechanism": "epsl-early-mission-outlier",
+    "lay_hook_en": "Another star in our strictest automated class (partial Tier A) that fails a close look: just two outlier points sitting right among ~15 completely flat measurements in July 2014 (day 1668), while red light stays untouched at 0.994.",
+    "falsification_en": "Pixel-audit ARTEFACT: days 1667.6 to 1667.9 inside EPSL, G = 0.938 and BP = 0.920 vs RP = 0.994 amid ~15 flat points.",
+    "ztf_status": "south_no_ztf",
+    "period_d": null,
+    "lmc_smc_region": "",
+    "repeat_window": null,
+    "competing_models": [
+      {
+        "id": "artefact-epsl",
+        "pro_en": "Two early-mission EPSL single-scan outliers (G = 0.938, BP = 0.920, RP = 0.994) surrounded by ~15 normal 1.000 points within the same day.",
+        "contra_en": "Kept in the artefact gallery to show the limits of automated single-epoch flagging."
+      }
+    ]
+  },
+  {
+    "id": "4207869727236263936",
+    "source_id": "4207869727236263936",
+    "publicId": "Gaia DR4 4207869727236263936",
+    "shortId": "DR4 ...263936",
+    "showcase_index": 48,
+    "showcase_group": "artefact_lesson",
+    "showcase_sub": "artefact_lesson",
+    "act_vi_order": null,
+    "ztf_eb_badge": false,
+    "title_en": "The Neighbour That Only Appears Sideways",
+    "stage_type": "instrument-artefact",
+    "colour_badge": "blend-artefact",
+    "artefact_mechanism": "scan-angle-neighbour-blend",
+    "lay_hook_en": "At first glance an exciting +38% outburst, this star turned out to have a bright twin just 1.05 arcseconds away (dG = 0.52) that spills light into Gaia's detector strictly whenever the telescope scans along 164 or -16 degrees.",
+    "falsification_en": "Excluded numerically by our raw-transit check (pixel-audit PNG verdict stays CAVEAT for faithfulness): ccd_ratio = 6.49, 7 blended and 9 multipeak transits across the full light curve (1 blended in marked dip), BP = 56.6 / RP = 16.2 spike at day 3433.7.",
+    "ztf_status": "not_staged_ztf",
+    "period_d": null,
+    "lmc_smc_region": "",
+    "repeat_window": null,
+    "competing_models": [
+      {
+        "id": "artefact-epsl",
+        "pro_en": "Bright neighbour at 1.05 arcsec (dG = 0.52) causes 6.49x CCD scatter, 7 blended and 9 multipeak transits, and brightenings (1.17 to 1.40) locked strictly to scan angles ~164/-16 deg.",
+        "contra_en": "Demonstrates why Gaia's narrow rectangular scan window can mimic outbursts near close visual pairs."
+      }
+    ]
+  },
+  {
+    "id": "2990849649654146688",
+    "source_id": "2990849649654146688",
+    "publicId": "Gaia DR4 2990849649654146688",
+    "shortId": "DR4 ...146688",
+    "showcase_index": 49,
+    "showcase_group": "unconfirmed_corner",
+    "showcase_sub": "unconfirmed_corner",
+    "act_vi_order": null,
+    "ztf_eb_badge": false,
+    "title_en": "Half-Light in a Single Scan Pair",
+    "stage_type": "single-dip",
+    "colour_badge": "achromatic",
+    "artefact_mechanism": "",
+    "lay_hook_en": "Honest corner (maybe nothing, maybe real): in one single 106.5-minute pair of snapshots in November 2015, this star dropped 45% across all three bands, and showed no repeat during the rest of Gaia DR4.",
+    "falsification_en": "With only 2 measurements at 1 scan angle, a rare cosmic ray or detector glitch is almost as hard to rule out as a very-long-period eclipse; archival surveys must catch a second drop.",
+    "ztf_status": "not_staged_ztf",
+    "period_d": null,
+    "lmc_smc_region": "",
+    "repeat_window": null,
+    "competing_models": [
+      {
+        "id": "eclipsing-binary",
+        "pro_en": "Both transits in the 0.074-day pair match across all three bands (G = 0.547, BP = 0.537, RP = 0.551, pixel audit CLEAN), consistent with a very deep single eclipse.",
+        "contra_en": "Only 2 points total (SINGLE_EVENT_UNCONFIRMED), at 1 scan angle, with no repeat in 5.5 years."
+      },
+      {
+        "id": "artefact-epsl",
+        "pro_en": "Single-epoch 45% drops can mimic subtle twin-band artefacts seen in the artefact gallery.",
+        "contra_en": "Unlike those artefacts, all three Gaia bands drop identically (within 1.4%) and ccd_ratio is modest (1.47)."
+      }
+    ]
+  },
+  {
+    "id": "5826382969704340352",
+    "source_id": "5826382969704340352",
+    "publicId": "Gaia DR4 5826382969704340352",
+    "shortId": "DR4 ...340352",
+    "showcase_index": 50,
+    "showcase_group": "unconfirmed_corner",
+    "showcase_sub": "unconfirmed_corner",
+    "act_vi_order": null,
+    "ztf_eb_badge": false,
+    "title_en": "Rising From Half-Light",
+    "stage_type": "single-dip",
+    "colour_badge": "achromatic",
+    "artefact_mechanism": "",
+    "lay_hook_en": "Just two snapshots 4.2 hours apart (Gaia's opposing-FoV spacing, NOT a measured 4-hour event): the star climbs from 0.557 to 0.824 in all three bands, then stays quiet for the rest of Gaia DR4.",
+    "falsification_en": "Only 2 points exist (no 0.074-day FoV pair, flanked by 29-day and 113-day gaps); a repeat eclipse in southern-sky monitoring is required to prove it is real.",
+    "ztf_status": "south_no_ztf",
+    "period_d": null,
+    "lmc_smc_region": "",
+    "repeat_window": null,
+    "competing_models": [
+      {
+        "id": "eclipsing-binary",
+        "pro_en": "Looks like catching the steep rising exit of a deep 44% eclipse (G = 0.557 to 0.824 in 0.176 d) on a K-type star (abs_g ~ 4.53).",
+        "contra_en": "Only 2 points total, no close 0.074-day pair, and the 4.2-hour gap is Gaia's fixed opposing-FoV spacing."
+      },
+      {
+        "id": "artefact-epsl",
+        "pro_en": "Two isolated points separated by 4.2 hours in a 140-day gap carry a non-trivial risk of an unflagged transient or blend.",
+        "contra_en": "All three bands agree on the first transit (BP = 0.506, G = 0.557, RP = 0.556) and G/RP climb together on the second (BP marker overlapped behind)."
+      }
+    ]
+  }
+]

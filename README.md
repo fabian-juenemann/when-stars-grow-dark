@@ -1,0 +1,66 @@
+# When Stars Grow Dark
+
+An interactive, English-language 3D science documentary visualizing the **Gaia DR4 dip candidate catalogue (`v1.0.0-stage1-pk1896c`, DOI: `10.5281/zenodo.25324447`)** and its two-model visual screening (`2,000,033,276` GaiaSource rows, `33,470` epoch-photometry Parquet files / `7.075 TB`, `1,788` adaptive all-sky HEALPix sky regions, `46,337` curated run-list stars, `10,059` campaign stars excluded outside the run list without a detector hit, `278,022` artefact-test rows, `714` Tier A stars, `1,914` AI-screened stars plus `1` known eclipsing-binary benchmark = `1,915` walkable stars, `575`-star exploratory shortlist, `410` default cleaner two-model picks / `426` union with the `50` featured stories, and `217` direct pixel-audited curves).
+
+- **Zenodo dataset (v1.0.0-stage1-pk1896c):**
+  - Version DOI (v1.0.0): `10.5281/zenodo.25324447` (https://doi.org/10.5281/zenodo.25324447)
+  - Concept DOI (all versions): `10.5281/zenodo.25324446` (https://doi.org/10.5281/zenodo.25324446)
+  - `SHA256SUMS`: `8020266ed44f7e7d4351b364447f22358b0ad9dc868e9dd9dbd4143d7a323561`
+- **Live demo (after go-live):** https://fabian-juenemann.github.io/when-stars-grow-dark/
+- **Companion pipeline & catalogue repository (Apache-2.0):** https://github.com/fabian-juenemann/gaia-dr4-dip-candidates
+- **3D rendering engine (Apache-2.0):** https://github.com/fabian-juenemann/salt-engine (`saltkit-webgl` v2.0.1 - custom, small, integrated-GPU-first WebGL2 engine with Code-Mode MCP & headless checks for AI agents)
+
+All claims, counts, public Gaia DR4 `source_id` identifiers (strictly text), coordinates, and caveats follow the public Zenodo release package (`v1.0.0-stage1-pk1896c`, `10` public files, version DOI `10.5281/zenodo.25324447`, concept DOI `10.5281/zenodo.25324446`, CC BY-NC 4.0; Credit: ESA/Gaia/DPAC, CC BY-NC 3.0 IGO). Every candidate stays a candidate; independent human verification is welcome.
+
+> **Post-cutoff literature delta note (2026-12-17; all frozen 2026-12-16 funnel counts remain unchanged):** 49/50 featured stars and 570/570 shortlist dips had 0 new hits (3 Zenodo records timed out and could not be reached). Only featured star #34 (`Gaia DR4 2946383750160742400`, the +76% `NOT_A_DIP` redder-when-brighter outburst) appeared briefly as a Be-star-like example in `github.com/m-kuehne/gaia-dr4-anomaly-search` (`docs/dr4_notes.md`, pushed 2026-12-16, 12:14 UTC). On the known planet-candidate benchmark #39 (`Gaia DR4 6436057941023190784`), 2 additional GitHub references were noted; its status remains known.
+
+## Features
+
+- **Seven-act guided 3D documentary (~6.8 min Story / ~7.6 min Deep Dive):** Full narration, 3 cohesive instrumental piano-and-string stems (only 2 dip-crossfaded transitions, no intrusive chapter SFX), animated infographics, and a *Methods, Limits & Caveats* dialog (`Three-Rule`, `Controls`, `Bin-3 Calibration`, and `Colour` charts plus personal note).
+- **Observable Universe to Gaia L2 and back:** Real ESA/Planck 2018 CMB horizon shell (`~93 Gly` across at compressed outer scale), `110,000`-galaxy Cosmic Web plus an optional overlay of **`40,682` real measured galaxies and quasars** (`18,000` Cosmicflows-4 + `22,682` SDSS DR18), an 8K-equivalent NASA SVS #4851 Milky Way cubemap, warped volumetric Milky Way, exact 1:1 NASA equatorial planet-to-planet ratios (Sun and orbits disclosed as compressed), 15 NASA moon/dwarf-planet textures, 9 lazy-loaded NASA spacecraft/asteroid `.glb` models, sunlit Europe ESA tribute (23 member states), sweeping 3-body Earth-Moon-L2 pan to the spinning ESA Gaia spacecraft with `106.5°` twin beams and 3D Lissajous loop, and a `1,788`-region adaptive all-sky HEALPix scan dome.
+- **1,915 walkable real Gaia DR4 stars and 50 voiced featured stories:** Full lazy-loaded light curves (`198,090` epochs), ZTF DR24 ground-telescope overlay on 8 stars, 14 filter toggles (`Default 426`, `Featured 50`, `Clean 410`, `Shortlist 575`, `All 1,915`, `Artefacts 185`, etc.), a 10-stop Guided Tour, `Story | Data` toggle, repeat-window predictions, raw JSON export (`source_id` only), built-in PNG screenshot capture (`P`), 2-finger pinch-to-zoom, and ESASky / Aladin / SIMBAD / VizieR links.
+- **Honest observational stages and "What could this be?":** Default 3D views show only the observed shape (backlit eclipse silhouette with perspective-compensated minimum radius `r = sqrt(depth) * R_star`, plus mechanism-specific artefact diagnosis cards and stages with `All (G)` / `Blue (BP)` / `Red (RP)` proportional bars). A floating **What could this be?** dock lets visitors preview competing illustrative 3D hypotheses (clearly badged `ILLUSTRATIVE HYPOTHESIS · NOT ESTABLISHED`).
+- **Unified star physics and continuous scale (`src/star-assets.js`):** Pecaut-Mamajek empirical Gaia DR3 `(BP-RP) -> (Teff, BC_G)` calibration, 9-stop continuous ACES-Filmic HDR blackbody ramp, deterministic luminosity classes, monotonic `log10(R/R_sun)` visual scale, and a top-left proportional Sun-comparison badge (apparent, not dust-corrected).
+- **Published ESA / NASA Context Layer (on by default, toggleable via `Landmarks`):** Strictly separate published reference context (not part of this dataset): **Sagittarius A\***, **26** official level-1 solid dormant Gaia DR4 black holes (`Gaia BH1` to `BH26`, `arXiv:2612.04279`) with real-time geodesic lensing, **10** NASA/ESA/Hubble/JWST/Spitzer nebulae anchored at true 3D Galactic coordinates with original-image postcard cards, plus **LMC, SMC, M31, M33**.
+
+## Build Standalone Bundle
+
+Requires Node.js `22.12+` and a sibling checkout of [`salt-engine`](https://github.com/fabian-juenemann/salt-engine) at `../salt-engine` (or replace `"saltkit-webgl"` in `package.json` with `"github:fabian-juenemann/salt-engine"` once published):
+
+```sh
+npm install
+npm run build
+```
+
+This runs `node scripts/build-dist.mjs --allow-source-ids` and produces a self-contained static `dist/` folder (~72 MB, `.nojekyll`, `SALT_NOTICE.txt`, `THIRD_PARTY_LICENSES.md`, `100%` relative `./` paths, `0` hygiene issues, `0` internal `T#####`/`S###` keys). Serve `dist/` over any static HTTP server (enable Gzip/Brotli in production; GitHub Pages, Cloudflare Pages, and Netlify do this automatically).
+
+## Updating the Zenodo DOI / Release Tag
+
+```sh
+node scripts/set-release.mjs --doi 10.5281/zenodo.XXXXXXX --tag v1.0.0-stage1-pk1896
+npm run build
+```
+
+## More Projects
+
+Other open-source projects by **Fabian Juenemann** ([github.com/fabian-juenemann](https://github.com/fabian-juenemann)):
+
+| Repository | Why it is worth a look |
+| --- | --- |
+| [salt-engine](https://github.com/fabian-juenemann/salt-engine) | The custom WebGL2 engine (`saltkit-webgl` v2.0.1, `62.8 KB` gzipped core) powering this documentary - built for integrated GPUs, Code Mode, and headless AI-agent workflows. |
+| [gaia-dr4-dip-candidates](https://github.com/fabian-juenemann/gaia-dr4-dip-candidates) | Reproducible pipeline, Detector v2.1 inference, 6 artefact tests, and 1-command verifier (`verify_release.py`) behind the Zenodo `v1.0.0` dataset. |
+| [scaled-thinking-plugin](https://github.com/fabian-juenemann/scaled-thinking-plugin) | Free, local-first AI toolkit (6 bilingual skills, 16 packs) that leaves you more capable, not more dependent. |
+| [open-research-loops](https://github.com/fabian-juenemann/open-research-loops) | Parallel, vendor-agnostic research loops for open science, autonomous or coached, keeping negative results on record. |
+| [present-together](https://github.com/fabian-juenemann/present-together) | Co-design interactive presentations and lectures with AI, from core message to tested live audience activities. |
+
+## Licences & Attribution
+
+Code and astronomy data are licensed separately:
+
+- **Application source code (`src/`, `scripts/`, `index.html`, `style.css`):** Copyright 2026 **Fabian Juenemann**. Licensed under the **Apache License, Version 2.0** (see [LICENSE](LICENSE) and [NOTICE](NOTICE)). Under Apache-2.0 Section 4(c) and 4(d), any reuse, redistribution, or derivative work must credit **Fabian Juenemann** and keep the copyright notice and `NOTICE` file.
+- **Embedded Gaia DR4 data files and documentation (`data/*.json`, `data/*.csv`, `data/*.bin`):** Licensed separately under **CC BY-NC 4.0** (derived from ESA Gaia DR4, **CC BY-NC 3.0 IGO**, Credit: **ESA/Gaia/DPAC**; attribution required, not legally reviewed).
+- **Third-party assets, libraries, and audio:** See [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) and `SALT_NOTICE.txt`.
+
+---
+
+Created & architected by Fabian Juenemann · 2026.
