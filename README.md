@@ -1,5 +1,9 @@
 # When Stars Grow Dark
 
+[![When Stars Grow Dark - interactive 3D ESA Gaia DR4 documentary](assets/og-preview.jpg)](https://fabian-juenemann.github.io/when-stars-grow-dark/)
+
+**[Launch live 3D documentary](https://fabian-juenemann.github.io/when-stars-grow-dark/)** · **[7-min video (YouTube, no WebGL2 needed)](https://www.youtube.com/watch?v=ux_3wsRlPhg)** · **[Zenodo dataset (DOI)](https://doi.org/10.5281/zenodo.25324447)** · **[Pipeline repo](https://github.com/fabian-juenemann/gaia-dr4-dip-candidates)**
+
 An interactive, English-language 3D science documentary visualizing the **Gaia DR4 dip candidate catalogue (`v1.0.0-stage1-pk1896c`, DOI: `10.5281/zenodo.25324447`)** and its two-model visual screening (`2,000,033,276` GaiaSource rows, `33,470` epoch-photometry Parquet files / `7.075 TB`, `1,788` adaptive all-sky HEALPix sky regions, `46,337` curated run-list stars, `10,059` campaign stars excluded outside the run list without a detector hit, `278,022` artefact-test rows, `714` Tier A stars, `1,914` AI-screened stars plus `1` known eclipsing-binary benchmark = `1,915` walkable stars, `575`-star exploratory shortlist, `410` default cleaner two-model picks / `426` union with the `50` featured stories, and `217` direct pixel-audited curves).
 
 - **Zenodo dataset (v1.0.0-stage1-pk1896c):**
@@ -7,7 +11,7 @@ An interactive, English-language 3D science documentary visualizing the **Gaia D
   - Concept DOI (all versions): `10.5281/zenodo.25324446` (https://doi.org/10.5281/zenodo.25324446)
   - `SHA256SUMS`: `8020266ed44f7e7d4351b364447f22358b0ad9dc868e9dd9dbd4143d7a323561`
   - Byte-identical GitHub Release mirror (all 11 files, `1,113,408,909` bytes; Zenodo DOI remains primary source): https://github.com/fabian-juenemann/gaia-dr4-dip-candidates/releases/tag/v1.0.0
-- **Live demo (after go-live):** https://fabian-juenemann.github.io/when-stars-grow-dark/
+- **Live demo:** https://fabian-juenemann.github.io/when-stars-grow-dark/
 - **7-minute narrated video (1080p, no WebGL2 needed):** https://www.youtube.com/watch?v=ux_3wsRlPhg
 - **Companion pipeline & catalogue repository (Apache-2.0):** https://github.com/fabian-juenemann/gaia-dr4-dip-candidates
 - **3D rendering engine (Apache-2.0):** https://github.com/fabian-juenemann/salt-engine (`saltkit-webgl` v2.0.1 - custom, small, integrated-GPU-first WebGL2 engine with Code-Mode MCP & headless checks for AI agents)
