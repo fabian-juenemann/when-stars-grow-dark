@@ -6,17 +6,19 @@ An interactive, English-language 3D science documentary visualizing the **Gaia D
   - Version DOI (v1.0.0): `10.5281/zenodo.25324447` (https://doi.org/10.5281/zenodo.25324447)
   - Concept DOI (all versions): `10.5281/zenodo.25324446` (https://doi.org/10.5281/zenodo.25324446)
   - `SHA256SUMS`: `8020266ed44f7e7d4351b364447f22358b0ad9dc868e9dd9dbd4143d7a323561`
+  - Byte-identical GitHub Release mirror (all 11 files, `1,113,408,909` bytes; Zenodo DOI remains primary source): https://github.com/fabian-juenemann/gaia-dr4-dip-candidates/releases/tag/v1.0.0
 - **Live demo (after go-live):** https://fabian-juenemann.github.io/when-stars-grow-dark/
+- **7-minute narrated video (1080p, no WebGL2 needed):** https://www.youtube.com/watch?v=ux_3wsRlPhg
 - **Companion pipeline & catalogue repository (Apache-2.0):** https://github.com/fabian-juenemann/gaia-dr4-dip-candidates
 - **3D rendering engine (Apache-2.0):** https://github.com/fabian-juenemann/salt-engine (`saltkit-webgl` v2.0.1 - custom, small, integrated-GPU-first WebGL2 engine with Code-Mode MCP & headless checks for AI agents)
 
-All claims, counts, public Gaia DR4 `source_id` identifiers (strictly text), coordinates, and caveats follow the public Zenodo release package (`v1.0.0-stage1-pk1896c`, `10` public files, version DOI `10.5281/zenodo.25324447`, concept DOI `10.5281/zenodo.25324446`, CC BY-NC 4.0; Credit: ESA/Gaia/DPAC, CC BY-NC 3.0 IGO). Every candidate stays a candidate; independent human verification is welcome.
+All claims, counts, public Gaia DR4 `source_id` identifiers (strictly text), coordinates, and caveats follow the public Zenodo release package (`v1.0.0-stage1-pk1896c`, `11` public files - 10 data, documentation, and frozen-weight files plus `SHA256SUMS`, `1.04 GiB` total; version DOI `10.5281/zenodo.25324447`, concept DOI `10.5281/zenodo.25324446`, CC BY-NC 4.0; Credit: ESA/Gaia/DPAC, CC BY-NC 3.0 IGO). Every candidate stays a candidate; independent human verification is welcome.
 
 > **Post-cutoff literature delta note (2026-12-17; all frozen 2026-12-16 funnel counts remain unchanged):** 49/50 featured stars and 570/570 shortlist dips had 0 new hits (3 Zenodo records timed out and could not be reached). Only featured star #34 (`Gaia DR4 2946383750160742400`, the +76% `NOT_A_DIP` redder-when-brighter outburst) appeared briefly as a Be-star-like example in `github.com/m-kuehne/gaia-dr4-anomaly-search` (`docs/dr4_notes.md`, pushed 2026-12-16, 12:14 UTC). On the known planet-candidate benchmark #39 (`Gaia DR4 6436057941023190784`), 2 additional GitHub references were noted; its status remains known.
 
 ## Features
 
-- **Seven-act guided 3D documentary (~6.8 min Story / ~7.6 min Deep Dive):** Full narration, 3 cohesive instrumental piano-and-string stems (only 2 dip-crossfaded transitions, no intrusive chapter SFX), animated infographics, and a *Methods, Limits & Caveats* dialog (`Three-Rule`, `Controls`, `Bin-3 Calibration`, and `Colour` charts plus personal note).
+- **Seven-act guided 3D documentary (~7 min Story / ~7.6 min Deep Dive):** Full narration, 3 cohesive instrumental piano-and-string stems (only 2 dip-crossfaded transitions, no intrusive chapter SFX), animated infographics, and a *Methods, Limits & Caveats* dialog (`Three-Rule`, `Controls`, `Bin-3 Calibration`, and `Colour` charts plus personal note).
 - **Observable Universe to Gaia L2 and back:** Real ESA/Planck 2018 CMB horizon shell (`~93 Gly` across at compressed outer scale), `110,000`-galaxy Cosmic Web plus an optional overlay of **`40,682` real measured galaxies and quasars** (`18,000` Cosmicflows-4 + `22,682` SDSS DR18), an 8K-equivalent NASA SVS #4851 Milky Way cubemap, warped volumetric Milky Way, exact 1:1 NASA equatorial planet-to-planet ratios (Sun and orbits disclosed as compressed), 15 NASA moon/dwarf-planet textures, 9 lazy-loaded NASA spacecraft/asteroid `.glb` models, sunlit Europe ESA tribute (23 member states), sweeping 3-body Earth-Moon-L2 pan to the spinning ESA Gaia spacecraft with `106.5°` twin beams and 3D Lissajous loop, and a `1,788`-region adaptive all-sky HEALPix scan dome.
 - **1,915 walkable real Gaia DR4 stars and 50 voiced featured stories:** Full lazy-loaded light curves (`198,090` epochs), ZTF DR24 ground-telescope overlay on 8 stars, 14 filter toggles (`Default 426`, `Featured 50`, `Clean 410`, `Shortlist 575`, `All 1,915`, `Artefacts 185`, etc.), a 10-stop Guided Tour, `Story | Data` toggle, repeat-window predictions, raw JSON export (`source_id` only), built-in PNG screenshot capture (`P`), 2-finger pinch-to-zoom, and ESASky / Aladin / SIMBAD / VizieR links.
 - **Honest observational stages and "What could this be?":** Default 3D views show only the observed shape (backlit eclipse silhouette with perspective-compensated minimum radius `r = sqrt(depth) * R_star`, plus mechanism-specific artefact diagnosis cards and stages with `All (G)` / `Blue (BP)` / `Red (RP)` proportional bars). A floating **What could this be?** dock lets visitors preview competing illustrative 3D hypotheses (clearly badged `ILLUSTRATIVE HYPOTHESIS · NOT ESTABLISHED`).
@@ -37,7 +39,7 @@ This runs `node scripts/build-dist.mjs --allow-source-ids` and produces a self-c
 ## Updating the Zenodo DOI / Release Tag
 
 ```sh
-node scripts/set-release.mjs --doi 10.5281/zenodo.XXXXXXX --tag v1.0.0-stage1-pk1896
+node scripts/set-release.mjs --doi 10.5281/zenodo.XXXXXXX --tag v1.0.0-stage1-pk1896c
 npm run build
 ```
 
