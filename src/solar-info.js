@@ -4,13 +4,24 @@
 
 export const SOLAR_PLANET_ORDER = [
   'sun', 'mercury', 'venus', 'earth_solar', 'mars', 'ceres',
-  'jupiter', 'comet67p', 'saturn', 'uranus', 'neptune', 'pluto'
+  'comet67p', 'rosetta', 'jupiter', 'saturn', 'uranus', 'halley', 'neptune', 'pluto'
 ];
+
+export const COSMIC_CARD_ORDER = [
+  'LMC', 'SMC', 'M31', 'M33',
+  'CL_LOCAL_GRP', 'CL_VIRGO', 'CL_FORNAX',
+  'CL_CENTAURUS', 'CL_HYDRA', 'CL_LANIAKEA', 'CL_NORMA',
+  'CL_PERSEUS', 'CL_LEO', 'CL_COMA',
+  'CL_HERCULES', 'CL_SHAPLEY', 'CL_BOOTES_VOID', 'CL_HOROLOGIUM',
+  'CL_SLOAN', 'CL_CORONA_BOR', 'CL_BULLET', 'CL_PANDORA', 'CL_MACS0717'
+];
+export const COSMIC_CARD_SET = new Set(COSMIC_CARD_ORDER);
 
 export const SOLAR_INFO = {
   sun: {
     name: 'The Sun',
     badge: 'STAR · G2V YELLOW DWARF',
+    giantId: 'sun',
     stats: [
       { k: 'Radius', v: '696,340 km' },
       { k: 'Surface', v: '5,772 K' },
@@ -91,6 +102,7 @@ export const SOLAR_INFO = {
   jupiter: {
     name: 'Jupiter',
     badge: 'GAS GIANT · 5.20 AU',
+    giantId: 'jupiter',
     stats: [
       { k: 'Radius', v: '69,911 km' },
       { k: 'Day', v: '9.9 h' },
@@ -605,6 +617,317 @@ export const SOLAR_INFO = {
       { key: 'jwst', label: 'JWST (L2)', kind: 'mission' },
       { key: 'roman', label: 'Roman (L2)', kind: 'mission' },
       { key: 'earth_solar', label: 'Earth (Solar)', kind: 'planet' }
+    ]
+  },
+
+  // Clickable Cosmic Web, Supercluster & Local Group info cards (context only, NOT in Gaia DR4 dip dataset)
+  LMC: {
+    name: 'Large Magellanic Cloud',
+    badge: 'SATELLITE GALAXY · LOCAL GROUP',
+    stats: [{ k: 'Distance', v: '~163 kly' }, { k: 'Stars', v: '~30 billion' }, { k: 'Diameter', v: '~32 kly' }],
+    tagline: 'Our brightest neighbouring galaxy, twisted into a single-arm spiral by the Milky Way.',
+    summary: 'The Large Magellanic Cloud (LMC) is the Milky Way\'s largest satellite galaxy, visible to the naked eye from the southern hemisphere. Tidal encounters with both the Milky Way and the Small Magellanic Cloud pulled its gas into a warped off-centre bar and fuelled the Tarantula Nebula, the fiercest starburst region in the Local Group.',
+    highlight: 'Gaia tracked millions of individual LMC stars across the sky, mapping its internal rotation and showing it is likely on its first high-speed infall past the Milky Way.',
+    children: [
+      { key: 'SMC', label: 'Small Magellanic Cloud', kind: 'planet' },
+      { key: 'galaxy', label: 'Milky Way', kind: 'planet' },
+      { key: 'CL_LOCAL_GRP', label: 'Local Group', kind: 'mission' }
+    ]
+  },
+  SMC: {
+    name: 'Small Magellanic Cloud',
+    badge: 'DWARF GALAXY · LOCAL GROUP',
+    stats: [{ k: 'Distance', v: '~200 kly' }, { k: 'Stars', v: '~3 billion' }, { k: 'Diameter', v: '~19 kly' }],
+    tagline: 'A stretched, irregular dwarf galaxy connected to the LMC by a bridge of stars and gas.',
+    summary: 'Orbiting closely around the Large Magellanic Cloud, the Small Magellanic Cloud (SMC) has been torn into an elongated wing-and-bar shape by repeated tidal brushes. A faint ribbon of hydrogen and young stars, the Magellanic Bridge, still links the pair across roughly 75,000 light-years.',
+    highlight: 'Gaia proper motions reveal stars in the SMC\'s outer eastern Wing actively being stripped away toward the LMC. Its lower metal content makes it a nearby laboratory for studying the early universe.',
+    children: [
+      { key: 'LMC', label: 'Large Magellanic Cloud', kind: 'planet' },
+      { key: 'galaxy', label: 'Milky Way', kind: 'planet' },
+      { key: 'CL_LOCAL_GRP', label: 'Local Group', kind: 'mission' }
+    ]
+  },
+  M31: {
+    name: 'Andromeda Galaxy (M31)',
+    badge: 'SPIRAL GALAXY · LOCAL GROUP',
+    stats: [{ k: 'Distance', v: '~2.54 Mly' }, { k: 'Stars', v: '~1 trillion' }, { k: 'Diameter', v: '~150-220 kly' }],
+    tagline: 'The largest spiral galaxy in the Local Group and the farthest object easily seen without a telescope.',
+    summary: 'Lying 2.54 million light-years away, Andromeda holds roughly twice as many stars as the Milky Way, encircled by dozens of dwarf companions (including M32 and M110) and hundreds of ancient globular clusters. Its light left before modern humans walked Earth.',
+    highlight: 'Approaching the Milky Way at roughly 110 km/s. Combined Hubble and Gaia proper-motion studies point to a slow grazing pass or eventual merger in roughly 4.5 to 5 billion years, with newer simulations putting a direct collision near 50/50.',
+    children: [
+      { key: 'M33', label: 'Triangulum (M33)', kind: 'planet' },
+      { key: 'CL_LOCAL_GRP', label: 'Local Group', kind: 'mission' },
+      { key: 'galaxy', label: 'Milky Way', kind: 'planet' }
+    ]
+  },
+  M33: {
+    name: 'Triangulum Galaxy (M33)',
+    badge: 'SPIRAL GALAXY · LOCAL GROUP',
+    stats: [{ k: 'Distance', v: '~2.73 Mly' }, { k: 'Stars', v: '~40 billion' }, { k: 'Diameter', v: '~61 kly' }],
+    tagline: 'A crisp, face-on spiral galaxy and the third-largest member of our Local Group.',
+    summary: 'Smaller than both the Milky Way and Andromeda, Triangulum lacks a huge central bulge or a bright supermassive black hole at its core, yet forms new stars much faster per unit volume than Andromeda. Its sweeping arms are packed with glowing ionized-hydrogen nurseries such as NGC 604.',
+    highlight: 'Gaia measured M33\'s tiny sideways motion across the sky, matching its 3D orbit as a likely first-infall companion of Andromeda rather than a veteran of repeated close collisions.',
+    children: [
+      { key: 'M31', label: 'Andromeda (M31)', kind: 'planet' },
+      { key: 'CL_LOCAL_GRP', label: 'Local Group', kind: 'mission' },
+      { key: 'galaxy', label: 'Milky Way', kind: 'planet' }
+    ]
+  },
+  CL_LOCAL_GRP: {
+    name: 'Local Group',
+    badge: 'GALAXY GROUP · 1:1 INNER SCALE',
+    stats: [{ k: 'MW-M31 gap', v: '~2.54 Mly' }, { k: 'Galaxies', v: '80+' }, { k: 'Total mass', v: '~2-3 trillion M☉' }],
+    tagline: 'Our gravitationally bound island of galaxies, anchored by the Milky Way and Andromeda.',
+    summary: 'Shaped like a loose dumbbell roughly 10 million light-years wide, the Local Group contains more than 80 known galaxies. Almost all of its mass sits in two dark-matter hubs centred on the Milky Way and Andromeda (M31), joined by Triangulum (M33), the Magellanic Clouds, and dozens of faint dwarfs.',
+    highlight: 'Inside the Local Group, distances are 1:1 with the Milky Way (M31 sits 50.8 Milky Way radii away). Beyond ~3 Mly, radial distance is logarithmically compressed so Virgo through the CMB remain reachable in one continuous flight.',
+    children: [
+      { key: 'galaxy', label: 'Milky Way', kind: 'planet' },
+      { key: 'M31', label: 'Andromeda (M31)', kind: 'planet' },
+      { key: 'M33', label: 'Triangulum (M33)', kind: 'planet' },
+      { key: 'CL_VIRGO', label: 'Virgo Cluster', kind: 'mission' }
+    ]
+  },
+  CL_VIRGO: {
+    name: 'Virgo Cluster',
+    badge: 'MCXC X-RAY CLUSTER · SUPERCLUSTER CORE',
+    giantId: 'm87',
+    stats: [{ k: 'Distance', v: '~54 Mly' }, { k: 'M500 (MCXC)', v: '1.21e14 M☉' }, { k: 'Galaxies', v: '~1,300-2,000' }],
+    tagline: 'The massive heart of our local supercluster, gently braking the Milky Way\'s outward drift.',
+    summary: 'Roughly 54 million light-years away toward l = 283.8 deg, b = +74.4 deg, the Virgo Cluster packs over a thousand galaxies into a dense swarm steeped in ten-million-degree X-ray gas. At its core sits giant elliptical M87, whose 6.5-billion-solar-mass black hole was imaged by the Event Horizon Telescope in 2019.',
+    highlight: 'Anchored directly to real Cosmicflows-4, 2MRS, and MCXC X-ray measurements (with Virgo infall-cone redshift smear damped). Toggle "Survey Only" to hide the subtle illustrative background web completely.',
+    children: [
+      { key: 'CL_LOCAL_GRP', label: 'Local Group', kind: 'mission' },
+      { key: 'CL_FORNAX', label: 'Fornax Cluster', kind: 'mission' },
+      { key: 'CL_CENTAURUS', label: 'Centaurus', kind: 'mission' },
+      { key: 'CL_COMA', label: 'Coma Cluster', kind: 'mission' }
+    ]
+  },
+  CL_FORNAX: {
+    name: 'Fornax Cluster',
+    badge: 'MCXC X-RAY CLUSTER · SOUTHERN SKY',
+    stats: [{ k: 'Distance', v: '~62 Mly' }, { k: 'M500 (MCXC)', v: '1.9e13 M☉' }, { k: 'Bright members', v: '~60+' }],
+    tagline: 'The second-richest galaxy cluster within 100 million light-years, shining in the southern sky.',
+    summary: 'Only slightly farther than Virgo yet far more compact and quiescent (l = 236.7 deg, b = -53.6 deg), Fornax sits opposite Virgo in the southern constellation Fornax. Its core is anchored by giant elliptical NGC 1399, flanked by barred spiral NGC 1365 and radio galaxy Fornax A (NGC 1316).',
+    highlight: 'Positioned at true Galactic coordinates on the compressed logarithmic radial scale (traced by real 2MRS, 6dFGS, CF4, and MCXC data; toggle "Survey Only" for pure catalog points).',
+    children: [
+      { key: 'CL_VIRGO', label: 'Virgo Cluster', kind: 'mission' },
+      { key: 'CL_LOCAL_GRP', label: 'Local Group', kind: 'mission' },
+      { key: 'CL_HOROLOGIUM', label: 'Horologium', kind: 'mission' }
+    ]
+  },
+  CL_CENTAURUS: {
+    name: 'Centaurus Cluster',
+    badge: 'MCXC ABELL 3526 · HYDRA-CENTAURUS',
+    stats: [{ k: 'Distance', v: '~165 Mly' }, { k: 'Redshift', v: 'z = 0.0114' }, { k: 'M500 (MCXC)', v: '1.62e14 M☉' }],
+    tagline: 'A rich southern cluster bridging our Milky Way toward the heart of the Great Attractor.',
+    summary: 'Located at l = 302.4 deg, b = +21.6 deg, Abell 3526 contains two colliding galaxy subgroups separated by ~1,500 km/s in radial velocity, dominated by massive elliptical NGC 4696. Together with Hydra, it anchors the Hydra-Centaurus wall inside Laniakea.',
+    highlight: 'Traced by real all-sky 2MRS, 6dFGS, and MCXC X-ray catalog positions. Golden dots in 2MRS mark real measured elliptical/S0 galaxies; ice-blue dots mark spirals.',
+    children: [
+      { key: 'CL_HYDRA', label: 'Hydra Cluster', kind: 'mission' },
+      { key: 'CL_LANIAKEA', label: 'Laniakea', kind: 'mission' },
+      { key: 'CL_NORMA', label: 'Norma Cluster', kind: 'mission' },
+      { key: 'CL_VIRGO', label: 'Virgo Cluster', kind: 'mission' }
+    ]
+  },
+  CL_HYDRA: {
+    name: 'Hydra Cluster',
+    badge: 'MCXC ABELL 1060 · HYDRA-CENTAURUS',
+    stats: [{ k: 'Distance', v: '~182 Mly' }, { k: 'Redshift', v: 'z = 0.0126' }, { k: 'M500 (MCXC)', v: '9.9e13 M☉' }],
+    tagline: 'A remarkably round, spiral-rich cluster sharing the Hydra-Centaurus supercluster with Abell 3526.',
+    summary: 'Standing at l = 269.6 deg, b = +26.5 deg, Abell 1060 spans about 10 million light-years and hosts over 150 bright galaxies around its giant ellipticals NGC 3309 and NGC 3311, plus the strikingly flat edge-on barred spiral NGC 3312.',
+    highlight: 'Its smooth, relaxed X-ray halo contrasts with merging neighbours like Centaurus and Norma. Toggle "Survey Only" to isolate the pure 2MRS/6dFGS/MCXC points on the compressed outer scale.',
+    children: [
+      { key: 'CL_CENTAURUS', label: 'Centaurus', kind: 'mission' },
+      { key: 'CL_LANIAKEA', label: 'Laniakea', kind: 'mission' },
+      { key: 'CL_VIRGO', label: 'Virgo Cluster', kind: 'mission' }
+    ]
+  },
+  CL_LANIAKEA: {
+    name: 'Laniakea Basin',
+    badge: 'SUPERCLUSTER WATERSHED · HOME BASIN',
+    stats: [{ k: 'Core dist.', v: '~220 Mly' }, { k: 'Span', v: '~520 Mly' }, { k: 'Galaxies', v: '~100,000' }],
+    tagline: 'Hawaiian for "immense heaven": the gravitational watershed that includes our Milky Way.',
+    summary: 'Defined in 2014 from galaxy-velocity flows (Cosmicflows), Laniakea spans roughly 520 million light-years and gathers around 100,000 galaxies - including the Milky Way, Virgo, Hydra, and Centaurus - all streaming along cosmic rivers toward the Great Attractor near the Norma Cluster.',
+    highlight: 'Laniakea is a velocity watershed rather than a single bound cluster; dark energy will slowly stretch its outskirts apart. Its sparse center sits near the Milky Way\'s dusty Zone of Avoidance.',
+    children: [
+      { key: 'CL_NORMA', label: 'Norma Cluster', kind: 'mission' },
+      { key: 'CL_CENTAURUS', label: 'Centaurus', kind: 'mission' },
+      { key: 'CL_SHAPLEY', label: 'Shapley', kind: 'mission' },
+      { key: 'CL_PERSEUS', label: 'Perseus-Pisces', kind: 'mission' }
+    ]
+  },
+  CL_NORMA: {
+    name: 'Norma Cluster',
+    badge: 'MCXC ABELL 3627 · GREAT ATTRACTOR CORE',
+    stats: [{ k: 'Distance', v: '~227 Mly' }, { k: 'Redshift', v: 'z = 0.0157' }, { k: 'M500 (MCXC)', v: '2.14e14 M☉' }],
+    tagline: 'The massive, dust-shrouded galaxy cluster sitting right at the heart of the Great Attractor.',
+    summary: 'Hiding just 7.1 degrees below the Milky Way\'s dense galactic plane (l = 325.3 deg, b = -7.1 deg), Abell 3627 was long obscured by interstellar dust in the Zone of Avoidance. Deep infrared and X-ray surveys revealed a rich cluster comparable in mass to a huge chunk of Coma, stripping dramatic gas tails from infalling spirals like ESO 137-001.',
+    highlight: 'Notice how few optical/infrared survey galaxies appear right behind it - that gap is real dust extinction from our own Milky Way disc.',
+    children: [
+      { key: 'CL_LANIAKEA', label: 'Laniakea', kind: 'mission' },
+      { key: 'CL_CENTAURUS', label: 'Centaurus', kind: 'mission' },
+      { key: 'CL_SHAPLEY', label: 'Shapley', kind: 'mission' }
+    ]
+  },
+  CL_PERSEUS: {
+    name: 'Perseus-Pisces Supercluster',
+    badge: 'MCXC ABELL 426 · SUPERCLUSTER WALL',
+    stats: [{ k: 'Distance', v: '~259 Mly' }, { k: 'Redshift', v: 'z = 0.0179' }, { k: 'M500 (A426)', v: '6.15e14 M☉' }],
+    tagline: 'A sweeping 300-million-light-year chain of dense galaxy clusters anchored by Abell 426.',
+    summary: 'Standing on the opposite side of the Milky Way from Laniakea (anchored here at the Perseus Cluster, l = 150.6 deg, b = -13.3 deg), Perseus-Pisces is one of the largest continuous walls in the nearby universe. Abell 426 is the brightest galaxy cluster in the X-ray sky, powered by hot gas and giant radio galaxy NGC 1275.',
+    highlight: 'All-sky 2MRS galaxies clearly trace the entire Perseus-Pisces ridge curving away from Abell 426. Toggle "Survey Only" to view the pure measured wall.',
+    children: [
+      { key: 'CL_LANIAKEA', label: 'Laniakea', kind: 'mission' },
+      { key: 'CL_COMA', label: 'Coma Cluster', kind: 'mission' },
+      { key: 'CL_MACS0717', label: 'MACS J0717', kind: 'mission' }
+    ]
+  },
+  CL_LEO: {
+    name: 'Leo Cluster',
+    badge: 'MCXC ABELL 1367 · COMA SUPERCLUSTER',
+    stats: [{ k: 'Distance', v: '~309 Mly' }, { k: 'Redshift', v: 'z = 0.0214' }, { k: 'M500 (MCXC)', v: '2.14e14 M☉' }],
+    tagline: 'A young, actively merging galaxy cluster forming the western twin of the Coma Cluster.',
+    summary: 'At l = 235.1 deg, b = +73.0 deg, Abell 1367 contains a far higher fraction of blue spiral galaxies than its neighbour Coma, connected by a long bridge of galaxies across the Coma Supercluster and the CfA2 Great Wall (mapped in 1989).',
+    highlight: 'Anchored to real MCXC X-ray coordinates and traced by 2MRS + SDSS DR18 spectroscopic galaxies. Fly between Leo and Coma to see the CfA2 Great Wall filament linking them.',
+    children: [
+      { key: 'CL_COMA', label: 'Coma Cluster', kind: 'mission' },
+      { key: 'CL_VIRGO', label: 'Virgo Cluster', kind: 'mission' },
+      { key: 'CL_SLOAN', label: 'Sloan Great Wall', kind: 'mission' }
+    ]
+  },
+  CL_COMA: {
+    name: 'Coma Cluster',
+    badge: 'MCXC ABELL 1656 · CfA2 GREAT WALL',
+    stats: [{ k: 'Distance', v: '~333 Mly' }, { k: 'Redshift', v: 'z = 0.0231' }, { k: 'M500 (MCXC)', v: '4.28e14 M☉' }],
+    tagline: 'The ultra-dense cluster near the North Galactic Pole where Fritz Zwicky inferred dark matter in 1933.',
+    summary: 'Sitting almost directly above the North Galactic Pole (l = 57.2 deg, b = +88.0 deg), Abell 1656 packs well over a thousand galaxies - dominated by golden ellipticals and lenticulars around NGC 4874 and NGC 4889. In 1933, Zwicky found its galaxies moving far too fast for visible stars alone to hold them bound, coining the term "dunkle Materie" (dark matter).',
+    highlight: 'One of the sharpest real peaks in the entire 2MRS + SDSS DR18 dataset - toggle "Survey Only" to see its dense measured swarm and the CfA2 Great Wall.',
+    children: [
+      { key: 'CL_LEO', label: 'Leo Cluster', kind: 'mission' },
+      { key: 'CL_HERCULES', label: 'Hercules', kind: 'mission' },
+      { key: 'CL_SLOAN', label: 'Sloan Great Wall', kind: 'mission' },
+      { key: 'CL_VIRGO', label: 'Virgo Cluster', kind: 'mission' }
+    ]
+  },
+  CL_HERCULES: {
+    name: 'Hercules Supercluster',
+    badge: 'MCXC ABELL 2151 · SPIRAL-RICH COMPLEX',
+    stats: [{ k: 'Distance', v: '~532 Mly' }, { k: 'Redshift', v: 'z = 0.0370' }, { k: 'M500 (A2151a)', v: '1.32e14 M☉' }],
+    tagline: 'A lively supercluster forming part of the CfA2 Great Wall, bursting with interacting spiral galaxies.',
+    summary: 'Anchored by Abell 2151 (l = 31.5 deg, b = +44.7 deg) alongside Abell 2147 and Abell 2152, Hercules spans over 300 million light-years. Unlike Coma\'s older elliptical core, Abell 2151 is full of gas-rich spirals in the middle of ongoing mergers.',
+    highlight: 'Anchored to exact MCXC X-ray coordinates and traced by real 2MRS + SDSS DR18 galaxies on the compressed logarithmic cosmic-web scale.',
+    children: [
+      { key: 'CL_COMA', label: 'Coma Cluster', kind: 'mission' },
+      { key: 'CL_CORONA_BOR', label: 'Corona Borealis', kind: 'mission' },
+      { key: 'CL_BOOTES_VOID', label: 'Bootes Void', kind: 'mission' }
+    ]
+  },
+  CL_SHAPLEY: {
+    name: 'Shapley Supercluster',
+    badge: 'MCXC ABELL 3558 · LOCAL MASS GIANT',
+    stats: [{ k: 'Distance', v: '~688 Mly' }, { k: 'Redshift', v: 'z = 0.0480' }, { k: 'M500 (A3558)', v: '3.97e14 M☉' }],
+    tagline: 'The heaviest known concentration of galaxies within a billion light-years of Earth.',
+    summary: 'First noted by Harlow Shapley in 1930 in Centaurus, this supercluster stacks dozens of rich X-ray clusters behind the Great Attractor - anchored by Abell 3558 (l = 312.0 deg, b = +30.7 deg), Abell 3562, and Abell 3571 - totaling over ten quadrillion suns.',
+    highlight: 'Real 6dFGS southern galaxies, 2MRS, and multiple glowing MCXC X-ray clusters light up its entire three-dimensional spine here.',
+    children: [
+      { key: 'CL_NORMA', label: 'Norma Cluster', kind: 'mission' },
+      { key: 'CL_LANIAKEA', label: 'Laniakea', kind: 'mission' },
+      { key: 'CL_SLOAN', label: 'Sloan Great Wall', kind: 'mission' },
+      { key: 'CL_HOROLOGIUM', label: 'Horologium', kind: 'mission' }
+    ]
+  },
+  CL_BOOTES_VOID: {
+    name: 'Bootes Void',
+    badge: 'COSMIC SUPER-VOID · ~330 MLY CAVITY',
+    stats: [{ k: 'Distance', v: '~700 Mly' }, { k: 'Diameter', v: '~330 Mly' }, { k: 'Known galaxies', v: '~60' }],
+    tagline: 'Nicknamed the "Great Nothing": a vast, eerily underdense bubble in the cosmic web.',
+    summary: 'Identified in 1981 (l = 60 deg, b = +46 deg), the Bootes Void spans roughly 330 million light-years - nearly 0.35% of the observable universe\'s diameter - yet holds only about 60 known galaxies instead of the ~2,000 expected in an average slice of space that size.',
+    highlight: 'Shown here as a faint hollow wireframe sphere (not a bright cluster). Toggle "Survey Only" to compare its quiet interior with surrounding 2MRS and SDSS DR18 walls.',
+    children: [
+      { key: 'CL_CORONA_BOR', label: 'Corona Borealis', kind: 'mission' },
+      { key: 'CL_HERCULES', label: 'Hercules', kind: 'mission' },
+      { key: 'CL_COMA', label: 'Coma Cluster', kind: 'mission' }
+    ]
+  },
+  CL_HOROLOGIUM: {
+    name: 'Horologium-Reticulum',
+    badge: 'MCXC ABELL 3266 · SOUTHERN GIANT',
+    stats: [{ k: 'Distance', v: '~842 Mly' }, { k: 'Redshift', v: 'z = 0.0589' }, { k: 'M500 (A3266)', v: '4.56e14 M☉' }],
+    tagline: 'A colossal southern supercluster rivaling Shapley, packed with massive colliding X-ray clusters.',
+    summary: 'Anchored here at Abell 3266 (l = 272.1 deg, b = -40.1 deg) beside Abell 3158 and Abell 3112, Horologium-Reticulum stretches roughly 550 million light-years across the deep southern sky and holds around 5,000 galaxy groups and roughly 30,000 giant galaxies.',
+    highlight: 'Previously invisible in SDSS-only northern maps; now directly traced by our uniform 6dFGS southern survey and MCXC X-ray cluster catalog.',
+    children: [
+      { key: 'CL_FORNAX', label: 'Fornax Cluster', kind: 'mission' },
+      { key: 'CL_SHAPLEY', label: 'Shapley', kind: 'mission' },
+      { key: 'CL_BULLET', label: 'Bullet Cluster', kind: 'mission' }
+    ]
+  },
+  CL_SLOAN: {
+    name: 'Sloan Great Wall',
+    badge: 'GALAXY FILAMENT · ~1.38 GLY WALL',
+    giantId: 'sloan',
+    stats: [{ k: 'Distance', v: '~1.0 Gly' }, { k: 'Length', v: '~1.38 Gly' }, { k: 'Mapped', v: 'SDSS · 2003' }],
+    tagline: 'A colossal ribbon of galaxies stretching more than a billion light-years across space.',
+    summary: 'Mapped in 2003 from the Sloan Digital Sky Survey (centred here on its real SDSS density peak near l = 320 deg, b = +60 deg), the Sloan Great Wall arcs across roughly 1.38 billion light-years - nearly three times longer than the earlier CfA2 Great Wall, led by supercluster SCl 126.',
+    highlight: 'Toggle "Survey Only" to see the dense real SDSS DR18 & 2MRS measurements tracing the filamentary wall with the illustrative background hidden.',
+    children: [
+      { key: 'CL_SHAPLEY', label: 'Shapley', kind: 'mission' },
+      { key: 'CL_COMA', label: 'Coma Cluster', kind: 'mission' },
+      { key: 'CL_CORONA_BOR', label: 'Corona Borealis', kind: 'mission' },
+      { key: 'observable', label: 'Observable Universe', kind: 'planet' }
+    ]
+  },
+  CL_CORONA_BOR: {
+    name: 'Corona Borealis',
+    badge: 'MCXC ABELL 2065 · NORTHERN SUPERCLUSTER',
+    stats: [{ k: 'Distance', v: '~1.03 Gly' }, { k: 'Redshift', v: 'z = 0.0723' }, { k: 'M500 (A2065)', v: '3.51e14 M☉' }],
+    tagline: 'The textbook dense northern supercluster - tight enough that its core may actually be collapsing.',
+    summary: 'Centred on Abell 2065 (l = 42.8 deg, b = +56.6 deg) alongside Abell 2061, 2067, 2079, and 2089, Corona Borealis packs seven rich Abell clusters into a relatively compact region roughly 330 million light-years wide - right beside the far rim of the Bootes Void.',
+    highlight: 'One of the classic dense knots in SDSS DR18 and MCXC X-ray data. Radial distances here use the Planck 2018 compressed logarithmic scale.',
+    children: [
+      { key: 'CL_BOOTES_VOID', label: 'Bootes Void', kind: 'mission' },
+      { key: 'CL_HERCULES', label: 'Hercules', kind: 'mission' },
+      { key: 'CL_SLOAN', label: 'Sloan Great Wall', kind: 'mission' }
+    ]
+  },
+  CL_BULLET: {
+    name: 'Bullet Cluster',
+    badge: 'MCXC 1E 0657-558 · DARK MATTER MERGER',
+    stats: [{ k: 'Comoving dist.', v: '~3.99 Gly' }, { k: 'Redshift', v: 'z = 0.2965' }, { k: 'M500 (MCXC)', v: '1.04e15 M☉' }],
+    tagline: 'Two galaxy clusters caught smashing through each other at ~4,500 km/s - direct evidence for dark matter.',
+    summary: 'At l = 266.0 deg, b = -21.2 deg (lookback time ~3.45 billion years), a smaller "bullet" cluster tore straight through a massive partner. Chandra X-ray images show their hot normal gas slammed together and lagged behind, while gravitational lensing shows most of the mass sailed straight through unimpeded alongside the galaxies.',
+    highlight: 'Anchored directly to its MCXC X-ray catalog position (one of the hottest, most massive merging clusters known, >1e15 solar masses).',
+    children: [
+      { key: 'CL_PANDORA', label: "Pandora's Cluster", kind: 'mission' },
+      { key: 'CL_HOROLOGIUM', label: 'Horologium', kind: 'mission' },
+      { key: 'CL_MACS0717', label: 'MACS J0717', kind: 'mission' }
+    ]
+  },
+  CL_PANDORA: {
+    name: "Pandora's Cluster",
+    badge: 'MCXC ABELL 2744 · JWST MEGA-LENS',
+    stats: [{ k: 'Comoving dist.', v: '~4.11 Gly' }, { k: 'Redshift', v: 'z = 0.3066' }, { k: 'M500 (MCXC)', v: '7.36e14 M☉' }],
+    tagline: 'A chaotic pile-up of at least four galaxy clusters acting as a giant natural telescope for JWST.',
+    summary: 'Located near the South Galactic Pole (l = 8.9 deg, b = -81.2 deg), Abell 2744\'s combined gravity bends and magnifies light from background galaxies over 13 billion light-years away - including some of the earliest galaxies ever imaged by the James Webb Space Telescope (UNCOVER survey).',
+    highlight: 'Anchored to its exact MCXC X-ray coordinates on the Planck 2018 compressed logarithmic scale (ambient deep-space web around it is illustrative; nearby dots are SDSS quasars and MCXC clusters).',
+    children: [
+      { key: 'CL_BULLET', label: 'Bullet Cluster', kind: 'mission' },
+      { key: 'CL_MACS0717', label: 'MACS J0717', kind: 'mission' },
+      { key: 'observable', label: 'Observable Universe', kind: 'planet' }
+    ]
+  },
+  CL_MACS0717: {
+    name: 'MACS J0717.5+3745',
+    badge: 'MCXC · QUADRUPLE CLUSTER MERGER',
+    stats: [{ k: 'Comoving dist.', v: '~6.86 Gly' }, { k: 'Redshift', v: 'z = 0.546' }, { k: 'M500 (MCXC)', v: '1.30e15 M☉' }],
+    tagline: 'A titanic four-way collision of galaxy clusters - one of the most massive lenses ever mapped.',
+    summary: 'Sitting at l = 180.2 deg, b = +21.0 deg (lookback time ~5.5 billion years), four distinct galaxy clusters are crashing into the same node fed by a 13-million-light-year-long cosmic filament. Its mass exceeds a quadrillion suns and bends background light into sweeping Einstein arcs.',
+    highlight: 'Anchored directly to its MCXC X-ray catalog position. At z = 0.546, the surrounding deep background web is illustrative while the outer red/magenta dots mark real SDSS DR18 quasars.',
+    children: [
+      { key: 'CL_BULLET', label: 'Bullet Cluster', kind: 'mission' },
+      { key: 'CL_PANDORA', label: "Pandora's Cluster", kind: 'mission' },
+      { key: 'CL_PERSEUS', label: 'Perseus-Pisces', kind: 'mission' },
+      { key: 'observable', label: 'Observable Universe', kind: 'planet' }
     ]
   }
 };

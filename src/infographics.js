@@ -1,5 +1,5 @@
 // Animated thin-line ESA-style editorial infographics for Acts 2, 3, 4, and 5.
-// Every figure is sourced strictly from Zenodo release v1.0.0 (stage 1, pk1895)
+// Every figure is sourced strictly from Zenodo release v1.0.0 (stage 1, pk1896c)
 // README.md, docs/METHODS.md, and docs/HIGHLIGHTS.md.
 
 import { STATS, fmtInt } from './config.js';
@@ -189,7 +189,7 @@ export function createInfographics(container) {
               <div class="ig-f-track"><div class="ig-f-bar" id="igBar0" style="background:rgba(242,240,234,0.42)"></div></div>
             </div>
             <div class="ig-f-row">
-              <div class="ig-f-meta"><span>Detector v2.1 accepted</span><b>41,722</b></div>
+              <div class="ig-f-meta"><span>Detector v2.1 (boosted trees + 1D neural net)</span><b>41,722</b></div>
               <div class="ig-f-track"><div class="ig-f-bar" id="igBar1" style="background:#8ec8f6"></div></div>
             </div>
             <div class="ig-f-row">
@@ -392,11 +392,12 @@ export function createInfographics(container) {
         const bigH = isStory
           ? (u < 0.32 ? '~2.0B<span>Gaia DR4 stars</span>'
             : u < 0.64 ? '7.075 TB<span>33,470 brightness files</span>'
-            : u < 0.87 ? '20<span>parallel cloud shards</span>'
+            : u < 0.79 ? '20<span>parallel cloud shards</span>'
+            : u < 0.91 ? '41,722<span>1D neural net + trees</span>'
             : `${fmtInt(STATS.runlist)}<span>stars on run list</span>`)
           : (u < 0.24 ? '7.075 TB<span>33,470 brightness files</span>'
             : u < 0.48 ? '1,788<span>HEALPix sky regions</span>'
-            : u < 0.71 ? '41,722<span>detector v2.1 accepted</span>'
+            : u < 0.71 ? '41,722<span>boosted trees + 1D neural net</span>'
             : `${fmtInt(STATS.runlist)}<span>release run list</span>`);
         setHtml(refs.runBig, bigH);
         for (let i = 0; i < refs.lanes.length; i++) {

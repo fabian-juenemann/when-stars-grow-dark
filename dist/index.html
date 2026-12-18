@@ -19,7 +19,7 @@
   <meta name="twitter:image" content="https://fabian-juenemann.github.io/when-stars-grow-dark/assets/og-preview.jpg">
   <title>When Stars Grow Dark · Gaia DR4</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="./style.css?v=b5e5459f">
+  <link rel="stylesheet" href="./style.css?v=79acd821">
   </head>
 <body data-standalone="1" class="loading">
   <!-- Mandatory themed loading overlay -->
@@ -67,6 +67,8 @@
         <span aria-hidden="true">·</span>
         <button id="btnGateAlphaCen" class="gate-link" type="button">Alpha Centauri</button>
         <span aria-hidden="true">·</span>
+        <button id="btnGateGiants" class="gate-link" type="button">Top 20 Giants</button>
+        <span aria-hidden="true">·</span>
         <button id="btnGateUniverse" class="gate-link" type="button">Universe</button>
       </div>
       <div class="gate-full-tip">
@@ -88,6 +90,7 @@
     <div id="starPins" aria-hidden="true"></div>
     <div id="earthPins" aria-hidden="true"></div>
     <div id="solarPins" aria-hidden="true"></div>
+    <div id="giantsRuler" class="giants-ruler" hidden aria-hidden="true"></div>
     <div id="starHoverTip" class="star-hover-tip" hidden aria-hidden="true"></div>
     <div id="warpLegend" class="warp-legend" hidden aria-hidden="true">
       <span class="wl-title">MILKY WAY WARP</span>
@@ -322,6 +325,7 @@
       <div class="dock-quick" id="dockQuick" role="group" aria-label="Quick jump to nearby systems and black holes">
         <button class="ctx-btn is-gold" type="button" data-ctx="SUN" title="Fly into our Solar System">Solar</button>
         <button class="ctx-btn is-gold" type="button" data-ctx="ALPHA_CEN" title="Alpha Centauri A, B & Proxima Centauri (4.37 ly)">α Cen / Proxima</button>
+        <button class="ctx-btn is-gold" type="button" data-ctx="SCALE_GIANTS" title="Top 20 largest known objects in the universe compared 1:1">Giants 20</button>
         <button class="ctx-btn is-bh" type="button" data-ctx="SGR_A" title="Sagittarius A* (~4.3M M☉, Galactic Centre)">Sgr A*</button>
         <button class="ctx-btn is-bh" id="btnQuickBhs" type="button" title="Browse all 26 Gaia DR4 black holes & 10 nebulae">26 BHs ▾</button>
       </div>
@@ -503,16 +507,41 @@
         <button id="btnFlySolar" class="inspect-full-btn is-solar" hidden>Fly our Solar System ↗</button>
         <button id="btnVisitAlphaCen" class="inspect-full-btn is-solar" hidden>Visit Alpha Centauri (4.37 ly) ↗</button>
         <div id="acFocusWrap" class="ac-focus-wrap" hidden>
-          <div class="ac-focus-lbl">FOCUS SUB-SYSTEM</div>
-          <div class="ac-focus-row" id="acFocusRow">
+          <div class="ac-focus-lbl">SELECT STAR OR PLANET</div>
+          <div class="ac-focus-row is-views" id="acFocusRow">
             <button type="button" class="ac-fbtn is-active" data-ac="full">Full Triple</button>
-            <button type="button" class="ac-fbtn" data-ac="ab">A + B Binary</button>
-            <button type="button" class="ac-fbtn" data-ac="a">α Cen A · S1?</button>
-            <button type="button" class="ac-fbtn" data-ac="proxima">Proxima · d, b, c?</button>
+            <button type="button" class="ac-fbtn" data-ac="ab">A + B Pair</button>
+            <button type="button" class="ac-fbtn is-star" data-ac="a">α Cen A</button>
+            <button type="button" class="ac-fbtn is-cand" data-ac="s1">S1? · JWST</button>
+            <button type="button" class="ac-fbtn is-star" data-ac="b">α Cen B</button>
+            <button type="button" class="ac-fbtn is-red" data-ac="proxima">Proxima Cen</button>
+            <button type="button" class="ac-fbtn is-ok" data-ac="pd">Proxima d</button>
+            <button type="button" class="ac-fbtn is-ok" data-ac="pb">Proxima b</button>
+            <button type="button" class="ac-fbtn is-cand" data-ac="pc">Proxima c?</button>
           </div>
           <div class="ac-legend"><span><i class="is-solid"></i>Confirmed</span><span><i class="is-dash"></i>Candidate / disputed</span><span><i class="is-hz"></i>Habitable zone</span></div>
         </div>
         <div id="acWorlds" class="ac-worlds" hidden></div>
+        <div id="giantsWrap" class="ac-focus-wrap g-wrap" hidden>
+          <div class="g-head-row">
+            <span class="ac-focus-lbl" style="margin:0;">1:1 SCALE STUDIO · TOP 20</span>
+            <span class="g-counter" id="giantsCounter">08 / 20</span>
+          </div>
+          <div class="g-rail" id="giantsRail" role="tablist" aria-label="Scale progression"></div>
+          <div class="ac-focus-row is-views g-tiers" id="giantsTierRow">
+            <button type="button" class="ac-fbtn is-active" data-gtier="all">All 20</button>
+            <button type="button" class="ac-fbtn is-star" data-gtier="star">Stars</button>
+            <button type="button" class="ac-fbtn is-red" data-gtier="bh">Black Holes</button>
+            <button type="button" class="ac-fbtn is-ok" data-gtier="deep">Deep Space</button>
+          </div>
+          <div class="g-picker-row">
+            <button type="button" class="mini-btn g-step" id="btnGiantPrev" aria-label="Previous smaller object">←</button>
+            <select id="giantsSelect" class="g-select" aria-label="Select cosmic giant"></select>
+            <button type="button" class="mini-btn g-step" id="btnGiantNext" aria-label="Next larger object">→</button>
+          </div>
+          <div class="ac-focus-row is-giants" id="giantsPillRow" hidden></div>
+        </div>
+        <div id="giantsCard" class="ac-worlds" hidden></div>
 
         <div class="case-tabs" id="caseTabs" role="tablist" aria-label="Inspector view" hidden>
           <button id="btnTabStory" class="tab-btn is-active" role="tab" aria-selected="true" aria-controls="casePaneStory">Story</button>
@@ -681,10 +710,12 @@
       </div>
       <div id="missionTray" class="mission-tray" hidden role="group" aria-label="NASA spacecraft quick jump"></div>
       <div id="surveyLegend" class="survey-legend" hidden aria-live="polite">
-        <span><i style="background:#6bd6ff"></i>Cosmicflows-4 (nearby)</span>
+        <span><i style="background:#6bd6ff"></i>2MRS + CF4 (all-sky)</span>
+        <span><i style="background:#6ef2c2"></i>6dFGS (south)</span>
         <span><i style="background:#ffbe6b"></i>SDSS DR18 galaxies</span>
         <span><i style="background:#ff6bb8"></i>SDSS quasars</span>
-        <span class="sl-note">Wedges = real sky coverage</span>
+        <span><i style="background:#ffe082"></i>MCXC X-ray clusters</span>
+        <span class="sl-note">Pure measured data (illustrative web hidden)</span>
       </div>
       <div class="free-stops" id="freeStops"></div>
       <div class="free-keys">
@@ -694,8 +725,8 @@
         <span><b>Drag</b> <span class="fk-free">Look</span><span class="fk-foc">Orbit</span></span>
         <span class="fk-kbd"><b>Scroll</b> <span class="fk-free">Speed <b id="freeMul">1.0×</b></span><span class="fk-foc">Zoom</span></span>
         <button id="btnFreeLabels" class="mini-btn is-on" aria-pressed="true" title="Toggle labels in Free Flight">Labels</button>
-        <button id="btnFreeSurvey" class="mini-btn" aria-pressed="false" title="Overlay real measured 3D galaxies & quasars (Cosmicflows-4 + SDSS DR18)">Real Galaxies</button>
-        <button id="btnFreeMissions" class="mini-btn" aria-pressed="false" title="Show spacecraft, dwarf planet Ceres, ESA Rosetta, and Comets 67P and Halley">Objects 13</button>
+        <button id="btnFreeSurvey" class="mini-btn" aria-pressed="false" title="Pure measured 3D catalog mode: 97,319 galaxies &amp; quasars (2MRS, 6dFGS, CF4, SDSS DR18) + 1,743 MCXC X-ray clusters (hides illustrative background web)">Survey Only</button>
+        <button id="btnFreeMissions" class="mini-btn is-missions" aria-pressed="false" title="Show comets (67P, Halley), Ceres, ESA Rosetta, and NASA spacecraft">Comets &amp; Probes 13</button>
         <button id="btnFreeAlphaCen" class="mini-btn" type="button" hidden title="Jump to Alpha Centauri (4.37 ly), our nearest triple star system">α Cen ↗</button>
         <button id="btnFreeMilkyWay" class="mini-btn" type="button" hidden title="Fly out of the Solar System back into the Milky Way">← Milky Way</button>
         <button id="btnFreeGuide" class="mini-btn" type="button" title="Show Free Flight movement guide">Guide</button>
@@ -757,6 +788,6 @@
   </dialog>
 
   <script>window.__GAIA_MEDIA_ROOT__="./media/";window.__GAIA_MAT_ROOT__="./media/materials/";window.__GAIA_STANDALONE__=true;</script>
-  <script type="module" src="./app.js?v=8e11f2d7"></script>
+  <script type="module" src="./app.js?v=3ea78971"></script>
 </body>
 </html>

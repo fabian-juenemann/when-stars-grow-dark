@@ -28,7 +28,7 @@ export const LOCAL_GROUP_SPECS = [
     kind: 'irregular',
     distLy: 163_000,
     distLabel: '~163 kly',
-    radius: 0.78,
+    radius: 0.68,
     tilt: [0.62, -0.45, 0.35],
     ...specToPos(hms(5, 23, 34), dms(-1, 69, 45, 22), 163_000)
   },
@@ -39,7 +39,7 @@ export const LOCAL_GROUP_SPECS = [
     kind: 'irregular',
     distLy: 200_000,
     distLabel: '~200 kly',
-    radius: 0.48,
+    radius: 0.44,
     tilt: [-0.48, 0.52, -0.28],
     ...specToPos(hms(0, 52, 45), dms(-1, 72, 49, 43), 200_000)
   },
@@ -60,7 +60,7 @@ export const LOCAL_GROUP_SPECS = [
     kind: 'spiral',
     distLy: 2_540_000,
     distLabel: '~2.54 Mly',
-    radius: 3.1,
+    radius: 2.8,
     arms: 2,
     twist: 5.4,
     coreTint: [255, 236, 204],
@@ -181,6 +181,17 @@ function makeLmcTexture(lean) {
   const rnd = random(16301);
 
   const cosB = Math.cos(0.24), sinB = Math.sin(0.24);
+  // Real 2D value-noise helper (eliminates synthetic sin*cos checkerboard grids in LMC/SMC!)
+  const nGrid = new Float32Array(128 * 128);
+  const nRnd = random(16309);
+  for (let i = 0; i < nGrid.length; i++) nGrid[i] = nRnd();
+  const vn = (x, y) => {
+    const xi = Math.floor(x), yi = Math.floor(y);
+    const fx = x - xi, fy = y - yi;
+    const ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy);
+    const a = xi & 127, b = (xi + 1) & 127, c = (yi & 127) << 7, d = ((yi + 1) & 127) << 7;
+    return (nGrid[c + a] * (1 - ux) + nGrid[c + b] * ux) * (1 - uy) + (nGrid[d + a] * (1 - ux) + nGrid[d + b] * ux) * uy;
+  };
   for (let y = 0; y < sz; y++) {
     const dy = (y - half) / half; // -Y is north/top in canvas
     for (let x = 0; x < sz; x++) {
@@ -188,11 +199,15 @@ function makeLmcTexture(lean) {
       const r = Math.hypot(dx, dy);
       if (r >= 0.99) continue;
 
-      // Multi-scale mottled star-cloud texture (prevents smooth oval/pill look)
-      const n1 = 0.5 + 0.5 * Math.sin(dx * 15.3 + dy * 11.7) * Math.cos(dx * 12.1 - dy * 17.4);
-      const n2 = 0.5 + 0.5 * Math.sin(dx * 34.2 - dy * 25.6 + 1.4) * Math.cos(dx * 28.8 + dy * 37.2);
-      const n3 = 0.5 + 0.5 * Math.sin(dx * 61.0 + dy * 49.0 - 0.8) * Math.cos(dx * 53.0 - dy * 67.0);
-      const clump = 0.54 + 0.24 * n1 + 0.16 * n2 + 0.14 * n3;
+      // Multi-scale domain-warped organic fBm star-cloud texture (matches ESA Gaia velvety smoky LMC)
+      const wx0 = (vn(dx * 5.2 + 11, dy * 5.2 + 7) - 0.5) * 0.14;
+      const wy0 = (vn(dx * 5.2 - 19, dy * 5.2 + 23) - 0.5) * 0.14;
+      const u = dx + wx0, v = dy + wy0;
+      const n1 = vn(u * 6.5 + 31, v * 6.5 + 17);
+      const n2 = vn(u * 14.0 - 13, v * 14.0 + 41);
+      const n3 = vn(u * 30.0 + 53, v * 30.0 - 29);
+      const n4 = vn(dx * 68.0 + 7, dy * 68.0 - 11);
+      const clump = 0.44 + 0.24 * n1 + 0.20 * n2 + 0.18 * n3 + 0.14 * n4;
 
       // Full continuous asymmetric stellar disc / irregular halo (fills the interior cleanly, NO hollow donut gap!)
       const hx = (dx - 0.02) * 1.18;
@@ -229,17 +244,24 @@ function makeLmcTexture(lean) {
       const spurEnv = Math.sin(spurT * Math.PI) * (ang >= 3.30 && ang <= 5.15 ? 1 : 0);
       const armSpur = Math.exp(-Math.pow((ar - rSpur) / 0.12, 2)) * spurEnv * 0.24 * clump;
 
-      // Subtle mottled dust etching along the northern flank of the bar
-      const dustBand = Math.exp(-(bx * bx) / (0.30 * 0.30) - Math.pow((by + 0.055) / 0.048, 2)) * (0.40 + 0.60 * n2);
-      const dustAtten = 1.0 - 0.24 * dustBand;
+      // Delicate filamentous russet-brown dust streak hugging the northern flank of the bar (ESA Gaia LMC)
+      const dustN = 0.45 * n2 + 0.35 * n3 + 0.20 * n4;
+      const dustBand = Math.exp(-(bx * bx) / (0.29 * 0.29) - Math.pow((by + 0.048 + 0.022 * (n1 - 0.5) * 2.0) / 0.026, 2)) * clamp((dustN - 0.28) * 1.9, 0, 1);
+      const dustWisp = Math.exp(-(bx * bx) / (0.38 * 0.38) - Math.pow((by - 0.062) / 0.040, 2)) * 0.32 * clamp((n3 - 0.35) * 1.8, 0, 1);
+      const dustAmt = clamp(dustBand * 0.78 + dustWisp * 0.52, 0, 0.84);
 
-      const warmPop = (bar * 1.18 + innerDisc * 0.48 + halo * 0.24) * dustAtten;
-      const bluePop = (innerDisc * 0.38 + halo * 0.72 + armMain + armSpur) * dustAtten;
+      // Restrained velvety ESA smoky-ivory & pale-slate-blue palette with crisp dust darkening
+      const grain = 0.86 + 0.28 * n4;
+      const warmPop = (bar * 0.96 + innerDisc * 0.38 + halo * 0.16) * grain;
+      const bluePop = (innerDisc * 0.20 + halo * 0.44 + armMain * 0.68 + armSpur * 0.58) * grain;
+      const dustR = 1.0 - dustAmt * 0.44;
+      const dustG = 1.0 - dustAmt * 0.66;
+      const dustB = 1.0 - dustAmt * 0.80;
 
-      const R = warmPop * 255 + bluePop * 156;
-      const G = warmPop * 240 + bluePop * 194;
-      const B = warmPop * 212 + bluePop * 252;
-      const a = clamp((warmPop * 0.92 + bluePop * 0.86) * (1 - clamp((r - 0.80) / 0.19, 0, 1)), 0, 1);
+      const R = (warmPop * 212 + bluePop * 108) * dustR;
+      const G = (warmPop * 198 + bluePop * 130) * dustG;
+      const B = (warmPop * 178 + bluePop * 172) * dustB;
+      const a = clamp((warmPop * 0.84 + bluePop * 0.66) * (1 - clamp((r - 0.72) / 0.27, 0, 1)), 0, 0.90);
       const o = (y * sz + x) * 4;
       img.data[o]     = clamp(Math.round(R), 0, 255);
       img.data[o + 1] = clamp(Math.round(G), 0, 255);
@@ -249,33 +271,33 @@ function makeLmcTexture(lean) {
   }
   ctx.putImageData(img, 0, 0);
 
-  // Clumpy OB associations & H II nebulae concentrated along the bar and sweeping arm
-  const knots = lean ? 55 : 130;
+  // Subtle fine micro-star-clusters & tiny delicate H II wisps (NO big blurry pink/blue polka-dot bubbles!)
+  const knots = lean ? 70 : 180;
   for (let i = 0; i < knots; i++) {
     let nx, ny;
     if (i < knots * 0.34) {
       const ang = -0.25 + Math.pow(rnd(), 0.85) * 4.0;
       const t = clamp((ang + 0.30) / 4.05, 0, 1);
-      const rr = (0.18 + 0.28 * Math.pow(t, 0.85)) + (rnd() + rnd() - 1) * 0.125;
+      const rr = (0.18 + 0.28 * Math.pow(t, 0.85)) + (rnd() + rnd() - 1) * 0.11;
       nx = Math.cos(ang) * rr;
       ny = -0.01 - Math.sin(ang) * rr;
-    } else if (i < knots * 0.72) {
-      const u = (rnd() + rnd() - 1) * 0.40;
-      const v = (rnd() + rnd() - 1) * 0.11;
+    } else if (i < knots * 0.78) {
+      const u = (rnd() + rnd() - 1) * 0.38;
+      const v = (rnd() + rnd() - 1) * 0.095;
       nx = -0.03 + u * cosB + v * sinB;
       ny = 0.07 - u * sinB + v * cosB;
     } else {
       const a = rnd() * Math.PI * 2;
-      const rr = Math.pow(rnd(), 0.72) * 0.56;
-      nx = Math.cos(a) * rr * 1.02;
-      ny = Math.sin(a) * rr * 0.88;
+      const rr = Math.pow(rnd(), 0.78) * 0.50;
+      nx = Math.cos(a) * rr * 0.98;
+      ny = Math.sin(a) * rr * 0.84;
     }
     const px = half + nx * half;
     const py = half + ny * half;
-    const rad = (0.010 + rnd() * 0.036) * sz;
-    const isHii = rnd() < 0.26;
+    const rad = (0.003 + Math.pow(rnd(), 2.2) * 0.013) * sz;
+    const isHii = rnd() < 0.08;
     const g = ctx.createRadialGradient(px, py, 0, px, py, rad);
-    g.addColorStop(0, isHii ? 'rgba(248,136,178,0.40)' : 'rgba(196,222,255,0.34)');
+    g.addColorStop(0, isHii ? 'rgba(204,112,142,0.22)' : 'rgba(196,210,236,0.18)');
     g.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = g;
     ctx.beginPath();
@@ -283,25 +305,24 @@ function makeLmcTexture(lean) {
     ctx.fill();
   }
 
-  // Tarantula Nebula (30 Doradus): luminous rose-magenta H II shell + electric blue-white R136 starburst core
-  const tx = half + 0.23 * half;
+  // Tarantula Nebula (30 Doradus): compact jewel-like dusty rose-magenta H II knot + tiny R136 core
+  const tx = half + 0.22 * half;
   const ty = half - 0.03 * half;
-  const tgOuter = ctx.createRadialGradient(tx, ty, 0, tx, ty, sz * 0.068);
-  tgOuter.addColorStop(0.0, 'rgba(255,156,198,0.78)');
-  tgOuter.addColorStop(0.32, 'rgba(234,98,154,0.42)');
-  tgOuter.addColorStop(0.70, 'rgba(176,78,132,0.12)');
+  const tgOuter = ctx.createRadialGradient(tx, ty, 0, tx, ty, sz * 0.028);
+  tgOuter.addColorStop(0.0, 'rgba(218,122,156,0.58)');
+  tgOuter.addColorStop(0.42, 'rgba(178,76,118,0.22)');
   tgOuter.addColorStop(1.0, 'rgba(0,0,0,0)');
   ctx.fillStyle = tgOuter;
   ctx.beginPath();
-  ctx.arc(tx, ty, sz * 0.068, 0, Math.PI * 2);
+  ctx.arc(tx, ty, sz * 0.028, 0, Math.PI * 2);
   ctx.fill();
-  const tgCore = ctx.createRadialGradient(tx, ty, 0, tx, ty, sz * 0.022);
-  tgCore.addColorStop(0.0, 'rgba(224,248,255,0.96)');
-  tgCore.addColorStop(0.45, 'rgba(255,204,228,0.62)');
+  const tgCore = ctx.createRadialGradient(tx, ty, 0, tx, ty, sz * 0.009);
+  tgCore.addColorStop(0.0, 'rgba(218,236,252,0.82)');
+  tgCore.addColorStop(0.55, 'rgba(224,172,194,0.38)');
   tgCore.addColorStop(1.0, 'rgba(0,0,0,0)');
   ctx.fillStyle = tgCore;
   ctx.beginPath();
-  ctx.arc(tx, ty, sz * 0.022, 0, Math.PI * 2);
+  ctx.arc(tx, ty, sz * 0.009, 0, Math.PI * 2);
   ctx.fill();
 
   const tex = new T.CanvasTexture(cv);
@@ -360,13 +381,13 @@ function makeSmcTexture(lean) {
       const er = Math.hypot(ex, ey);
       const halo = Math.exp(-er * er * 4.8) * 0.20 * (0.7 + 0.4 * n1);
 
-      const warmPop = bar * 1.05 + halo * 0.42;
-      const bluePop = wing * 0.78 + bar * 0.28 + halo * 0.58;
+      const warmPop = bar * 0.80 + halo * 0.34;
+      const bluePop = wing * 0.62 + bar * 0.24 + halo * 0.48;
 
-      const R = warmPop * 255 + bluePop * 158;
-      const G = warmPop * 238 + bluePop * 198;
-      const B = warmPop * 208 + bluePop * 254;
-      const a = clamp((warmPop * 0.88 + bluePop * 0.80) * (1 - clamp((r - 0.78) / 0.21, 0, 1)), 0, 1);
+      const R = warmPop * 214 + bluePop * 118;
+      const G = warmPop * 202 + bluePop * 148;
+      const B = warmPop * 184 + bluePop * 198;
+      const a = clamp((warmPop * 0.78 + bluePop * 0.68) * (1 - clamp((r - 0.76) / 0.23, 0, 1)), 0, 0.86);
       const o = (y * sz + x) * 4;
       img.data[o]     = clamp(Math.round(R), 0, 255);
       img.data[o + 1] = clamp(Math.round(G), 0, 255);
@@ -391,10 +412,10 @@ function makeSmcTexture(lean) {
     }
     const px = half + nx * half;
     const py = half + ny * half;
-    const rad = (0.012 + rnd() * 0.036) * sz;
-    const isHii = rnd() < 0.20;
+    const rad = (0.003 + Math.pow(rnd(), 2.2) * 0.012) * sz;
+    const isHii = rnd() < 0.06;
     const g = ctx.createRadialGradient(px, py, 0, px, py, rad);
-    g.addColorStop(0, isHii ? 'rgba(246,144,182,0.38)' : 'rgba(188,220,255,0.36)');
+    g.addColorStop(0, isHii ? 'rgba(204,114,146,0.20)' : 'rgba(188,208,236,0.16)');
     g.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = g;
     ctx.beginPath();
@@ -402,16 +423,16 @@ function makeSmcTexture(lean) {
     ctx.fill();
   }
 
-  // NGC 346: brightest H II star-forming region in the NE main bar of the SMC
+  // NGC 346: compact H II star-forming region in the NE main bar of the SMC
   const nx346 = half + (-0.02) * half;
   const ny346 = half + (-0.12) * half;
-  const ng = ctx.createRadialGradient(nx346, ny346, 0, nx346, ny346, sz * 0.052);
-  ng.addColorStop(0.0, 'rgba(222,246,255,0.86)');
-  ng.addColorStop(0.35, 'rgba(242,138,180,0.46)');
+  const ng = ctx.createRadialGradient(nx346, ny346, 0, nx346, ny346, sz * 0.024);
+  ng.addColorStop(0.0, 'rgba(216,236,252,0.72)');
+  ng.addColorStop(0.40, 'rgba(204,112,148,0.28)');
   ng.addColorStop(1.0, 'rgba(0,0,0,0)');
   ctx.fillStyle = ng;
   ctx.beginPath();
-  ctx.arc(nx346, ny346, sz * 0.052, 0, Math.PI * 2);
+  ctx.arc(nx346, ny346, sz * 0.024, 0, Math.PI * 2);
   ctx.fill();
 
   const tex = new T.CanvasTexture(cv);
@@ -444,7 +465,7 @@ function makeGlowSpriteTexture(innerColor, midColor) {
 // Anisotropic 3D star-point clouds matching the PlaneGeometry orientation (XY plane, Z = out-of-plane depth;
 // note canvas +Y corresponds to PlaneGeometry -Y, so flip ny -> -ny).
 function makeMagellanicStarCloud(isLmc, radius, lean, dotTex) {
-  const count = lean ? (isLmc ? 600 : 350) : (isLmc ? 1800 : 1000);
+  const count = lean ? (isLmc ? 950 : 520) : (isLmc ? 3200 : 1800);
   const rnd = random(isLmc ? 7711 : 8822);
   const pos = new Float32Array(count * 3);
   const col = new Float32Array(count * 3);
@@ -537,13 +558,13 @@ function makeMagellanicStarCloud(isLmc, radius, lean, dotTex) {
   geo.setAttribute('color', new T.BufferAttribute(col, 3));
   const mat = new T.PointsMaterial({
     name: isLmc ? 'LMC 3D star cloud' : 'SMC 3D star cloud',
-    size: radius * (isLmc ? 0.044 : 0.056),
+    size: radius * (isLmc ? 0.015 : 0.019),
     sizeAttenuation: true,
     map: dotTex,
-    alphaTest: 0.015,
+    alphaTest: 0.02,
     vertexColors: true,
     transparent: true,
-    opacity: isLmc ? 0.78 : 0.70,
+    opacity: isLmc ? 0.72 : 0.66,
     depthWrite: false,
     blending: T.AdditiveBlending
   });
@@ -604,12 +625,14 @@ export function buildLocalGroup({ lean = false } = {}) {
   group.name = 'Local Group Neighbor Galaxies';
   const disposables = [];
   const fadeMats = [];
+  const depthNodes = [];
 
   const warmCoreTex = makeGlowSpriteTexture('rgba(255,244,222,0.92)', 'rgba(232,206,164,0.22)');
   const coolCoreTex = makeGlowSpriteTexture('rgba(226,238,255,0.78)', 'rgba(156,184,232,0.18)');
   const dwarfTex = makeGlowSpriteTexture('rgba(244,230,206,0.46)', 'rgba(186,168,148,0.12)');
-  const starDotTex = makeGlowSpriteTexture('rgba(255,255,255,1.0)', 'rgba(255,255,255,0.28)');
-  disposables.push(warmCoreTex, coolCoreTex, dwarfTex, starDotTex);
+  const starDotTex = makeGlowSpriteTexture('rgba(255,255,255,0.95)', 'rgba(255,255,255,0.14)');
+  const mcHaloTex = makeGlowSpriteTexture('rgba(196,204,224,0.22)', 'rgba(132,148,184,0.06)');
+  disposables.push(warmCoreTex, coolCoreTex, dwarfTex, starDotTex, mcHaloTex);
 
   for (const spec of LOCAL_GROUP_SPECS) {
     const node = new T.Group();
@@ -704,26 +727,61 @@ export function buildLocalGroup({ lean = false } = {}) {
         rig.quaternion.setFromRotationMatrix(basis);
       }
 
+      // Layered soft volumetric cloud slices using NormalBlending so russet dust lanes truly darken
+      // (matching ESA's smoky LMC/SMC look instead of blown-out flat additive white cards!).
       const pGeo = new T.PlaneGeometry(spec.radius * 2.05, spec.radius * 2.05);
-      const pMat = new T.MeshBasicMaterial({
-        name: `${spec.short} Gaia-mapped disc`,
-        map: tex,
+      disposables.push(pGeo);
+      const slices = isLmc
+        ? [
+            { z: 0, rx: 0, ry: 0, sc: 1.0, op: 0.88, blend: T.NormalBlending },
+            { z: -spec.radius * 0.045, rx: 0.09, ry: -0.06, sc: 0.96, op: 0.34, blend: T.NormalBlending },
+            { z: spec.radius * 0.045, rx: -0.09, ry: 0.07, sc: 0.96, op: 0.34, blend: T.NormalBlending }
+          ]
+        : [
+            { z: 0, rx: 0, ry: 0, sc: 1.0, op: 0.82, blend: T.NormalBlending },
+            { z: 0, rx: 0.42, ry: 0.14, sc: 0.92, op: 0.42, blend: T.NormalBlending },
+            { z: 0, rx: -0.38, ry: -0.18, sc: 0.90, op: 0.36, blend: T.NormalBlending }
+          ];
+      for (let si = 0; si < slices.length; si++) {
+        const sl = slices[si];
+        const pMat = new T.MeshBasicMaterial({
+          name: `${spec.short} Gaia-mapped slice ${si}`,
+          map: tex,
+          transparent: true,
+          opacity: sl.op,
+          side: T.DoubleSide,
+          depthWrite: false,
+          blending: sl.blend
+        });
+        const disc = new T.Mesh(pGeo, pMat);
+        disc.position.z = sl.z;
+        disc.rotation.set(sl.rx, sl.ry, 0);
+        disc.scale.setScalar(sl.sc);
+        disc.frustumCulled = false;
+        rig.add(disc);
+        disposables.push(pMat);
+        fadeMats.push({ mat: pMat, base: sl.op });
+      }
+      // Wide gossamer outer tidal mist sprite (view-independent softness even edge-on)
+      const hMat = new T.SpriteMaterial({
+        name: `${spec.short} tidal mist`,
+        map: mcHaloTex,
         transparent: true,
-        opacity: isLmc ? 0.92 : 0.86,
-        side: T.DoubleSide,
+        opacity: isLmc ? 0.56 : 0.44,
         depthWrite: false,
         blending: T.AdditiveBlending
       });
-      const disc = new T.Mesh(pGeo, pMat);
-      disc.frustumCulled = false;
-      rig.add(disc);
-      disposables.push(pGeo, pMat);
-      fadeMats.push({ mat: pMat, base: isLmc ? 0.92 : 0.86 });
+      const hSp = new T.Sprite(hMat);
+      hSp.scale.setScalar(spec.radius * (isLmc ? 2.55 : 2.35));
+      hSp.frustumCulled = false;
+      rig.add(hSp);
+      disposables.push(hMat);
+      fadeMats.push({ mat: hMat, base: isLmc ? 0.56 : 0.44 });
 
       const stars = makeMagellanicStarCloud(isLmc, spec.radius * 1.02, lean, starDotTex);
       rig.add(stars.pts);
       disposables.push(stars.geo, stars.mat);
-      fadeMats.push({ mat: stars.mat, base: isLmc ? 0.78 : 0.70 });
+      fadeMats.push({ mat: stars.mat, base: isLmc ? 0.68 : 0.62 });
       node.add(rig);
     } else {
       const dMat = new T.SpriteMaterial({
@@ -742,6 +800,16 @@ export function buildLocalGroup({ lean = false } = {}) {
       fadeMats.push({ mat: dMat, base: 0.42 });
     }
 
+    const renderObjs = [];
+    const nodeMats = [];
+    node.traverse(o => {
+      if (o.isMesh || o.isSprite || o.isPoints) {
+        renderObjs.push(o);
+        const fm = fadeMats.find(x => x.mat === o.material);
+        if (fm) nodeMats.push(fm);
+      }
+    });
+    depthNodes.push({ x: spec.x, y: spec.y, z: spec.z, r: spec.radius || 0.5, objs: renderObjs, mats: nodeMats });
     group.add(node);
   }
 
@@ -753,12 +821,45 @@ export function buildLocalGroup({ lean = false } = {}) {
 
   return {
     group,
-    update(opacity) {
+    update(opacity, camX, camY, camZ, camDistGC) {
       const a = clamp(opacity, 0, 1);
       group.visible = a > 0.005;
       if (!group.visible) return;
       for (let i = 0; i < fadeMats.length; i++) {
         fadeMats[i].mat.opacity = fadeMats[i].base * a;
+      }
+      // Attenuate neighbor galaxies smoothly when they lie BEHIND the Milky Way disc
+      // (since galaxy-warped.js renders in the opaque farDepth pass before transparent objects).
+      if (Number.isFinite(camDistGC)) {
+        for (let i = 0; i < depthNodes.length; i++) {
+          const dn = depthNodes[i];
+          const dx = dn.x - camX, dy = dn.y - camY, dz = dn.z - camZ;
+          const d = Math.hypot(dx, dy, dz);
+          let occ = 1.0;
+          if (d > camDistGC && camDistGC < 24 && Math.abs(dy) > 0.001) {
+            const tHit = -camY / dy;
+            if (tHit > 0.04 && tHit < 0.96) {
+              const hx = camX + dx * tHit;
+              const hz = camZ + dz * tHit;
+              const rHit = Math.hypot(hx, hz);
+              if (rHit < 1.14) {
+                const discBlock = 1.0 - clamp((rHit - 0.62) / (1.14 - 0.62), 0, 1);
+                occ = 1.0 - 0.96 * discBlock;
+              }
+            }
+          } else if (d > camDistGC && camDistGC < 24) {
+            // Grazing edge-on behind Milky Way
+            const projT = (-camX * dx - camY * dy - camZ * dz) / Math.max(1e-5, d * d);
+            if (projT > 0.05 && projT < 0.95) {
+              const bx = camX + dx * projT, by = camY + dy * projT, bz = camZ + dz * projT;
+              const rXZ = Math.hypot(bx, bz);
+              if (rXZ < 1.05 && Math.abs(by) < 0.16) occ = 0.08;
+            }
+          }
+          if (occ < 0.999) {
+            for (let j = 0; j < dn.mats.length; j++) dn.mats[j].mat.opacity = dn.mats[j].base * a * occ;
+          }
+        }
       }
     },
     dispose() {

@@ -6,6 +6,7 @@ import * as T from 'three';
 import { bpRpToRgb, PALETTE } from './config.js';
 import { buildBlackHoleStage } from './black-hole-stage.js';
 import { buildAlphaCentauriStage } from './stage-alpha-cen.js';
+import { buildScaleGiantsStage } from './stage-scale-giants.js';
 import {
   makeStarAsset,
   makeMassTransferStream,
@@ -112,6 +113,7 @@ const STAGE_FALLBACK = {
   'ringed-companion':     { stageType: 'ringed-companion', bp_rp: 1.05, g: 0.45, bp: 0.46, rp: 0.44, tint: '#FFD294' },
   'solar-home':             { stageType: 'solar-home', bp_rp: 0.82, g: 0.0, tint: '#FFF2CC' },
   'triple-star':            { stageType: 'triple-star', bp_rp: 0.80, g: 0.0, tint: '#FFF2CC' },
+  'scale-giants':           { stageType: 'scale-giants', bp_rp: 1.00, g: 0.0, tint: '#FFE2B8' },
   'black-hole':             { stageType: 'black-hole', bp_rp: 0.7, g: 0.0, tint: '#FFE2B8' },
   'single-dip':             { stageType: 'single-dip', bp_rp: 1.0, g: 0.14, bp: 0.16, rp: 0.12, tint: '#FFE0B0' },
   'repeated-dips':          { stageType: 'repeated-dips', bp_rp: 1.0, g: 0.18, bp: 0.19, rp: 0.17, tint: '#FFE0B0' },
@@ -4620,6 +4622,7 @@ export function createHypothesisStage({ lean = false } = {}) {
     'pulsating-star':       buildPulsatingStarStage(lean, track),
     'solar-home':           buildSolarHomeStage(lean, track),
     'triple-star':          buildAlphaCentauriStage(lean, track),
+    'scale-giants':         buildScaleGiantsStage(lean, track),
     'black-hole':           buildBlackHoleStage(lean, track),
     'observed':             buildObservedStage(lean, track)
   };
@@ -4678,6 +4681,7 @@ export function createHypothesisStage({ lean = false } = {}) {
     activeStage.configure?.(currentCase);
     const skipScale = !currentCase || currentCase.raw?.isContext || currentCase.raw?.kind === 'black-hole'
       || currentCase.stageType === 'solar-home' || currentCase.stageType === 'triple-star'
+      || currentCase.stageType === 'scale-giants'
       || currentCase.stageType === 'black-hole' || currentCase.stageType === 'microlensing';
     const phys = skipScale ? null : estimateStarPhysics(currentCase);
     if (phys && phys.sizeKnown) {
@@ -4763,8 +4767,8 @@ export function createHypothesisStage({ lean = false } = {}) {
 
     const cfg = activeStage.cam;
     if (camera) {
-      const az = cfg.az + camState.yaw + Math.sin(t * 0.11) * cfg.driftAz;
-      const el = clamp(cfg.elev + camState.pitch + Math.cos(t * 0.085) * cfg.driftEl, -1.18, 1.18);
+      const az = (cfg.az ?? 0) + camState.yaw + Math.sin(t * 0.11) * (cfg.driftAz ?? 0);
+      const el = clamp((cfg.elev ?? cfg.el ?? 0) + camState.pitch + Math.cos(t * 0.085) * (cfg.driftEl ?? 0), -1.18, 1.18);
       const dist = cfg.dist * camState.zoom * currentScaleZoom;
 
       const ce = Math.cos(el);
@@ -4790,7 +4794,7 @@ export function createHypothesisStage({ lean = false } = {}) {
       camera.lookAt(aimVec);
 
       const fov = cfg.fov + currentGiantness * 4.0;
-      const near = 0.08;
+      const near = activeStage.getAimOffset ? clamp(dist * 0.06, 0.012, 0.08) : 0.08;
       const far = 260;
       if (camera.fov !== fov || camera.near !== near || camera.far !== far) {
         camera.fov = fov;
@@ -4833,6 +4837,9 @@ export function createHypothesisStage({ lean = false } = {}) {
   function dispose() {
     if (disposed) return;
     disposed = true;
+    for (const key of STAGE_KEYS) {
+      try { stages[key].dispose?.(); } catch { /* ignore */ }
+    }
     for (let i = disposables.length - 1; i >= 0; i--) {
       try { disposables[i].dispose(); } catch { /* ignore double-dispose */ }
     }
@@ -4860,6 +4867,11 @@ export function createHypothesisStage({ lean = false } = {}) {
   return {
     scene, root, setCase, update, getFluxAt, getPrewarmItems, dispose,
     setStageFocus(mode) { return activeStage?.setFocus?.(mode) ?? null; },
-    projectLabels(camera, width, height) { return activeStage?.projectLabels?.(camera, width, height) || []; }
+    getStageFocus() { return activeStage?.getFocus?.() ?? null; },
+    setStagePaused(p) { return activeStage?.setPaused?.(p) ?? false; },
+    isStagePaused() { return activeStage?.isPaused?.() ?? false; },
+    pickStageBody(px, py, camera, width, height) { return activeStage?.pickBody?.(px, py, camera, width, height) ?? null; },
+    projectLabels(camera, width, height) { return activeStage?.projectLabels?.(camera, width, height) || []; },
+    getRulerState(camera, width, height) { return activeStage?.getRulerState?.(camera, width, height) || null; }
   };
 }

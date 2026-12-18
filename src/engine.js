@@ -27,6 +27,7 @@ import {
 } from './config.js';
 import { createCosmicScene } from './scene-cosmic.js';
 import { ESA_CONTEXT, SUN_LANDMARK, ALPHA_CEN_LANDMARK } from './esa-context.js';
+import { SCALE_GIANTS_LANDMARK } from './stage-scale-giants.js';
 import { FILTER_BY_KEY, OBSERVATIONAL_DIP_STAGES } from './pk1895-data.js';
 
 const nextFrame = () => new Promise(r => requestAnimationFrame(r));
@@ -326,10 +327,10 @@ export async function createEngine(canvas, {
     if (dUnits > 560) return { text: '~46.5+ Gly', compressed: true, rampStart, nearLocalSpiral: dLoc < 20 };
     if (compressed) {
       const startGly = (rampStart * GALAXY_RADIUS_LY) / 1e9;
-      const virgoR = Math.max(rampStart + 2, 62);
+      const virgoR = Math.max(rampStart + 2, 60);
       const gly = dUnits <= virgoR
-        ? startGly * Math.pow(0.054 / startGly, clamp((dUnits - rampStart) / (virgoR - rampStart), 0, 1))
-        : 0.054 * Math.pow(46.5 / 0.054, clamp((dUnits - virgoR) / (560 - virgoR), 0, 1));
+        ? startGly * Math.pow(0.054 / startGly, clamp((dUnits - rampStart) / Math.max(1, virgoR - rampStart), 0, 1))
+        : 0.054 * Math.pow(46.5 / 0.054, clamp((dUnits - 60) / 500, 0, 1));
       const text = gly >= 1
         ? `~${gly.toFixed(gly >= 10 ? 0 : 1)} Gly`
         : gly >= 0.01 ? `~${Math.round(gly * 1000)} Mly` : `~${(gly * 1000).toFixed(2)} Mly`;
@@ -527,7 +528,7 @@ export async function createEngine(canvas, {
   let lastFilmAct5Key = null;
   let contextVisible = true;
   let realGalaxiesVisible = false;
-  let mapWarpMode = 'auto'; // 'auto' (shows edge-on) | 'on' | 'off'
+  let mapWarpMode = 'off'; // 'off' (shows pure warped disc edge-on) | 'on' (measurement cage)
   let activeCaseObj = null;
   let activeCaseModelOverride = null;
   let caseFromFilm = false;
@@ -1054,6 +1055,11 @@ export async function createEngine(canvas, {
     if (hit) return hit;
     if (q === 'SUN' || q === 'SOL' || q === 'THE SUN (SOL)') return SUN_LANDMARK;
     if (q === 'ALPHA_CEN' || q === 'ALPCEN' || q === 'ALPHA CENTAURI' || q === 'PROXIMA' || q === 'PROXIMA CENTAURI') return ALPHA_CEN_LANDMARK;
+    if (q === 'SCALE_GIANTS' || q === 'GIANTS' || q === 'TOP 20 GIANTS') return SCALE_GIANTS_LANDMARK;
+    if (q.startsWith('GIANT:')) {
+      const gid = raw.slice(6).trim().toLowerCase();
+      return { ...SCALE_GIANTS_LANDMARK, initialGiantId: gid };
+    }
     return ESA_CONTEXT.find(l => l.id === q || (l.source_id && l.source_id === raw) || l.shortId.toUpperCase() === q) || null;
   }
 
@@ -1295,6 +1301,10 @@ export async function createEngine(canvas, {
       return;
     }
     const prevId = activeCaseObj?.id;
+    warp = null;
+    freeGlide = null;
+    freeFollow = null;
+    if (solarFocus) { solarFocus = null; hud.hideSolarCard?.(); }
     if (focusSfxTimer) { clearTimeout(focusSfxTimer); focusSfxTimer = null; }
     if (caseVoiceTimer) { clearTimeout(caseVoiceTimer); caseVoiceTimer = null; }
     if (!fromFilm) {
@@ -1386,27 +1396,36 @@ export async function createEngine(canvas, {
     }
   }
 
+  const COSMIC_GAL_SET = new Set(['LMC', 'SMC', 'M31', 'M33']);
   function warpToCase(id, instant = false) {
+    if (typeof id === 'string' && (id.startsWith('CL_') || id.startsWith('GIANT_POS_'))) {
+      void goFreeStop(id);
+      return;
+    }
     const cs = getCaseById(id);
-    if (!cs || cs.nonClickable) return;
+    if (!cs) return;
     hud.setHoverTip?.(null);
     if (cs.isContext && cs.kind === 'galaxy') {
-      // Smoothly pull back and frame the satellite dwarf or Local Group spiral galaxy in 3D
+      if (mode === 'free' && COSMIC_GAL_SET.has(cs.id)) {
+        void goFreeStop(cs.id);
+        return;
+      }
+      if (cs.nonClickable) return;
       if (mode !== 'map') setMode('map');
       const rGal = Math.hypot(cs.x, cs.y, cs.z);
       if (rGal > 15) {
-        // Distant Local Group spiral (Andromeda M31 / Triangulum M33): frame hero spiral looking toward Milky Way
         mapOrbit.tAimX = cs.x * 0.96; mapOrbit.tAimY = cs.y * 0.96; mapOrbit.tAimZ = cs.z * 0.96;
         mapOrbit.tDist = cs.id === 'M31' ? 12.5 : 7.5;
         mapOrbit.tAz = Math.atan2(cs.x, cs.z) + 0.34;
         mapOrbit.tEl = 0.24;
       } else {
-        // Close satellite dwarf (LMC / SMC): frame alongside Milky Way
         mapOrbit.tAimX = cs.x * 0.55; mapOrbit.tAimY = cs.y * 0.55; mapOrbit.tAimZ = cs.z * 0.55;
         mapOrbit.tDist = 4.6; mapOrbit.tAz = Math.atan2(-cs.x, -cs.z) + 0.52; mapOrbit.tEl = 0.24;
       }
+      if (COSMIC_GAL_SET.has(cs.id)) hud.showSolarCard?.(cs.id, { isOrbit: false });
       return;
     }
+    if (cs.nonClickable) return;
     if (cs.isContext && cs.kind === 'nebula') {
       // Smoothly glide right up to the real NASA/ESA/Hubble/JWST nebula floating in 3D space inside the Milky Way.
       if (mode !== 'map') setMode('map');
@@ -1429,7 +1448,7 @@ export async function createEngine(canvas, {
       hud.showNebulaCard?.(cs);
       return;
     }
-    if (instant || mode === 'case') {
+    if (instant || cs.isScaleGiants || mode === 'case' || (mode === 'free' && freeDomain !== 'cosmic')) {
       if (mode === 'map' || mode === 'free') capturePreCaseReturn();
       void openCaseDirect(cs, { fromFilm: false });
       return;
@@ -1551,6 +1570,14 @@ export async function createEngine(canvas, {
       void warpToCase('SGR_A');
       return;
     }
+    if (which === 'giants' || which === 'case:SCALE_GIANTS') {
+      void warpToCase('SCALE_GIANTS', true);
+      return;
+    }
+    if (typeof which === 'string' && which.startsWith('solar:')) {
+      void goFreeStop(which.slice(6));
+      return;
+    }
     if (typeof which === 'string' && which.startsWith('alphacen:')) {
       const fm = which.slice(9);
       const res = hypotheses?.setStageFocus?.(fm);
@@ -1565,8 +1592,9 @@ export async function createEngine(canvas, {
     const wasFreeSolar = mode === 'free' && freeDomain === 'solar' && !!solar;
     const wasFreeEarthGaia = mode === 'free' && freeDomain === 'earthGaia' && !!earthGaia;
     const wasFreeCosmic = mode === 'free' && freeDomain === 'cosmic' && activeSceneKey === 'cosmic';
+    const isCosmicCard = typeof which === 'string' && (which.startsWith('CL_') || which.startsWith('GIANT_POS_') || COSMIC_GAL_SET.has(which));
     const cosmicStops = new Set(['observable', 'web', 'virgo', 'local_group', 'lmc', 'galaxy', 'sun_gal']);
-    const isCosmic = cosmicStops.has(which);
+    const isCosmic = cosmicStops.has(which) || isCosmicCard;
     const isEarthGaia = which === 'earth' || which === 'gaia';
     const isSolarStop = !isCosmic && !isEarthGaia;
     const isSolarOverview = which === 'solar' || which === 'overview';
@@ -1582,9 +1610,9 @@ export async function createEngine(canvas, {
     preCaseReturn = null;
     freeVel.set(0, 0, 0);
     freeGlide = null;
-    clearSolarFocus({ hideCard: !isSolarStop || isSolarOverview });
+    clearSolarFocus({ hideCard: (!isSolarStop || isSolarOverview) && !isCosmicCard });
     hud.setFreeDomain?.(isCosmic ? 'cosmic' : 'solar');
-    hud.setActiveFreeStop?.(which);
+    if (!isCosmicCard) hud.setActiveFreeStop?.(which);
 
     const setPose = (px, py, pz, tx, ty, tz) => {
       freePos.set(px, py, pz);
@@ -1654,6 +1682,52 @@ export async function createEngine(canvas, {
         setPose(px, py, pz, tx, ty, tz);
       }
     };
+    if (isCosmicCard) {
+      if (which.startsWith('GIANT_POS_')) {
+        const gm = cosmic?.getGiantLandmark?.(which);
+        if (gm) {
+          const viewD = gm.viewD || (gm.domain === 'cosmic' ? 56 : 0.14);
+          const alreadyNear = wasFreeCosmic && freePos.distanceTo(_tmp.set(gm.x, gm.y, gm.z)) < viewD * 1.35;
+          if (!alreadyNear) {
+            if (gm.domain === 'cosmic') {
+              const dx = -gm.x, dy = -gm.y + 12, dz = -gm.z + 18;
+              const dl = Math.max(1e-3, Math.hypot(dx, dy, dz));
+              moveCosmic(gm.x + (dx / dl) * viewD, gm.y + (dy / dl) * viewD, gm.z + (dz / dl) * viewD, gm.x, gm.y, gm.z);
+            } else {
+              moveCosmic(gm.x + viewD * 0.55, gm.y + viewD * 0.58, gm.z + viewD * 0.78, gm.x, gm.y, gm.z);
+            }
+          }
+        }
+      } else if (which.startsWith('CL_')) {
+        const lm = cosmic?.getCosmicLandmark?.(which);
+        if (lm) {
+          if (which === 'CL_LOCAL_GRP') {
+            const alreadyNear = wasFreeCosmic && freePos.distanceTo(_tmp.set(12.5, -9.3, 20.2)) < 68;
+            if (!alreadyNear) moveCosmic(-24, 18, 56, 12.5, -9.3, 20.2);
+          } else {
+            const viewD = Math.max(42, (lm.rad || 22) * 2.55);
+            const alreadyNear = wasFreeCosmic && freePos.distanceTo(_tmp.set(lm.x, lm.y, lm.z)) < viewD * 1.35;
+            if (!alreadyNear) {
+              const dx = -lm.x, dy = -lm.y + 12, dz = -lm.z + 18;
+              const dl = Math.max(1e-3, Math.hypot(dx, dy, dz));
+              moveCosmic(lm.x + (dx / dl) * viewD, lm.y + (dy / dl) * viewD, lm.z + (dz / dl) * viewD, lm.x, lm.y, lm.z);
+            }
+          }
+        }
+      } else if (which === 'LMC') {
+        moveCosmic(-2.55, -3.20, -4.75, -0.10, -1.70, -1.95);
+      } else if (which === 'SMC') {
+        const cs = getCaseById('SMC');
+        if (cs) moveCosmic(cs.x + 1.8, cs.y + 1.1, cs.z - 2.6, cs.x, cs.y, cs.z);
+      } else if (which === 'M31') {
+        moveCosmic(12, -10, 56, 24.984, -18.677, 40.420);
+      } else if (which === 'M33') {
+        const cs = getCaseById('M33');
+        if (cs) moveCosmic(cs.x - 6, cs.y + 4, cs.z + 10, cs.x, cs.y, cs.z);
+      }
+      hud.showSolarCard?.(which, { isOrbit: false });
+      return;
+    }
     if (which === 'observable') {
       // Frame the entire ~93 Gly Planck CMB sphere cleanly between top ribbon and 3-tier bottom bar
       moveCosmic(910, 485, 1265, 0, 0, 0);
@@ -1665,10 +1739,10 @@ export async function createEngine(canvas, {
       // Frame both the Milky Way (left) and Andromeda M31 + M33 (right) together across the Local Group (~2.54 Mly)
       moveCosmic(-16, 12, 48, 12, -11, 20);
     } else if (which === 'lmc') {
-      // Frame both Gaia-mapped Magellanic Clouds (LMC + SMC) & Magellanic Bridge clearly separated from the Milky Way
-      moveCosmic(1.95, -2.75, -4.85, -0.38, -2.05, -2.25);
+      // Frame LMC near Gaia face-on (left), SMC (lower center), and warped Milky Way (upper center-right, zero overlap!)
+      moveCosmic(-2.55, -3.20, -4.75, -0.10, -1.70, -1.95);
     } else if (which === 'galaxy') {
-      moveCosmic(0.28, 0.72, 1.05, 0.08, 0.0, 0.0);
+      moveCosmic(0.62, 1.18, 1.48, 0.0, 0.0, 0.0);
     } else if (which === 'sun_gal') {
       moveCosmic(SOLAR_X + 0.14, SOLAR_Y + 0.16, SOLAR_Z + 0.24, SOLAR_X, SOLAR_Y, SOLAR_Z);
     } else if (which === 'earth' || which === 'gaia') {
@@ -1714,8 +1788,7 @@ export async function createEngine(canvas, {
       mapOrbit.tDist = 2.05; mapOrbit.tAz = 0.0; mapOrbit.tEl = 1.48;
     } else if (which === 'edge') {
       mapOrbit.tAimX = 0.0; mapOrbit.tAimY = 0; mapOrbit.tAimZ = 0.28;
-      mapOrbit.tDist = 2.66; mapOrbit.tAz = 1.54; mapOrbit.tEl = 0.10;
-      if (mapWarpMode === 'off') mapWarpMode = 'auto';
+      mapOrbit.tDist = 2.66; mapOrbit.tAz = 1.54; mapOrbit.tEl = 0.09;
     } else if (which === 'sun') {
       mapOrbit.tAimX = SOLAR_X; mapOrbit.tAimY = SOLAR_Y; mapOrbit.tAimZ = SOLAR_Z;
       mapOrbit.tDist = 0.34; mapOrbit.tAz = 0.44; mapOrbit.tEl = 0.88;
@@ -1868,7 +1941,7 @@ export async function createEngine(canvas, {
         const galOp = smooth(6.2, 9.8, tCam) * (1 - smooth(24.5, 28.0, tCam));
         const lgOp = smooth(6.4, 9.4, tCam) * smooth(1.6, 3.4, d) * (1 - smooth(24.5, 28.0, tCam));
         // Highlight Gaia's S-shaped Milky Way warp right as c01_02 says "One warped spiral is our Milky Way".
-        const act1Warp = smooth(13.0, 14.6, tCam) * (1 - smooth(18.8, 20.6, tCam)) * 0.92;
+        const act1Warp = smooth(13.0, 14.6, tCam) * (1 - smooth(18.8, 20.6, tCam)) * 0.52;
         warpLegendVisible = act1Warp > 0.35;
         const act1Neb = smooth(19.0, 22.0, tCam) * (1 - smooth(25.2, 27.6, tCam)) * 0.55;
         cosmic.update({ camX: cx, camY: cy, camZ: cz, time: simTime, camera, dimensions, deepFieldGain: deepGain, galaxyOp: galOp, localGroupOp: lgOp, nebulaeOp: act1Neb });
@@ -2160,9 +2233,9 @@ export async function createEngine(canvas, {
         cosmic.update({
           camX: cx, camY: cy, camZ: cz, time: simTime, camera, dimensions,
           deepFieldGain: pe * freeCosmicWebGain(camLen),
-          galaxyOp: lerp(0.58, 0.68, pe),
-          galaxyVolume: lerp(0.58, 0.68, pe),
-          galaxyStarGain: lerp(0.68, 0.78, pe),
+          galaxyOp: lerp(0.86, 0.96, pe),
+          galaxyVolume: 1.0,
+          galaxyStarGain: lerp(0.92, 1.0, pe),
           localGroupOp: pe * smooth(0.95, 2.15, camLen) * 0.98,
           nebulaeOp: lerp(0.35, 0.78, pe)
         });
@@ -2177,7 +2250,7 @@ export async function createEngine(canvas, {
           swarmAlpha: pe * 0.16 * smooth(3.6, 0.9, camDistToSun),
           asteroidOpacity: 0, contextVisible: false,
           nebulaeOpacity: lerp(0.35, 0.78, pe),
-          raysAlpha: lerp(smooth(0.15, 0.5, u), 0.85, pe),
+          raysAlpha: 0,
           selectedIdx: -1, hoveredIdx: -1,
           camDistToSun
         });
@@ -2293,16 +2366,16 @@ export async function createEngine(canvas, {
       cosmic.update({
         camX: curCamX, camY: curCamY, camZ: curCamZ, time: simTime, camera, dimensions,
         deepFieldGain: lerp(0.58, 1.25, smooth(6, 22, mapCamLen)) * smooth(0.42, 1.35, mapOrbit.dist),
-        galaxyOp: 0.56, galaxyVolume: 0.56, galaxyStarGain: 0.68,
+        galaxyOp: 0.86, galaxyVolume: 0.96, galaxyStarGain: 0.95,
         localGroupOp: Math.max(smooth(2.2, 4.4, mapOrbit.dist), smooth(2.0, 3.1, mapCamLen)),
         nebulaeOp: contextVisible ? 0.98 : 0.42
       });
       cosmic.setState({
         mapMode: 0, reveal: 1, walkableOpacity: 1.0,
-        gridOpacity: 0.9, warpOpacity: mapWarpOp, tileOpacity: 0,
+        gridOpacity: 0.58, warpOpacity: mapWarpOp, tileOpacity: 0,
         swarmAlpha: 0.20 * smooth(3.6, 0.9, mapCamDistToSun),
         asteroidOpacity: 0,
-        raysAlpha: smooth(0.65, 0.25, mapOrbit.dist) * 0.55,
+        raysAlpha: 0,
         contextVisible,
         nebulaeOpacity: contextVisible ? 0.98 : 0.42,
         selectedIdx, hoveredIdx,
@@ -2634,16 +2707,16 @@ export async function createEngine(canvas, {
         const freeDistToSun = Math.hypot(curCamX - SOLAR_X, curCamY - SOLAR_Y, curCamZ - SOLAR_Z);
         cosmic.update({
           camX: curCamX, camY: curCamY, camZ: curCamZ, time: simTime, camera, dimensions,
-          deepFieldGain: dg, galaxyOp: 0.68, galaxyVolume: 0.68, galaxyStarGain: 0.78,
+          deepFieldGain: dg, galaxyOp: 0.96, galaxyVolume: 1.0, galaxyStarGain: 1.0,
           localGroupOp: smooth(0.95, 2.15, freePos.length()) * 0.98,
           nebulaeOp: 0.78
         });
         cosmic.setState({
           mapMode: 0, reveal: 1, walkableOpacity: 1.0,
-          gridOpacity: 0.65, warpOpacity: 0, tileOpacity: 0,
+          gridOpacity: 0.24 * (1 - smooth(2.0, 4.6, freePos.length())), warpOpacity: 0, tileOpacity: 0,
           swarmAlpha: 0.16 * smooth(3.6, 0.9, freeDistToSun),
           asteroidOpacity: 0,
-          raysAlpha: 0.85,
+          raysAlpha: 0,
           contextVisible: contextVisible && freePos.length() < 4.5,
           nebulaeOpacity: 0.78,
           realGalaxiesVisible,
@@ -2704,9 +2777,13 @@ export async function createEngine(canvas, {
       const showGalPins = mode === 'map' && !contextVisible && (mapOrbit.dist > 3.2 || camR > 2.6);
       let ctxP = [];
       if (contextVisible && mode === 'map') {
-        ctxP = cosmic.projectContext(camera, cw, ch, curCamX, curCamY, curCamZ, { includeGalaxies: mapOrbit.dist > 2.4 || camR > 2.6 });
+        const baseCtx = cosmic.projectContext(camera, cw, ch, curCamX, curCamY, curCamZ, { includeGalaxies: mapOrbit.dist > 2.4 || camR > 2.6 });
+        const gP = cosmic.projectGiantLandmarks(camera, cw, ch, curCamX, curCamY, curCamZ, { maxDomain: 'mw' });
+        ctxP = gP.length ? [...baseCtx, ...gP] : baseCtx;
       } else if (showGalPins) {
-        ctxP = cosmic.projectContext(camera, cw, ch, curCamX, curCamY, curCamZ, { galaxiesOnly: true });
+        const baseCtx = cosmic.projectContext(camera, cw, ch, curCamX, curCamY, curCamZ, { galaxiesOnly: true });
+        const gP = cosmic.projectGiantLandmarks(camera, cw, ch, curCamX, curCamY, curCamZ, { maxDomain: 'mw' });
+        ctxP = gP.length ? [...baseCtx, ...gP] : baseCtx;
       } else if (isFreeCosmic) {
         const rawCtx = (camR < 120)
           ? cosmic.projectContext(camera, cw, ch, curCamX, curCamY, curCamZ, { includeGalaxies: camR >= 0.7 })
@@ -2723,7 +2800,8 @@ export async function createEngine(canvas, {
         const clP = camR >= 12
           ? cosmic.projectCosmicLandmarks(camera, cw, ch, curCamX, curCamY, curCamZ)
           : [];
-        ctxP = (filteredCtx.length || clP.length) ? [...filteredCtx, ...clP] : [];
+        const gP = cosmic.projectGiantLandmarks(camera, cw, ch, curCamX, curCamY, curCamZ, { maxDomain: 'all' });
+        ctxP = (filteredCtx.length || clP.length || gP.length) ? [...filteredCtx, ...clP, ...gP] : [];
       }
       hud.updatePins(proj, sunP, { visible: true, activeId: activeCaseObj?.id, mode, contextPins: ctxP, mapDist: mode === 'free' ? Math.min(2.0, camR * 1.15) : mapOrbit.dist });
     } else {
@@ -2742,12 +2820,15 @@ export async function createEngine(canvas, {
       const cw = canvas.clientWidth || window.innerWidth;
       const ch = canvas.clientHeight || window.innerHeight;
       hud.updateSolarPins?.(solar.projectLabels(camera, cw, ch, { showAllMissions: !!hud.showAllMissions, focusKey: solarFocus?.key || freeGlide?.focusOnArrive || null }), { visible: true });
-    } else if ((mode === 'case' || (mode === 'film' && caseFromFilm)) && activeCaseObj?.isAlphaCen && hypotheses?.projectLabels) {
+      hud.updateGiantsRuler?.(null);
+    } else if ((mode === 'case' || (mode === 'film' && caseFromFilm)) && (activeCaseObj?.isAlphaCen || activeCaseObj?.isScaleGiants) && hypotheses?.projectLabels) {
       const cw = canvas.clientWidth || window.innerWidth;
       const ch = canvas.clientHeight || window.innerHeight;
       hud.updateSolarPins?.(hypotheses.projectLabels(camera, cw, ch), { visible: true, force: true });
+      hud.updateGiantsRuler?.(activeCaseObj?.isScaleGiants ? (hypotheses.getRulerState?.(camera, cw, ch) || null) : null);
     } else {
       hud.updateSolarPins?.([], { visible: false });
+      hud.updateGiantsRuler?.(null);
     }
     if (mode === 'film' && time < 26.5) {
       const d = Math.hypot(curCamX, curCamY, curCamZ);
@@ -2762,20 +2843,21 @@ export async function createEngine(canvas, {
       hud.setScaleRibbon?.(label);
     } else if (mode === 'free' && freeDomain === 'cosmic') {
       const d = Math.hypot(curCamX, curCamY, curCamZ);
-      const rgInfo = realGalaxiesVisible ? cosmic.realGalaxiesInfo : null;
-      const rgSuffix = realGalaxiesVisible
-        ? (rgInfo?.count ? ` · Real overlay: ${fmtInt(rgInfo.count)} measured (Cosmicflows-4 + SDSS DR18)` : ' · Loading Cosmicflows-4 + SDSS DR18...')
-        : '';
+      const rgInfo = cosmic.realGalaxiesInfo;
+      const rgCounts = rgInfo?.count ? `${fmtInt(rgInfo.count)} galaxies/QSOs + ${fmtInt(rgInfo.clusters || 0)} MCXC clusters` : '2MRS / 6dFGS / CF4 / SDSS / MCXC';
+      const rgMode = realGalaxiesVisible
+        ? `Pure measured catalog (${rgCounts}; illustrative web hidden)`
+        : (rgInfo?.count ? `Real ${rgCounts} + soft illustrative background` : 'Illustrative filaments & voids');
       const dM31r = Math.hypot(curCamX - 24.984, curCamY + 18.677, curCamZ - 40.420);
       const dM33r = Math.hypot(curCamX - 32.699, curCamY + 28.390, curCamZ - 33.768);
       const inLocalGroup = Math.min(dM31r, dM33r + 4) < 20;
-      const label = d > 560 ? { scale: 'OBSERVABLE UNIVERSE', note: `Oldest light (~93B ly across) · ESA Planck 2018 CMB (tinted +-200 uK ripples, ~2.7 K) · compressed scale${rgSuffix}` }
-        : d > 320 ? { scale: 'EARLY UNIVERSE & CMB', note: `~2 to 46.5 Gly comoving · looking back toward Planck CMB · compressed scale${rgSuffix}` }
-        : d > 235 ? { scale: 'DEEP COSMIC WEB', note: `~0.6 to 2 Gly · illustrative filaments & high-z quasars · compressed scale${rgSuffix}` }
-        : d > 110 ? { scale: 'COSMIC WEB', note: `Illustrative filaments & voids · ~150 to 500 Mly scale${rgSuffix}` }
-        : (!inLocalGroup && d > 62) ? { scale: 'VIRGO & LANIAKEA', note: `Toward Virgo (~54 Mly, real direction) · illustrative galaxy swarms${rgSuffix}` }
-        : d > 10 ? { scale: 'LOCAL GROUP', note: `Andromeda (M31) · Triangulum (M33) · Milky Way · ~2.5 Mly${rgSuffix}` }
-        : d > 2.2 ? { scale: 'MAGELLANIC NEIGHBOURS', note: `Large (~163 kly) & Small (~200 kly) Magellanic Clouds · Milky Way satellites${rgSuffix}` }
+      const label = d > 560 ? { scale: 'OBSERVABLE UNIVERSE', note: `Oldest light (~93B ly across) · ESA Planck 2018 CMB · ${rgMode}` }
+        : d > 320 ? { scale: 'EARLY UNIVERSE & CMB', note: `~2 to 46.5 Gly comoving · compressed scale · ${rgMode}` }
+        : d > 235 ? { scale: 'DEEP COSMIC WEB', note: `~0.6 to 2 Gly · compressed scale · ${rgMode}` }
+        : d > 110 ? { scale: 'COSMIC WEB', note: `~150 to 500 Mly · compressed scale · ${rgMode}` }
+        : (!inLocalGroup && d > 60) ? { scale: 'VIRGO & LANIAKEA', note: `Toward Virgo (~54 Mly, real direction) · ${rgMode}` }
+        : d > 10 ? { scale: 'LOCAL GROUP', note: `Andromeda (M31) · Triangulum (M33) · Milky Way · ~2.54 Mly (1:1 scale)` }
+        : d > 2.2 ? { scale: 'MAGELLANIC NEIGHBOURS', note: `Large (~163 kly) & Small (~200 kly) Magellanic Clouds · Milky Way satellites` }
         : null;
       hud.setScaleRibbon?.(label);
     } else {
@@ -2905,6 +2987,17 @@ export async function createEngine(canvas, {
           hud.markMissionVisited?.(hit.key);
           void goFreeStop(hit.key);
         }
+      } else if (mode === 'case' && activeCaseObj?.isAlphaCen && hypotheses?.pickStageBody) {
+        const rect = canvas.getBoundingClientRect();
+        const picked = hypotheses.pickStageBody(ev.clientX - rect.left, ev.clientY - rect.top, camera, rect.width, rect.height);
+        if (picked) {
+          const res = hypotheses.setStageFocus?.(picked);
+          if (res) {
+            caseOrbit.tZoom = 1.0;
+            caseAutoTrack = false;
+            hud.setAlphaCenFocus?.(res);
+          }
+        }
       }
     }
   };
@@ -2992,6 +3085,10 @@ export async function createEngine(canvas, {
       const rect = canvas.getBoundingClientRect();
       const hit = solar.pickBody(ev.clientX - rect.left, ev.clientY - rect.top, camera, rect.width, rect.height);
       canvas.style.cursor = (hit && hit.key !== solarFocus?.key) ? 'pointer' : 'grab';
+    } else if (mode === 'case' && activeCaseObj?.isAlphaCen && hypotheses?.pickStageBody) {
+      const rect = canvas.getBoundingClientRect();
+      const hit = hypotheses.pickStageBody(ev.clientX - rect.left, ev.clientY - rect.top, camera, rect.width, rect.height);
+      canvas.style.cursor = hit ? 'pointer' : 'grab';
     }
   });
   canvas.addEventListener('pointerup', ev => endPointer(ev, true));
@@ -3110,6 +3207,8 @@ export async function createEngine(canvas, {
       }
       return res;
     },
+    getStageFocus() { return hypotheses?.getStageFocus?.() ?? null; },
+    toggleStageOrbits() { return hypotheses?.setStagePaused?.(!hypotheses?.isStagePaused?.()) ?? false; },
     setMapCamera,
     setMapFilter(f) { applyMapFilter(f); },
     get mapFilter() { return mapFilter; },

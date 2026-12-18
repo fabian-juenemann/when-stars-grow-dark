@@ -7,6 +7,7 @@ import { buildGalaxy, warpHeight } from './galaxy-warped.js';
 import { ESA_CONTEXT, SUN_LANDMARK, buildEsaContextGroup } from './esa-context.js';
 import { buildLocalGroup } from './local-group.js';
 import { buildNebulaeGroup } from './scene-nebulae.js';
+import { GIANT_WORLD_LANDMARKS } from './stage-scale-giants.js';
 import { clamp, lerp, smooth, random } from '/saltkit/engine/math.js';
 import {
   SITE, GALAXY_RADIUS_LY, SOLAR_X, SOLAR_Y, SOLAR_Z, STATS, DEG2RAD,
@@ -1271,16 +1272,29 @@ export function createCosmicScene({ lean = false, cases = [] } = {}) {
   deepField.root.rotation.set(-0.53, 0.74, 0, 'YXZ');
   scene.add(deepField.root);
 
-  // Volumetric supercluster halo knots aligned to TRUE Galactic (l, b) & compressed comoving radius
-  // (so real Cosmicflows-4 + SDSS DR18 galaxy clusters land right inside their corresponding knots!)
+  // 19 iconic cosmic structures anchored to TRUE Galactic (l, b) & exact MCXC / TRGB / SDSS distances
+  // on the compressed logarithmic outer scale (Virgo 54 Mly -> r=60, Planck CMB 46.5 Gly -> r=560;
+  // matching fetch-real-cosmos-v2.mjs so all 97,319 real galaxies & 1,743 MCXC X-ray clusters align!).
   const COSMIC_LANDMARKS = [
-    { id: 'VIRGO', label: 'Virgo Cluster', sub: '~54 Mly · ~1,500 galaxies', x: -3.8, y: 57.8, z: -15.6, size: 22, minD: 24, maxD: 280, col: [1.0, 0.86, 0.62], count: 650, rad: 15, shape: 'king', axis: [0.3, 0.8, 0.5], lum: 0.92 },
-    { id: 'LANIAKEA', label: 'Laniakea / Great Attractor', sub: '~220 Mly · supercluster core', x: -99.6, y: 49.6, z: -120.4, size: 38, minD: 48, maxD: 380, col: [0.96, 0.78, 0.56], count: 750, rad: 28, shape: 'lobes', axis: [-0.7, 0.4, -0.58], lum: 0.86 },
-    { id: 'FORNAX', label: 'Fornax Cluster', sub: '~62 Mly · southern cluster', x: 22.9, y: -56.5, z: -34.8, size: 17, minD: 28, maxD: 280, col: [0.84, 0.88, 1.0], count: 350, rad: 11, shape: 'king', axis: [0.5, -0.6, -0.62], lum: 0.82 },
-    { id: 'LOCAL_GRP', label: 'Local Group', sub: '~10 Mly span · M31 + Milky Way', x: 9.5, y: -7.0, z: 15.0, size: 8, minD: 12, maxD: 140, col: [0.72, 0.88, 1.0], count: 120, rad: 17, shape: 'sparse', axis: [0.5, -0.35, 0.79], lum: 0.34 },
-    { id: 'PERSEUS', label: 'Perseus-Pisces', sub: '~240 Mly · filament wall', x: 144.2, y: -39.8, z: 81.6, size: 34, minD: 65, maxD: 400, col: [0.92, 0.82, 0.72], count: 550, rad: 29, shape: 'wall', axis: [0.42, 0.28, -0.86], lum: 0.84 },
-    { id: 'SHAPLEY', label: 'Shapley Supercluster', sub: '~650 Mly · massive attractor', x: -136.7, y: 130.4, z: -154.5, size: 48, minD: 115, maxD: 560, col: [1.0, 0.78, 0.50], count: 650, rad: 31, shape: 'lobes', axis: [-0.6, 0.65, -0.46], lum: 0.90 },
-    { id: 'SLOAN', label: 'Sloan Great Wall', sub: '~1.0 Gly · galaxy filament', x: -60.8, y: 243.6, z: -114.4, size: 54, minD: 140, maxD: 640, col: [0.96, 0.72, 0.52], count: 700, rad: 44, shape: 'arcwall', axis: [0.78, -0.18, -0.60], lum: 0.82 }
+    { id: 'LOCAL_GRP',   label: 'Local Group',            sub: '~2.54 Mly MW-M31 · 80+ galaxies', x:   12.5, y:   -9.3, z:   20.2, size:  8, minD:  12, maxD: 120, col: [0.72, 0.88, 1.00], count: 100, rad: 28, shape: 'sparse',  axis: [0.50, -0.35, 0.79], lum: 0.30 },
+    { id: 'VIRGO',       label: 'Virgo Cluster',          sub: '~54 Mly · M87 core',              x:   -3.8, y:   56.7, z:  -15.3, size: 18, minD:  22, maxD: 240, col: [1.00, 0.86, 0.62], count: 420, rad: 14, shape: 'king',    axis: [0.30,  0.80, 0.50], lum: 0.75 },
+    { id: 'FORNAX',      label: 'Fornax Cluster',         sub: '~62 Mly · southern cluster',      x:   22.9, y:  -56.5, z:  -34.8, size: 14, minD:  26, maxD: 240, col: [0.84, 0.88, 1.00], count: 240, rad: 11, shape: 'king',    axis: [0.50, -0.60,-0.62], lum: 0.70 },
+    { id: 'CENTAURUS',   label: 'Centaurus Cluster',      sub: '~165 Mly · Abell 3526',           x:  -71.1, y:   52.4, z: -112.0, size: 16, minD:  55, maxD: 260, col: [1.00, 0.84, 0.62], count: 220, rad: 12, shape: 'king',    axis: [-0.4,  0.50,-0.75], lum: 0.68 },
+    { id: 'HYDRA',       label: 'Hydra Cluster',          sub: '~182 Mly · Abell 1060',           x:    0.9, y:   66.9, z: -134.2, size: 15, minD:  60, maxD: 260, col: [0.96, 0.86, 0.68], count: 200, rad: 11, shape: 'king',    axis: [0.10,  0.45,-0.88], lum: 0.65 },
+    { id: 'LANIAKEA',    label: 'Laniakea Basin',         sub: '~220 Mly · Great Attractor',      x: -114.0, y:   12.0, z: -112.0, size: 28, minD:  58, maxD: 360, col: [0.96, 0.78, 0.56], count: 360, rad: 26, shape: 'lobes',   axis: [-0.7,  0.20,-0.68], lum: 0.62 },
+    { id: 'NORMA',       label: 'Norma Cluster',          sub: '~227 Mly · Abell 3627 (GA core)', x: -135.5, y:  -20.6, z:  -94.0, size: 18, minD:  72, maxD: 290, col: [1.00, 0.76, 0.52], count: 240, rad: 12, shape: 'king',    axis: [-0.8, -0.12,-0.58], lum: 0.74 },
+    { id: 'PERSEUS',     label: 'Perseus-Pisces',         sub: '~259 Mly · Abell 426 wall',       x:  149.1, y:  -40.3, z:   84.1, size: 26, minD:  68, maxD: 380, col: [0.92, 0.82, 0.72], count: 360, rad: 26, shape: 'wall',    axis: [0.42,  0.28,-0.86], lum: 0.68 },
+    { id: 'LEO',         label: 'Leo Cluster',            sub: '~309 Mly · Abell 1367',           x:   31.6, y:  180.8, z:  -45.3, size: 16, minD:  88, maxD: 320, col: [0.94, 0.86, 0.70], count: 200, rad: 11, shape: 'king',    axis: [0.20,  0.90,-0.30], lum: 0.66 },
+    { id: 'COMA',        label: 'Coma Cluster',           sub: '~333 Mly · Abell 1656',           x:   -3.7, y:  194.5, z:    5.7, size: 24, minD:  72, maxD: 400, col: [1.00, 0.86, 0.60], count: 440, rad: 15, shape: 'king',    axis: [0.65,  0.25, 0.72], lum: 0.82 },
+    { id: 'HERCULES',    label: 'Hercules Supercluster',  sub: '~532 Mly · Abell 2151',           x: -139.1, y:  161.1, z:   85.2, size: 24, minD: 105, maxD: 420, col: [0.90, 0.84, 1.00], count: 280, rad: 18, shape: 'lobes',   axis: [-0.6,  0.65, 0.45], lum: 0.68 },
+    { id: 'SHAPLEY',     label: 'Shapley Supercluster',   sub: '~688 Mly · Abell 3558 core',      x: -142.8, y:  126.9, z: -158.7, size: 32, minD: 105, maxD: 500, col: [1.00, 0.78, 0.50], count: 400, rad: 26, shape: 'lobes',   axis: [-0.6,  0.55,-0.58], lum: 0.78 },
+    { id: 'BOOTES_VOID', label: 'Bootes Void',            sub: '~700 Mly · ~330 Mly cavity',      x:  -86.7, y:  179.5, z:  150.1, size:  0, minD: 110, maxD: 430, col: [0.46, 0.58, 0.90], count:   0, rad: 22, shape: 'void',    axis: [0.00,  1.00, 0.00], lum: 0.00 },
+    { id: 'HOROLOGIUM',  label: 'Horologium-Reticulum',   sub: '~842 Mly · Abell 3266 south',     x:   -7.5, y: -169.7, z: -201.1, size: 28, minD: 120, maxD: 480, col: [0.88, 0.82, 1.00], count: 320, rad: 22, shape: 'lobes',   axis: [-0.1, -0.65,-0.75], lum: 0.72 },
+    { id: 'SLOAN',       label: 'Sloan Great Wall',       sub: '~1.0 Gly · 1.38 Gly filament',    x: -105.7, y:  238.9, z:  -88.7, size: 36, minD: 125, maxD: 560, col: [0.96, 0.72, 0.52], count: 440, rad: 38, shape: 'arcwall', axis: [0.78, -0.18,-0.60], lum: 0.72 },
+    { id: 'CORONA_BOR',  label: 'Corona Borealis',        sub: '~1.03 Gly · Abell 2065',          x: -112.2, y:  232.3, z:  104.1, size: 22, minD: 135, maxD: 480, col: [1.00, 0.82, 0.58], count: 240, rad: 16, shape: 'lobes',   axis: [-0.4,  0.80, 0.44], lum: 0.70 },
+    { id: 'BULLET',      label: 'Bullet Cluster',         sub: '~3.99 Gly · 1E 0657-558',         x:   24.4, y: -137.1, z: -351.7, size: 26, minD: 190, maxD: 640, col: [1.00, 0.68, 0.78], count: 220, rad: 14, shape: 'lobes',   axis: [0.85,  0.20, 0.48], lum: 0.82 },
+    { id: 'PANDORA',     label: "Pandora's Cluster",      sub: '~4.11 Gly · Abell 2744 (JWST)',   x:  -57.3, y: -376.1, z:    9.0, size: 24, minD: 195, maxD: 640, col: [0.98, 0.80, 0.62], count: 200, rad: 14, shape: 'lobes',   axis: [0.40, -0.85, 0.30], lum: 0.78 },
+    { id: 'MACS0717',    label: 'MACS J0717.5+3745',      sub: '~6.86 Gly · 4-cluster merger',    x:  390.5, y:  150.3, z:   -1.7, size: 28, minD: 220, maxD: 680, col: [1.00, 0.74, 0.54], count: 240, rad: 16, shape: 'lobes',   axis: [0.88,  0.42,-0.18], lum: 0.84 }
   ];
   const webGroup = new T.Group();
   webGroup.name = 'Cosmic web supercluster swarms (illustrative scale)';
@@ -1342,7 +1356,7 @@ export function createCosmicScene({ lean = false, cases = [] } = {}) {
   // Dense 3D galaxy swarms (inclined miniature ellipticals & spirals) replacing single cluster glow-balls
   const cRnd = random(2026054);
   const cScale = lean ? 0.42 : 1.0;
-  const cTotal = COSMIC_LANDMARKS.reduce((s, lm) => s + Math.max(24, Math.round(lm.count * cScale)), 0);
+  const cTotal = COSMIC_LANDMARKS.reduce((s, lm) => s + (lm.count > 0 ? Math.max(24, Math.round(lm.count * cScale)) : 0), 0);
   const cPos = new Float32Array(cTotal * 3);
   const cCol = new Float32Array(cTotal * 3);
   const cSz = new Float32Array(cTotal);
@@ -1354,6 +1368,7 @@ export function createCosmicScene({ lean = false, cases = [] } = {}) {
   const _cRef = new T.Vector3();
   const gauss = () => (cRnd() + cRnd() + cRnd() - 1.5) * 0.92;
   for (const lm of COSMIC_LANDMARKS) {
+    if (lm.count <= 0) continue;
     const n = Math.max(24, Math.round(lm.count * cScale));
     _cAx.set(lm.axis[0], lm.axis[1], lm.axis[2]).normalize();
     _cRef.set(Math.abs(_cAx.y) < 0.85 ? 0 : 1, Math.abs(_cAx.y) < 0.85 ? 1 : 0, 0);
@@ -1489,6 +1504,33 @@ export function createCosmicScene({ lean = false, cases = [] } = {}) {
   const clusterPts = new T.Points(clusterGeo, clusterMat);
   clusterPts.frustumCulled = false;
   webGroup.add(clusterPts);
+
+  // Subtle hollow wireframe cavity boundary for Bootes Void (~330 Mly wide, NOT a glowing cluster!)
+  const voidGroup = new T.Group();
+  voidGroup.name = 'Bootes Void cavity marker';
+  const voidMat = new T.LineBasicMaterial({ color: 0x6278c4, transparent: true, opacity: 0.0, depthWrite: false, blending: T.AdditiveBlending });
+  const voidRingGeo = (() => {
+    const segs = 72, pts = [];
+    for (let i = 0; i <= segs; i++) {
+      const a = (i / segs) * Math.PI * 2;
+      pts.push(Math.cos(a) * 18.5, 0, Math.sin(a) * 18.5);
+    }
+    const g = new T.BufferGeometry();
+    g.setAttribute('position', new T.Float32BufferAttribute(pts, 3));
+    return g;
+  })();
+  const bootesLm = COSMIC_LANDMARKS.find(l => l.id === 'BOOTES_VOID');
+  if (bootesLm) {
+    voidGroup.position.set(bootesLm.x, bootesLm.y, bootesLm.z);
+    for (const [rx, ry, rz] of [[0, 0, 0], [Math.PI / 2, 0, 0], [Math.PI / 2, Math.PI / 2, 0]]) {
+      const rl = new T.Line(voidRingGeo, voidMat);
+      rl.rotation.set(rx, ry, rz);
+      rl.frustumCulled = false;
+      voidGroup.add(rl);
+    }
+  }
+  voidGroup.visible = false;
+  scene.add(voidGroup);
 
   // Full Observable Universe outer sphere (~93 Gly diameter / 46.5 Gly comoving radius,
   // compressed outer scale): high-z redshifted galaxy shell + lazy-loaded ESA Planck 2018 CMB horizon.
@@ -1783,28 +1825,35 @@ export function createCosmicScene({ lean = false, cases = [] } = {}) {
     return cmbPromise;
   }
 
-  // Optional toggleable REAL 3D galaxy survey overlay (Cosmicflows-4 + SDSS DR18, lazy-loaded binary ~300 KB)
+  // REAL 3D all-sky galaxy surveys (97,319 measured: 2MRS + 6dFGS + CF4 + SDSS DR18, ~778 KB raw / ~470 KB gzip)
+  // plus 1,743 real MCXC X-ray galaxy clusters (real-clusters.bin, ~21 KB), lazy-loaded once zooming past Local Group.
+  // Default view blends them in natural astrophysical colors (2MRS real ellipticals = warm gold, spirals = ice-blue);
+  // toggling "Real Galaxies" hides the illustrative background web (0%) and switches to vivid survey-coded colors.
   let realGalVisible = false;
   let realGalLoading = false;
   let realGalCount = 0;
   let realGalCf4 = 0;
+  let realClusterCount = 0;
+  let realGalLoadedAt = 0;
   let realGalPts = null;
   let realGalGeo = null;
+  let realClusterPts = null;
+  let realClusterGeo = null;
   const realGalMat = new T.ShaderMaterial({
-    name: 'Real 3D Galaxy Surveys (CF4 + SDSS DR18)',
+    name: 'Real 3D Galaxy Surveys (2MRS + 6dFGS + CF4 + SDSS)',
     transparent: true, depthWrite: false, blending: T.AdditiveBlending,
-    uniforms: { uGain: { value: 0 }, uH: { value: 914 } },
+    uniforms: { uGain: { value: 0 }, uH: { value: 914 }, uSurveyMode: { value: 0 } },
     vertexShader: `
-      attribute vec3 aCol; attribute float aSz;
-      uniform float uGain; uniform float uH;
+      attribute vec3 aColNat; attribute vec3 aColSrv; attribute float aSz;
+      uniform float uGain; uniform float uH; uniform float uSurveyMode;
       varying vec3 vCol; varying float vA;
       void main() {
         vec4 mv = modelViewMatrix * vec4(position, 1.0);
         if (mv.z >= -1.0 || uGain <= 0.002) { vA = 0.0; gl_PointSize = 0.0; gl_Position = vec4(2.0,2.0,2.0,1.0); return; }
         float d = -mv.z;
-        gl_PointSize = clamp((aSz * uH * 0.62) / d, 1.9, 9.5);
-        vCol = aCol;
-        vA = uGain * smoothstep(4.0, 28.0, d) * (1.0 - smoothstep(2400.0, 3800.0, d));
+        gl_PointSize = clamp((aSz * uH * mix(0.46, 0.58, uSurveyMode)) / d, 1.4, 8.0);
+        vCol = mix(aColNat, aColSrv, uSurveyMode);
+        vA = uGain * smoothstep(4.0, 24.0, d) * (1.0 - smoothstep(2400.0, 3800.0, d));
         gl_Position = projectionMatrix * mv;
       }
     `,
@@ -1815,60 +1864,158 @@ export function createCosmicScene({ lean = false, cases = [] } = {}) {
         vec2 q = gl_PointCoord * 2.0 - 1.0;
         float r2 = dot(q, q);
         if (r2 > 1.0) discard;
-        float core = exp(-r2 * 6.5);
-        gl_FragColor = vec4(vCol * core, core * vA);
+        float core = exp(-r2 * 8.5) * 0.85 + exp(-r2 * 2.8) * 0.22 * (1.0 - r2);
+        gl_FragColor = vec4(vCol * core * vA, 1.0);
+      }
+    `
+  });
+  const realClusterMat = new T.ShaderMaterial({
+    name: 'MCXC Real X-Ray Galaxy Clusters (1,743)',
+    transparent: true, depthWrite: false, blending: T.AdditiveBlending,
+    uniforms: { uGain: { value: 0 }, uH: { value: 914 } },
+    vertexShader: `
+      attribute vec3 aCol; attribute float aSz;
+      uniform float uGain; uniform float uH;
+      varying vec3 vCol; varying float vA;
+      void main() {
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        if (mv.z >= -1.0 || uGain <= 0.002) { vA = 0.0; gl_PointSize = 0.0; gl_Position = vec4(2.0,2.0,2.0,1.0); return; }
+        float d = -mv.z;
+        gl_PointSize = clamp((aSz * uH * 0.68) / d, 3.0, 96.0);
+        vCol = aCol;
+        vA = uGain * smoothstep(8.0, 36.0, d) * (1.0 - smoothstep(1400.0, 2600.0, d));
+        gl_Position = projectionMatrix * mv;
+      }
+    `,
+    fragmentShader: `
+      varying vec3 vCol; varying float vA;
+      void main() {
+        if (vA <= 0.002) discard;
+        vec2 q = gl_PointCoord * 2.0 - 1.0;
+        float r2 = dot(q, q);
+        if (r2 > 1.0) discard;
+        float core = exp(-r2 * 11.0) * 0.20;
+        float halo = exp(-r2 * 2.5) * 0.09 * (1.0 - r2);
+        gl_FragColor = vec4(vCol * (core + halo) * vA, 1.0);
       }
     `
   });
   function ensureRealGalaxies() {
     if (realGalPts || realGalLoading) return;
     realGalLoading = true;
-    fetch(`${SITE.assetRoot}cosmos/real-galaxies.bin`)
+    const INV = 600 / 32767;
+    const galP = fetch(`${SITE.assetRoot}cosmos/real-galaxies.bin`)
       .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.arrayBuffer(); })
       .then(ab => {
         const dv = new DataView(ab);
-        const count = dv.getUint32(8, true);
+        const ver = dv.getUint32(4, true);
+        const rawCount = dv.getUint32(8, true);
         const cf4N = dv.getUint32(12, true);
-        if (!count || ab.byteLength < 16 + count * 8) return;
+        if (!rawCount || ab.byteLength < 16 + rawCount * 8) return;
+        const stride = lean ? 2 : 1;
+        const count = Math.ceil(rawCount / stride);
         const pos = new Float32Array(count * 3);
-        const col = new Float32Array(count * 3);
+        const colNat = new Float32Array(count * 3);
+        const colSrv = new Float32Array(count * 3);
         const sz = new Float32Array(count);
-        const INV = 600 / 32767;
-        for (let i = 0; i < count; i++) {
+        let j = 0;
+        for (let i = 0; i < rawCount; i += stride, j++) {
           const off = 16 + i * 8;
-          pos[i * 3] = dv.getInt16(off, true) * INV;
-          pos[i * 3 + 1] = dv.getInt16(off + 2, true) * INV;
-          pos[i * 3 + 2] = dv.getInt16(off + 4, true) * INV;
-          const kind = dv.getUint8(off + 6);
+          pos[j * 3]     = dv.getInt16(off, true) * INV;
+          pos[j * 3 + 1] = dv.getInt16(off + 2, true) * INV;
+          pos[j * 3 + 2] = dv.getInt16(off + 4, true) * INV;
+          const flags = dv.getUint8(off + 6);
+          const kind = flags & 7;
+          const isEllip = (flags & 0x80) !== 0;
           const dn = dv.getUint8(off + 7) / 255;
-          if (kind === 0) {
-            // Cosmicflows-4 nearby galaxies: crisp luminous ice-cyan
-            col[i * 3] = 0.42; col[i * 3 + 1] = 0.84; col[i * 3 + 2] = 1.00;
-            sz[i] = 2.4 + (1 - dn) * 1.6;
-          } else if (kind === 1) {
-            // SDSS DR18 spectroscopic galaxies: warm golden-amber
-            col[i * 3] = 1.00; col[i * 3 + 1] = lerp(0.84, 0.56, dn); col[i * 3 + 2] = lerp(0.46, 0.30, dn);
-            sz[i] = 2.6 + dn * 1.2;
+          if (ver >= 2) {
+            if (kind === 0 || kind === 1) {
+              // Nearby CF4 + all-sky 2MRS: use real de Vaucouleurs morphology (elliptical=warm gold, spiral=ice-blue)
+              if (isEllip) {
+                colNat[j * 3] = 1.00; colNat[j * 3 + 1] = 0.84; colNat[j * 3 + 2] = 0.58;
+                sz[j] = 1.75 + (1 - dn) * 1.15;
+              } else {
+                colNat[j * 3] = 0.72; colNat[j * 3 + 1] = 0.88; colNat[j * 3 + 2] = 1.00;
+                sz[j] = 1.45 + (1 - dn) * 0.95;
+              }
+              colSrv[j * 3] = 0.42; colSrv[j * 3 + 1] = 0.84; colSrv[j * 3 + 2] = 1.00;
+            } else if (kind === 2) {
+              // 6dFGS southern spectroscopic galaxies
+              colNat[j * 3] = 0.88; colNat[j * 3 + 1] = 0.92; colNat[j * 3 + 2] = 1.00;
+              colSrv[j * 3] = 0.43; colSrv[j * 3 + 1] = 0.95; colSrv[j * 3 + 2] = 0.76;
+              sz[j] = 1.45 + dn * 0.65;
+            } else if (kind === 3) {
+              // SDSS DR18 spectroscopic galaxies
+              colNat[j * 3] = 1.00; colNat[j * 3 + 1] = lerp(0.90, 0.74, dn); colNat[j * 3 + 2] = lerp(0.76, 0.54, dn);
+              colSrv[j * 3] = 1.00; colSrv[j * 3 + 1] = lerp(0.84, 0.56, dn); colSrv[j * 3 + 2] = lerp(0.46, 0.30, dn);
+              sz[j] = 1.55 + dn * 0.85;
+            } else {
+              // SDSS DR18 high-z quasars
+              colNat[j * 3] = 1.00; colNat[j * 3 + 1] = 0.68; colNat[j * 3 + 2] = 0.82;
+              colSrv[j * 3] = 1.00; colSrv[j * 3 + 1] = 0.42; colSrv[j * 3 + 2] = 0.72;
+              sz[j] = 2.05;
+            }
           } else {
-            // SDSS DR18 high-z quasars: vivid rose-magenta
-            col[i * 3] = 1.00; col[i * 3 + 1] = 0.42; col[i * 3 + 2] = 0.72;
-            sz[i] = 3.2;
+            // Backward-compatible v1 reader
+            colNat[j * 3] = kind === 0 ? 0.68 : 1.0; colNat[j * 3 + 1] = kind === 0 ? 0.88 : kind === 1 ? 0.80 : 0.60; colNat[j * 3 + 2] = kind === 0 ? 1.0 : kind === 1 ? 0.52 : 0.78;
+            colSrv[j * 3] = colNat[j * 3]; colSrv[j * 3 + 1] = colNat[j * 3 + 1]; colSrv[j * 3 + 2] = colNat[j * 3 + 2];
+            sz[j] = 2.0;
           }
         }
         realGalGeo = new T.BufferGeometry();
         realGalGeo.setAttribute('position', new T.BufferAttribute(pos, 3));
-        realGalGeo.setAttribute('aCol', new T.BufferAttribute(col, 3));
+        realGalGeo.setAttribute('aColNat', new T.BufferAttribute(colNat, 3));
+        realGalGeo.setAttribute('aColSrv', new T.BufferAttribute(colSrv, 3));
         realGalGeo.setAttribute('aSz', new T.BufferAttribute(sz, 1));
         realGalPts = new T.Points(realGalGeo, realGalMat);
-        realGalPts.name = 'Real 3D Galaxy Surveys (CF4 + SDSS DR18)';
+        realGalPts.name = 'Real 3D Galaxy Surveys (2MRS + 6dFGS + CF4 + SDSS)';
         realGalPts.frustumCulled = false;
         realGalPts.renderOrder = -8;
-        realGalPts.visible = realGalVisible;
+        realGalPts.visible = false;
         scene.add(realGalPts);
-        realGalCount = count;
+        realGalCount = rawCount;
         realGalCf4 = cf4N;
-      })
-      .catch(() => { realGalLoading = false; });
+        realGalLoadedAt = performance.now();
+      });
+    const cluP = fetch(`${SITE.assetRoot}cosmos/real-clusters.bin`)
+      .then(r => { if (!r.ok) return null; return r.arrayBuffer(); })
+      .then(ab => {
+        if (!ab || ab.byteLength < 16) return;
+        const dv = new DataView(ab);
+        const n = dv.getUint32(8, true);
+        if (!n || ab.byteLength < 16 + n * 12) return;
+        const pos = new Float32Array(n * 3);
+        const col = new Float32Array(n * 3);
+        const sz = new Float32Array(n);
+        for (let i = 0; i < n; i++) {
+          const off = 16 + i * 12;
+          pos[i * 3]     = dv.getInt16(off, true) * INV;
+          pos[i * 3 + 1] = dv.getInt16(off + 2, true) * INV;
+          pos[i * 3 + 2] = dv.getInt16(off + 4, true) * INV;
+          const lm = dv.getUint16(off + 6, true) / 65535; // log10(M500) in [12.5..15.5]
+          const lr = dv.getUint16(off + 8, true) / 65535;
+          const zn = dv.getUint8(off + 10) / 255;
+          // Warm gold for nearby/massive clusters, soft peach-amber at higher redshift
+          col[i * 3]     = 1.00;
+          col[i * 3 + 1] = lerp(0.86, 0.72, zn);
+          col[i * 3 + 2] = lerp(0.56, 0.44, zn);
+          sz[i] = 4.2 + lm * 16.0 + lr * 4.5;
+        }
+        realClusterGeo = new T.BufferGeometry();
+        realClusterGeo.setAttribute('position', new T.BufferAttribute(pos, 3));
+        realClusterGeo.setAttribute('aCol', new T.BufferAttribute(col, 3));
+        realClusterGeo.setAttribute('aSz', new T.BufferAttribute(sz, 1));
+        realClusterPts = new T.Points(realClusterGeo, realClusterMat);
+        realClusterPts.name = 'MCXC Real X-Ray Galaxy Clusters (1,743)';
+        realClusterPts.frustumCulled = false;
+        realClusterPts.renderOrder = -7;
+        realClusterPts.visible = false;
+        scene.add(realClusterPts);
+        realClusterCount = n;
+      });
+    Promise.allSettled([galP, cluP]).then(([g]) => {
+      if (g.status === 'rejected') realGalLoading = false;
+    });
   }
 
   // Volumetric Milky Way (radius 1.0 = 50,000 ly; Sun at +0.53, +0.0013, 0)
@@ -1900,6 +2047,58 @@ export function createCosmicScene({ lean = false, cases = [] } = {}) {
 
   const esaContext = buildEsaContextGroup();
   overlayRoot.add(esaContext.group);
+
+  // Subtle glowing 4-point diamond beacons marking the Top 20 Cosmic Giants at their true 3D locations
+  const gCount = GIANT_WORLD_LANDMARKS.length;
+  const gPos = new Float32Array(gCount * 3);
+  const gCol = new Float32Array(gCount * 3);
+  const gMeta = new Float32Array(gCount * 2); // minD, maxD
+  GIANT_WORLD_LANDMARKS.forEach((g, i) => {
+    gPos[i * 3] = g.x; gPos[i * 3 + 1] = g.y; gPos[i * 3 + 2] = g.z;
+    gCol[i * 3] = g.col[0]; gCol[i * 3 + 1] = g.col[1]; gCol[i * 3 + 2] = g.col[2];
+    gMeta[i * 2] = g.minD; gMeta[i * 2 + 1] = g.maxD;
+  });
+  const giantGeo = new T.BufferGeometry();
+  giantGeo.setAttribute('position', new T.BufferAttribute(gPos, 3));
+  giantGeo.setAttribute('aCol', new T.BufferAttribute(gCol, 3));
+  giantGeo.setAttribute('aRange', new T.BufferAttribute(gMeta, 2));
+  const giantMat = new T.ShaderMaterial({
+    name: 'Top 20 Cosmic Giants 3D beacons',
+    transparent: true, depthWrite: false, blending: T.AdditiveBlending,
+    uniforms: { uTime: { value: 0 }, uH: { value: 720 }, uCamR: { value: 2 }, uGain: { value: 1 } },
+    vertexShader: `
+      attribute vec3 aCol; attribute vec2 aRange;
+      uniform float uTime, uH, uCamR, uGain;
+      varying vec3 vCol; varying float vA;
+      void main() {
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        float vis = smoothstep(aRange.x * 0.65, aRange.x * 1.15, uCamR) * (1.0 - smoothstep(aRange.y * 0.85, aRange.y * 1.25, uCamR));
+        if (mv.z >= -0.005 || vis * uGain <= 0.01) { vA = 0.0; gl_PointSize = 0.0; gl_Position = vec4(2.0,2.0,2.0,1.0); return; }
+        float pulse = 0.88 + 0.12 * sin(uTime * 2.2 + position.x * 7.0 + position.z * 5.0);
+        vCol = aCol; vA = vis * uGain * pulse;
+        gl_PointSize = clamp((uH * 0.022), 11.0, 20.0) * pulse;
+        gl_Position = projectionMatrix * mv;
+      }
+    `,
+    fragmentShader: `
+      varying vec3 vCol; varying float vA;
+      void main() {
+        if (vA <= 0.01) discard;
+        vec2 q = gl_PointCoord * 2.0 - 1.0;
+        float man = abs(q.x) + abs(q.y);
+        float ring = exp(-pow((man - 0.56) * 9.5, 2.0));
+        float core = exp(-dot(q, q) * 18.0);
+        float spike = exp(-abs(q.x) * 18.0) * exp(-abs(q.y) * 3.8) + exp(-abs(q.y) * 18.0) * exp(-abs(q.x) * 3.8);
+        float g = ring * 0.95 + core * 1.15 + spike * 0.35;
+        if (g < 0.03) discard;
+        gl_FragColor = vec4(mix(vCol, vec3(1.0), core * 0.65) * g * vA * 0.88, 1.0);
+      }
+    `
+  });
+  const giantPts = new T.Points(giantGeo, giantMat);
+  giantPts.frustumCulled = false;
+  giantPts.renderOrder = 15;
+  overlayRoot.add(giantPts);
 
   // Real lazy-loaded NASA/ESA/Hubble/JWST/Spitzer deep-sky nebulae at true Galactic coordinates.
   const nebulae = buildNebulaeGroup({ assetRoot: SITE.assetRoot });
@@ -2597,6 +2796,8 @@ export function createCosmicScene({ lean = false, cases = [] } = {}) {
   const _ctxOut = [];
   const _clusterPool = [];
   const _clusterOut = [];
+  const _giantPool = [];
+  const _giantOut = [];
   const _sunProj = { visible: false, x: 0, y: 0 };
 
   function syncCameraRTE(camX, camY, camZ, camera) {
@@ -2696,35 +2897,60 @@ export function createCosmicScene({ lean = false, cases = [] } = {}) {
       walkableMat.uniforms.uTime.value = time;
       swarmMat.uniforms.uH.value = dimensions.y;
       const camDistGC = Math.hypot(camX, camY, camZ);
+      giantMat.uniforms.uTime.value = time;
+      giantMat.uniforms.uH.value = dimensions.y;
+      giantMat.uniforms.uCamR.value = camDistGC;
+      giantMat.uniforms.uGain.value = (galaxyOp > 0.05 || deepFieldGain > 0.05) ? 1.0 : 0.0;
+      giantPts.visible = giantMat.uniforms.uGain.value > 0.01;
       const showDeep = deepFieldGain > 0.002;
-      // Gently attenuate the pinned-to-infinity inner DeepField once stepping way outside the CMB sphere
-      const surveyDim = realGalVisible ? 0.16 : 1.0;
+      // Auto-load real 2MRS + 6dFGS + CF4 + SDSS galaxies & 1,743 MCXC X-ray clusters once stepping past Local Group
+      if (showDeep && camDistGC > 18 && !realGalPts && !realGalLoading) ensureRealGalaxies();
+      // Survey-only mode ("Real Galaxies" toggle) removes the illustrative background web completely (0%)
+      const hasRealData = !!realGalPts;
+      const loadFade = hasRealData ? clamp((performance.now() - realGalLoadedAt) / 550, 0, 1) : 0;
+      const surveyDim = realGalVisible ? 0.0 : 1.0;
       const outsideFade = 1.0 - smooth(R_CMB + 40, R_CMB + 240, camDistGC);
-      deepField.root.visible = showDeep && outsideFade > 0.005;
-      if (deepField.root.visible) deepField.sample(dimensions.y, deepFieldGain * outsideFade * surveyDim);
+      deepField.root.visible = showDeep && outsideFade > 0.005 && surveyDim > 0.01;
+      if (deepField.root.visible) deepField.sample(dimensions.y, deepFieldGain * outsideFade * surveyDim * (1.0 - 0.35 * loadFade));
+      const rgEnv = showDeep && camDistGC > 10 ? smooth(10, 30, camDistGC) * loadFade : 0;
       if (realGalPts) {
-        const rgVis = realGalVisible && showDeep && camDistGC > 8;
+        const rgVis = rgEnv > 0.002;
         realGalPts.visible = rgVis;
         if (rgVis) {
-          realGalMat.uniforms.uGain.value = clamp(smooth(8, 28, camDistGC) * 1.0, 0, 1.0);
+          realGalMat.uniforms.uGain.value = rgEnv * (realGalVisible ? 0.96 : 0.72) * clamp(deepFieldGain + 0.15, 0, 1);
           realGalMat.uniforms.uH.value = dimensions.y;
+          realGalMat.uniforms.uSurveyMode.value = realGalVisible ? 1.0 : 0.0;
         }
       }
-      webGroup.visible = showDeep && camDistGC > 9;
+      if (realClusterPts) {
+        const rcVis = rgEnv > 0.002 && camDistGC > 20;
+        realClusterPts.visible = rcVis;
+        if (rcVis) {
+          realClusterMat.uniforms.uGain.value = rgEnv * smooth(20, 48, camDistGC) * (realGalVisible ? 0.95 : 0.78);
+          realClusterMat.uniforms.uH.value = dimensions.y;
+        }
+      }
+      webGroup.visible = showDeep && camDistGC > 9 && surveyDim > 0.01;
       if (webGroup.visible) {
-        const wg = clamp(deepFieldGain * 0.72 * smooth(10, 32, camDistGC), 0, 1.0) * surveyDim;
-        webMat.uniforms.uGain.value = wg;
+        // Tone down decorative cluster swarms once real 97k galaxies + 1,743 MCXC clusters are loaded
+        const deco = 1.0 - 0.72 * loadFade;
+        const wg = clamp(deepFieldGain * 0.62 * smooth(10, 32, camDistGC), 0, 1.0) * surveyDim * deco;
+        webMat.uniforms.uGain.value = wg * 0.75;
         webMat.uniforms.uH.value = dimensions.y;
-        clusterMat.uniforms.uGain.value = clamp(wg * 1.15, 0, 1.15);
+        clusterMat.uniforms.uGain.value = clamp(wg * 0.85, 0, 0.90);
         clusterMat.uniforms.uH.value = dimensions.y;
+      }
+      voidGroup.visible = showDeep && camDistGC > 85 && camDistGC < 520;
+      if (voidGroup.visible) {
+        voidMat.opacity = smooth(85, 140, camDistGC) * (1.0 - smooth(420, 520, camDistGC)) * (realGalVisible ? 0.34 : 0.22);
       }
       // Continuous outer cosmic web + ESA Planck 2018 CMB (starts fading in right past Local Group / Virgo so zero hollow gap opens)
       const obsVis = showDeep && camDistGC > 36;
       obsGroup.visible = obsVis;
       if (obsVis) {
         if (!cmbTex && !cmbPromise) void ensureCmbTexture();
-        const outerWebGain = clamp(smooth(36, 120, camDistGC) * (0.86 + 0.28 * smooth(360, 680, camDistGC)), 0, 1.15) * surveyDim;
-        oMat.uniforms.uGain.value = outerWebGain * 0.58;
+        const outerWebGain = clamp(smooth(36, 120, camDistGC) * (0.86 + 0.28 * smooth(360, 680, camDistGC)), 0, 1.15) * surveyDim * (1.0 - 0.45 * loadFade);
+        oMat.uniforms.uGain.value = outerWebGain * 0.46;
         oMat.uniforms.uH.value = dimensions.y;
         const cmbAlpha = clamp(smooth(210, 470, camDistGC) * (1.0 - smooth(2100, 3400, camDistGC) * 0.55), 0, 1) * (realGalVisible ? 0.78 : 1.0);
         const cmbOut = smooth(R_CMB - 65, R_CMB + 85, camDistGC);
@@ -2740,16 +2966,18 @@ export function createCosmicScene({ lean = false, cases = [] } = {}) {
       galaxyVol = galaxyVolume;
       galaxyStars = galaxyStarGain;
       galaxy.root.visible = galaxyOp > 0.005 && camDistGC < 190;
-      galaxyScale = clamp((lean ? 380 : 520) / dimensions.y, 0.38, 0.66);
+      galaxyScale = clamp((lean ? 460 : 720) / dimensions.y, 0.44, 0.86);
       // Hide distracting neighbour galaxies whenever the camera is focused on the Milky Way (unless overridden).
       const autoLgOp = smooth(2.6, 4.8, camDistGC) * clamp(galaxyOp * 1.05, 0, 1);
-      localGroup.update(localGroupOp !== null ? localGroupOp : autoLgOp);
+      localGroup.update(localGroupOp !== null ? localGroupOp : autoLgOp, camX, camY, camZ, camDistGC);
       if (nebulaeOp !== null) nebulaeOpacity = nebulaeOp;
       nebulae.update(nebulaeOpacity, camera, camX, camY, camZ);
     },
     before(time, { renderer, camera, dimensions }) {
       if (!galaxy.root.visible) return;
-      galaxy.sample(time, camera, { opacity: galaxyOpacity, volume: galaxyVol, stars: galaxyStars, quality: lean ? 0.72 : 0.85 });
+      const d = camera.position.length();
+      const q = lean ? 0.78 : (d < 6.0 ? 1.0 : 0.88);
+      galaxy.sample(time, camera, { opacity: galaxyOpacity, volume: galaxyVol, stars: galaxyStars, quality: q });
       galaxy.prepare(renderer, camera, dimensions.x, dimensions.y, galaxyScale);
     },
     projectHighlights(camera, width, height, camX, camY, camZ) {
@@ -2883,7 +3111,7 @@ export function createCosmicScene({ lean = false, cases = [] } = {}) {
         slot.lm = {
           id: `CL_${lm.id}`,
           kind: 'cluster',
-          nonClickable: true,
+          nonClickable: false,
           shortId: lm.label,
           publicId: lm.label,
           headlineMetric: lm.sub.split(' · ')[0] || '',
@@ -2893,11 +3121,62 @@ export function createCosmicScene({ lean = false, cases = [] } = {}) {
       }
       return _clusterOut;
     },
-    pickHighlight(clientX, clientY, camera, width, height, camX, camY, camZ, maxPx = 22, includeContext = false) {
-      let best = null, bestScore = maxPx;
+    projectGiantLandmarks(camera, width, height, camX, camY, camZ, { maxDomain = 'all' } = {}) {
+      _giantOut.length = 0;
+      const camDistGC = Math.hypot(camX, camY, camZ);
       const e = camera.matrixWorldInverse.elements;
       const projMat = camera.projectionMatrix;
-      const list = walkableEntries.length ? visibleWalkableEntries : (catalog?.pickableIndices || catalog?.highlightIndices || []);
+      let outIdx = 0;
+      for (let i = 0; i < GIANT_WORLD_LANDMARKS.length; i++) {
+        const g = GIANT_WORLD_LANDMARKS[i];
+        if (maxDomain === 'mw' && g.domain === 'cosmic' && camDistGC < 18) continue;
+        if (camDistGC < g.minD || camDistGC > g.maxD) continue;
+        const rx = g.x - camX, ry = g.y - camY, rz = g.z - camZ;
+        const distG = Math.hypot(rx, ry, rz);
+        if (g.domain === 'cosmic' && distG < 8) continue;
+        const vx = e[0] * rx + e[4] * ry + e[8] * rz;
+        const vy = e[1] * rx + e[5] * ry + e[9] * rz;
+        const vz = e[2] * rx + e[6] * ry + e[10] * rz;
+        if (vz >= -0.005) continue;
+        _proj.set(vx, vy, vz).applyMatrix4(projMat);
+        if (_proj.z < -1 || _proj.z > 1) continue;
+        const sx = (_proj.x * 0.5 + 0.5) * width;
+        const sy = (-_proj.y * 0.5 + 0.5) * height;
+        if (sx < -40 || sx > width + 40 || sy < -40 || sy > height + 40) continue;
+        let slot = _giantPool[outIdx];
+        if (!slot) {
+          slot = { id: '', visible: true, x: 0, y: 0, depth: 0, lm: null };
+          _giantPool[outIdx] = slot;
+        }
+        outIdx++;
+        slot.id = g.id;
+        slot.visible = true;
+        slot.x = sx;
+        slot.y = sy;
+        slot.depth = -vz;
+        slot.lm = {
+          id: g.id,
+          kind: 'giant',
+          giantId: g.giantId,
+          nonClickable: false,
+          shortId: `★ ${g.name}`,
+          publicId: g.name,
+          headlineMetric: `${g.diamLabel.replace(/\s*\(.*/, '')} · #${g.rank}`,
+          shortName: `${g.locLabel} · ${g.distLabel}`
+        };
+        _giantOut.push(slot);
+      }
+      return _giantOut;
+    },
+    getGiantLandmark(id) {
+      return GIANT_WORLD_LANDMARKS.find(g => g.id === id) || null;
+    },
+    pickHighlight(clientX, clientY, camera, width, height, camX, camY, camZ, maxPx = 22, includeContext = false) {
+      let best = null, bestScore = maxPx;
+      const camDistGC = Math.hypot(camX, camY, camZ);
+      const e = camera.matrixWorldInverse.elements;
+      const projMat = camera.projectionMatrix;
+      const list = camDistGC > 10 ? [] : (walkableEntries.length ? visibleWalkableEntries : (catalog?.pickableIndices || catalog?.highlightIndices || []));
       for (const h of list) {
         const rx = h.x - camX, ry = h.y - camY, rz = h.z - camZ;
         const vx = e[0] * rx + e[4] * ry + e[8] * rz;
@@ -2916,8 +3195,8 @@ export function createCosmicScene({ lean = false, cases = [] } = {}) {
           best = { id: h.caseObj.id, x: sx, y: sy, caseObj: h.caseObj, index: h.index };
         }
       }
-      // Our Sun (Sol) is ALWAYS clickable regardless of ESA Context toggle.
-      {
+      // Our Sun (Sol) is ALWAYS clickable inside/near the Milky Way.
+      if (camDistGC <= 10) {
         const rx = SUN_LANDMARK.x - camX, ry = SUN_LANDMARK.y - camY, rz = SUN_LANDMARK.z - camZ;
         const vx = e[0] * rx + e[4] * ry + e[8] * rz;
         const vy = e[1] * rx + e[5] * ry + e[9] * rz;
@@ -2935,7 +3214,7 @@ export function createCosmicScene({ lean = false, cases = [] } = {}) {
           }
         }
       }
-      if (includeContext) {
+      if (includeContext && camDistGC <= 18) {
         for (const lm of ESA_CONTEXT) {
           if (lm.nonClickable) continue;
           const rx = lm.x - camX, ry = lm.y - camY, rz = lm.z - camZ;
@@ -2987,14 +3266,21 @@ export function createCosmicScene({ lean = false, cases = [] } = {}) {
       _mwBeaconOut.distUnits = distUnits;
       return _mwBeaconOut;
     },
-    get realGalaxiesInfo() { return { count: realGalCount, cf4: realGalCf4, loaded: !!realGalPts }; },
+    getCosmicLandmark(id) {
+      const clean = String(id || '').replace(/^CL_/, '');
+      return COSMIC_LANDMARKS.find(l => l.id === clean) || null;
+    },
+    get realGalaxiesInfo() { return { count: realGalCount, cf4: realGalCf4, clusters: realClusterCount, loaded: !!realGalPts }; },
     preloadCmb: ensureCmbTexture,
     dispose() {
-      webGeo.dispose(); webMat.dispose();
+      webGeo.dispose(); webMat.dispose(); giantGeo.dispose(); giantMat.dispose();
       clusterGeo.dispose(); clusterMat.dispose();
+      voidRingGeo.dispose(); voidMat.dispose();
       oGeo.dispose(); oMat.dispose();
       if (realGalGeo) realGalGeo.dispose();
       realGalMat.dispose();
+      if (realClusterGeo) realClusterGeo.dispose();
+      realClusterMat.dispose();
       cmbGeo.dispose(); cmbMat.dispose();
       cmbHaloGeo.dispose(); cmbHaloMat.dispose();
       if (cmbTex) cmbTex.dispose();

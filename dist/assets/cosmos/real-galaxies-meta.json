@@ -1,15 +1,23 @@
 {
-  "total": 40682,
-  "cf4": 18000,
-  "sdssGalaxies": 14682,
+  "version": 2,
+  "total": 97319,
+  "cf4Nearby": 871,
+  "twoMrsAllSky": 43448,
+  "twoMrsElliptical": 11292,
+  "sixDfSouth": 24000,
+  "sdssGalaxies": 21000,
   "sdssQuasars": 8000,
-  "bytes": 325472,
+  "mcxcClusters": 1743,
+  "galaxyBytes": 778568,
+  "clusterBytes": 20932,
   "maxRadius": 600,
   "cosmology": "Flat Lambda-CDM (Planck 2018: H0=67.4 km/s/Mpc, Om=0.315, Ol=0.685)",
   "sources": [
-    "Cosmicflows-4 individual galaxy distances (Tully et al. 2023, ApJ 944 94, VizieR J/ApJ/944/94/table2)",
-    "SDSS DR18 spectroscopic galaxies & quasars (SpecObj, zWarning=0, SDSS-IV/V Collaboration)"
+    "Cosmicflows-4 nearby galaxy distances (Tully et al. 2023, ApJ 944 94)",
+    "2MASS Redshift Survey 2MRS all-sky galaxies (Huchra et al. 2012, ApJS 199 26, via NASA HEASARC)",
+    "6dF Galaxy Survey southern galaxies (Jones et al. 2009, MNRAS 399 683, via NASA HEASARC)",
+    "SDSS DR18 spectroscopic galaxies & quasars (zWarning=0, SDSS-IV/V Collaboration)",
+    "MCXC Meta-Catalogue of X-Ray Detected Clusters of Galaxies (Piffaretti et al. 2011, A&A 534 A109, via NASA HEASARC)"
   ],
-  "generatedAt": "2026-12-17T10:03:42.231Z",
-  "virgoCoreCount": 216
+  "generatedAt": "2026-12-18T00:05:42.402Z"
 }

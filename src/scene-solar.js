@@ -1781,11 +1781,11 @@ export async function createSolarScene({ lean = false, lens = null, load, maxAni
     load(pRoot + 'jupiter-4k.webp', true, lean ? 1024 : 4096, { globe: true, anisotropy: aniso })
       .catch(() => load('space/jupiter.webp', true, lean ? 1024 : 2048, { globe: true, anisotropy: aniso })),
     load(pRoot + 'mars-4k.webp', true, lean ? 1024 : 4096, { globe: true, anisotropy: aniso }).catch(() => null),
-    load(pRoot + 'saturn-4k.webp', true, lean ? 1024 : 2048, { globe: true, anisotropy: aniso }).catch(() => null),
-    load(pRoot + 'uranus-2k.webp', true, lean ? 512 : 1024, { globe: true, anisotropy: aniso }).catch(() => null),
-    load(pRoot + 'neptune-2k.webp', true, lean ? 512 : 1024, { globe: true, anisotropy: aniso }).catch(() => null),
-    load(pRoot + 'venus-4k.webp', true, lean ? 1024 : 2048, { globe: true, anisotropy: aniso }).catch(() => null),
-    load(pRoot + 'mercury-2k.webp', true, lean ? 1024 : 2048, { globe: true, anisotropy: aniso }).catch(() => null),
+    load(pRoot + 'saturn-4k.webp', true, lean ? 1024 : 4096, { globe: true, anisotropy: aniso }).catch(() => null),
+    load(pRoot + 'uranus-2k.webp', true, lean ? 512 : 2048, { globe: true, anisotropy: aniso }).catch(() => null),
+    load(pRoot + 'neptune-2k.webp', true, lean ? 512 : 2048, { globe: true, anisotropy: aniso }).catch(() => null),
+    load(pRoot + 'venus-4k.webp', true, lean ? 1024 : 4096, { globe: true, anisotropy: aniso }).catch(() => null),
+    load(pRoot + 'mercury-4k.webp', true, lean ? 1024 : 4096, { globe: true, anisotropy: aniso }).catch(() => null),
     load(SITE.matRoot + 'acg_granite001a-color.webp', true, 512, { tiled: true, anisotropy: Math.min(4, maxAniso) }).catch(() => null),
     load(lean ? 'space/earth-day-2k.webp' : 'space/earth-day.webp', true, lean ? 2048 : 4096, { globe: true, anisotropy: aniso })
       .catch(() => load('space/earth-day-2k.webp', true, 2048, { globe: true, anisotropy: aniso })),
@@ -1862,14 +1862,34 @@ export async function createSolarScene({ lean = false, lens = null, load, maxAni
     sun.glintMat.uniforms.uColor.value.setRGB(1.00, 0.96, 0.88);
   }
 
-  const neptune = new Giant({ map: neptuneMap, flatten: 0.983, haze: 0x5c96ff, lean });
+  // Film-grade Giant shader calibration (keeps saltkit Giant untouched while curbing its 1.74x
+  // direct blowout & bright haze so ACESFilmic preserves rich Hubble/Cassini belt saturation).
+  const gradeGiant = (g, { gain = 0.72, sat = 1.18, gamma = 1.12, hazeScale = 0.45 } = {}) => {
+    const mat = g?.shell?.material;
+    if (!mat?.fragmentShader) return g;
+    mat.uniforms.uGrade = { value: new T.Vector4(gain, sat, gamma, hazeScale) };
+    mat.fragmentShader = mat.fragmentShader
+      .replace('uniform float drift;', 'uniform float drift;\nuniform vec4 uGrade;')
+      .replace(
+        'vec3 col=texture2D(globe,vUV+vec2(drift,0.)).rgb;',
+        'vec3 col=pow(max(texture2D(globe,vUV+vec2(drift,0.)).rgb,vec3(0.)),vec3(uGrade.z));float _gl=dot(col,vec3(.2126,.7152,.0722));col=max(vec3(0.),mix(vec3(_gl),col,uGrade.y))*uGrade.x;'
+      )
+      .replace(
+        'c+=haze*light*fres*(.02+wrap*forward);',
+        'c+=haze*uGrade.w*light*fres*(.02+wrap*forward);'
+      );
+    mat.needsUpdate = true;
+    return g;
+  };
+
+  const neptune = gradeGiant(new Giant({ map: neptuneMap, flatten: 0.983, haze: 0x3b86ff, lean }), { gain: 0.80, sat: 1.14, gamma: 1.08, hazeScale: 0.48 });
   neptune.shell.material.name = 'Neptune atmosphere';
   neptune.root.position.copy(NEPTUNE_POS);
   neptune.root.scale.setScalar(NEPTUNE_SCALE);
   neptune.root.rotation.set(0.24, -0.35, -0.49);
 
   const pluto = moonMaps.pluto
-    ? new Giant({ map: moonMaps.pluto, flatten: 0.999, haze: 0x526478, lean })
+    ? gradeGiant(new Giant({ map: moonMaps.pluto, flatten: 0.999, haze: 0x425468, lean }), { gain: 0.78, sat: 1.08, gamma: 1.06, hazeScale: 0.25 })
     : makeInnerPlanetDot('Pluto', PLUTO_POS, 1.0, '#d8c4ae', _plutoLight);
   const plutoObj = pluto.root || pluto.mesh;
   plutoObj.position.copy(PLUTO_POS);
@@ -1878,7 +1898,7 @@ export async function createSolarScene({ lean = false, lens = null, load, maxAni
   plutoObj.visible = false;
   if (pluto.shell) pluto.shell.material.name = 'Pluto surface';
 
-  const uranus = new Giant({ map: uranusMap, flatten: 0.977, haze: 0x9ce2ea, lean });
+  const uranus = gradeGiant(new Giant({ map: uranusMap, flatten: 0.977, haze: 0x5cc6d4, lean }), { gain: 0.72, sat: 0.92, gamma: 1.12, hazeScale: 0.30 });
   uranus.shell.material.name = 'Uranus atmosphere';
   const uranusRings = makeUranusRings(lean);
   uranus.root.add(uranusRings.mesh);
@@ -1887,7 +1907,7 @@ export async function createSolarScene({ lean = false, lens = null, load, maxAni
   // Real 97.8-degree axial tilt (1986 Voyager 2 southern-summer solstice so all 5 imaged southern moon hemispheres face the Sun!).
   uranus.root.rotation.set(0.22, 0.30, -1.707);
 
-  const saturn = new Giant({ map: saturnMap, rings: true, flatten: 0.902, lean });
+  const saturn = gradeGiant(new Giant({ map: saturnMap, rings: true, flatten: 0.902, haze: 0xd8a85c, lean }), { gain: 0.72, sat: 0.92, gamma: 1.12, hazeScale: 0.28 });
   saturn.shell.material.name = 'Saturn atmosphere';
   if (saturn.rings) saturn.rings.material.name = 'Saturn rings';
   if (saturn.strips) saturn.strips.anisotropy = maxAniso;
@@ -1895,13 +1915,13 @@ export async function createSolarScene({ lean = false, lens = null, load, maxAni
   saturn.root.scale.setScalar(SATURN_SCALE);
   saturn.root.rotation.set(0.36, 0.24, -0.28);
 
-  const jupiter = new Giant({ map: jupiterMap, flatten: 0.935, haze: 0xffccb3, lean });
+  const jupiter = gradeGiant(new Giant({ map: jupiterMap, flatten: 0.935, haze: 0xd8966c, lean }), { gain: 0.70, sat: 1.04, gamma: 1.12, hazeScale: 0.26 });
   jupiter.shell.material.name = 'Jupiter atmosphere';
   jupiter.root.position.copy(JUPITER_POS);
   jupiter.root.scale.setScalar(JUPITER_SCALE);
   jupiter.root.rotation.set(-0.18, 2.35, 0.14);
 
-  const mars = new Giant({ map: marsMap, flatten: 0.9935, haze: 0xd98456, lean });
+  const mars = gradeGiant(new Giant({ map: marsMap, flatten: 0.9935, haze: 0xc26e42, lean }), { gain: 0.78, sat: 1.10, gamma: 1.06, hazeScale: 0.42 });
   mars.shell.material.name = 'Mars atmosphere';
   mars.root.position.copy(MARS_POS);
   mars.root.scale.setScalar(MARS_SCALE);
@@ -1911,7 +1931,7 @@ export async function createSolarScene({ lean = false, lens = null, load, maxAni
   const belt = makeAsteroidBelt(lean, rockColor);
   const distantEarth = makeDistantEarthMoon(lean, earthDayMap, earthCloudMap, moonMap, earthNightMap, earthWaterMap, moonHeightMap);
   const venus = venusMap
-    ? new Giant({ map: venusMap, flatten: 0.999, haze: 0xf4dfb4, lean })
+    ? gradeGiant(new Giant({ map: venusMap, flatten: 0.999, haze: 0xdca860, lean }), { gain: 0.68, sat: 1.18, gamma: 1.14, hazeScale: 0.36 })
     : makeInnerPlanetDot('Venus', VENUS_POS, 1.0, '#f0d8a8', _venusLight);
   const venusObj = venus.root || venus.mesh;
   venusObj.position.copy(VENUS_POS);
@@ -1919,7 +1939,7 @@ export async function createSolarScene({ lean = false, lens = null, load, maxAni
   if (venus.shell) venus.shell.material.name = 'Venus atmosphere';
 
   const mercury = mercuryMap
-    ? new Giant({ map: mercuryMap, flatten: 0.999, haze: 0x161412, lean })
+    ? gradeGiant(new Giant({ map: mercuryMap, flatten: 0.999, haze: 0x161412, lean }), { gain: 0.78, sat: 1.04, gamma: 1.08, hazeScale: 0.12 })
     : makeInnerPlanetDot('Mercury', MERCURY_POS, 1.0, '#b8b0a6', _mercuryLight);
   const mercuryObj = mercury.root || mercury.mesh;
   mercuryObj.position.copy(MERCURY_POS);
@@ -2252,19 +2272,20 @@ export async function createSolarScene({ lean = false, lens = null, load, maxAni
     // Geek spacecraft & asteroid landmarks: discoverable when nearby (or all shown when Missions toggle is on)
     for (const ms of missions.entries) {
       const dist = camera.position.distanceTo(ms.anchor.position);
-      if (!showAllMissions && dist > ms.pinDist) continue;
+      if (!showAllMissions && dist > (ms.id === 'rosetta' ? 58 : ms.pinDist)) continue;
       if (ms.center) {
         const host = hostByPos.get(ms.center);
         if (host && isOccludedBySphere(camera.position, ms.anchor.position, host.pos, host.r * 0.96)) continue;
       }
       push(ms.id, ms.name, ms.sub, 'mission', ms.anchor.position, ms.size * 0.55, ms.id);
     }
+    // Dwarf planet Ceres & dual-tail Comets 67P / Halley: always discoverable from Solar System Overview when Labels are on
     const dCeres = camera.position.distanceTo(CERES_POS);
-    if (showAllMissions || dCeres < 135) push('ceres', 'Ceres', '2.77 AU · dwarf planet', 'moon', CERES_POS, CERES_SCALE, 'ceres');
+    if (showAllMissions || dCeres < 2200) push('ceres', 'Ceres', '2.77 AU · dwarf planet', 'comet', CERES_POS, CERES_SCALE, 'ceres');
     const dComet = camera.position.distanceTo(COMET67P_POS);
-    if (showAllMissions || dComet < 190) push('comet67p', 'Comet 67P', 'Rosetta · dual tail', 'mission', COMET67P_POS, 1.4, 'comet67p');
+    if (showAllMissions || dComet < 3000) push('comet67p', 'Comet 67P', 'Rosetta · dual tail', 'comet', COMET67P_POS, 1.4, 'comet67p');
     const dHalley = camera.position.distanceTo(HALLEY_POS);
-    if (showAllMissions || dHalley < 420) push('halley', 'Comet 1P/Halley', '75-79 yr · dual tail', 'mission', HALLEY_POS, 2.4, 'halley');
+    if (showAllMissions || dHalley < 4500) push('halley', 'Comet 1P/Halley', '75-79 yr · dual tail', 'comet', HALLEY_POS, 2.4, 'halley');
     return _lblOut;
   }
 
@@ -2599,16 +2620,16 @@ export async function createSolarScene({ lean = false, lens = null, load, maxAni
       test(m.id, m.name, _wp, m.r * m.parentScale, 10);
     }
     for (const ms of missions.entries) {
-      if (camera.position.distanceTo(ms.anchor.position) > ms.pinDist) continue;
-      test(ms.id, ms.name, ms.anchor.position, ms.size * 0.65, 10);
+      if (camera.position.distanceTo(ms.anchor.position) > (ms.id === 'rosetta' ? 160 : ms.pinDist)) continue;
+      test(ms.id, ms.name, ms.anchor.position, ms.size * 0.72, 14);
     }
     if (camera.position.distanceTo(EARTH_DOT_POS) < EARTH_DOT_SCALE * 26) {
       _wp.copy(EARTH_DOT_POS).addScaledVector(MOON_DOT_OFFSET, EARTH_DOT_SCALE);
       test('moon', 'Moon', _wp, EARTH_DOT_SCALE * 0.273, 10);
     }
-    if (ceresMesh.visible && camera.position.distanceTo(CERES_POS) < 160) test('ceres', 'Ceres', CERES_POS, CERES_SCALE, 10);
-    if (comet67p.root.visible && camera.position.distanceTo(COMET67P_POS) < 220) test('comet67p', 'Comet 67P', COMET67P_POS, 1.8, 12);
-    if (halley.root.visible && camera.position.distanceTo(HALLEY_POS) < 420) test('halley', 'Comet 1P/Halley', HALLEY_POS, 3.0, 14);
+    if (ceresMesh.visible && camera.position.distanceTo(CERES_POS) < 2200) test('ceres', 'Ceres', CERES_POS, CERES_SCALE, 16);
+    if (comet67p.root.visible && camera.position.distanceTo(COMET67P_POS) < 3000) test('comet67p', 'Comet 67P', COMET67P_POS, 3.2, 18);
+    if (halley.root.visible && camera.position.distanceTo(HALLEY_POS) < 4500) test('halley', 'Comet 1P/Halley', HALLEY_POS, 4.5, 20);
     for (const b of primaryBodies) {
       test(b.stopKey, b.name, b.pos, b.r * (b.id === 'saturn' ? 1.15 : 1.0), 6);
     }

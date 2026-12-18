@@ -1,228 +1,447 @@
 // Local ESA-aligned warped Milky Way raymarcher for gaia-doku.
 // Derived from saltkit-webgl/engine/galaxy.js (shared engine copy left untouched).
-// Adds the Gaia S-shaped outer disc warp (+Y toward l=90 deg / +Z, -Y toward l=270 deg / -Z,
-// with the Sun at (0.53, 0.0013, 0) on the line of nodes), a subtle outer concentric ripple,
-// widened vertical ray bounds with warped midplane intersection, and restrained ESA-style
-// palette (obsidian void, warm ivory-white barred bulge, dark espresso-umber dust lanes,
-// muted slate-blue young star associations, and delicate rose H II emission knots).
+//
+// Calibrated against ESA Gaia DR3/DR4 Milky Way fly-through visuals and published parameters
+// (Reid+2019, Wegg+2015, Poggio+2020/2021, Skowron+2019):
+// - Scale: 1.0 unit = 50,000 ly (15.33 kpc). Sun at (+0.53, +0.0013, 0) = 26,500 ly (8.12 kpc).
+// - Triaxial central bar/bulge tilted 27.0 deg toward +l (near end in +X, +Z), half-length
+//   ~4.1 kpc (0.265 units), smooth velvety warm-ivory glow with subtle edge-on boxy/peanut
+//   profile and NO dark scar slashing through the core (dust hugs the outer bar flanks).
+// - 4 logarithmic trailing spiral arms (pitch ~13.4 deg, k = 4.20):
+//   Scutum-Centaurus (~4.5 kpc) & Perseus (~9.6 kpc) anchored to bar ends, plus
+//   Sagittarius-Carina (~6.6 kpc) & Norma-Outer (~14.0 kpc), plus Local Orion Spur through
+//   the Sun (~8.1 kpc, pitch ~11.5 deg), all feathered into flocculent spurs.
+// - Gaia S-shaped outer warp (ascending node near phi = +10 deg, +Y toward l ~ 90-100 deg / +Z,
+//   -Y toward l ~ 270-280 deg / -Z), gentle outer disc flare, and subtle Gaia Great Wave ripple.
+// - 110,000 crisp pinpoint resolved Gaia-like stars (36,000 lean) layered with a 1024x1024
+//   (512 lean) flocculent dust/OB/H-II atlas and 3D cirrus volume.
 
 import {
-  AdditiveBlending,BufferAttribute,BufferGeometry,CustomBlending,Data3DTexture,DataTexture,
-  Group,HalfFloatType,LinearFilter,LinearMipmapLinearFilter,Mesh,NoBlending,OneFactor,OneMinusSrcAlphaFactor,
-  PlaneGeometry,Points,RepeatWrapping,ShaderMaterial,Vector3,Vector4,WebGLRenderTarget
+  AdditiveBlending, BufferAttribute, BufferGeometry, CustomBlending, Data3DTexture, DataTexture,
+  Group, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, Mesh, NoBlending, OneFactor,
+  OneMinusSrcAlphaFactor, PlaneGeometry, Points, RepeatWrapping, ShaderMaterial, Vector3,
+  Vector4, WebGLRenderTarget
 } from 'three';
-import {clamp,lerp,random,smooth,TAU} from '/saltkit/engine/math.js';
+import { clamp, lerp, random, smooth, TAU } from '/saltkit/engine/math.js';
 
-const {abs,cos,floor,log,max,min,sin,sqrt}=Math;
-const sq=x=>x*x,band=x=>1/sq(1+x*x);
-const quantize=x=>Math.round(clamp(x)*255);
-const uniform=value=>({value});
-const solarX=.53,solarY=.0013;
+const { abs, atan2, cos, exp, floor, log, max, min, sin, sqrt } = Math;
+const sq = x => x * x;
+const band = x => 1 / sq(1 + x * x);
+const quantize = x => Math.round(clamp(x, 0, 1) * 255);
+const uniform = value => ({ value });
 
-// Shared analytical Gaia-style S-warp + gentle outer Great Wave ripple.
-// Must stay identical to GLSL warpHeight(vec2 xz) below.
-export function warpHeight(x,z){
-  const r=sqrt(x*x+z*z);
-  if(r<.28)return 0;
-  const t=smooth(.28,.93,r);
-  const sinPhi=z/max(r,1e-5);
-  const sWarp=.118*t*(.42+.58*t)*sinPhi;
-  const ripple=.012*sin((r-.48)*20)*smooth(.44,.92,r)*(.35+.65*abs(sinPhi));
-  return sWarp+ripple;
+const solarX = 0.53;
+const solarY = 0.0013;
+// 27.0 deg triaxial bar angle (near end in +X, +Z = Galactic Quadrant I)
+const BAR_COS = 0.8910065;
+const BAR_SIN = 0.4539905;
+const BAR_PHI = 0.4712389; // 27 deg in radians
+const BAR_R = 0.265;       // ~4.06 kpc bar half-length
+const SPIRAL_K = 4.20;     // pitch angle = atan(1/4.20) = 13.39 deg
+// Gaia DR3 warp ascending line of nodes (~10 deg from Sun-GC line toward +l)
+const WARP_NODE_COS = 0.9848078;
+const WARP_NODE_SIN = 0.1736482;
+
+// Shared analytical Gaia-style S-warp + gentle Gaia Great Wave outer corrugation.
+// Must stay identical to GLSL warpHeight(vec2 xz) below (also imported by scene-cosmic.js).
+export function warpHeight(x, z) {
+  const r = sqrt(x * x + z * z);
+  if (r < 0.36) return 0;
+  const t = smooth(0.36, 1.0, r);
+  const invR = 1 / max(r, 1e-5);
+  // sin(phi - 10 deg) where cos(phi) = x/r, sin(phi) = z/r
+  const sinPhiW = (z * WARP_NODE_COS - x * WARP_NODE_SIN) * invR;
+  // Slightly north-south asymmetric Gaia DR3 Cepheid/OB warp (~4,500 ly peak at r = 1.0 = 50 kly)
+  const asym = sinPhiW >= 0 ? 1.0 : 0.90;
+  const sWarp = 0.094 * asym * t * (0.28 + 0.72 * t) * sinPhiW;
+  // Subtle concentric Gaia Great Wave vertical ripple (outer disc, r > 0.48)
+  const ripple = 0.0082 * sin((r - 0.48) * 23.0 + sinPhiW * 0.45)
+    * smooth(0.46, 0.94, r) * (0.35 + 0.65 * abs(sinPhiW));
+  return sWarp + ripple;
 }
 
-// Projected gas survey in the galaxy's own frame. RGBA are young stars,
-// extinction, H II emission and fine local vertical undulation (the global
-// Gaia S-warp is evaluated analytically in warpHeight for exact symmetry).
-function nursery(seed,size){
-  const next=random(seed),source=new Float32Array(256*256);
-  for(let i=0;i<source.length;i++)source[i]=next()*2-1;
-  function noise(x,z){
-    const i=floor(x),j=floor(z),a=i&255,b=(i+1)&255;
-    const c=(j&255)<<8,d=((j+1)&255)<<8;
-    const u=x-i,v=z-j;
-    return lerp(lerp(source[c+a],source[c+b],u),lerp(source[d+a],source[d+b],u),v);
+// Outer disc flare multiplier (subtle 1.0 -> 1.36 so edge-on tips stay sleek and tapered like ESA Gaia).
+function flareFactor(r) {
+  return 1.0 + 0.36 * smooth(0.62, 1.0, r);
+}
+
+// Wrap angular difference into [-PI, PI].
+function wrapPi(a) {
+  let d = a % TAU;
+  if (d > Math.PI) d -= TAU;
+  else if (d < -Math.PI) d += TAU;
+  return d;
+}
+
+// Projected 2D Milky Way gas/star-formation atlas in the galaxy's own frame.
+// R = young blue-white OB associations & spiral star-cloud knots
+// G = fine lace-like dark chestnut-umber dust extinction (hugs outer bar & inner arm edges)
+// B = compact rose-magenta H II emission knots
+// A = fine local vertical midplane undulation (0.5 = 0; global S-warp is analytical)
+function nursery(seed, size) {
+  const next = random(seed);
+  const source = new Float32Array(256 * 256);
+  for (let i = 0; i < source.length; i++) source[i] = next() * 2 - 1;
+  function noise(x, z) {
+    const i = floor(x);
+    const j = floor(z);
+    const a = i & 255;
+    const b = (i + 1) & 255;
+    const c = (j & 255) << 8;
+    const d = ((j + 1) & 255) << 8;
+    const u = x - i;
+    const v = z - j;
+    return lerp(lerp(source[c + a], source[c + b], u), lerp(source[d + a], source[d + b], u), v);
   }
-  const bytes=new Uint8Array(size*size*4);
-  for(let row=0,k=0;row<size;row++){
-    const z=(row+.5)*2/size-1;
-    for(let col=0;col<size;col++,k+=4){
-      const x=(col+.5)*2/size-1,r2=x*x+z*z;
-      if(r2>=1){bytes[k+3]=128;continue;}
-      const r=sqrt(r2),rim=1-smooth(.64,.996,r);
-      const bend=noise(5*x+47,5*z+23);
-      const phase=3.68*log((r+.027)/.260)-.435+.228*bend+.17*x-.208*z+.17*noise(2.4*x+22,3.8*z+11);
-      const c=cos(phase),s=sin(phase),u=c*x-s*z,v=s*x+c*z;
-      const tide=noise(6*u,5*v+94),breaks=noise(11*x+80,11*z);
-      const whorl=noise(18*u+63,19*v-34);
-      const drift=.014*breaks+.005*whorl+.0038*noise(39*x,39*z+67);
-      const a=u+drift*2.7,b=v-drift*3.1;
-      const strand=noise(46*a,41*b),knot=noise(71*x+5*whorl,71*z+3*strand);
-      const grit=noise(139*a+strand,136*b+whorl);
-      const split=noise(29*x-12,31*z-24);
-      const wave=(u<0?-b:b)*.262+.003*split;
-      const fork=(v<0?a:-a)*.274+.017*tide+.008*breaks;
-      const spur=x-solarX+.297*z+.44*z*z+.53*drift;
-      const local=(1-smooth(.091,.278,abs(z)))*smooth(.26,.41,x);
-      const envelope=smooth(.109,.277,r)*rim;
-      const w=.042+.018*tide+.014*r;
-      const main=band((wave-.004)/w)*(.89+.41*tide+.19*bend);
-      const minor=band((fork+.009+.018*bend)/(.038+.008*r))*(.54-.34*tide+.25*breaks);
-      const orion=local*band(spur/.023);
-      const mainLane=band((wave+.018)/(.017+.006*tide));
-      const shoulder=band((wave+.037-.011*whorl)/.006);
-      const feather=.068*noise(3*x+24,4*z+8)+.026*breaks;
-      const interarm=.052+.26*band((.071-abs(wave)-feather)/.024);
-      const associations=main+minor+.53*orion+interarm;
-      const clumps=clamp(.565+.29*tide+.21*breaks+.31*whorl+.35*strand+.24*knot+.18*grit,0,1.58);
-      const blue=envelope*associations*(.068+.58*sq(clumps))*(1.14-.38*r);
-      const carbon=clamp(.66-.24*breaks+.22*tide+.43*strand-.31*split+.29*grit,0,1.42);
-      const along=.907*x+.421*z,cross=.907*z-.421*x;
-      const bar=band((cross+.67*along*(.27-abs(along))+.006*knot)/.008)*
-        smooth(.017,.062,r)*(1-smooth(.174,.29,r));
-      const ridge=mainLane+.58*shoulder+.46*band((fork+.017+.018*bend)/.014)+.57*local*band((spur+.009)/.013);
-      const dust=(.42*bar+envelope*(.056+.126*associations+.78*ridge))*(.098+sq(carbon))*1.12;
-      // Keep fine turbulent corrugation only; global S-warp comes from warpHeight().
-      const elevation=.009*bend+.006*breaks+.003*split+.0015*whorl;
-      bytes[k]=quantize(blue);
-      bytes[k+1]=quantize(dust);
-      bytes[k+2]=quantize(blue*sq(clamp((knot+.63*split+.38*grit-.82)*2.0)));
-      bytes[k+3]=quantize(.5+elevation/.064);
+
+  const bytes = new Uint8Array(size * size * 4);
+  const invHalf = 2 / size;
+  for (let row = 0, k = 0; row < size; row++) {
+    const z = (row + 0.5) * invHalf - 1;
+    for (let col = 0; col < size; col++, k += 4) {
+      const x = (col + 0.5) * invHalf - 1;
+      const r2 = x * x + z * z;
+      if (r2 >= 1) {
+        bytes[k + 3] = 128;
+        continue;
+      }
+      const r = sqrt(r2);
+      const rim = 1 - smooth(0.54, 0.992, r);
+      const phi = atan2(z, x);
+
+      // Smooth domain warp so arms undulate organically like ESA's flocculent Milky Way
+      const bend = noise(4.2 * x + 47, 4.2 * z + 23);
+      const macro = noise(2.1 * x + 19, 2.7 * z - 14);
+      const phaseShift = 0.24 * bend + 0.16 * macro + 0.11 * x - 0.13 * z;
+
+      // Rotate into co-winding spiral frame (k = 4.20 -> pitch 13.4 deg, trailing as r grows)
+      const logR = log(max(r, 0.04) / BAR_R);
+      const spiralPhi = phi - BAR_PHI + SPIRAL_K * logR + phaseShift;
+      const cw = cos(spiralPhi);
+      const sw = sin(spiralPhi);
+      const u = cw * r;
+      const v = sw * r;
+
+      // Multi-scale turbulent noise for feathery spurs, fine dust veins & granular star clouds
+      const tide = noise(5.8 * u + 12, 5.2 * v + 94);
+      const breaks = noise(10.5 * x + 80, 10.5 * z - 7);
+      const whorl = noise(18.5 * u + 63, 19.5 * v - 34);
+      const fine = noise(37.0 * x - 11, 37.0 * z + 67);
+      const drift = 0.013 * breaks + 0.0055 * whorl + 0.0034 * fine;
+      const a = u + drift * 2.5;
+      const b = v - drift * 2.8;
+      const strand = noise(52.0 * a + 5, 44.0 * b - 9);
+      const knot = noise(78.0 * x + 4.5 * whorl, 78.0 * z + 3.0 * strand);
+      const grit = noise(156.0 * a + strand, 152.0 * b + whorl);
+      const grit2 = noise(292.0 * x + 17.0, 292.0 * z - 29.0);
+      const split = noise(31.0 * x - 12, 33.0 * z - 24);
+      // Angular perturbation in radians for feathery arm edges
+      const angJitter = 0.18 * tide + 0.14 * breaks + 0.08 * whorl + 0.05 * split;
+
+      // 2 Major arms (Scutum-Centaurus at 0, Perseus at PI) - anchored cleanly to bar tips
+      const dMajor = min(abs(wrapPi(spiralPhi + angJitter)), abs(wrapPi(spiralPhi - Math.PI + angJitter)));
+      // 2 Secondary arms (Sagittarius-Carina at +PI/2, Norma-Outer at -PI/2) - slightly softer
+      const dMinor = min(abs(wrapPi(spiralPhi - Math.PI * 0.5 + angJitter * 1.12)),
+        abs(wrapPi(spiralPhi + Math.PI * 0.5 + angJitter * 1.12)));
+
+      const wMajor = 0.31 + 0.11 * tide + 0.06 * r;
+      const wMinor = 0.28 + 0.10 * breaks + 0.05 * r;
+      const majorMod = 0.78 + 0.34 * tide + 0.18 * breaks + 0.14 * whorl;
+      const minorMod = 0.56 + 0.26 * breaks - 0.18 * tide + 0.16 * whorl;
+      const major = band(dMajor / wMajor) * max(0.15, majorMod);
+      const minor = band(dMinor / wMinor) * max(0.12, minorMod);
+
+      // Feathery inter-arm spurs branching outward from the main arms (flocculent ESA look)
+      const spurPhi = spiralPhi * 2.0 + 3.6 * logR + 1.1 * tide + 0.65 * breaks;
+      const feathers = band(wrapPi(spurPhi) / 0.26) * (0.28 + 0.24 * clamp(whorl + 0.5, 0, 1))
+        * smooth(0.28, 0.55, r);
+
+      // Local / Orion Spur passing right through the Sun at (0.53, 0), pitch ~11.5 deg (dx/dz ~ -0.20)
+      const spurDist = x - solarX + 0.204 * z + 0.36 * z * z + 0.42 * drift;
+      const orionEnv = (1 - smooth(0.08, 0.28, abs(z))) * smooth(0.30, 0.44, x) * (1 - smooth(0.68, 0.80, x));
+      const orion = orionEnv * band(spurDist / 0.028) * (0.72 + 0.38 * whorl + 0.22 * strand);
+
+      // Inner pseudo-ring hugging the outer rim of the triaxial bar (smooths bar -> arm transition!)
+      const along = BAR_COS * x + BAR_SIN * z;
+      const cross = -BAR_SIN * x + BAR_COS * z;
+      const barEll = sqrt(sq(along / 0.295) + sq(cross / 0.185));
+      const innerRing = exp(-sq((barEll - 1.0) / 0.28)) * (0.38 + 0.28 * strand + 0.18 * breaks)
+        * smooth(0.14, 0.23, r);
+
+      // Clear the bright central bar/bulge interior so arms begin smoothly outside r ~ 0.16
+      const armEnv = smooth(0.145, 0.275, r) * rim;
+      // Restrained dark inter-arm haze so arms & dust veins carve strong ESA-style contrast
+      const interarm = 0.032 + 0.088 * (0.5 + 0.5 * tide) * (0.55 + 0.45 * strand);
+      const associations = major * 0.98 + minor * 0.68 + feathers * 0.62 + orion * 0.82 + innerRing * 0.56 + interarm;
+
+      // Rich high-frequency granular clumping for OB star clouds (like ESA 42k ly frame!)
+      const clumps = clamp(0.42 + 0.24 * tide + 0.22 * breaks + 0.34 * whorl + 0.40 * strand + 0.34 * knot + 0.30 * grit + 0.22 * grit2, 0, 1.72);
+      // Young OB knots strengthen softly from mid-disc outward, giving subtle slate-blue arm patches
+      const blue = armEnv * associations * (0.032 + 0.54 * sq(clumps)) * (0.76 + 0.44 * smooth(0.28, 0.72, r)) * (1.14 - 0.30 * r);
+
+      // Fine lace-like chestnut-umber dust filaments along INNER leading edges of spiral arms
+      // (shifted slightly inward in phase: spiralPhi + 0.18) - NEVER cutting through the bright core!
+      const dDustMaj = min(abs(wrapPi(spiralPhi + 0.19 + angJitter * 0.92)),
+        abs(wrapPi(spiralPhi - Math.PI + 0.19 + angJitter * 0.92)));
+      const dDustMin = min(abs(wrapPi(spiralPhi - Math.PI * 0.5 + 0.18 + angJitter)),
+        abs(wrapPi(spiralPhi + Math.PI * 0.5 + 0.18 + angJitter)));
+      const mainLane = band(dDustMaj / (0.115 + 0.035 * tide));
+      const shoulder = band((dDustMaj - 0.14 + 0.06 * whorl) / 0.052);
+      const minorLane = band(dDustMin / (0.095 + 0.03 * breaks));
+      const orionLane = orionEnv * band((spurDist + 0.012) / 0.015);
+      const featherDust = feathers * 0.62 * clamp(0.5 + 0.5 * strand - 0.25 * split, 0, 1);
+
+      // Delicate bar-rim dust lanes hugging the OUTSIDE flanks of the ivory bar (r >= 0.16, never inside core!)
+      const barRimDust = exp(-sq((barEll - 0.96) / 0.16)) * smooth(0.155, 0.235, r)
+        * (0.45 + 0.55 * clamp(0.5 + 0.5 * strand, 0, 1)) * (1.0 - 0.45 * exp(-sq(cross / 0.055)));
+
+      // Webby, filamentary (high-contrast lace) extinction multiplier - avoids flat mud slabs
+      const filament = clamp(0.56 - 0.26 * abs(strand) + 0.36 * strand - 0.20 * breaks + 0.32 * grit + 0.20 * grit2 - 0.22 * split + 0.18 * tide, 0, 1.48);
+      const ridge = mainLane * 1.05 + shoulder * 0.54 + minorLane * 0.64 + orionLane * 0.52 + featherDust;
+      const coreClear = smooth(0.125, 0.225, r);
+      const dust = coreClear * (0.42 * barRimDust + armEnv * (0.075 + 0.115 * associations + 0.96 * ridge))
+        * (0.09 + 1.18 * sq(filament)) * (1.08 - 0.16 * r);
+
+      // Compact natural H II regions embedded strictly in the densest OB/dust borders
+      const hii = blue * sq(clamp((knot + 0.62 * split + 0.44 * grit - 0.88) * 2.1, 0, 1)) * smooth(0.24, 0.40, r);
+
+      // Fine local turbulent vertical undulation (global S-warp is in warpHeight)
+      const elevation = 0.0065 * bend + 0.0045 * breaks + 0.0025 * split + 0.0014 * whorl;
+
+      bytes[k] = quantize(blue);
+      bytes[k + 1] = quantize(dust);
+      bytes[k + 2] = quantize(hii);
+      bytes[k + 3] = quantize(0.5 + elevation / 0.056);
     }
   }
-  // Compact, delicate H II emission knots along dense spiral arms (ESA reference restraint).
-  const complexes=random(seed^0xb13612);
-  for(let n=0;n<380;n++){
-    let i,j,placed=false;
-    for(let attempt=0;attempt<96;attempt++){
-      i=floor(complexes()*size);j=floor(complexes()*size);
-      if(bytes[(j*size+i)*4]>44+138*complexes()){placed=true;break;}
+
+  // Jewel-like compact H II star-forming knots (e.g. Orion, Carina, Lagoon, W49, W51)
+  // Restrained size & intensity matching ESA's delicate rose pinpoints.
+  const complexes = random(seed ^ 0xb13612);
+  const nComplex = size >= 1024 ? 520 : 280;
+  for (let n = 0; n < nComplex; n++) {
+    let i = 0;
+    let j = 0;
+    let placed = false;
+    for (let attempt = 0; attempt < 96; attempt++) {
+      i = floor(complexes() * size);
+      j = floor(complexes() * size);
+      if (bytes[(j * size + i) * 4] > 42 + 132 * complexes()) {
+        placed = true;
+        break;
+      }
     }
-    if(!placed)continue;
-    const scale=size*(.00060+.0021*complexes()**3),power=.09+.34*complexes();
-    for(let s=0;s<5;s++){
-      const radius=scale*(s?.30+.56*complexes():1);
-      const cx=i+(s?scale*(complexes()-.5)*3.6:0),cz=j+(s?scale*(complexes()-.5)*3.6:0);
-      const strength=power*(s?.26+.28*complexes():1);
-      for(let y=max(0,floor(cz-3*radius));y<=min(size-1,cz+3*radius);y++){
-        for(let x=max(0,floor(cx-3*radius));x<=min(size-1,cx+3*radius);x++){
-          const k=(y*size+x)*4,d=(sq(cx-x)+sq(cz-y))/sq(radius);
-          const glow=strength*(.11+bytes[k]/192)/sq(1+d);
-          bytes[k+2]=min(255,bytes[k+2]+Math.round(255*glow));
+    if (!placed) continue;
+    const scale = size * (0.00048 + 0.00175 * complexes() ** 3);
+    const power = 0.08 + 0.30 * complexes();
+    for (let s = 0; s < 5; s++) {
+      const radius = scale * (s ? 0.28 + 0.52 * complexes() : 1);
+      const cx = i + (s ? scale * (complexes() - 0.5) * 3.4 : 0);
+      const cz = j + (s ? scale * (complexes() - 0.5) * 3.4 : 0);
+      const strength = power * (s ? 0.24 + 0.26 * complexes() : 1);
+      const y0 = max(0, floor(cz - 3 * radius));
+      const y1 = min(size - 1, cz + 3 * radius);
+      const x0 = max(0, floor(cx - 3 * radius));
+      const x1 = min(size - 1, cx + 3 * radius);
+      const invR2 = 1 / max(0.09, sq(radius));
+      for (let y = y0; y <= y1; y++) {
+        const dy2 = sq(cz - y);
+        for (let x = x0; x <= x1; x++) {
+          const idx = (y * size + x) * 4;
+          const d = (sq(cx - x) + dy2) * invR2;
+          const glow = strength * (0.10 + bytes[idx] / 196) / sq(1 + d);
+          bytes[idx + 2] = min(255, bytes[idx + 2] + Math.round(255 * glow));
         }
       }
     }
   }
-  const texture=new DataTexture(bytes,size,size);
-  texture.name='Milky Way / warped stellar associations and dust lanes';
-  texture.minFilter=LinearMipmapLinearFilter;texture.magFilter=LinearFilter;
-  texture.generateMipmaps=true;texture.needsUpdate=true;
+
+  const texture = new DataTexture(bytes, size, size);
+  texture.name = 'Milky Way / warped stellar associations and dust lanes';
+  texture.minFilter = LinearMipmapLinearFilter;
+  texture.magFilter = LinearFilter;
+  texture.generateMipmaps = true;
+  texture.needsUpdate = true;
   return texture;
 }
 
-function cirrus(seed,lean){
-  const size=64,next=random(seed^0x966f15),n=size*size*size;
-  const samples=new Float32Array(n),field=new Float32Array(n),bytes=new Uint8Array(4*n);
-  for(let i=0;i<n;i++)samples[i]=next()*2-1;
-  for(let m=4,weight=.64;m<=size;m*=2,weight*=.61){
-    const mask=m-1,ratio=m/size;
-    for(let k=0,i=0;k<size;k++){
-      const z=k*ratio,iz=z|0,fz=smooth(0,1,z-iz),z0=iz*m*m,z1=((iz+1)&mask)*m*m;
-      for(let j=0;j<size;j++){
-        const y=j*ratio,iy=y|0,fy=smooth(0,1,y-iy),y0=iy*m,y1=((iy+1)&mask)*m;
-        const a=z0+y0,b=z0+y1,c=z1+y0,d=z1+y1;
-        for(let l=0;l<size;l++,i++){
-          const x=l*ratio,p=x|0,q=(p+1)&mask,fx=smooth(0,1,x-p);
-          const near=lerp(lerp(samples[a+p],samples[a+q],fx),lerp(samples[b+p],samples[b+q],fx),fy);
-          const far=lerp(lerp(samples[c+p],samples[c+q],fx),lerp(samples[d+p],samples[d+q],fx),fy);
-          field[i]+=lerp(near,far,fz)*weight;
+function cirrus(seed, lean) {
+  const size = 64;
+  const next = random(seed ^ 0x966f15);
+  const n = size * size * size;
+  const samples = new Float32Array(n);
+  const field = new Float32Array(n);
+  const bytes = new Uint8Array(4 * n);
+  for (let i = 0; i < n; i++) samples[i] = next() * 2 - 1;
+  for (let m = 4, weight = 0.64; m <= size; m *= 2, weight *= 0.62) {
+    const mask = m - 1;
+    const ratio = m / size;
+    for (let k = 0, i = 0; k < size; k++) {
+      const z = k * ratio, iz = z | 0, fz = smooth(0, 1, z - iz), z0 = iz * m * m, z1 = ((iz + 1) & mask) * m * m;
+      for (let j = 0; j < size; j++) {
+        const y = j * ratio, iy = y | 0, fy = smooth(0, 1, y - iy), y0 = iy * m, y1 = ((iy + 1) & mask) * m;
+        const a = z0 + y0, b = z0 + y1, c = z1 + y0, d = z1 + y1;
+        for (let l = 0; l < size; l++, i++) {
+          const x = l * ratio, p = x | 0, q = (p + 1) & mask, fx = smooth(0, 1, x - p);
+          const near = lerp(lerp(samples[a + p], samples[a + q], fx), lerp(samples[b + p], samples[b + q], fx), fy);
+          const far = lerp(lerp(samples[c + p], samples[c + q], fx), lerp(samples[d + p], samples[d + q], fx), fy);
+          field[i] += lerp(near, far, fz) * weight;
         }
       }
     }
   }
-  for(let i=0;i<n;i++){
-    const a=field[i],b=field[(i+(n>>1)+31*size+17)%n],c=field[(i+11*size*size+9*size+27)%n];
-    bytes[4*i]=quantize(.12+.72*band((a+.13*b)/.232)+.25*c);
-    bytes[4*i+1]=quantize(.5+.81*b+.22*a);
-    bytes[4*i+2]=quantize(.5+.73*c);
-    bytes[4*i+3]=quantize(.5+.8*a+.22*b);
+  for (let i = 0; i < n; i++) {
+    const a = field[i];
+    const b = field[(i + (n >> 1) + 31 * size + 17) % n];
+    const c = field[(i + 11 * size * size + 9 * size + 27) % n];
+    bytes[4 * i] = quantize(0.14 + 0.72 * band((a + 0.13 * b) / 0.225) + 0.24 * c);
+    bytes[4 * i + 1] = quantize(0.5 + 0.82 * b + 0.22 * a);
+    bytes[4 * i + 2] = quantize(0.5 + 0.74 * c);
+    bytes[4 * i + 3] = quantize(0.5 + 0.80 * a + 0.22 * b);
   }
-  const length=lean?size/2:size;
-  const pixels=lean?new Uint8Array(4*length**3):bytes;
-  if(lean){
-    const row=4*size,plane=row*size;
-    for(let z=0,j=0;z<size;z+=2)for(let y=0;y<size;y+=2)for(let x=0;x<size;x+=2){
-      let i=z*plane+y*row+x*4;
-      for(let k=0;k<4;k++,i++){
-        const a=i+row,b=i+plane,c=a+plane;
-        pixels[j++]=(bytes[i]+bytes[i+4]+bytes[a]+bytes[a+4]+bytes[b]+bytes[b+4]+bytes[c]+bytes[c+4]+4)>>3;
+  const length = lean ? size / 2 : size;
+  const pixels = lean ? new Uint8Array(4 * length ** 3) : bytes;
+  if (lean) {
+    const row = 4 * size;
+    const plane = row * size;
+    for (let z = 0, j = 0; z < size; z += 2) {
+      for (let y = 0; y < size; y += 2) {
+        for (let x = 0; x < size; x += 2) {
+          let i = z * plane + y * row + x * 4;
+          for (let k = 0; k < 4; k++, i++) {
+            const a = i + row, b = i + plane, c = a + plane;
+            pixels[j++] = (bytes[i] + bytes[i + 4] + bytes[a] + bytes[a + 4] + bytes[b] + bytes[b + 4] + bytes[c] + bytes[c + 4] + 4) >> 3;
+          }
+        }
       }
     }
   }
-  const texture=new Data3DTexture(pixels,length,length,length);
-  texture.name='Milky Way / three-dimensional cirrus';
-  texture.minFilter=texture.magFilter=LinearFilter;
-  texture.wrapS=texture.wrapT=texture.wrapR=RepeatWrapping;
-  texture.needsUpdate=true;
+  const texture = new Data3DTexture(pixels, length, length, length);
+  texture.name = 'Milky Way / three-dimensional cirrus';
+  texture.minFilter = texture.magFilter = LinearFilter;
+  texture.wrapS = texture.wrapT = texture.wrapR = RepeatWrapping;
+  texture.needsUpdate = true;
   return texture;
 }
 
-function population(seed,lean,survey){
-  const next=random(seed^0xc9482c),global=lean?23400:58500,local=lean?900:2300;
-  const layers=5,count=global+layers*local;
-  const positions=new Float32Array(3*count),properties=new Uint8Array(4*count);
-  const {data,width}=survey.image;
-  const bell=()=>next()+next()+next()+next()-2;
-  for(let i=0;i<count;i++){
-    const nearby=i>=global,layer=nearby?1+floor((i-global)/local):0;
-    let x,y,z,young=false;
-    if(nearby){
-      const size=.105*.225**(layer-1);
-      x=solarX+size*bell();z=size*bell();
-      y=warpHeight(x,z)+solarY+min(.022,size)*bell();
-      young=next()<.18;
-    }else{
-      young=next()<.51;
-      if(young){
-        let j;
-        for(let a=0;a<15;a++){
-          x=2*next()-1;z=2*next()-1;
-          j=(floor((x+1)*width*.5)+width*floor((z+1)*width*.5))*4;
-          if(data[j]>.2+next()*94)break;
+// High-density pinpoint Gaia-like star population (155k global + 14k nested local on desktop).
+// Delivers ESA's velvety granular spiral star clouds without fuzzy/confetti blobs.
+function population(seed, lean, survey) {
+  const next = random(seed ^ 0xc9482c);
+  const global = lean ? 42000 : 155000;
+  const local = lean ? 1000 : 2800;
+  const layers = 5;
+  const count = global + layers * local;
+  const positions = new Float32Array(3 * count);
+  const properties = new Uint8Array(4 * count);
+  const { data, width } = survey.image;
+  const bell = () => next() + next() + next() + next() - 2;
+
+  for (let i = 0; i < count; i++) {
+    const nearby = i >= global;
+    const layer = nearby ? 1 + floor((i - global) / local) : 0;
+    let x = 0, y = 0, z = 0;
+    let heat = 0.5;
+    let mag = next() ** 4.2;
+
+    if (nearby) {
+      const size = 0.105 * 0.225 ** (layer - 1);
+      x = solarX + size * bell();
+      z = size * bell();
+      y = warpHeight(x, z) + solarY + min(0.020, size) * bell();
+      heat = next() < 0.20 ? 0.06 + 0.42 * next() : 0.24 + 0.72 * next();
+    } else {
+      const u = i / global;
+      if (u < 0.46) {
+        // Spiral-arm young OB & warm-white star clouds sampled directly from the 1024x1024 atlas
+        let j = 0;
+        let hit = false;
+        for (let a = 0; a < 18; a++) {
+          x = 2 * next() - 1;
+          z = 2 * next() - 1;
+          if (x * x + z * z >= 0.99) continue;
+          const ix = clamp(floor((x + 1) * width * 0.5), 0, width - 1);
+          const iz = clamp(floor((z + 1) * width * 0.5), 0, width - 1);
+          j = (ix + width * iz) * 4;
+          if (data[j] > 1.5 + next() * 86) { hit = true; break; }
         }
-        if(x*x+z*z>=1||!data[j]){x*=.43;z*=.43;young=false;}
-        y=warpHeight(x,z)+(data[j+3]/255-.5)*.064+.015*bell();
-      }else{
-        const theta=TAU*next(),r=.983*sqrt(next())*(.42+.58*next());
-        x=r*cos(theta);z=r*sin(theta);
-        const isHalo=next()<.14;
-        y=(isHalo?0:warpHeight(x,z)*.88)+bell()*(isHalo?.089:.030);
+        if (!hit) {
+          const th = TAU * next();
+          const rr = 0.20 + 0.68 * sqrt(next());
+          x = rr * cos(th);
+          z = rr * sin(th);
+          j = 0;
+        }
+        const r = sqrt(x * x + z * z);
+        const und = j ? (data[j + 3] / 255 - 0.5) * 0.056 : 0;
+        y = warpHeight(x, z) + und + 0.0085 * flareFactor(r) * bell();
+        // Mix of crisp pale-blue OB stars & bright ivory-white A/F stars (restrained ESA hue)
+        heat = next() < 0.48 ? 0.04 + 0.34 * next() : 0.34 + 0.40 * next();
+        mag = next() ** 3.8 * (0.65 + 0.45 * (j ? data[j] / 255 : 0.3));
+      } else if (u < 0.59) {
+        // Triaxial central bar & boxy/peanut bulge granular stars (27 deg)
+        const along = bell() * 0.145;
+        const cross = bell() * (0.062 + 0.025 * exp(-sq(along / 0.08)));
+        const peanut = 1.0 + 0.24 * exp(-sq((abs(along) - 0.075) / 0.045));
+        x = BAR_COS * along - BAR_SIN * cross;
+        z = BAR_SIN * along + BAR_COS * cross;
+        y = bell() * 0.028 * peanut;
+        heat = 0.46 + 0.42 * next();
+        mag = next() ** 4.8 * 0.62;
+      } else if (u < 0.91) {
+        // Continuous exponential warm-ivory thin/old stellar disc (reaches full 50 kly perimeter)
+        const th = TAU * next();
+        // Smooth exponential-like radial distribution tapering gently to r = 1.01
+        const rr = min(1.01, -0.34 * log(max(1e-4, 1 - 0.948 * next())) + 0.06 * next());
+        x = rr * cos(th);
+        z = rr * sin(th);
+        y = warpHeight(x, z) + bell() * 0.0155 * flareFactor(rr);
+        heat = 0.38 + 0.56 * next();
+        mag = next() ** 4.5 * 0.78;
+      } else {
+        // Thick disc & subtle inner stellar halo (gives authentic vertical depth edge-on)
+        const th = TAU * next();
+        const isHalo = next() < 0.42;
+        const rr = isHalo
+          ? min(1.08, 0.06 + 0.92 * next() ** 1.35)
+          : min(1.02, 0.10 + 0.90 * sqrt(next()) * (0.45 + 0.55 * next()));
+        x = rr * cos(th);
+        z = rr * sin(th);
+        y = (isHalo ? 0 : warpHeight(x, z) * 0.78) + bell() * (isHalo ? 0.078 : 0.036);
+        heat = 0.48 + 0.48 * next();
+        mag = next() ** 5.0 * 0.58;
       }
     }
-    const p=i*3,a=i*4;
-    positions[p]=x;positions[p+1]=y;positions[p+2]=z;
-    properties[a]=quantize(next()**4);
-    properties[a+1]=quantize(young?.04+.54*next():.18+.82*next());
-    properties[a+2]=layer;properties[a+3]=floor(256*next());
+
+    const p = i * 3;
+    const a = i * 4;
+    positions[p] = x;
+    positions[p + 1] = y;
+    positions[p + 2] = z;
+    properties[a] = quantize(mag);
+    properties[a + 1] = quantize(heat);
+    properties[a + 2] = layer;
+    properties[a + 3] = floor(256 * next());
   }
-  const geometry=new BufferGeometry();
-  geometry.setAttribute('position',new BufferAttribute(positions,3));
-  geometry.setAttribute('stellar',new BufferAttribute(properties,4));
+
+  const geometry = new BufferGeometry();
+  geometry.setAttribute('position', new BufferAttribute(positions, 3));
+  geometry.setAttribute('stellar', new BufferAttribute(properties, 4));
   return geometry;
 }
 
-const farDepth=`
+const farDepth = `
   #ifdef USE_REVERSED_DEPTH_BUFFER
     gl_Position.z=0.;
   #else
     gl_Position.z=gl_Position.w;
   #endif
 `;
-const output=`
+const output = `
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 `;
-const volumeVertex=`
+const volumeVertex = `
 varying vec3 vSight;
 void main(){
   vec2 slope=(position.xy+projectionMatrix[2].xy)/vec2(projectionMatrix[0][0],projectionMatrix[1][1]);
@@ -231,30 +450,34 @@ void main(){
   ${farDepth}
 }`;
 
-const medium=`
+const medium = `
 uniform sampler2D uLanes;
 uniform highp sampler3D uCloud;
 uniform vec3 uEye;
 uniform float uAtlas,uNear,uInside;
 const vec3 sunLocation=vec3(.53,.0013,0.);
-// Slightly warmer russet-umber dust reddening to match ESA Gaia edge-on dust lanes.
-const vec3 reddening=vec3(1.,1.54,2.30);
+// Warm russet-espresso-umber dust reddening matching ESA Gaia face-on & edge-on lanes.
+const vec3 reddening=vec3(1.,1.48,2.24);
 float sq(float x){return x*x;}
 float peak(float y){return 1./sq(1.+y*y);}
 float warpHeight(vec2 xz){
   float r=length(xz);
-  if(r<.28)return 0.;
-  float t=smoothstep(.28,.93,r);
-  float sinPhi=xz.y/max(r,.00001);
-  float sWarp=.118*t*(.42+.58*t)*sinPhi;
-  float ripple=.012*sin((r-.48)*20.)*smoothstep(.44,.92,r)*(.35+.65*abs(sinPhi));
+  if(r<.36)return 0.;
+  float t=smoothstep(.36,1.,r);
+  float sinPhiW=(xz.y*.9848078-xz.x*.1736482)/max(r,.00001);
+  float asym=sinPhiW>=0.?1.:.90;
+  float sWarp=.094*asym*t*(.28+.72*t)*sinPhiW;
+  float ripple=.0082*sin((r-.48)*23.+sinPhiW*.45)*smoothstep(.46,.94,r)*(.35+.65*abs(sinPhiW));
   return sWarp+ripple;
 }
+float flareAt(float r){
+  return 1.+.36*smoothstep(.62,1.,r);
+}
 float heightAt(vec2 xz,vec4 layer,vec4 cloud){
-  return warpHeight(xz)+.064*(layer.w-.5)+.009*(cloud.z-.5);
+  return warpHeight(xz)+.056*(layer.w-.5)+.007*(cloud.z-.5);
 }
 vec3 drift(vec3 p){
-  return vec3(1.87*p.x-1.09*p.z,1.31*p.x+2.06*p.z,5.51*p.y);
+  return vec3(2.15*p.x-1.22*p.z,1.48*p.x+2.30*p.z,6.10*p.y);
 }
 vec4 wisps(vec3 p,vec4 cloud){
   vec3 folded=vec3(39.*(p.x-p.z),56.*p.y-5.2*(p.x+p.z),7.*p.z+3.*p.x);
@@ -266,16 +489,17 @@ float folds(vec3 p,vec4 cloud,vec4 small){
   float slope=v.y-.002-.011*(cloud.b-.5)-.086*v.z-.003*(small.a-.5);
   return shell*peak(slope*147.);
 }
-float density(vec3 p,float y,vec4 slab,vec4 clouds,vec4 small,float wall){
-  float fine=(small.r-.32)*1.3;
+float density(vec3 p,float y,float invFlare,vec4 slab,vec4 clouds,vec4 small,float wall){
+  float fine=(small.r-.32)*1.25;
   float local=smoothstep(.000012,.00021,dot(p-sunLocation,p-sunLocation));
-  float fluff=.20+1.66*clouds.r+.39*clouds.a+fine;
-  float tendrils=1220.*wall*sq(max(0.,small.r+.32*clouds.r+.46*small.g-.72));
-  return (278.*slab.g*peak(y*104.)*sq(max(.04,fluff))+tendrils)*local;
+  float fluff=.18+1.62*clouds.r+.36*clouds.a+fine;
+  float tendrils=1120.*wall*sq(max(0.,small.r+.32*clouds.r+.46*small.g-.72));
+  // Razor-thin flared dust layer (~90-120 pc HWHM in inner disc -> crisp edge-on equatorial lane!)
+  return (305.*slab.g*peak(y*142.*invFlare)*sq(max(.04,fluff))+tendrils)*local;
 }
 `;
 
-const volumeFragment=medium+`
+const volumeFragment = medium + `
 varying vec3 vSight;
 uniform float uVolume,uQuality;
 uniform vec2 uBudget;
@@ -288,17 +512,27 @@ float glow(vec3 ro,vec3 rd,vec3 widths){
   vec3 h=o+n*t;
   return exp2(-dot(h,h))*(m/widths.y)*smoothstep(-2.,2.,t);
 }
+// Silky velvety ESA Gaia triaxial bar (27.0 deg) with subtle edge-on boxy/peanut X-bulge.
 vec3 heart(vec3 o,vec3 d){
-  mat2 bar=mat2(.907,-.421,.421,.907);
-  o.xz=bar*o.xz;d.xz=bar*d.xz;
-  float veil=glow(o,d,vec3(.275,.118,.205));
-  float bridge=glow(o,d,vec3(.252,.034,.058));
-  float bulge=glow(o,d,vec3(.104,.074,.092));
-  float starburst=glow(o,d,vec3(.032,.024,.030));
+  mat2 bar=mat2(.8910065,-.4539905,.4539905,.8910065);
+  o.xz=bar*o.xz;
+  d.xz=bar*d.xz;
+  float veil=glow(o,d,vec3(.340,.084,.245));
+  float oval=glow(o,d,vec3(.256,.035,.094));
+  float bridge=glow(o,d,vec3(.226,.024,.056));
+  // Twin slightly offset peanut-bulge lobes along bar major axis (Gaia DR3 X-bulge)
+  float peanutL=glow(o-vec3(.068,0.,0.),d,vec3(.072,.050,.060));
+  float peanutR=glow(o+vec3(.068,0.,0.),d,vec3(.072,.050,.060));
+  float bulge=glow(o,d,vec3(.098,.052,.080));
+  float starburst=glow(o,d,vec3(.032,.020,.028));
   float centre=glow(o,d,vec3(.008,.006,.008));
-  // Creamy warm ivory-white barred bulge (restrained to match ESA Gaia reference, never blown-out white).
-  return vec3(.042,.038,.036)*veil+vec3(.41,.30,.20)*bridge+
-    vec3(.58,.47,.36)*bulge+vec3(1.32,1.12,.88)*starburst+vec3(2.85,2.70,2.42)*centre;
+  return vec3(.026,.023,.021)*veil
+    +vec3(.135,.114,.095)*oval
+    +vec3(.185,.150,.118)*bridge
+    +vec3(.088,.072,.058)*(peanutL+peanutR)
+    +vec3(.265,.226,.184)*bulge
+    +vec3(.62,.55,.46)*starburst
+    +vec3(1.32,1.25,1.14)*centre;
 }
 
 float concentrate(float u,float mid,float nearWeight){
@@ -307,7 +541,7 @@ float concentrate(float u,float mid,float nearWeight){
   if(nearWeight>=1.)return closeUp;
   float offset=u-mid;
   float relative=offset/max(.0001,offset<0.?mid:1.-mid);
-  float settled=mid+offset*(.285+.715*relative*relative);
+  float settled=mid+offset*(.265+.735*relative*relative);
   return mix(settled,closeUp,nearWeight);
 }
 void main(){
@@ -316,8 +550,8 @@ void main(){
   float impact=dot(o,o)-sq(max(0.,centre));
   vec3 nucleus=impact<1.?heart(o,d):vec3(0.);
   float dy=abs(d.y)<.00001?.00001:d.y;
-  // Widened vertical slab to enclose the full S-warp + local undulation + disc thickness.
-  vec2 bounds=(vec2(-.24,.24)-o.y)/dy;
+  // Tight vertical bounds enclosing the full +-0.094 S-warp + outer flare + thick disc.
+  vec2 bounds=(vec2(-.21,.21)-o.y)/dy;
   float a=max(.0000001,dot(d.xz,d.xz)),b=dot(o.xz,d.xz),c=dot(o.xz,o.xz)-1.;
   float discriminant=b*b-a*c;
   float chord=sqrt(max(0.,discriminant));
@@ -326,9 +560,11 @@ void main(){
   float span=end-start;
   vec3 light=vec3(0.),through=vec3(1.);
   float veil=0.;
+  float grazing=1.-smoothstep(.04,.30,abs(d.y));
   if(discriminant>0.&&span>.000001){
     float tMid=-o.y/dy;
-    if(abs(d.y)>.14){
+    if(abs(d.y)>.12){
+      tMid=(warpHeight(o.xz+d.xz*clamp(tMid,start,end))-o.y)/dy;
       tMid=(warpHeight(o.xz+d.xz*clamp(tMid,start,end))-o.y)/dy;
       tMid=(warpHeight(o.xz+d.xz*clamp(tMid,start,end))-o.y)/dy;
     }else{
@@ -336,23 +572,26 @@ void main(){
     }
     float mid=clamp((tMid-start)/span,0.,1.);
     float focus=uNear*(1.-smoothstep(.0,.12,start));
-    float grazing=1.-smoothstep(.06,.26,abs(d.y));
     float extent=mix(span,2.1,focus);
-    float steps=clamp(uQuality*mix(uBudget.x,uBudget.y,smoothstep(.12,1.,extent)),8.,52.);
+    // Boost step count along grazing edge-on sightlines so the thin warped dust lane never aliases.
+    float baseSteps=mix(uBudget.x,uBudget.y,smoothstep(.10,.95,extent));
+    float steps=clamp(uQuality*(baseSteps+grazing*(14.*(1.-focus))),10.,52.);
     float inv=1./steps;
     float projectedWidth=sqrt(a)*uAtlas;
     bool resolvedGas=length(uEye-sunLocation)<.383;
     float noise=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.005837))));
-    float jitter=.5+(.43-.29*focus)*(noise-.5);
+    float jitter=.5+(.40-.28*focus)*(noise-.5);
     float t=start;
     for(int i=0;i<52;i++){
       float u=min(1.,float(i+1)*inv);
-      float su=mix(concentrate(u,mid,focus),u,grazing*(1.-focus)*.76);
+      float su=mix(concentrate(u,mid,focus),u,grazing*(1.-focus)*.68);
       float nextT=min(end,start+extent*su);
       float ds=max(0.,nextT-t),at=t+ds*jitter;
       vec3 p=o+d*at;
       float radius2=dot(p.xz,p.xz);
-      float lod=clamp(log2(max(1.,ds*projectedWidth*.49)),0.,4.75);
+      float radius=sqrt(radius2);
+      float invFlare=1./flareAt(radius);
+      float lod=clamp(log2(max(1.,ds*projectedWidth*.44)),0.,4.2);
       vec4 lane=textureLod(uLanes,p.xz*.5+.5,lod);
       vec3 uvw=drift(p);
       vec4 cloud=textureLod(uCloud,uvw,0.);
@@ -368,23 +607,30 @@ void main(){
         vec3 nebula=(local-vec3(.019,.004,.032))*vec3(104.,147.,92.);
         vec3 cluster=(local-vec3(.035,.001,.012))*vec3(94.,133.,83.);
         float excitation=sq(max(.02,small.a+small.y*.65+cloud.g*.41-.67));
-        nearby=(vec3(210.,52.,82.)*exp2(-dot(nebula,nebula))+
-            vec3(56.,98.,178.)*exp2(-dot(cluster,cluster)))*excitation*wall;
+        nearby=(vec3(195.,48.,76.)*exp2(-dot(nebula,nebula))+
+            vec3(54.,92.,168.)*exp2(-dot(cluster,cluster)))*excitation*wall;
       }
       float y=p.y-heightAt(p.xz,lane,cloud);
-      float thin=peak(y*104.),thick=peak(y*30.);
-      float mass=(1.-radius2*radius2)/sq(1.+2.35*radius2);
-      float textureWeight=.32+.91*cloud.g+.36*cloud.a;
-      // ESA Gaia restrained dusty taupe-ivory disc & pale silvery-slate blue young associations,
-      // extending softly all the way to the true 50 kly (r = 1.0) perimeter ring.
-      vec3 old=mass*(vec3(2.30,1.94,1.66)*thick+vec3(1.96,1.82,1.70)*thin)*textureWeight;
-      vec3 young=vec3(8.6,10.4,15.6)*lane.r*thin*(.045+1.45*sq(textureWeight));
-      vec3 emission=vec3(62.,12.,26.)*lane.b*peak(y*176.)*(.05+1.8*sq(cloud.g));
-      float tau=density(p,y,lane,cloud,small,wall)*ds;
-      float resolved=.095+.905*smoothstep(.009,.17,at);
+      // Sleek thin luminous disc (~250 pc HWHM) & soft thick disc (~750 pc HWHM), gently tapered outward
+      float thin=peak(y*126.*invFlare);
+      float thick=peak(y*42.*mix(1.,invFlare,.45));
+      // Steep authentic exponential falloff with irregular arm-modulated outer edge (no hard circle!)
+      float rimFade=1.-smoothstep(.46+.18*lane.r,.92+.08*lane.r,radius);
+      float mass=exp(-radius*3.45)*rimFade;
+      // Warm sandy-ivory backbone boost along spiral arms against deep dark inter-arm lanes
+      float armWarm=1.+1.95*sqrt(max(0.,lane.r))*smoothstep(.15,.36,radius);
+      float textureWeight=.38+.82*cloud.g+.36*cloud.a;
+      float edgeLift=1.+.82*grazing*(.38+.62*smoothstep(.18,.78,radius));
+      vec3 old=mass*armWarm*(vec3(2.25,1.94,1.66)*thick+vec3(2.48,2.28,2.08)*thin)*textureWeight*edgeLift;
+      // Pale slate-blue / periwinkle young OB star-cloud patches (stronger in mid/outer arms like ESA 42k ly)
+      vec3 young=vec3(7.4,9.6,16.2)*lane.r*thin*(.06+1.42*sq(textureWeight))*(.74+.52*smoothstep(.28,.76,radius));
+      // Jewel-like rose-magenta H II knots
+      vec3 emission=vec3(72.,15.,31.)*lane.b*peak(y*185.*invFlare)*(.08+1.8*sq(cloud.g));
+      float tau=density(p,y,invFlare,lane,cloud,small,wall)*ds;
+      float resolved=.11+.89*smoothstep(.009,.17,at);
       vec3 halfPath=exp2(-.5*tau*reddening);
-      // Trim relative to the warped midplane y so the curved outer rim is never sliced flat.
-      float trim=1.-smoothstep(.054,.078,abs(y));
+      // Trim relative to the warped & flared midplane so the outer rim never clips flat
+      float trim=1.-smoothstep(.062,.105,abs(y)*mix(1.,invFlare,.5));
       light+=through*halfPath*((old+young)*resolved+emission+nearby)*(trim*ds);
       through*=halfPath*halfPath;
       veil+=tau*smoothstep(-.064,.064,centre-at);
@@ -392,9 +638,10 @@ void main(){
       if(u>=1.||t>=end||through.r<.003)break;
     }
   }
-  // Narrow vertical cluster integral anchored to the warped midplane (2 fixed-point steps).
-  if(abs(d.y)>.15&&start<end){
+  // High-frequency crisp midplane star-cloud & H II sheet integral (anchored to warped midplane)
+  if(abs(d.y)>.12&&start<end){
     float tn=-o.y/dy;
+    tn=(warpHeight(o.xz+d.xz*clamp(tn,start,end))-o.y)/dy;
     tn=(warpHeight(o.xz+d.xz*clamp(tn,start,end))-o.y)/dy;
     tn=(warpHeight(o.xz+d.xz*clamp(tn,start,end))-o.y)/dy;
     if(tn>=start&&tn<=end){
@@ -402,29 +649,32 @@ void main(){
       float r2=dot(hit,hit);
       if(r2<.995){
         vec2 uv=hit*.5+.5;
-        float height=(textureLod(uLanes,uv,0.).a-.5)*.064;
-        vec4 young=textureLod(uLanes,uv+.26*d.xz*height/dy,0.);
-        float edgeFade=1.-smoothstep(.82,.998,r2);
-        float narrow=smoothstep(.15,.36,abs(d.y))*.62/sqrt(abs(d.y))*edgeFade;
-        vec3 clusters=vec3(.24,.25,.31)*sq(young.r)+vec3(.68,.16,.28)*young.b;
-        light+=clusters*sqrt(through)*narrow;
+        float height=(textureLod(uLanes,uv,0.).a-.5)*.056;
+        vec4 young=textureLod(uLanes,uv+.22*d.xz*height/dy,0.);
+        float r=sqrt(r2);
+        float edgeFade=1.-smoothstep(.78,.998,r2);
+        float narrow=smoothstep(.12,.34,abs(d.y))*.58/sqrt(abs(d.y))*edgeFade;
+        // Creamy-ivory fine arm filigree + pale periwinkle OB knots + jewel-like rose H II
+        vec3 filigree=vec3(.24,.215,.195)*young.r*smoothstep(.16,.40,r)*(1.05-.35*r);
+        vec3 clusters=vec3(.18,.22,.34)*sq(young.r)+vec3(.62,.15,.26)*young.b;
+        light+=(filigree+clusters)*sqrt(through)*narrow;
       }
     }
   }
   light+=nucleus*exp2(-reddening*veil);
-  light*=1.-.48*uInside-.246*uNear;
+  light*=1.-.46*uInside-.22*uNear;
   gl_FragColor=uVolume*vec4(light,1.-through.g);
   ${output}
 }`;
 
-const starVertex=medium+`
+const starVertex = medium + `
 attribute vec4 stellar;
 uniform float uPointScale,uStars,uStarDust;
 varying vec3 vLight;
 varying vec2 vShape;
 float column(vec3 delta){
   float dy=abs(delta.y)<.000001?.000001:delta.y;
-  vec2 limits=(vec2(-.22,.22)-uEye.y)/dy;
+  vec2 limits=(vec2(-.20,.20)-uEye.y)/dy;
   float lo=max(0.,min(limits.x,limits.y)),hi=min(1.,max(limits.x,limits.y));
   if(hi<=lo)return 0.;
   float stepSize=(hi-lo)/float(STAR_SAMPLES);
@@ -440,7 +690,8 @@ float column(vec3 delta){
     if(length(p-sunLocation)<.114){
       small=wisps(p,cloud);wall=folds(p,cloud,small);
     }
-    sum+=density(p,p.y-heightAt(p.xz,lane,cloud),lane,cloud,small,wall);
+    float invF=1./flareAt(length(p.xz));
+    sum+=density(p,p.y-heightAt(p.xz,lane,cloud),invF,lane,cloud,small,wall);
   }
   return sum*length(delta)*stepSize;
 }
@@ -451,101 +702,143 @@ void main(){
   float localScale=stellar.z<.5?1.:.105*pow(.225,stellar.z-1.);
   float d=distanceToEye/localScale;
   float m=stellar.x/255.,heat=stellar.y/255.;
-  float flux=.011+.16*m+1.26*m*m*m+3.46*pow(m,12.);
-  float visibility=stellar.z<.5?.097+.903/(1.+8.8*d*d):1.-smoothstep(.38,2.4,d);
-  float strength=visibility*(.59+2.23/(1.+9.6*d*d))*flux;
-  if(stellar.z>.5)strength*=.41;
-  if(strength<.0017||view.z>=0.||d<.00001){
+  float flux=.038+.24*m+1.18*m*m*m+2.85*pow(m,12.);
+  float farFade=stellar.z<.5?(1.-smoothstep(5.5,24.,d)):1.;
+  float visibility=stellar.z<.5?(.34+.66/(1.+2.6*d*d))*farFade:(1.-smoothstep(.38,2.4,d));
+  float strength=visibility*(.74+1.65/(1.+7.0*d*d))*flux;
+  if(stellar.z>.5)strength*=.38;
+  if(strength<.0018||view.z>=0.||d<.00001){
     gl_Position=vec4(2.,2.,2.,1.);gl_PointSize=1.;vLight=vec3(0.);vShape=vec2(1.);return;
   }
   gl_Position=projectionMatrix*vec4(view,1.);
   ${farDepth}
-  vec3 hue=mix(vec3(.66,.78,1.),vec3(1.,.955,.88),smoothstep(.0,.58,heat));
-  hue=mix(hue,vec3(1.,.68,.44),smoothstep(.58,1.,heat));
   if(any(greaterThan(abs(gl_Position.xy),vec2(gl_Position.w*1.04)))){
     gl_PointSize=1.;vLight=vec3(0.);vShape=vec2(1.);return;
   }
+  // Restrained ESA Gaia stellar temperatures: pale periwinkle-white -> warm ivory -> soft amber
+  vec3 hue=mix(vec3(.70,.81,1.),vec3(1.,.96,.90),smoothstep(.0,.50,heat));
+  hue=mix(hue,vec3(1.,.78,.58),smoothstep(.50,1.,heat));
   float depth=column(delta)*uStarDust;
-  float extent=.77+.14*stellar.w/255.+.12*m+.64*smoothstep(.03,2.6,strength)+.38/(1.+90.*d);
+  // Crisp ultra-fine pinpoint distant stars (glittering ESA salt-and-pepper grain, never puffy confetti!)
+  float nearBoost=smoothstep(2.0,.25,d);
+  float extent=.38+.10*stellar.w/255.+.15*m+.38*smoothstep(.08,2.2,strength)+.26*nearBoost/(1.+45.*d);
   float radius=extent*uPointScale;
-  gl_PointSize=clamp(radius*(3.25+3.1*smoothstep(.18,1.,strength)),2.,14.);
-  vShape=vec2(gl_PointSize/radius,smoothstep(.14,1.3,strength));
-  vLight=uStars*strength*hue*exp2(-reddening*depth);
+  float maxPx=stellar.z<.5?mix(3.9,7.6,nearBoost):9.5;
+  gl_PointSize=clamp(radius*(2.45+2.3*smoothstep(.20,1.2,strength)),1.05,maxPx);
+  vShape=vec2(gl_PointSize/max(.30,radius),smoothstep(.18,1.4,strength));
+  vLight=uStars*strength*hue*exp2(-reddening*depth)*1.38;
 }`;
 
-const starFragment=`
+const starFragment = `
 varying vec3 vLight;
 varying vec2 vShape;
 void main(){
   vec2 xy=(gl_PointCoord-.5)*vShape.x;
   float rr=dot(xy,xy);
-  float psf=exp2(-3.13*rr)+.052*vShape.y*exp2(-.57*rr);
+  float psf=exp2(-5.4*rr)+.038*vShape.y*exp2(-.95*rr);
   gl_FragColor=vec4(vLight*psf,1.);
   ${output}
 }`;
 
-function factor(n){
-  if(!(n>=0&&n<=1&&Number.isFinite(n)))throw RangeError('Galaxy factors must be in [0,1]');
+function factor(n) {
+  if (!(n >= 0 && n <= 1 && Number.isFinite(n))) throw RangeError('Galaxy factors must be in [0,1]');
   return n;
 }
-const fractions={};
-function configure(object,name,order){
-  object.name=name;object.frustumCulled=false;object.renderOrder=order;
-  object.raycast=()=>{};object.userData.noBake=true;
+const fractions = {};
+function configure(object, name, order) {
+  object.name = name;
+  object.frustumCulled = false;
+  object.renderOrder = order;
+  object.raycast = () => {};
+  object.userData.noBake = true;
   return object;
 }
 
-export function buildGalaxy({scene,lean=false,seed=173}={}){
-  if(!Number.isSafeInteger(seed))throw RangeError('Galaxy seed must be a safe integer');
-  const root=new Group(),sun=new Vector3(solarX,solarY,0);
-  root.name='Milky Way (warped)';root.userData.noBake=true;
-  const lanes=nursery(seed,lean?448:768),cloud=cirrus(seed,lean);
-  const field=population(seed,lean,lanes),eye=new Vector3(),viewport=new Vector4();
-  const common={
-    uEye:uniform(eye),uLanes:uniform(lanes),uCloud:uniform(cloud),
-    uAtlas:uniform(lanes.image.width),uNear:uniform(0),uInside:uniform(0)
+export function buildGalaxy({ scene, lean = false, seed = 173 } = {}) {
+  if (!Number.isSafeInteger(seed)) throw RangeError('Galaxy seed must be a safe integer');
+  const root = new Group();
+  const sun = new Vector3(solarX, solarY, 0);
+  root.name = 'Milky Way (warped)';
+  root.userData.noBake = true;
+  const lanes = nursery(seed, lean ? 512 : 1024);
+  const cloud = cirrus(seed, lean);
+  const field = population(seed, lean, lanes);
+  const eye = new Vector3();
+  const viewport = new Vector4();
+  const common = {
+    uEye: uniform(eye),
+    uLanes: uniform(lanes),
+    uCloud: uniform(cloud),
+    uAtlas: uniform(lanes.image.width),
+    uNear: uniform(0),
+    uInside: uniform(0)
   };
-  const uVolume=uniform(1),uStars=uniform(1),uStarDust=uniform(1),uQuality=uniform(1),uPointScale=uniform(1);
-  const minSamples=lean?12:18,maxSamples=lean?22:38;
-  const surface=new ShaderMaterial({
-    name:'Milky Way / warped stellar and dust volume',vertexShader:volumeVertex,fragmentShader:volumeFragment,
-    uniforms:{...common,uVolume,uQuality,uBudget:uniform([minSamples,maxSamples])},
-    depthWrite:false,blending:CustomBlending,
-    blendSrc:OneFactor,blendDst:OneMinusSrcAlphaFactor
+  const uVolume = uniform(1);
+  const uStars = uniform(1);
+  const uStarDust = uniform(1);
+  const uQuality = uniform(1);
+  const uPointScale = uniform(1);
+  const minSamples = lean ? 12 : 18;
+  const maxSamples = lean ? 24 : 38;
+  const surface = new ShaderMaterial({
+    name: 'Milky Way / warped stellar and dust volume',
+    vertexShader: volumeVertex,
+    fragmentShader: volumeFragment,
+    uniforms: { ...common, uVolume, uQuality, uBudget: uniform([minSamples, maxSamples]) },
+    depthWrite: false,
+    blending: CustomBlending,
+    blendSrc: OneFactor,
+    blendDst: OneMinusSrcAlphaFactor
   });
-  const pointMaterial=new ShaderMaterial({
-    name:'Milky Way / warped resolved sources',vertexShader:starVertex,fragmentShader:starFragment,
-    uniforms:{...common,uStars,uStarDust,uPointScale},defines:{STAR_SAMPLES:lean?3:4},
-    depthWrite:false,blending:AdditiveBlending
+  const pointMaterial = new ShaderMaterial({
+    name: 'Milky Way / warped resolved sources',
+    vertexShader: starVertex,
+    fragmentShader: starFragment,
+    uniforms: { ...common, uStars, uStarDust, uPointScale },
+    defines: { STAR_SAMPLES: lean ? 3 : 4 },
+    depthWrite: false,
+    blending: AdditiveBlending
   });
-  const volume=configure(new Mesh(new PlaneGeometry(2,2),surface),'Galactic volume',10002);
-  const stars=configure(new Points(field,pointMaterial),'Resolved stars',10003);
-  stars.onBeforeRender=renderer=>{
-    uPointScale.value=clamp(sqrt(renderer.getCurrentViewport(viewport).w/980),.75,1.66);
+  const volume = configure(new Mesh(new PlaneGeometry(2, 2), surface), 'Galactic volume', 10002);
+  const stars = configure(new Points(field, pointMaterial), 'Resolved stars', 10003);
+  stars.onBeforeRender = renderer => {
+    uPointScale.value = clamp(sqrt(renderer.getCurrentViewport(viewport).w / 1080), 0.72, 1.48);
   };
-  root.add(volume,stars);scene?.add(root);
-  let closed=false,time=0,resolved=null;
+  root.add(volume, stars);
+  scene?.add(root);
+  let closed = false;
+  let time = 0;
+  let resolved = null;
 
-  function allocate(width,height){
-    const target=new WebGLRenderTarget(width,height,{type:HalfFloatType,depthBuffer:false});
-    target.texture.name='Milky Way / integrated light';
-    const proxy=new Mesh(volume.geometry,new ShaderMaterial({
-      name:'Milky Way / low resolution',uniforms:surface.uniforms,defines:surface.defines,
-      vertexShader:volumeVertex,fragmentShader:volumeFragment,
-      blending:NoBlending,depthWrite:false,depthTest:false
+  function allocate(width, height) {
+    const target = new WebGLRenderTarget(width, height, { type: HalfFloatType, depthBuffer: false });
+    target.texture.name = 'Milky Way / integrated light';
+    const proxy = new Mesh(volume.geometry, new ShaderMaterial({
+      name: 'Milky Way / low resolution',
+      uniforms: surface.uniforms,
+      defines: surface.defines,
+      vertexShader: volumeVertex,
+      fragmentShader: volumeFragment,
+      blending: NoBlending,
+      depthWrite: false,
+      depthTest: false
     }));
-    proxy.frustumCulled=false;proxy.matrixAutoUpdate=false;
-    const present=new ShaderMaterial({
-      name:'Milky Way / integrated sky',depthWrite:false,blending:CustomBlending,
-      blendSrc:OneFactor,blendDst:OneMinusSrcAlphaFactor,
-      uniforms:{uLight:uniform(target.texture)},
-      vertexShader:`
+    proxy.frustumCulled = false;
+    proxy.matrixAutoUpdate = false;
+    const present = new ShaderMaterial({
+      name: 'Milky Way / integrated sky',
+      depthWrite: false,
+      blending: CustomBlending,
+      blendSrc: OneFactor,
+      blendDst: OneMinusSrcAlphaFactor,
+      uniforms: { uLight: uniform(target.texture) },
+      vertexShader: `
         varying vec2 vUV;
         void main(){
           vUV=uv;gl_Position=vec4(position.xy,0.,1.);
           ${farDepth}
         }`,
-      fragmentShader:`
+      fragmentShader: `
         varying vec2 vUV;
         uniform sampler2D uLight;
         void main(){
@@ -553,80 +846,112 @@ export function buildGalaxy({scene,lean=false,seed=173}={}){
           ${output}
         }`
     });
-    return {target,proxy,present};
+    return { target, proxy, present };
   }
 
-  function prepare(renderer,camera,width,height,scale=.625){
-    if(closed)return false;
-    if(!Number.isInteger(width)||!Number.isInteger(height)||width<1||height<1||
-      !Number.isFinite(scale)||scale<.25||scale>1)
+  function prepare(renderer, camera, width, height, scale = 0.625) {
+    if (closed) return false;
+    if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1 ||
+      !Number.isFinite(scale) || scale < 0.25 || scale > 1) {
       throw RangeError('Expected positive integer dimensions and a scale in [.25,1]');
-    volume.material=surface;
-    if(scale===1||!root.visible||!volume.visible)return false;
-    if(!camera?.isPerspectiveCamera)throw TypeError('Expected a perspective camera');
-    const w=Math.ceil(width*scale),h=Math.ceil(height*scale);
-    if(w>renderer.capabilities.maxTextureSize||h>renderer.capabilities.maxTextureSize||
-      !renderer.extensions.has('EXT_color_buffer_float')&&!renderer.extensions.has('EXT_color_buffer_half_float'))
+    }
+    volume.material = surface;
+    if (scale === 1 || !root.visible || !volume.visible) return false;
+    if (!camera?.isPerspectiveCamera) throw TypeError('Expected a perspective camera');
+    const w = Math.ceil(width * scale);
+    const h = Math.ceil(height * scale);
+    if (w > renderer.capabilities.maxTextureSize || h > renderer.capabilities.maxTextureSize ||
+      !renderer.extensions.has('EXT_color_buffer_float') && !renderer.extensions.has('EXT_color_buffer_half_float')) {
       return false;
-    resolved??=allocate(w,h);
-    const {target,proxy,present}=resolved;
-    target.setSize(w,h);
-    volume.updateWorldMatrix(true,false);proxy.matrix.copy(volume.matrixWorld);proxy.matrixWorldNeedsUpdate=true;
-    const last=renderer.getRenderTarget(),face=renderer.getActiveCubeFace(),mip=renderer.getActiveMipmapLevel();
-    const auto=renderer.autoClear,xr=renderer.xr.enabled;
-    const shadows=renderer.shadowMap,shadowAuto=shadows.autoUpdate,shadowDirty=shadows.needsUpdate;
-    try{
-      renderer.autoClear=false;renderer.xr.enabled=false;
-      shadows.autoUpdate=shadows.needsUpdate=false;
-      renderer.setRenderTarget(target);renderer.render(proxy,camera);
-      volume.material=present;
+    }
+    resolved ??= allocate(w, h);
+    const { target, proxy, present } = resolved;
+    target.setSize(w, h);
+    volume.updateWorldMatrix(true, false);
+    proxy.matrix.copy(volume.matrixWorld);
+    proxy.matrixWorldNeedsUpdate = true;
+    const last = renderer.getRenderTarget();
+    const face = renderer.getActiveCubeFace();
+    const mip = renderer.getActiveMipmapLevel();
+    const auto = renderer.autoClear;
+    const xr = renderer.xr.enabled;
+    const shadows = renderer.shadowMap;
+    const shadowAuto = shadows.autoUpdate;
+    const shadowDirty = shadows.needsUpdate;
+    try {
+      renderer.autoClear = false;
+      renderer.xr.enabled = false;
+      shadows.autoUpdate = shadows.needsUpdate = false;
+      renderer.setRenderTarget(target);
+      renderer.render(proxy, camera);
+      volume.material = present;
       return true;
-    }finally{
-      shadows.autoUpdate=shadowAuto;shadows.needsUpdate=shadowDirty;
-      renderer.setRenderTarget(last,face,mip);renderer.autoClear=auto;renderer.xr.enabled=xr;
+    } finally {
+      shadows.autoUpdate = shadowAuto;
+      shadows.needsUpdate = shadowDirty;
+      renderer.setRenderTarget(last, face, mip);
+      renderer.autoClear = auto;
+      renderer.xr.enabled = xr;
     }
   }
 
-  function sample(seconds,camera,options=fractions){
-    if(closed)return;
-    const {opacity=1,stars:points=1,volume:body=1,quality=1}=options;
-    if(!Number.isFinite(seconds)||!camera?.isPerspectiveCamera)
+  function sample(seconds, camera, options = fractions) {
+    if (closed) return;
+    const { opacity = 1, stars: points = 1, volume: body = 1, quality = 1 } = options;
+    if (!Number.isFinite(seconds) || !camera?.isPerspectiveCamera) {
       throw TypeError('Expected finite seconds and a perspective camera');
-    if(!Number.isFinite(quality)||quality<.25||quality>1.5)
-      throw RangeError('Galaxy quality must be in [.25,1.5]');
-    const a=factor(opacity),b=factor(body),c=factor(points);
-    time=seconds;volume.material=surface;
-    camera.getWorldPosition(eye);root.worldToLocal(eye);
-    const vertical=max(abs(eye.y-warpHeight(eye.x,eye.z)),sqrt(eye.x*eye.x+eye.z*eye.z)-1);
-    common.uNear.value=1-smooth(.022,.103,vertical);
-    common.uInside.value=1-smooth(.031,.437,vertical);
-    uQuality.value=quality;
-    uVolume.value=a*b;uStars.value=a*c;uStarDust.value=b;
-    volume.visible=uVolume.value>0;stars.visible=uStars.value>0;
-  }
-
-  function report(){
-    const atlas=lanes.image.data.byteLength,noise=cloud.image.data.byteLength;
-    const attributes=field.attributes;
-    const points=attributes.position.array.byteLength+attributes.stellar.array.byteLength;
-    const prepared=!!resolved&&volume.visible&&volume.material===resolved.present;
-    const targetBytes=resolved?resolved.target.width*resolved.target.height*8:0;
-    return {seed,lean,time,closed,prepared,targetBytes,stars:attributes.position.count,
-      draws:closed?0:Number(volume.visible)+Number(stars.visible)+Number(prepared),
-      minSamples:max(8,minSamples*uQuality.value),maxSamples:min(52,maxSamples*uQuality.value),
-      distanceToSun:eye.distanceTo(sun),atlasBytes:atlas,cloudBytes:noise,pointBytes:points};
-  }
-
-  function dispose(){
-    if(closed)return;
-    closed=true;root.removeFromParent();root.remove(volume,stars);
-    volume.visible=stars.visible=false;
-    if(resolved){
-      volume.material=surface;
-      resolved.target.dispose();resolved.proxy.material.dispose();resolved.present.dispose();resolved=null;
     }
-    for(const obj of [lanes,cloud,volume.geometry,field,surface,pointMaterial])obj.dispose();
+    if (!Number.isFinite(quality) || quality < 0.25 || quality > 1.5) {
+      throw RangeError('Galaxy quality must be in [.25,1.5]');
+    }
+    const a = factor(opacity);
+    const b = factor(body);
+    const c = factor(points);
+    time = seconds;
+    volume.material = surface;
+    camera.getWorldPosition(eye);
+    root.worldToLocal(eye);
+    const vertical = max(abs(eye.y - warpHeight(eye.x, eye.z)), sqrt(eye.x * eye.x + eye.z * eye.z) - 1);
+    common.uNear.value = 1 - smooth(0.022, 0.103, vertical);
+    common.uInside.value = 1 - smooth(0.031, 0.437, vertical);
+    uQuality.value = quality;
+    uVolume.value = a * b;
+    uStars.value = a * c;
+    uStarDust.value = b;
+    volume.visible = uVolume.value > 0;
+    stars.visible = uStars.value > 0;
   }
 
-  return {root,sun,stars,volume,sample,prepare,report,dispose};
+  function report() {
+    const atlas = lanes.image.data.byteLength;
+    const noise = cloud.image.data.byteLength;
+    const attributes = field.attributes;
+    const points = attributes.position.array.byteLength + attributes.stellar.array.byteLength;
+    const prepared = !!resolved && volume.visible && volume.material === resolved.present;
+    const targetBytes = resolved ? resolved.target.width * resolved.target.height * 8 : 0;
+    return {
+      seed, lean, time, closed, prepared, targetBytes, stars: attributes.position.count,
+      draws: closed ? 0 : Number(volume.visible) + Number(stars.visible) + Number(prepared),
+      minSamples: max(10, minSamples * uQuality.value), maxSamples: min(52, maxSamples * uQuality.value),
+      distanceToSun: eye.distanceTo(sun), atlasBytes: atlas, cloudBytes: noise, pointBytes: points
+    };
+  }
+
+  function dispose() {
+    if (closed) return;
+    closed = true;
+    root.removeFromParent();
+    root.remove(volume, stars);
+    volume.visible = stars.visible = false;
+    if (resolved) {
+      volume.material = surface;
+      resolved.target.dispose();
+      resolved.proxy.material.dispose();
+      resolved.present.dispose();
+      resolved = null;
+    }
+    for (const obj of [lanes, cloud, volume.geometry, field, surface, pointMaterial]) obj.dispose();
+  }
+
+  return { root, sun, stars, volume, sample, prepare, report, dispose };
 }
