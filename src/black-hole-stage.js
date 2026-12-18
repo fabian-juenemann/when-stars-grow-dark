@@ -123,7 +123,8 @@ export function buildBlackHoleStage(lean, track) {
         return col;
       }
 
-      // Accretion disc emission at equatorial crossing point p (r_s = 1.0, ISCO ~ 1.75).
+      // Accretion disc emission at equatorial crossing point p (r_s = 1.0). Illustrative inner edge ~1.5-2 r_s;
+      // note the Schwarzschild ISCO is 3 r_s, a smaller inner edge implies a spinning (Kerr) hole.
       vec3 sampleDisc(vec3 p, vec3 rd) {
         float r = length(p.xz);
         if (r < 1.52 || r > 6.6) return vec3(0.0);
@@ -284,20 +285,18 @@ export function buildBlackHoleStage(lean, track) {
           }
         }
 
-        // Soft ambient photon ring & Einstein-ring lensing shimmer for dormant BHs
-        if (!swallowed && uAccreting < 0.5) {
-          float behind = clamp(dot(normalize(compPos), fwd), 0.0, 1.0);
-          float ein = exp(-pow((minR - 1.50) * 4.4, 2.0)) * (0.28 + 0.34 * behind * behind);
-          float einOuter = exp(-pow((minR - 1.88) * 3.1, 2.0)) * 0.11;
-          vec3 einCol = mix(vec3(0.70, 0.84, 1.0), uCompCol, 0.25 + 0.45 * behind);
-          accum += einCol * (ein + einOuter);
-        }
+        // Dormant BHs emit nothing: gravitational lensing conserves surface brightness, so the only light near
+        // the shadow is lensed background sky and the lensed companion (both already traced above). No analytic
+        // Einstein glow is added; a companion Einstein ring appears only when the geodesics actually produce it.
         if (!swallowed) {
+          float horizonAA = smoothstep(1.00, 1.09, minR);
           float pr = exp(-pow((minR - 1.50) * 6.2, 2.0));
           float prSharp = exp(-pow((minR - 1.50) * 18.0, 2.0)) * 0.65;
-          float horizonAA = smoothstep(1.00, 1.09, minR);
-          vec3 ringCol = mix(vec3(0.76, 0.88, 1.0) * 0.48, vec3(1.55, 1.06, 0.58) * 0.95, uAccreting);
-          accum += ringCol * (pr + prSharp) * horizonAA;
+          // Dormant: a hairline photon-ring cue at roughly sky-average brightness (stacked, demagnified sky images
+          // at 1.5 r_s that the coarse march under-samples). Accreting: lensed disc light piles up there.
+          vec3 ringCol = mix(vec3(0.72, 0.80, 0.94) * 0.10, vec3(1.55, 1.06, 0.58) * 0.95, uAccreting);
+          float ringShape = mix(prSharp * 1.4 + pr * 0.15, pr + prSharp, uAccreting);
+          accum += ringCol * ringShape * horizonAA;
           if (uAccreting > 0.5) {
             float haze = exp(-pow(max(0.0, impact - 2.6) * 0.45, 2.0)) * 0.075;
             accum += vec3(0.95, 0.44, 0.14) * haze;

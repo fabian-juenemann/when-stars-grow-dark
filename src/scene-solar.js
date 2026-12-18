@@ -13,7 +13,7 @@ import { DeepField } from '/saltkit/engine/deep-field.js';
 import { ScaleTrack } from '/saltkit/engine/scale-track.js';
 import { bakeVertexColor } from '/saltkit/engine/static-surface.js';
 import { clamp, lerp, random, smooth } from '/saltkit/engine/math.js';
-import { makeStarAsset } from './star-assets.js';
+import { makeStarAsset, applyCanonicalSun, getGlobalStarFilter } from './star-assets.js';
 import { makePlumeSystem, makePlanetExtras, makeComet67P, uvToSphereNormal } from './scene-solar-fx.js';
 import { KM_PER_AU, PALETTE, SITE } from './config.js';
 
@@ -333,7 +333,9 @@ function makeUranusRings(lean) {
         float t = -dot(vLocal, uSun);
         float edge = length(vLocal + uSun * max(0.0, t));
         float shadow = smoothstep(0.975, 1.025, edge);
-        vec3 col = vec3(0.58, 0.78, 0.85) * (0.04 + shadow * 0.92);
+        // Voyager 2 photometry: ring particles are charcoal-dark and spectrally neutral (Bond
+        // albedo ~0.014, Ockert et al. 1987, JGR 92, 14969), so no pale cyan sheen.
+        vec3 col = vec3(0.47, 0.48, 0.49) * (0.03 + shadow * 0.66);
         gl_FragColor = vec4(col, clamp(a * 0.38, 0.0, 0.42));
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -729,10 +731,14 @@ function makeAsteroidBelt(lean, rockColor) {
   const dust = makeZodiacalDust(lean);
   const root = new T.Group();
   root.name = 'Asteroid belt';
-  root.add(rocksA, rocksB, rocksC, dust.points, sunKey, rim, sideBounce, fill);
+  root.add(rocksA, rocksB, rocksC, dust.points);
+  // Keep lights attached directly to the parent scene (always visible) so toggling
+  // belt.root.visible never changes numDirLights/numHemiLights and invalidates precompiled shaders.
+  const lights = [sunKey, rim, sideBounce, fill];
 
   return {
     root,
+    lights,
     update(time, height) {
       dust.material.uniforms.uHeight.value = Math.max(1, height);
       for (let k = 0; k < heroes.length; k++) {
@@ -747,6 +753,7 @@ function makeAsteroidBelt(lean, rockColor) {
     },
     dispose() {
       root.removeFromParent();
+      for (const l of lights) l.removeFromParent();
       material.dispose();
       regolithBump?.dispose();
       geoA.dispose();
@@ -782,6 +789,7 @@ function makeDistantEarthMoon(lean, earthDayMap, earthCloudMap, moonMap, earthNi
       uHasWater: { value: earthWaterMap ? 1.0 : 0.0 },
       uSun: { value: _earthSunDir.clone() },
       uCloudOpacity: { value: 0.62 },
+      uSpecGain: { value: 1.0 },
       uAlpha: { value: 0 },
       uTime: { value: 0 }
     },
@@ -808,6 +816,7 @@ function makeDistantEarthMoon(lean, earthDayMap, earthCloudMap, moonMap, earthNi
       uniform float uHasWater;
       uniform vec3 uSun;
       uniform float uCloudOpacity;
+      uniform float uSpecGain;
       uniform float uAlpha;
       uniform float uTime;
       varying vec2 vUv;
@@ -827,7 +836,7 @@ function makeDistantEarthMoon(lean, earthDayMap, earthCloudMap, moonMap, earthNi
         // Subtle ocean specular glint on sunlit crescent (using exact water mask when available)
         vec3 h = normalize(uSun + v);
         float ocean = (uHasWater > 0.5 ? texture2D(uWater, vUv).r : smoothstep(0.05, 0.22, surf.b - max(surf.r, surf.g))) * (1.0 - cl);
-        float spec = pow(max(dot(n, h), 0.0), 38.0) * ocean * wrap * 0.34;
+        float spec = pow(max(dot(n, h), 0.0), 38.0) * ocean * wrap * 0.34 * uSpecGain;
         float nightMask = smoothstep(0.08, -0.22, ndl) * (1.0 - cl * 0.72);
         vec3 city = uHasNight > 0.5 ? texture2D(uNight, vUv).rgb * nightMask * 0.72 : vec3(0.0);
         float fres = pow(1.0 - ndv, 3.2);
@@ -982,8 +991,9 @@ function makeDistantEarthMoon(lean, earthDayMap, earthCloudMap, moonMap, earthNi
       earthMat.uniforms.uSun.value.copy(dir);
       moonMat.uniforms.uSun.value.copy(dir);
     },
-    setClouds(opacity) {
+    setClouds(opacity, specGain = 1) {
       earthMat.uniforms.uCloudOpacity.value = clamp(opacity, 0, 1);
+      earthMat.uniforms.uSpecGain.value = clamp(specGain, 0, 1);
     },
     fade(alpha, time = 0, moonFade = 1) {
       const a = clamp(alpha, 0, 1);
@@ -1371,9 +1381,10 @@ function makeGeekMissions({ assetRoot, scene }) {
     return { ...s, anchor, model: null, loaded: false, isMoving: !!s.center };
   });
 
-  // Subtle dedicated glint key light + ambient fill so metallic gold-foil NASA GLBs read crisply anywhere in Solar Free Flight
-  const fillLight = new T.HemisphereLight(0xdce8ff, 0x2c241c, 0.95);
-  root.add(fillLight);
+  // Subtle dedicated glint key light + ambient fill so metallic gold-foil NASA GLBs read crisply anywhere in Solar Free Flight.
+  // Keep permanently attached to scene (toggle intensity, never visible) so Three.js numHemiLights stays constant.
+  const fillLight = new T.HemisphereLight(0xdce8ff, 0x2c241c, 0.0);
+  scene.add(fillLight);
 
   let loadStarted = false;
   let disposed = false;
@@ -1447,10 +1458,12 @@ function makeGeekMissions({ assetRoot, scene }) {
   function update(time, isFree, camera) {
     if (!isFree) {
       root.visible = false;
+      fillLight.intensity = 0.0;
       return;
     }
     ensureLoaded();
     root.visible = true;
+    fillLight.intensity = 0.95;
     for (const e of entries) {
       if (e.center) {
         const a = e.phase + time * e.speed;
@@ -1476,6 +1489,7 @@ function makeGeekMissions({ assetRoot, scene }) {
       }
     });
     root.removeFromParent();
+    fillLight.removeFromParent();
   }
 
   return { entries, ensureLoaded, update, dispose };
@@ -1738,6 +1752,7 @@ export async function createSolarScene({ lean = false, lens = null, load, maxAni
   // Pin strictly to infinity via rotation-only mat3(modelViewMatrix) and radial length(eye.xyz) so
   // fast Solar System flight (thousands of AU/s) never causes 1-frame parallax lag, Float32 jitter,
   // or point-size wobble while turning the camera.
+  const yieldTick = () => new Promise(r => setTimeout(r, 12));
   const solarWeb = new DeepField({ seed: 148, count: lean ? 12000 : 28000, span: 180 });
   solarWeb.root.name = 'Solar System Subtle Cosmic Web';
   solarWeb.root.renderOrder = -420;
@@ -1762,6 +1777,7 @@ export async function createSolarScene({ lean = false, lens = null, load, maxAni
   let _webOriented = false;
   solarWeb.root.quaternion.copy(_webBaseQuat);
   scene.add(solarWeb.root);
+  await yieldTick();
 
   const pRoot = SITE.assetRoot + 'planets/';
   const aniso = Math.min(8, maxAniso);
@@ -1836,43 +1852,27 @@ export async function createSolarScene({ lean = false, lens = null, load, maxAni
     coronaOrder: 2,
     track: trackSun
   });
+  let lastSunNear = -1;
+  let lastSunFilter = '';
   sun.root.position.copy(SUN_POS);
-  const su = sun.bodyMat.uniforms;
-  su.uRadiative.value = 0.84;
-  su.uContrast.value = 0.36;
-  su.uSpotActivity.value = 0.14;
-  su.uColorLow.value.setRGB(1.18, 0.90, 0.58);
-  su.uColorMid.value.setRGB(2.05, 1.92, 1.68);
-  su.uColorHigh.value.setRGB(3.25, 3.16, 2.98);
-  su.uColorPeak.value.setRGB(4.65, 4.58, 4.46);
-  su.uColorLimb.value.setRGB(1.08, 0.82, 0.52);
-  su.uColorRim.value.setRGB(1.48, 1.38, 1.18);
-  sun.coronaMat.uniforms.uColorInner.value.setRGB(1.00, 0.97, 0.90);
-  sun.coronaMat.uniforms.uColorOuter.value.setRGB(0.68, 0.78, 0.94);
-  sun.coronaMat.uniforms.uBaseIntensity.value = 0.68;
-  sun.coronaMat.uniforms.uDiffraction.value = 0.14;
-  // Silence H-alpha prominence arches & tint optical glint warm-ivory in true-colour white-light Solar System view.
-  if (sun.loopsMat?.uniforms) {
-    sun.loopsMat.uniforms.uLoopIntensity.value = 0.0;
-    sun.loopsMat.uniforms.uSpiculeIntensity.value = 0.0;
-    sun.loopsMat.uniforms.uIntensity.value = 0.0;
-  }
-  if (sun.loops) sun.loops.visible = false;
-  if (sun.glintMat?.uniforms?.uColor) {
-    sun.glintMat.uniforms.uColor.value.setRGB(1.00, 0.96, 0.88);
-  }
+  applyCanonicalSun(sun, { near: 0.0 });
+  await yieldTick();
 
   // Film-grade Giant shader calibration (keeps saltkit Giant untouched while curbing its 1.74x
   // direct blowout & bright haze so ACESFilmic preserves rich Hubble/Cassini belt saturation).
-  const gradeGiant = (g, { gain = 0.72, sat = 1.18, gamma = 1.12, hazeScale = 0.45 } = {}) => {
+  // Optional luma-normalized 'tint' (Rec.709 luma of tint ~ 1) recolors the desaturated part of a
+  // legacy enhanced-color map toward a measured true-color hue while keeping every cloud feature.
+  // Default (1,1,1) is an exact no-op, so every planet without a tint renders as before.
+  const gradeGiant = (g, { gain = 0.72, sat = 1.18, gamma = 1.12, hazeScale = 0.45, tint = [1, 1, 1] } = {}) => {
     const mat = g?.shell?.material;
     if (!mat?.fragmentShader) return g;
     mat.uniforms.uGrade = { value: new T.Vector4(gain, sat, gamma, hazeScale) };
+    mat.uniforms.uGradeTint = { value: new T.Vector3(tint[0], tint[1], tint[2]) };
     mat.fragmentShader = mat.fragmentShader
-      .replace('uniform float drift;', 'uniform float drift;\nuniform vec4 uGrade;')
+      .replace('uniform float drift;', 'uniform float drift;\nuniform vec4 uGrade;\nuniform vec3 uGradeTint;')
       .replace(
         'vec3 col=texture2D(globe,vUV+vec2(drift,0.)).rgb;',
-        'vec3 col=pow(max(texture2D(globe,vUV+vec2(drift,0.)).rgb,vec3(0.)),vec3(uGrade.z));float _gl=dot(col,vec3(.2126,.7152,.0722));col=max(vec3(0.),mix(vec3(_gl),col,uGrade.y))*uGrade.x;'
+        'vec3 col=pow(max(texture2D(globe,vUV+vec2(drift,0.)).rgb,vec3(0.)),vec3(uGrade.z));float _gl=dot(col,vec3(.2126,.7152,.0722));col=max(vec3(0.),mix(vec3(_gl)*uGradeTint,col,uGrade.y))*uGrade.x;'
       )
       .replace(
         'c+=haze*light*fres*(.02+wrap*forward);',
@@ -1882,7 +1882,11 @@ export async function createSolarScene({ lean = false, lens = null, load, maxAni
     return g;
   };
 
-  const neptune = gradeGiant(new Giant({ map: neptuneMap, flatten: 0.983, haze: 0x3b86ff, lean }), { gain: 0.80, sat: 1.14, gamma: 1.08, hazeScale: 0.48 });
+  // Neptune true color: the classic 1989 Voyager 2 release was contrast/color enhanced (deep cobalt).
+  // Irwin et al. 2024 (MNRAS 527, 11521) recalibrated Voyager/HST/VLT data: Neptune is a pale
+  // greenish-azure only slightly bluer than Uranus, with a similar visible albedo (~0.44 vs ~0.49).
+  // The map's cobalt chroma is reduced to 15 % and its luma re-tinted to that measured hue.
+  const neptune = gradeGiant(new Giant({ map: neptuneMap, flatten: 0.983, haze: 0x76a9d2, lean }), { gain: 1.42, sat: 0.15, gamma: 0.94, hazeScale: 0.40, tint: [0.556, 1.09, 1.395] });
   neptune.shell.material.name = 'Neptune atmosphere';
   neptune.root.position.copy(NEPTUNE_POS);
   neptune.root.scale.setScalar(NEPTUNE_SCALE);
@@ -1909,13 +1913,29 @@ export async function createSolarScene({ lean = false, lens = null, load, maxAni
 
   const saturn = gradeGiant(new Giant({ map: saturnMap, rings: true, flatten: 0.902, haze: 0xd8a85c, lean }), { gain: 0.72, sat: 0.92, gamma: 1.12, hazeScale: 0.28 });
   saturn.shell.material.name = 'Saturn atmosphere';
-  if (saturn.rings) saturn.rings.material.name = 'Saturn rings';
+  if (saturn.rings) {
+    saturn.rings.material.name = 'Saturn rings';
+    // Unlit-face ring photometry: seen from the side away from the Sun, light only arrives by
+    // diffuse transmission, so the optically thick B ring turns darkest while the thin C ring,
+    // Cassini Division and A ring glow relatively brighter (Cassini ISS PIA07559, 2005). saltkit
+    // used one flat 0.43 factor for every region; now it follows local optical depth (layer.a).
+    const rm = saturn.rings.material;
+    const from = 'float albedo=mix(.43,1.12,step(0.,v.y*sun.y));';
+    if (rm.fragmentShader?.includes(from)) {
+      rm.fragmentShader = rm.fragmentShader.replace(from,
+        'float albedo=mix(.43*mix(1.55,.30,smoothstep(.10,.90,layer.a)),1.12,step(0.,v.y*sun.y));');
+      rm.needsUpdate = true;
+    }
+  }
   if (saturn.strips) saturn.strips.anisotropy = maxAniso;
   saturn.root.position.copy(SATURN_POS);
   saturn.root.scale.setScalar(SATURN_SCALE);
   saturn.root.rotation.set(0.36, 0.24, -0.28);
 
-  const jupiter = gradeGiant(new Giant({ map: jupiterMap, flatten: 0.935, haze: 0xd8966c, lean }), { gain: 0.70, sat: 1.04, gamma: 1.12, hazeScale: 0.26 });
+  // Jupiter: chroma pulled back from the boosted orange-red grade (sat 1.04 -> 0.84) toward
+  // natural-color Hubble OPAL renders (Simon et al. 2015, ApJ 812, 55); the Great Red Spot keeps
+  // its orange hue. Luma and banding contrast are unchanged.
+  const jupiter = gradeGiant(new Giant({ map: jupiterMap, flatten: 0.935, haze: 0xd8966c, lean }), { gain: 0.70, sat: 0.84, gamma: 1.12, hazeScale: 0.26 });
   jupiter.shell.material.name = 'Jupiter atmosphere';
   jupiter.root.position.copy(JUPITER_POS);
   jupiter.root.scale.setScalar(JUPITER_SCALE);
@@ -1928,7 +1948,11 @@ export async function createSolarScene({ lean = false, lens = null, load, maxAni
   // Tilt Mars slightly forward so its crisp white north polar ice cap is visible.
   mars.root.rotation.set(0.46, 1.05, -0.34);
 
+  await yieldTick();
   const belt = makeAsteroidBelt(lean, rockColor);
+  belt.root.visible = false;
+  for (const l of belt.lights) scene.add(l);
+  await yieldTick();
   const distantEarth = makeDistantEarthMoon(lean, earthDayMap, earthCloudMap, moonMap, earthNightMap, earthWaterMap, moonHeightMap);
   const venus = venusMap
     ? gradeGiant(new Giant({ map: venusMap, flatten: 0.999, haze: 0xdca860, lean }), { gain: 0.68, sat: 1.18, gamma: 1.14, hazeScale: 0.36 })
@@ -1957,7 +1981,9 @@ export async function createSolarScene({ lean = false, lens = null, load, maxAni
   });
   const extraDisposables = [];
   const trackExtra = (o) => { if (o?.dispose) extraDisposables.push(o); return o; };
+  await yieldTick();
   const planetExtras = makePlanetExtras({ lean, jupiter, saturn, plutoObj, neptune, uranus, track: trackExtra });
+  await yieldTick();
   const ioEntry = moons.entries.find(e => e.id === 'io');
 
   // 1 Ceres (dwarf planet in the main asteroid belt, NASA Dawn HAMO mosaic with Occator bright salt spots)
@@ -2048,15 +2074,21 @@ export async function createSolarScene({ lean = false, lens = null, load, maxAni
     return p;
   }
 
-  // Gently stream the 20 moon textures in the background (1 at a time) so they never spike documentary frames.
-  void (async () => {
-    for (const id of moonIds) {
-      if (solarDisposed) return;
-      await new Promise(r => setTimeout(r, 75));
-      if (solarDisposed) return;
-      await ensureMoonTex(id);
-    }
-  })();
+  // Stream the 20 orbiting moon textures only once Solar Free Flight is entered (the documentary
+  // never visits any moon close-up, so skipping them during film avoids background decode/upload stalls).
+  let moonStreamStarted = false;
+  function startMoonStream() {
+    if (moonStreamStarted || solarDisposed) return;
+    moonStreamStarted = true;
+    void (async () => {
+      for (const id of moonIds) {
+        if (solarDisposed) return;
+        await new Promise(r => setTimeout(r, 75));
+        if (solarDisposed) return;
+        await ensureMoonTex(id);
+      }
+    })();
+  }
   const missions = makeGeekMissions({ assetRoot: SITE.assetRoot, scene });
   const streaks = makeSpeedStreaks(lean);
   const kuiper = makeKuiperBelt(lean);
@@ -2350,6 +2382,7 @@ export async function createSolarScene({ lean = false, lens = null, load, maxAni
     mars.root.visible    = isFree || zRef > -12;
     ceresMesh.visible    = isFree;
     if (isFree) {
+      startMoonStream();
       ensureCeresTex();
       ceresMesh.rotation.y = -1.94 + time * 0.008;
     }
@@ -2370,7 +2403,9 @@ export async function createSolarScene({ lean = false, lens = null, load, maxAni
       const euMix = smooth(0.80, 0.98, u);
       _earthSunTmp.copy(_earthSunDir).lerp(_europeSunDir, euMix).normalize();
       distantEarth.setSunDir(_earthSunTmp);
-      distantEarth.setClouds(lerp(0.58, 0.0, smooth(0.78, 0.94, u)));
+      // As the clouds clear, the unmasked ocean glint would balloon into a grey blob over the North Sea and
+      // then pop down at the 44.0 s match-cut; hold it near the softer glint of the earth-gaia globe instead.
+      distantEarth.setClouds(lerp(0.58, 0.0, smooth(0.78, 0.94, u)), lerp(1.0, 0.6, smooth(0.80, 0.92, u)));
     }
     const earthFade = isFree ? 1 : smooth(0.72, 0.77, u);
     const moonFade = isFree ? 1 : (1 - smooth(0.86, 0.95, u));
@@ -2408,8 +2443,10 @@ export async function createSolarScene({ lean = false, lens = null, load, maxAni
 
     _sunLights[0].intensity = 14.0 + 0.0022 * Math.pow(Math.min(1800, distSun), 2);
     if (glare) {
-      // Suppress lens glare right up close to the Sun so solar-filter granulation & sunspots read razor-sharp.
-      glare.strength = sunActive ? 0.68 * smooth(56.0, 145.0, distSun) * sunVisFade * (isFree ? 1 : smooth(0.0, 0.14, u)) : 0;
+      // Suppress lens glare right up close to the Sun or when viewing narrowband H-alpha / Coronagraph.
+      const fMode = getGlobalStarFilter();
+      const glareAllow = (sunActive && fMode === 'true') ? 1 : 0;
+      glare.strength = glareAllow * 0.68 * smooth(56.0, 145.0, distSun) * sunVisFade * (isFree ? 1 : smooth(0.0, 0.14, u));
     }
     ctx.lights = sunActive ? _sunLights : [];
 
@@ -2452,24 +2489,20 @@ export async function createSolarScene({ lean = false, lens = null, load, maxAni
 
     if (sun.root.visible) {
       sun.body.rotation.y = time * 0.036;
-      // Smoothly transition from blinding white-hot beacon (distant) to crisp SDO/HMI-style solar-filter
-      // convective granulation, dark umbra/penumbra sunspots & warm Eddington limb darkening when flying close.
+      // Single canonical 5,772 K Sun (Harre & Heller 2021 #ffede6 true color, H-alpha, or Coronagraph).
       const nearSun = smooth(155, 54, distSun);
+      const curFilter = getGlobalStarFilter();
+      if (Math.abs(nearSun - lastSunNear) > 0.002 || curFilter !== lastSunFilter) {
+        applyCanonicalSun(sun, { near: nearSun });
+        lastSunNear = nearSun;
+        lastSunFilter = curFilter;
+      }
       const su = sun.bodyMat.uniforms;
-      su.uRadiative.value = lerp(0.84, 0.06, nearSun);
-      su.uContrast.value = lerp(0.36, 1.18, nearSun);
-      su.uSpotActivity.value = lerp(0.14, 0.74, nearSun);
-      su.uColorLow.value.setRGB(lerp(1.18, 0.56, nearSun), lerp(0.90, 0.30, nearSun), lerp(0.58, 0.10, nearSun));
-      su.uColorMid.value.setRGB(lerp(2.05, 1.48, nearSun), lerp(1.92, 1.08, nearSun), lerp(1.68, 0.58, nearSun));
-      su.uColorHigh.value.setRGB(lerp(3.25, 2.45, nearSun), lerp(3.16, 2.08, nearSun), lerp(2.98, 1.48, nearSun));
-      su.uColorPeak.value.setRGB(lerp(4.65, 3.15, nearSun), lerp(4.58, 2.75, nearSun), lerp(4.46, 2.15, nearSun));
-      su.uColorLimb.value.setRGB(lerp(1.08, 0.62, nearSun), lerp(0.82, 0.32, nearSun), lerp(0.52, 0.10, nearSun));
-      su.uColorRim.value.setRGB(lerp(1.48, 1.55, nearSun), lerp(1.38, 0.86, nearSun), lerp(1.18, 0.32, nearSun));
       const sunTailFade = lastFree ? 1.0 : (1.0 - smooth(0.88, 0.972, u));
-      su.uIntensity.value = (lerp(0.88, 0.90, nearSun) + 0.34 * smooth(110, 260, distSun) + 0.62 * smooth(260, 1200, distSun)) * sunTailFade;
-      sun.coronaMat.uniforms.uIntensity.value = (lerp(0.82, 0.72, nearSun) + 0.70 * smooth(140, 900, distSun)) * sunTailFade;
+      const beaconBoost = curFilter === 'true' ? (0.34 * smooth(110, 260, distSun) + 0.62 * smooth(260, 1200, distSun)) : 0.0;
+      su.uIntensity.value = (lerp(0.92, 0.96, nearSun) + beaconBoost) * sunTailFade;
+      sun.coronaMat.uniforms.uIntensity.value = (curFilter === 'coronagraph' ? 1.05 : lerp(0.82, 0.78, nearSun) + (curFilter === 'true' ? 0.55 * smooth(140, 900, distSun) : 0.0)) * sunTailFade;
       sun.update(time, camera, height);
-      if (sun.loops) sun.loops.visible = false;
     }
     if (neptune.root.visible) {
       neptune.root.updateMatrixWorld();

@@ -5,10 +5,12 @@
 import * as T from 'three';
 import { bpRpToRgb, PALETTE } from './config.js';
 import { buildBlackHoleStage } from './black-hole-stage.js';
-import { buildAlphaCentauriStage } from './stage-alpha-cen.js';
-import { buildScaleGiantsStage } from './stage-scale-giants.js';
+import { buildAlphaCentauriStage, prebakeAlphaCentauriStage } from './stage-alpha-cen.js';
+import { buildScaleGiantsStage, prebakeScaleGiantsStage } from './stage-scale-giants.js';
 import {
   makeStarAsset,
+  applyCanonicalSun,
+  getGlobalStarFilter,
   makeMassTransferStream,
   makeShockShell,
   makeRingedCompanion,
@@ -279,9 +281,31 @@ function artefactEnvelope(p) {
   return clamp((main + twin) * win, 0, 1);
 }
 
+// Single-slot memo: the HUD light curve calls computeFluxAt ~333x per frame for the same case
+// (3 bands x 111 samples), and resolveCase allocated a fresh object + closure each time (~3.8 MB/s
+// of garbage in the aCen / Giants stages). Keyed on object identity plus every field resolveCase
+// reads, so a mutated or overridden case can never return a stale result.
+const RC_KEYS = ['id', 'stageType', 'bp_rp', 'markedPeak', 'peakFactor', 'peak_amp', 'peak_flux', 'g_depth', 'markedDepth',
+  'colour_badge', 'bp_depth', 'rp_depth', 'starHex', 'companionHex', 'distUncertain', 'abs_g', 'event_sign'];
+const _rcMemo = { obj: null, vals: new Array(RC_KEYS.length), hasAbsG: false, rc: null };
+function resolveCaseMemo(caseObj) {
+  if (!caseObj || typeof caseObj !== 'object') return resolveCase(caseObj);
+  const m = _rcMemo;
+  let hit = m.obj === caseObj && m.hasAbsG === ('abs_g' in caseObj);
+  for (let i = 0; i < RC_KEYS.length && hit; i++) {
+    if (!Object.is(caseObj[RC_KEYS[i]], m.vals[i])) hit = false;
+  }
+  if (hit) return m.rc;
+  m.obj = caseObj;
+  m.hasAbsG = 'abs_g' in caseObj;
+  for (let i = 0; i < RC_KEYS.length; i++) m.vals[i] = caseObj[RC_KEYS[i]];
+  m.rc = resolveCase(caseObj);
+  return m.rc;
+}
+
 function computeFluxAt(phase, caseObj) {
   const p = Number.isFinite(phase) ? clamp(phase, 0, 1) : 0.5;
-  const rc = resolveCase(caseObj);
+  const rc = resolveCaseMemo(caseObj);
 
   if (rc.stageType === 'microlensing') {
     const tau = (p - 0.5) * 5.8;
@@ -882,7 +906,8 @@ function buildDustDiskStage(lean, track) {
                         + exp(-pow((dAng + 1.25) / 1.15, 2.0)) * 0.24;
         float arcCore = exp(-pow(dAng / 0.54, 2.0)) * smoothstep(0.04, 0.28, rFrac) * (1.0 - smoothstep(0.54, 0.86, rFrac));
 
-        float tau = (radEnv * sweepMask * streaks * 0.92 + arcCore * streaks * 1.55) * mix(0.65, 1.25, clamp(uDip / 0.28, 0.0, 1.0));
+        // Optical depth follows the measured dip (an 8% dip must not read as an opaque curtain).
+        float tau = (radEnv * sweepMask * streaks * 0.92 + arcCore * streaks * 1.55) * mix(0.32, 1.25, smoothstep(0.02, 0.30, uDip));
         float alpha = clamp(1.0 - exp(-tau * 1.35), 0.0, 0.90) * splitW;
         if (alpha < 0.008) discard;
 
@@ -898,11 +923,13 @@ function buildDustDiskStage(lean, track) {
         vec3 dimDust = mix(vec3(0.006, 0.005, 0.005), uLitCol * 0.024, streaks) * (0.28 + 0.72 * (1.0 - rFrac));
         vec3 scatter = mix(uLitCol, uLitCol * 0.45, clamp(tau * 0.55, 0.0, 1.0));
         float innerKiss = exp(-rFrac * 10.5) * sweepMask * (0.18 + 0.38 * fwd);
+        // Scattered starlight falls off with the inverse-square of the distance from the star.
+        float illum = clamp(pow(uRIn * 1.2 / r, 2.0), 0.0, 1.0);
 
         vec3 col = mix(dimDust, darkCore, clamp(arcCore * 1.2 + tau * 0.55, 0.0, 0.97));
         col += mix(uLitCol * 0.42, uStarCol * 0.38, 0.45) * innerKiss * 0.36;
-        col += scatter * thinEdge * pow(fwd, 1.55) * (0.48 + 0.58 * graze);
-        col += uLitCol * 0.42 * exp(-tau * 1.75) * graze * 0.14;
+        col += scatter * thinEdge * pow(fwd, 1.55) * (0.48 + 0.58 * graze) * illum;
+        col += uLitCol * 0.42 * exp(-tau * 1.75) * graze * 0.14 * illum;
 
         col = min(max(col, vec3(0.0)), vec3(1.65));
         gl_FragColor = vec4(col, alpha);
@@ -993,7 +1020,10 @@ function buildDustDiskStage(lean, track) {
         // Slight asymmetric vertical veil: denser slightly below the centreline so the upper star rim peeks through softly.
         float vEnv = exp(-pow((vy + 0.10 - n1 * 0.32) / 0.50, 2.0)) * (1.0 - smoothstep(0.70, 1.0, abs(vy)));
         float wisps = clamp(0.42 + 0.64 * n1 + 0.28 * n2, 0.0, 1.35);
-        float dipGain = mix(1.05, 2.35, clamp(uDip / 0.26, 0.0, 1.0));
+        // Beer-Lambert calibration: mean veil opacity ~2x the measured dip (legible, not a sandstorm);
+        // the previous gain gave tau ~5 (alpha 0.92) even for an 8% dip.
+        float aT = clamp(2.0 * uDip, 0.03, 0.88);
+        float dipGain = -log(1.0 - aT) * 0.85;
         float tau = azEnv * vEnv * wisps * dipGain * uDensity * 1.68;
         // Softly feather the cylinder's left/right silhouette limb so no hard vertical edge ever appears.
         float cylNdv = abs(dot(normalize(vWorldNormal), normalize(cameraPosition - vWorldPos)));
@@ -1104,6 +1134,7 @@ function buildDustDiskStage(lean, track) {
   const litColTmp = new T.Color();
   let isRingedMode = false;
   let rotSpeed = 0.11;
+  let caseDepth = 0.12;
 
   const cam = { dist: 9.2, fov: 38, elev: 0.034, az: 0.025, shiftX: 0.25, shiftY: 0.0, driftAz: 0.036, driftEl: 0.010 };
   const stage = {
@@ -1114,6 +1145,7 @@ function buildDustDiskStage(lean, track) {
     lens: { bloom: 0.26, exposure: 0.98, knee: 0.72, sky: 0.42 },
     configure(rc) {
       isRingedMode = rc.stageType === 'ringed-companion' || rc.raw?.diskMode === 'ringed-companion';
+      caseDepth = clamp(rc.gDepth || 0.12, 0.02, 0.9);
       const p = star.applyCase(rc, { diffraction: 0 });
       star.setRenderOrder(2, 3);
       star.setRadius((isRingedMode ? 1.24 : 1.16) * p.radiusMul);
@@ -1160,19 +1192,27 @@ function buildDustDiskStage(lean, track) {
       // Sweep dark dust curtain right across the +Z front sightline at phase = 0.5.
       const arcAngle = Math.PI * 0.5 - (phase - 0.5) * 2.45;
       const dip = clamp(1 - flux.g, 0, 0.9);
+      // Dust column is a property of the curtain (case depth), not only of the instantaneous flux:
+      // it stays visible while sweeping on/off the disc instead of fading with the light curve.
+      const dustDip = Math.max(dip, caseDepth * 0.75);
       ringBackMat.uniforms.uTime.value = time;
       ringFrontMat.uniforms.uTime.value = time;
       ringBackMat.uniforms.uArcAngle.value = arcAngle;
       ringFrontMat.uniforms.uArcAngle.value = arcAngle;
-      ringBackMat.uniforms.uDip.value = dip;
-      ringFrontMat.uniforms.uDip.value = dip;
+      ringBackMat.uniforms.uDip.value = dustDip;
+      ringFrontMat.uniforms.uDip.value = dustDip;
       for (const wm of [wallBackMat, wallFrontMat, wallOuterMat]) {
         wm.uniforms.uTime.value = time;
         wm.uniforms.uArcAngle.value = arcAngle;
-        wm.uniforms.uDip.value = dip;
+        wm.uniforms.uDip.value = dustDip;
       }
       moteMat.uniforms.uTime.value = time;
       moteMat.uniforms.uH.value = height;
+      // Coronagraph: keep foreground curtain layers under the focal-plane occulter (order 5).
+      const corOcc = getGlobalStarFilter() === 'coronagraph';
+      ringFront.renderOrder = corOcc ? 4 : 5;
+      wallFront.renderOrder = corOcc ? 4 : 6;
+      wallOuter.renderOrder = corOcc ? 4 : 7;
 
       // Gentle Rayleigh reddening & dimming while preserving vivid intrinsic star colour behind the curtain.
       const tr = Math.pow(clamp(flux.rp, 0.35, 1.0), 0.24);
@@ -2364,6 +2404,13 @@ function buildBeStarEnvelopeStage(lean, track) {
   dustFront.renderOrder = 5;
   sysGroup.add(dustBack, dustFront);
 
+  // Filter harmony: expose the hard-coded warm scatter/shock colours as uniforms so H-alpha can
+  // switch them to the monochrome 656.3 nm crimson-rose palette (True Color values unchanged).
+  const warmUniform = (mat, name, literal, r, g, b) => {
+    mat.uniforms[name] = { value: new T.Color(r, g, b) };
+    mat.fragmentShader = `uniform vec3 ${name};\n` + mat.fragmentShader.replace(literal, name);
+  };
+
   // Expanding flared vertical dust torus veil (visibly wraps & dims the equator during peak eruption).
   const veilGeo = track(new T.CylinderGeometry(1.0, 1.0, 0.72, lean ? 64 : 112, 4, true));
   const makeVeilMat = (halfSign, label) => track(new T.ShaderMaterial({
@@ -2504,6 +2551,37 @@ function buildBeStarEnvelopeStage(lean, track) {
   const motes = new T.Points(moteGeo, moteMat);
   motes.renderOrder = 4;
   sysGroup.add(motes);
+  for (const m of [gasBackMat, gasFrontMat]) warmUniform(m, 'uShockCol', 'vec3(1.12, 0.62, 0.34)', 1.12, 0.62, 0.34);
+  for (const m of [dustBackMat, dustFrontMat]) warmUniform(m, 'uRimCol', 'vec3(0.96, 0.32, 0.14)', 0.96, 0.32, 0.14);
+  for (const m of [veilBackMat, veilFrontMat]) warmUniform(m, 'uRimCol', 'vec3(0.95, 0.36, 0.16)', 0.95, 0.36, 0.16);
+  const beColA = new T.Color('#7AB4FF');
+  const beColB = new T.Color(0.88, 0.46, 0.28);
+  let beFilter = null;
+  const applyBeFilter = (mode) => {
+    beFilter = mode;
+    const ha = mode === 'halpha';
+    // Be decretion discs are the classic H-alpha emitters (Rivinius et al. 2013): glow rose, never blue.
+    const a = ha ? new T.Color('#ff9cb4') : beColA;
+    const b = ha ? new T.Color('#b81c36') : beColB;
+    for (const m of [gasBackMat, gasFrontMat]) {
+      m.uniforms.uDiskColA.value.copy(a);
+      m.uniforms.uDiskColB.value.copy(b);
+      if (ha) m.uniforms.uShockCol.value.setRGB(1.20, 0.30, 0.42); else m.uniforms.uShockCol.value.setRGB(1.12, 0.62, 0.34);
+    }
+    for (const m of [dustBackMat, dustFrontMat]) {
+      if (ha) m.uniforms.uRimCol.value.setRGB(0.92, 0.16, 0.26); else m.uniforms.uRimCol.value.setRGB(0.96, 0.32, 0.14);
+    }
+    for (const m of [veilBackMat, veilFrontMat]) {
+      if (ha) m.uniforms.uRimCol.value.setRGB(0.90, 0.18, 0.28); else m.uniforms.uRimCol.value.setRGB(0.95, 0.36, 0.16);
+    }
+    moteMat.uniforms.uTint.value.copy(a);
+    // Coronagraph: the focal-plane occulter blocks everything inside its radius, foreground disc included,
+    // so front disc layers must render below the occulter (renderOrder 5 = star coronaOrd + 2).
+    const cor = mode === 'coronagraph';
+    gasFront.renderOrder = 4;
+    dustFront.renderOrder = cor ? 4 : 5;
+    veilFront.renderOrder = cor ? 4 : 6;
+  };
 
   return {
     group,
@@ -2530,11 +2608,9 @@ function buildBeStarEnvelopeStage(lean, track) {
       }
       const colA = isWarm ? new T.Color('#E8A458') : isDeepBlue ? new T.Color('#5A98FF') : new T.Color('#7AB4FF');
       const colB = isWarm ? new T.Color(PALETTE.amber) : isDeepBlue ? new T.Color(0.32, 0.52, 0.96) : new T.Color(0.88, 0.46, 0.28);
-      gasBackMat.uniforms.uDiskColA.value.copy(colA);
-      gasFrontMat.uniforms.uDiskColA.value.copy(colA);
-      gasBackMat.uniforms.uDiskColB.value.copy(colB);
-      gasFrontMat.uniforms.uDiskColB.value.copy(colB);
-      moteMat.uniforms.uTint.value.copy(colA);
+      beColA.copy(colA);
+      beColB.copy(colB);
+      applyBeFilter(getGlobalStarFilter());
       dustBack.visible = true;
       dustFront.visible = true;
       veilBack.visible = true;
@@ -2584,6 +2660,8 @@ function buildBeStarEnvelopeStage(lean, track) {
 
       moteMat.uniforms.uTime.value = time;
       moteMat.uniforms.uH.value = height;
+      const fMode = getGlobalStarFilter();
+      if (fMode !== beFilter) applyBeFilter(fMode);
 
       const dip = clamp(1 - flux.g, 0, 0.35);
       const tr = Math.pow(clamp(flux.rp, 0.65, 1.0), 0.22);
@@ -2867,6 +2945,7 @@ function buildBrighteningOutburstStage(lean, track) {
   let peakScale = 0.38;
   let isSurge = false;
   let isFlareMode = false;
+  let isBluerBurst = false;
   let rotSpeed = 1.1;
 
   return {
@@ -2883,11 +2962,11 @@ function buildBrighteningOutburstStage(lean, track) {
       isFlareMode = rc.stageType === 'flare-star'
         || rc.raw?.outburstMode === 'superflare'
         || (isDwarfOrUnknown && rc.bp_rp >= 1.45 && Number.isFinite(dur) && dur < 5.0);
-      const isBluerBurst = isFlareMode || rc.raw?.colour_badge === 'bluer-when-brighter' || (Number.isFinite(rc.bpDepth) && Number.isFinite(rc.rpDepth) && rc.bpDepth > rc.rpDepth * 1.15);
+      isBluerBurst = isFlareMode || rc.raw?.colour_badge === 'bluer-when-brighter' || (Number.isFinite(rc.bpDepth) && Number.isFinite(rc.rpDepth) && rc.bpDepth > rc.rpDepth * 1.15);
       peakScale = Math.max(0.20, (rc.peak || 1.37) - 1.0);
 
       const prof = isFlareMode
-        ? star.applyCase(rc, { frontBiasedSpots: true, loopIntensity: 1.08, loopHeight: 1.14, spotActivity: Math.max(1.15, phys.lumClass === 'V' ? 1.32 : 0.85) })
+        ? star.applyCase(rc, { frontBiasedSpots: true, spotActivity: Math.max(0.95, phys.lumClass === 'V' ? 1.15 : 0.72) })
         : star.applyCase(rc);
       star.setRenderOrder(2, 3);
       star.setRadius((isFlareMode ? 1.38 : 1.16) * prof.radiusMul);
@@ -2952,10 +3031,28 @@ function buildBrighteningOutburstStage(lean, track) {
       moteMat.uniforms.uH.value = height;
       moteMat.uniforms.uBurst.value = burst;
 
+      // Sync outburst FX palette strictly to active spectral filter (no electric-blue smoke in 656.3 nm H-alpha!).
+      const fMode = getGlobalStarFilter();
+      const isHa = fMode === 'halpha';
+      const isCor = fMode === 'coronagraph';
+      if (isHa) {
+        shock.mat.uniforms.uColor.value.setRGB(1.85, 0.28, 0.44);
+        for (const sh of shells) { sh.mat.uniforms.uColInner.value.set('#ff9cb4'); sh.mat.uniforms.uColOuter.value.set('#9c162c'); }
+        for (const pl of plumes) { pl.mat.uniforms.uColCool.value.set('#ff9cb4'); pl.mat.uniforms.uColWarm.value.set('#b81c36'); pl.mat.uniforms.uColAmber.value.set('#e84460'); }
+      } else {
+        shock.mat.uniforms.uColor.value.setRGB(0.62, 1.15, 2.35);
+        const outerHex = isFlareMode ? '#4A9BFF' : isBluerBurst ? '#5B9BE0' : (isSurge ? '#C9442E' : '#CF5638');
+        const innerHex = isFlareMode ? '#DCEBFF' : isBluerBurst ? '#CFE3FF' : '#9CC4FF';
+        const accentHex = isFlareMode ? '#9ECAF8' : isBluerBurst ? '#9ECAF8' : '#F59B62';
+        for (const sh of shells) { sh.mat.uniforms.uColInner.value.set(innerHex); sh.mat.uniforms.uColOuter.value.set(outerHex); }
+        for (const pl of plumes) { pl.mat.uniforms.uColCool.value.set(innerHex); pl.mat.uniforms.uColWarm.value.set(outerHex); pl.mat.uniforms.uColAmber.value.set(accentHex); }
+      }
       if (isFlareMode) {
         const wave = clamp((phase - 0.38) / 0.52, 0, 1);
         star.setFlare(clamp(burst * 1.15 + 0.15, 0, 1.35), { wave, dir: flareDir, erupt: clamp(burst * 0.92, 0, 1.05) });
+        if (isCor) star.setCmePhase?.(wave, flareDir);
         const sr = star.baseRadius * lerp(1.12, 2.55, Math.pow(wave, 0.72));
+        shock.mesh.visible = !isCor;
         shock.mesh.scale.setScalar(sr);
         shock.mat.uniforms.uTime.value = time;
         shock.mat.uniforms.uOpacity.value = Math.sin(wave * Math.PI) * (0.28 + 0.58 * burst);
@@ -2965,14 +3062,18 @@ function buildBrighteningOutburstStage(lean, track) {
 
       // Calibrated HDR surge so the star blazes dramatically without washing out crimson/sapphire hue.
       star.bodyMat.uniforms.uIntensity.value = isFlareMode
-        ? lerp(0.84, 1.02, burst)
-        : lerp(0.90, isSurge ? 1.18 : 1.12, burst);
-      star.coronaMat.uniforms.uIntensity.value = lerp(0.85, isSurge ? 1.48 : 1.35, burst);
-      star.coronaMat.uniforms.uTransmitTint.value.setRGB(
-        lerp(0.96, isFlareMode ? 0.90 : 1.12, burst),
-        lerp(0.98, 0.98, burst),
-        lerp(1.04, isFlareMode ? 1.28 : 0.88, burst)
-      );
+        ? lerp(0.88, 1.04, burst)
+        : lerp(0.92, isSurge ? 1.16 : 1.10, burst);
+      star.coronaMat.uniforms.uIntensity.value = isCor ? lerp(0.95, 1.35, burst) : lerp(0.85, isSurge ? 1.38 : 1.25, burst);
+      if (isHa) {
+        star.coronaMat.uniforms.uTransmitTint.value.setRGB(1.0, 1.0, 1.0);
+      } else {
+        star.coronaMat.uniforms.uTransmitTint.value.setRGB(
+          lerp(0.96, isFlareMode ? 0.90 : 1.12, burst),
+          lerp(0.98, 0.98, burst),
+          lerp(1.04, isFlareMode ? 1.28 : 0.88, burst)
+        );
+      }
     }
   };
 }
@@ -3284,11 +3385,16 @@ function buildEclipsingBinaryStage(lean, track) {
   const group = new T.Group();
   group.name = 'Stage: eclipsing-binary';
 
+  // orbitYaw turns the line of nodes so conjunction (theta = 0) faces the authored camera; orbitPlane
+  // then carries the inclination (pitch) and a roll about the line of sight (pure screen-space tilt).
+  const orbitYaw = new T.Group();
+  orbitYaw.name = 'Binary Orbit Azimuth';
+  group.add(orbitYaw);
   const orbitPlane = new T.Group();
   orbitPlane.name = 'Binary Orbit Plane';
   // Nearly edge-on inclination (~3.2 deg) with subtle cinematic diagonal roll.
   orbitPlane.rotation.set(0.055, 0.0, -0.095);
-  group.add(orbitPlane);
+  orbitYaw.add(orbitPlane);
 
   const SEP = 3.65;
   let a1 = 0.96;
@@ -3392,6 +3498,10 @@ function buildEclipsingBinaryStage(lean, track) {
   let baseRoll = -0.095;
   let rPrim = 1.24;
   let rComp = 0.68;
+  // Projected centre separation at conjunction in units of (rPrim + rComp): deeper dips = more central.
+  let eclImpact = 0.4;
+  const canonLocal = new T.Vector3();
+  const invGroupQ = new T.Quaternion();
 
   const cam = { dist: 16.4, fov: 38, elev: 0.135, az: 0.26, shiftX: 0.21, shiftY: 0.0, driftAz: 0.04, driftEl: 0.012 };
 
@@ -3474,6 +3584,10 @@ function buildEclipsingBinaryStage(lean, track) {
       const rawRoll = (rnd() - 0.5) * 0.44;
       baseRoll = Math.abs(rawRoll) < 0.24 ? (rawRoll < 0 ? -0.28 : 0.28) : rawRoll;
       orbitPlane.rotation.set(basePitch, 0.0, baseRoll);
+      // Light-curve coupling: impact parameter from the measured G depth. A -80% Algol primary eclipse
+      // needs a near-central passage, a ~10% dip only a grazing one (b ~ 0.5 of the summed radii).
+      eclImpact = lerp(0.52, 0.10, clamp((depth - 0.08) / 0.55, 0, 1));
+      if (binaryMode === 'contact') eclImpact = Math.max(eclImpact, 0.30);
 
       const p1 = primary.applyCase(rc, { forceArchetype: primForce });
       const p2 = companion.applyCase(rc, { isCompanion: true, bpRpOverride: compBp, forceArchetype: compForce });
@@ -3495,18 +3609,39 @@ function buildEclipsingBinaryStage(lean, track) {
     },
     update(phase, time, flux, camera, height, _w, _ws, orbit) {
       const pitchOff = (orbit && Number.isFinite(orbit.precessOff)) ? orbit.precessOff * 0.30 : 0;
-      orbitPlane.rotation.x = basePitch + pitchOff;
 
-      // For semi-detached / contact, frame nearly side-on so the teardrop, L1 stream & peanut neck read cleanly!
-      const thetaOff = binaryMode === 'semi-detached' ? 1.28 : (binaryMode === 'contact' ? 1.32 : 0.0);
-      // Exact 360-deg periodic orbit (phase 0.50 = front eclipse, 0.00 === 1.00 = rear).
-      const theta = (phase - 0.50) * Math.PI * 2.0 + thetaOff;
+      // Phase-lock the orbit to the light curve: engine phase 0.50 is the measured dip epoch t0
+      // (computePeriodicPhase), so the companion must sit on the authored line of sight there.
+      // Previously a +1.28/1.32 rad offset (semi-detached/contact) and an unaligned detached orbit
+      // showed both stars side by side at the -81% / -47% eclipse minimum.
+      let elC = 0.135;
+      if (orbit && orbit.canonDir) {
+        group.getWorldQuaternion(invGroupQ).invert();
+        canonLocal.copy(orbit.canonDir).applyQuaternion(invGroupQ);
+        orbitYaw.rotation.y = Math.atan2(canonLocal.x, canonLocal.z);
+        elC = Math.asin(clamp(canonLocal.y, -1, 1));
+      }
+      // Inclination so that the projected separation at conjunction equals eclImpact * (r1 + r2),
+      // including perspective (companion nearer the camera than the primary).
+      const D = Math.max(cam.dist, curSep * 1.5);
+      const near = (D + a1) / Math.max(D - a2, 0.5);
+      const sinB = clamp(eclImpact * (rPrim + rComp * near) / (a1 + a2 * near), 0.0, 0.5);
+      const cr = Math.max(Math.cos(baseRoll), 0.5);
+      const pitch = Math.asin(clamp(sinB / cr, -0.9, 0.9)) - elC + pitchOff;
+      orbitPlane.rotation.x = pitch;
+      // In-plane azimuth of the camera after pitch + roll (the roll shifts conjunction slightly).
+      const pe = pitch + elC;
+      const thetaCam = Math.atan2(Math.sin(pe) * Math.sin(baseRoll), Math.cos(pe));
+
+      // Exact 360-deg periodic orbit (phase 0.50 = front eclipse at t0, 0.00 === 1.00 = rear / secondary).
+      // The Roche teardrop and L1 stream read best at quadrature (phase 0.25 / 0.75) during playback.
+      const theta = (phase - 0.50) * Math.PI * 2.0 + thetaCam;
       const st = Math.sin(theta);
-      const ct = Math.cos(theta);
+      const ct = Math.cos(theta - thetaCam);
 
-      // Companion passes in front (+Z) at theta = 0; primary sits on opposite side (-Z).
-      companion.root.position.set(st * a2, 0, ct * a2);
-      primary.root.position.set(-st * a1, 0, -ct * a1);
+      // Companion passes in front (towards the camera) at conjunction; primary sits on the opposite side.
+      companion.root.position.set(st * a2, 0, Math.cos(theta) * a2);
+      primary.root.position.set(-st * a1, 0, -Math.cos(theta) * a1);
 
       // Synchronous tidal lock rotation for contact/semi-detached; calm planetarium spin (~63 s/rev) for detached.
       const spin = binaryMode === 'detached' ? time * 0.10 : -theta;
@@ -3602,8 +3737,10 @@ function buildExoplanetTransitStage(lean, track) {
   group.add(star.root);
 
   const ORBIT_R = 3.4;
-  // Perspective-corrected radius for true ~2.4% projected transit depth at dist = 10.6, orbit = 3.4.
+  // Base mesh radius; the live scale is solved per frame from the measured depth (see update()).
   const PLANET_R = 0.205;
+  let caseDepth = 0.024;
+  const stageOrigin = new T.Vector3();
 
   const orbitGroup = new T.Group();
   orbitGroup.name = 'Transit Transit Plane';
@@ -3725,14 +3862,18 @@ function buildExoplanetTransitStage(lean, track) {
     minScaleZoom: 0.82, maxScaleZoom: 1.45,
     lens: { bloom: 0.26, exposure: 0.98, knee: 0.78, sky: 0.44 },
     configure(rc) {
-      star.applyCase(rc, { customSpots: sunspots, spotActivity: 1.05, loopIntensity: 1.05, spiculeIntensity: 1.25 });
+      star.applyCase(rc, { customSpots: sunspots, spotActivity: 0.78 });
       star.setRenderOrder(2, 3);
+      caseDepth = clamp(rc.gDepth || 0.024, 0.003, 0.25);
     },
     update(phase, time, flux, camera, height, _w, _ws, orbit) {
       // Very gentle slow solar rotation keeping the 3 bipolar sunspot groups crisply visible.
       star.body.rotation.y = Math.sin(time * 0.04) * 0.14;
       star.update(time, camera, height);
 
+      // Mid-transit on the authored line of sight (the off-axis framing shift otherwise parallaxes the
+      // planet ~0.6 R* sideways at phase 0.5).
+      if (orbit && orbit.canonDir) orbitGroup.rotation.y = Math.atan2(orbit.canonDir.x, orbit.canonDir.z);
       const isArc = !!(orbit && orbit.isArc);
       let ang, sa, ca, arcFade = 1.0;
       if (isArc) {
@@ -3747,8 +3888,20 @@ function buildExoplanetTransitStage(lean, track) {
         sa = Math.sin(ang);
         ca = Math.cos(ang);
       }
+      // Transit depth ~ (Rp/R*)^2 * I(centre)/<I> (Mandel & Agol 2002); with quadratic limb darkening
+      // (u1 ~ 0.40, u2 ~ 0.26 for a Sun-like star in G) the centre-to-mean ratio is ~1.2. Solve the
+      // planet scale so its projected size at mid-transit reproduces the measured depth, with perspective
+      // (planet sits ORBIT_R nearer the camera than the star). Previously a fixed 2.4%-depth radius.
+      let depthScale = 1.0;
+      if (camera) {
+        stageOrigin.setFromMatrixPosition(group.matrixWorld);
+        const D = Math.max(camera.position.distanceTo(stageOrigin), ORBIT_R + 1.0);
+        const starR = star.body.scale.x || 1.78;
+        const k = Math.sqrt(caseDepth / 1.2);
+        depthScale = clamp((k * starR * (D - ORBIT_R) / D) / PLANET_R, 0.35, 2.4);
+      }
       planetGroup.visible = arcFade > 0.01;
-      planetGroup.scale.setScalar(isArc ? (0.35 + 0.65 * arcFade) : 1.0);
+      planetGroup.scale.setScalar((isArc ? (0.35 + 0.65 * arcFade) : 1.0) * depthScale);
       planetGroup.position.set(sa * ORBIT_R, 0.14, ca * ORBIT_R);
 
       // Depth-sort planet & Rayleigh atmosphere behind the star when on the far half of the orbit.
@@ -3762,7 +3915,7 @@ function buildExoplanetTransitStage(lean, track) {
         star.setRenderOrder(2, 3);
       }
 
-      const transit = clamp((1 - flux.g) / 0.024, 0, 1) * clamp(ca, 0, 1);
+      const transit = clamp((1 - flux.g) / Math.max(caseDepth, 0.004), 0, 1) * clamp(ca, 0, 1);
       pMat.uniforms.uTransit.value = transit;
       atmoMat.uniforms.uTransit.value = transit;
     }
@@ -4103,9 +4256,7 @@ function buildStarspotRotationStage(lean, track) {
       const prof = star.applyCase(rc, {
         forceArchetype: arch,
         frontBiasedSpots: true,
-        spotActivity: 1.52,
-        loopIntensity: 0.92,
-        loopHeight: 1.12
+        spotActivity: 1.25
       });
       star.setRadius(1.56 * prof.radiusMul);
     },
@@ -4212,25 +4363,12 @@ function buildSolarHomeStage(lean, track) {
     configure() {
       star.applyCase({ id: 'SUN', bp_rp: 0.82, abs_g: 4.67, raw: { bp_rp: 0.82, abs_g: 4.67 } }, { forceArchetype: 'solar-g' });
       star.setRadius(1.56);
-      // Match the crisp SDO/HMI-style convective granulation & sunspot palette used up close in Solar System Free Flight.
-      const su = star.bodyMat?.uniforms;
-      if (su) {
-        if (su.uRadiative) su.uRadiative.value = 0.06;
-        if (su.uContrast) su.uContrast.value = 1.18;
-        if (su.uSpotActivity) su.uSpotActivity.value = 0.74;
-        su.uColorLow?.value.setRGB(0.56, 0.30, 0.10);
-        su.uColorMid?.value.setRGB(1.48, 1.08, 0.58);
-        su.uColorHigh?.value.setRGB(2.45, 2.08, 1.48);
-        su.uColorPeak?.value.setRGB(3.15, 2.75, 2.15);
-        su.uColorLimb?.value.setRGB(0.62, 0.32, 0.10);
-        su.uColorRim?.value.setRGB(1.55, 0.86, 0.32);
-      }
-      if (star.loops) star.loops.visible = false;
+      applyCanonicalSun(star, { near: 0.92 });
     },
     update(_phase, time, _flux, camera, height) {
       star.body.rotation.y = time * 0.036;
-      star.bodyMat.uniforms.uIntensity.value = 0.90;
-      star.coronaMat.uniforms.uIntensity.value = 0.72;
+      star.bodyMat.uniforms.uIntensity.value = 0.92;
+      star.coronaMat.uniforms.uIntensity.value = 0.78;
       star.update(time, camera, height);
     }
   };
@@ -4260,40 +4398,6 @@ function buildObservedStage(lean, track) {
     track
   });
   group.add(star.root);
-
-  // Whisper-thin precision hairline ring shown when stellar radius is uncertain (weak parallax / no abs_g)
-  const uncGeo = track(new T.RingGeometry(1.285, 1.296, 128));
-  const uncMat = track(new T.ShaderMaterial({
-    name: 'Radius uncertainty halo',
-    transparent: true,
-    depthWrite: false,
-    side: T.DoubleSide,
-    blending: T.AdditiveBlending,
-    uniforms: { uTime: { value: 0 }, uOpacity: { value: 0.18 } },
-    vertexShader: `
-      varying vec2 vPos;
-      void main() {
-        vPos = position.xy;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-      }
-    `,
-    fragmentShader: `
-      uniform float uTime;
-      uniform float uOpacity;
-      varying vec2 vPos;
-      void main() {
-        float ang = atan(vPos.y, vPos.x);
-        float dotP = smoothstep(0.35, 0.75, sin(ang * 48.0 + uTime * 0.18));
-        float r = length(vPos);
-        float edge = exp(-pow((r - 1.2905) / 0.0032, 2.0));
-        gl_FragColor = vec4(vec3(0.76, 0.86, 0.98) * dotP * edge, dotP * edge * uOpacity);
-      }
-    `
-  }));
-  const uncRing = new T.Mesh(uncGeo, uncMat);
-  uncRing.renderOrder = 1;
-  uncRing.visible = false;
-  group.add(uncRing);
 
   // Sleek, cinematic backlit obsidian eclipse silhouette (zero flat hatching or clunky wireframe borders).
   // Strictly honest: pure dark eclipse void showing minimum blocked area r = sqrt(depth) * R_star,
@@ -4447,6 +4551,8 @@ function buildObservedStage(lean, track) {
   let hasOcculter = true;
   let rotSpeed = 0.06;
   let brightTint = new T.Color(0.62, 0.84, 1.0);
+  const _haloWhite = new T.Color(1, 1, 1);
+  const _haloBlue = new T.Color(0.62, 0.84, 1.0);
 
   const cam = { dist: 9.0, fov: 38, elev: 0.04, az: 0.0, shiftX: 0.28, shiftY: -0.01, driftAz: 0.024, driftEl: 0.008 };
   const stage = {
@@ -4463,9 +4569,6 @@ function buildObservedStage(lean, track) {
       starR = 1.26 * prof.radiusMul;
       star.setRadius(starR);
       rotSpeed = Math.min(0.12, prof.rotSpeed * 0.75);
-
-      uncRing.visible = uncertainRadius;
-      uncRing.scale.setScalar(starR);
 
       const isArt = !!raw.is_artefact || mode === 'instrument-artefact';
       const markedDepth = Number.isFinite(raw.markedDepth) ? raw.markedDepth : (Number.isFinite(raw.g_depth) ? Math.abs(raw.g_depth) : rc.gDepth || 0);
@@ -4500,24 +4603,27 @@ function buildObservedStage(lean, track) {
 
       bHalo.visible = mode === 'brightening';
       if (cb === 'redder-when-brighter') brightTint.setRGB(1.0, 0.72, 0.44);
-      else brightTint.setRGB(0.62, 0.84, 1.0);
+      else brightTint.copy(prof.cMid).lerp(_haloWhite, 0.35).lerp(_haloBlue, cb === 'bluer-when-brighter' ? 0.25 : 0.0);
       bHaloMat.uniforms.uColor.value.copy(brightTint);
     },
     update(phase, time, flux, camera, height, _w, _ws, orbit) {
       star.body.rotation.y = time * rotSpeed;
-      if (uncRing.visible && camera) {
-        uncRing.lookAt(camera.position);
-        uncMat.uniforms.uTime.value = time;
-      }
+      // Filter harmony: H-alpha stays monochrome crimson-rose (no pale-blue guides or halos);
+      // Coronagraph hides the additive swell halo so nothing glows over the occulting disc.
+      const obsFilter = getGlobalStarFilter();
+      const obsHa = obsFilter === 'halpha';
       if (mode === 'brightening') {
         const up = clamp((flux.g - 1.0) * 1.15, 0, 1.2);
         star.setRadius(starR * (1.0 + up * 0.06));
         star.bodyMat.uniforms.uIntensity.value = clamp(0.88 + up * 0.22, 0.84, 1.12);
         star.coronaMat.uniforms.uIntensity.value = clamp(0.92 + up * 0.48, 0.86, 1.48);
-        bHalo.visible = true;
+        bHalo.visible = obsFilter !== 'coronagraph';
         bHalo.scale.setScalar(starR * (0.98 + up * 0.34));
         if (camera) bHalo.lookAt(camera.position);
-        bHaloMat.uniforms.uOpacity.value = clamp(0.06 + up * 0.38, 0.05, 0.46);
+        if (obsHa) bHaloMat.uniforms.uColor.value.setRGB(1.0, 0.38, 0.50);
+        else bHaloMat.uniforms.uColor.value.copy(brightTint);
+        // Restrained swell glow: the previous 0.46 cap painted a flat grey-blue fog donut ~2.4 R* wide.
+        bHaloMat.uniforms.uOpacity.value = clamp(0.04 + up * 0.16, 0.03, 0.20);
       } else {
         const dip = clamp(1 - flux.g, 0, 0.92);
         star.bodyMat.uniforms.uIntensity.value = lerp(1.0, 0.84, dip * 0.55);
@@ -4589,7 +4695,7 @@ function buildObservedStage(lean, track) {
 // Public Factory: createHypothesisStage
 // ===========================================================================
 
-export function createHypothesisStage({ lean = false } = {}) {
+export async function createHypothesisStage({ lean = false } = {}) {
   const scene = new T.Scene();
   scene.name = 'Gaia DR4 Hypothesis Stage';
   scene.background = null; // Shares external Panorama sky mounted by the engine.
@@ -4607,25 +4713,42 @@ export function createHypothesisStage({ lean = false } = {}) {
   const parallax = makeParallaxStars(lean, track);
   root.add(parallax.pts);
 
-  const stages = {
-    'dust-disk':            buildDustDiskStage(lean, track),
-    'dust-cloud':           buildDustCloudStage(lean, track),
-    'plateau-eclipse':      buildPlateauEclipseStage(lean, track),
-    'white-dwarf-debris':   buildWhiteDwarfDebrisStage(lean, track),
-    'be-star-envelope':     buildBeStarEnvelopeStage(lean, track),
-    'brightening-outburst': buildBrighteningOutburstStage(lean, track),
-    'microlensing':         buildMicrolensingStage(lean, track),
-    'eclipsing-binary':     buildEclipsingBinaryStage(lean, track),
-    'exoplanet-transit':    buildExoplanetTransitStage(lean, track),
-    'artefact-epsl':        buildArtefactEpslStage(lean, track),
-    'starspot-rotation':    buildStarspotRotationStage(lean, track),
-    'pulsating-star':       buildPulsatingStarStage(lean, track),
-    'solar-home':           buildSolarHomeStage(lean, track),
-    'triple-star':          buildAlphaCentauriStage(lean, track),
-    'scale-giants':         buildScaleGiantsStage(lean, track),
-    'black-hole':           buildBlackHoleStage(lean, track),
-    'observed':             buildObservedStage(lean, track)
-  };
+  // The Alpha Centauri and 1:1 giants stages bake ~150 ms of procedural textures (craters, noise
+  // LUTs, two galaxy references). Bake them first in ~5 ms background slices; the builders below
+  // then only wrap the finished pixels, so no single task blocks a film frame.
+  await prebakeAlphaCentauriStage();
+  await prebakeScaleGiantsStage(lean);
+
+  // Build the 17 hypothesis stages incrementally across macrotask ticks so background
+  // streaming during Act 4 (t > 108 s) never drops a frame (~157 ms -> <12 ms slices).
+  const yieldTick = () => new Promise(r => setTimeout(r, 8));
+  const stageBuilders = [
+    ['observed',             () => buildObservedStage(lean, track)],
+    ['dust-disk',            () => buildDustDiskStage(lean, track)],
+    ['dust-cloud',           () => buildDustCloudStage(lean, track)],
+    ['plateau-eclipse',      () => buildPlateauEclipseStage(lean, track)],
+    ['white-dwarf-debris',   () => buildWhiteDwarfDebrisStage(lean, track)],
+    ['be-star-envelope',     () => buildBeStarEnvelopeStage(lean, track)],
+    ['brightening-outburst', () => buildBrighteningOutburstStage(lean, track)],
+    ['microlensing',         () => buildMicrolensingStage(lean, track)],
+    ['eclipsing-binary',     () => buildEclipsingBinaryStage(lean, track)],
+    ['exoplanet-transit',    () => buildExoplanetTransitStage(lean, track)],
+    ['artefact-epsl',        () => buildArtefactEpslStage(lean, track)],
+    ['starspot-rotation',    () => buildStarspotRotationStage(lean, track)],
+    ['pulsating-star',       () => buildPulsatingStarStage(lean, track)],
+    ['solar-home',           () => buildSolarHomeStage(lean, track)],
+    ['triple-star',          () => buildAlphaCentauriStage(lean, track)],
+    ['scale-giants',         () => buildScaleGiantsStage(lean, track)],
+    ['black-hole',           () => buildBlackHoleStage(lean, track)]
+  ];
+  const stages = {};
+  for (let i = 0; i < stageBuilders.length; i++) {
+    const [key, build] = stageBuilders[i];
+    stages[key] = build();
+    stages[key].group.visible = false;
+    root.add(stages[key].group);
+    if (i < stageBuilders.length - 1) await yieldTick();
+  }
   const STAGE_ALIAS = {
     'flare-star': 'brightening-outburst',
     'ringed-companion': 'dust-disk',
@@ -4642,11 +4765,6 @@ export function createHypothesisStage({ lean = false } = {}) {
   };
   const STAGE_KEYS = Object.keys(stages);
 
-  for (const key of STAGE_KEYS) {
-    stages[key].group.visible = false;
-    root.add(stages[key].group);
-  }
-
   // Collect all orbital guide rings & barycenter markers once so they fade in strictly while scrubbing/orbiting.
   const orbitGuides = [];
   root.traverse(obj => {
@@ -4660,12 +4778,16 @@ export function createHypothesisStage({ lean = false } = {}) {
   let currentGiantness = 0.0;
 
   // Smooth interactive orbit & camera transition state.
-  const camState = { yaw: 0, pitch: 0, zoom: 1, precessOff: 0, needsSnap: true, lastTime: null, wasActive: false };
+  // canonDir: unit direction from the stage origin to the authored (no user drag, no drift) camera,
+  // so periodic stages can phase-lock their geometry to the real light curve (eclipse at the dip).
+  const camState = { yaw: 0, pitch: 0, zoom: 1, precessOff: 0, needsSnap: true, lastTime: null, wasActive: false, canonDir: new T.Vector3(0, 0, 1) };
   let orbitHintSmooth = 0;
   const dirVec = new T.Vector3();
   const rightVec = new T.Vector3();
   const upVec = new T.Vector3();
   const aimVec = new T.Vector3();
+  const canonRight = new T.Vector3();
+  const canonUp = new T.Vector3();
 
   // Single authoritative continuous star scale/framing from estimateStarPhysics (matches top-left badge & shader).
   function setCase(caseObj, { soft = false } = {}) {
@@ -4769,7 +4891,8 @@ export function createHypothesisStage({ lean = false } = {}) {
     if (camera) {
       const az = (cfg.az ?? 0) + camState.yaw + Math.sin(t * 0.11) * (cfg.driftAz ?? 0);
       const el = clamp((cfg.elev ?? cfg.el ?? 0) + camState.pitch + Math.cos(t * 0.085) * (cfg.driftEl ?? 0), -1.18, 1.18);
-      const dist = cfg.dist * camState.zoom * currentScaleZoom;
+      const corPull = (!activeStage.getAimOffset && getGlobalStarFilter() === 'coronagraph') ? 1.52 : 1.0;
+      const dist = cfg.dist * camState.zoom * currentScaleZoom * corPull;
 
       const ce = Math.cos(el);
       dirVec.set(Math.sin(az) * ce, Math.sin(el), Math.cos(az) * ce).normalize();
@@ -4788,6 +4911,21 @@ export function createHypothesisStage({ lean = false } = {}) {
       aimVec
         .addScaledVector(rightVec, cfg.shiftX * hw * widescreen)
         .addScaledVector(upVec, ((cfg.shiftY || 0) - portraitShift * 0.44) * hh);
+
+      // Authored line of sight (camera position / dist is zoom-invariant): az/elev + framing shift only.
+      {
+        const azC = cfg.az ?? 0;
+        const elC = clamp(cfg.elev ?? cfg.el ?? 0, -1.18, 1.18);
+        const cd = camState.canonDir;
+        cd.set(Math.sin(azC) * Math.cos(elC), Math.sin(elC), Math.cos(azC) * Math.cos(elC));
+        canonRight.crossVectors(WORLD_UP, cd);
+        if (canonRight.lengthSq() < 1e-6) canonRight.set(1, 0, 0); else canonRight.normalize();
+        canonUp.crossVectors(cd, canonRight).normalize();
+        const th = Math.tan((cfg.fov * 0.5) * DEG);
+        cd.addScaledVector(canonRight, cfg.shiftX * th * Math.min(aspect, 2.2) * widescreen)
+          .addScaledVector(canonUp, ((cfg.shiftY || 0) - portraitShift * 0.44) * th)
+          .normalize();
+      }
 
       camera.up.copy(WORLD_UP);
       camera.position.copy(aimVec).addScaledVector(dirVec, dist);
@@ -4853,19 +4991,26 @@ export function createHypothesisStage({ lean = false } = {}) {
     'be-star-envelope', 'eclipsing-binary', 'artefact-epsl',
     'brightening-outburst', 'microlensing', 'exoplanet-transit',
     'white-dwarf-debris', 'starspot-rotation', 'pulsating-star',
-    'solar-home', 'black-hole'
+    'solar-home', 'black-hole', 'triple-star', 'scale-giants'
   ];
   function getPrewarmItems() {
-    return PREWARM_ORDER.map(key => ({
-      key,
-      object: stages[key]?.group,
-      parent: root,
-      keepVisible: () => activeStage === stages[key]
-    }));
+    return [
+      { key: 'parallax', object: parallax.pts, parent: root, keepVisible: () => parallax.pts.visible },
+      ...PREWARM_ORDER.map(key => ({
+        key,
+        object: stages[key]?.group,
+        parent: root,
+        keepVisible: () => activeStage === stages[key]
+      }))
+    ];
   }
 
   return {
     scene, root, setCase, update, getFluxAt, getPrewarmItems, dispose,
+    stageKeyFor(caseObj) {
+      const rc = resolveCase(caseObj);
+      return STAGE_ALIAS[rc.stageType] || rc.stageType;
+    },
     setStageFocus(mode) { return activeStage?.setFocus?.(mode) ?? null; },
     getStageFocus() { return activeStage?.getFocus?.() ?? null; },
     setStagePaused(p) { return activeStage?.setPaused?.(p) ?? false; },

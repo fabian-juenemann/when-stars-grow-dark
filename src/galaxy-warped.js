@@ -11,8 +11,9 @@
 //   Scutum-Centaurus (~4.5 kpc) & Perseus (~9.6 kpc) anchored to bar ends, plus
 //   Sagittarius-Carina (~6.6 kpc) & Norma-Outer (~14.0 kpc), plus Local Orion Spur through
 //   the Sun (~8.1 kpc, pitch ~11.5 deg), all feathered into flocculent spurs.
-// - Gaia S-shaped outer warp (ascending node near phi = +10 deg, +Y toward l ~ 90-100 deg / +Z,
-//   -Y toward l ~ 270-280 deg / -Z), gentle outer disc flare, and subtle Gaia Great Wave ripple.
+// - Gaia S-shaped outer warp starting beyond the solar circle (R > ~9 kpc; ascending node near
+//   phi = +10 deg, +Y toward l ~ 90-100 deg / +Z, -Y toward l ~ 270-280 deg / -Z), gentle outer
+//   disc flare, and subtle Gaia Great Wave ripple.
 // - 110,000 crisp pinpoint resolved Gaia-like stars (36,000 lean) layered with a 1024x1024
 //   (512 lean) flocculent dust/OB/H-II atlas and 3D cirrus volume.
 
@@ -44,10 +45,14 @@ const WARP_NODE_SIN = 0.1736482;
 
 // Shared analytical Gaia-style S-warp + gentle Gaia Great Wave outer corrugation.
 // Must stay identical to GLSL warpHeight(vec2 xz) below (also imported by scene-cosmic.js).
+// Warp onset r = 0.60 (~9.2 kpc), just outside the solar circle: Gaia finds the disc flat
+// inside R ~ 10-12 kpc (Romero-Gomez+2019 A&A 627 A150; Poggio+2020 Nat. Astron. 4, 590),
+// so the Sun (r = 0.53) sits on an unwarped midplane.
+const WARP_ONSET = 0.60;
 export function warpHeight(x, z) {
   const r = sqrt(x * x + z * z);
-  if (r < 0.36) return 0;
-  const t = smooth(0.36, 1.0, r);
+  if (r < WARP_ONSET) return 0;
+  const t = smooth(WARP_ONSET, 1.0, r);
   const invR = 1 / max(r, 1e-5);
   // sin(phi - 10 deg) where cos(phi) = x/r, sin(phi) = z/r
   const sinPhiW = (z * WARP_NODE_COS - x * WARP_NODE_SIN) * invR;
@@ -462,8 +467,8 @@ float sq(float x){return x*x;}
 float peak(float y){return 1./sq(1.+y*y);}
 float warpHeight(vec2 xz){
   float r=length(xz);
-  if(r<.36)return 0.;
-  float t=smoothstep(.36,1.,r);
+  if(r<.60)return 0.;
+  float t=smoothstep(.60,1.,r);
   float sinPhiW=(xz.y*.9848078-xz.x*.1736482)/max(r,.00001);
   float asym=sinPhiW>=0.?1.:.90;
   float sWarp=.094*asym*t*(.28+.72*t)*sinPhiW;

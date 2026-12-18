@@ -510,6 +510,19 @@ export function buildEuropeOverlay() {
     return out;
   }
 
+  // Framing anchor: unit-sphere centroid of all ESA member pins, used by the director to keep
+  // the whole member map inside narrow portrait frames (pins span Portugal to Finland).
+  const _anchorLocal = new T.Vector3();
+  for (let i = 0; i < ESA_MEMBERS.length; i++) {
+    _anchorLocal.add(latLonToGlobeVec(ESA_MEMBERS[i].lat, ESA_MEMBERS[i].lon, 1.0, _wPos));
+  }
+  _anchorLocal.normalize();
+  function anchorWorld(globeObj, out = new T.Vector3()) {
+    if (!globeObj) return null;
+    globeObj.updateMatrixWorld();
+    return out.copy(_anchorLocal).applyMatrix4(globeObj.matrixWorld);
+  }
+
   return {
     group,
     ready,
@@ -526,6 +539,7 @@ export function buildEuropeOverlay() {
       }
     },
     projectPins,
+    anchorWorld,
     dispose() {
       overlayDisposed = true;
       group.removeFromParent();

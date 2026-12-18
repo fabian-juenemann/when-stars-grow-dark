@@ -1,7 +1,9 @@
 // Documentary 3-bus audio engine for "When Stars Grow Dark":
-//  1. Voice bus: ElevenLabs eleven_v4 cue-synced narration on <audio> (intentionally kept outside
-//     WebAudio so standalone file:// playback never hits CORS silence), with next-cue preloading,
-//     playbackRate sync, and smooth voice-aware film timeline dilation.
+//  1. Voice bus: ElevenLabs eleven_v4 cue-synced narration on <audio>, with next-cue preloading,
+//     playbackRate sync, and smooth voice-aware film timeline dilation. On same-origin http(s)
+//     the element is routed through the master (per-clip BS.1770 trim, true-peak-safe
+//     limiter, click-free fades); standalone file:// keeps the direct element path so it never
+//     hits CORS silence, with the music/SFX trim compensated so the balance stays identical.
 //  2. Music bus: 3 cohesive acoustic piano+string ambient stems (wonder / precision / stellarAwe),
 //     normalized to measured mid-region RMS (~-20 dBFS), pre-rendered once into equal-power trimmed
 //     native-loop AudioBuffers (zero seam dip, zero setTimeout drift), handed off via long
@@ -13,7 +15,7 @@
 //     helioseismic star/black-hole ambience loops snapped to consonant just-intonation ratios
 //     (with laptop-friendly >=600 Hz LP, 75 Hz HP & subtle parallel tanh warmth saturation) +
 //     speed-mapped free-flight air wash + normalized hysteresis phenomenon triggers (never during
-//     scrubbing or active speech) + safety limiter on master.
+//     scrubbing or active speech) + true-peak-safe limiter on master.
 
 // Stem gains calibrated against measured active mid-region RMS (target ~-20.0 dBFS):
 //   wonder -18.0, precision -19.7, cosmosPulse -18.2, mystery -18.1, stellarAwe -17.4 dBFS.
@@ -44,6 +46,63 @@ const SFX_DEFS = {
   blackholeHum: { file: 'sfx-blackhole-hum.mp3', gain: 0.26, cooldown: 0.00, jitter: false }
 };
 
+// Narration loudness (ITU-R BS.1770-4: K-weighted, 400 ms blocks, -70 LUFS absolute and -10 LU
+// relative gates), measured offline on every shipped narration MP3 decoded by Chrome at 48 kHz.
+// 86 mono clips: mean -27.6 LUFS, sd 0.49 LU, range -28.7..-26.3 LUFS, max true peak -3.5 dBTP.
+// When the voice is routed through the master bus, each mono clip is trimmed to -23 LUFS. Played as
+// dual-mono on a stereo output (+3.0 LU) through master x0.94 and the limiter makeup, the delivered
+// dialog renders offline at -17.5 LUFS integrated (sd 0.04 LU) with true peak <= -1.3 dBTP: the
+// AES streaming range (TD1004: -16..-20 LKFS) instead of the former -24.6 LUFS (sd 0.49 LU).
+const VOICE_TARGET_LUFS = -23.0;
+const VOICE_REF_LUFS = -27.6; // fallback for clips missing from the table
+const VOICE_LUFS = {
+  'c01_01': -28.7, 'c01_02': -28.4, 'c01_03': -28.1, 'c02_01': -27.9, 'c02_02': -28.3, 'c02_03': -27.6,
+  'c02_04_pk1895': -26.7, 'c03_01': -28.5, 'c03_02_pk1895': -27.0, 'c03_03': -27.5,
+  'c03_04_pk1895': -26.9, 'c04_01': -26.3, 'c04_02': -28.1, 'c04_03': -28.0, 'c04_04': -28.3,
+  'c04_05': -27.6, 'c05_01_pk1895': -27.2, 'c05_02_pk1895': -26.8, 'c05_03_pk1895': -26.8,
+  'c05_04': -27.3, 'c06_01_pk1895': -27.4, 'c06_02_pk1895': -27.5, 'c06_03_pk1895': -27.0,
+  'c06_04_pk1895': -27.6, 'c07_01_pk1895': -26.5, 'c07_02': -28.0, 'c07_03': -28.3,
+  'case_1303827280792590336': -27.5, 'case_1441142126890054272': -27.9,
+  'case_1825045506605748608': -27.0, 'case_1961716867821018624': -27.6,
+  'case_1990958723158994176': -27.8, 'case_1997098877126219648': -27.6,
+  'case_2011515845389333760': -28.3, 'case_2036041311249996160': -27.8,
+  'case_2055081210519927552': -27.8, 'case_2198108637988867072': -27.1,
+  'case_2202637663822785792': -28.1, 'case_2923620629650476160': -27.8,
+  'case_2946383750160742400': -27.7, 'case_2990849649654146688': -27.9,
+  'case_374971196360866816': -26.8, 'case_394778550441424256': -27.9,
+  'case_4056455877983713280': -27.9, 'case_4063864696477806848': -28.0,
+  'case_415663434513194496': -27.8, 'case_419404144874927104': -27.1,
+  'case_4207869727236263936': -28.3, 'case_4262901074490907776': -27.8,
+  'case_429787589093133824': -26.9, 'case_4468485284733308032': -27.8,
+  'case_4656699616450650240': -28.2, 'case_4659535360061544448': -27.7,
+  'case_4660246400484964352': -27.7, 'case_4660733312316976512': -27.6,
+  'case_5236194299339482624': -27.9, 'case_5238818180723081600': -27.7,
+  'case_5241090218456161792': -28.0, 'case_5254339127429052672': -27.7,
+  'case_5300890113229345280': -27.5, 'case_5530139524577020032': -27.7,
+  'case_5655718492786070912': -28.3, 'case_5826382969704340352': -28.0,
+  'case_5866699071767988864': -27.6, 'case_5869912531996629504': -27.6,
+  'case_5870406212707686144': -27.6, 'case_5889475352109299840': -27.8,
+  'case_5897226531076853120': -28.1, 'case_5901702883442562432': -27.8,
+  'case_5905982354485061248': -27.5, 'case_5924145599401009664': -27.5,
+  'case_6019852967002069760': -27.4, 'case_6056825656062924800': -26.5,
+  'case_6069294328383249408': -28.2, 'case_6239951825929022720': -27.6,
+  'case_6427641282587712128': -28.0, 'case_6436057941023190784': -27.1, 's03_01_story': -27.3,
+  's03_02_story': -27.5, 's03_03_story': -27.8, 's04_01_story': -26.9, 's05_01_story': -27.1,
+  's06_01_story': -27.8, 's06_02_story': -28.2, 's06_03_story': -27.1, 's07_01_story': -26.9
+};
+
+// Master stage. The Web Audio DynamicsCompressorNode applies an automatic makeup gain derived
+// from its curve, so its static gain is part of the mix. Both values were measured offline
+// (OfflineAudioContext @192 kHz, quiet speech, negligible gain reduction):
+//   baseline curve (thr -3 dB, knee 6, ratio 20) -> +0.76 dB makeup, let +0.28 dBTP through
+//   current curve  (thr -6 dB, knee 2, ratio 20) -> +3.06 dB makeup, <= -1.3 dBTP on all 86 clips
+const LIMITER = { threshold: -6, knee: 2, ratio: 20, attack: 0.001, release: 0.15 };
+const LIMITER_MAKEUP_DB = 3.06;
+const BASELINE_MAKEUP_DB = 0.76;
+const MASTER_LEVEL = 0.94;
+
+const dbToGain = (db) => Math.pow(10, db / 20);
+
 const DIP_STAGES = new Set([
   'eclipsing-binary', 'plateau-eclipse', 'dust-disk', 'dust-cloud',
   'ringed-companion', 'exoplanet-transit', 'white-dwarf-debris', 'be-star-envelope'
@@ -65,12 +124,12 @@ function makeSoftSatCurve(amount = 2.2, samples = 2048) {
 }
 
 /**
- * Trim faded head/tail silence (optional) and pre-render a mathematically seamless
- * equal-power loop AudioBuffer so native BufferSource.loop=true wraps with zero click,
- * zero -3 dB dip, and zero setTimeout drift.
+ * Trim faded head/tail silence (optional) and plan a mathematically seamless equal-power loop:
+ * returns the loop start sample, output length and crossfade length, or null when the buffer is
+ * too short to loop this way.
  */
-function buildSeamlessLoop(ctx, buf, { fadeSec = 5.0, minStart = 0.4, endTrim = 0.4, autoTrim = true } = {}) {
-  if (!ctx || !buf || buf.duration < 2.5) return buf;
+function planSeamlessLoop(buf, { fadeSec = 5.0, minStart = 0.4, endTrim = 0.4, autoTrim = true } = {}) {
+  if (!buf || buf.duration < 2.5) return null;
   const sr = buf.sampleRate;
   const nch = buf.numberOfChannels;
   const total = buf.length;
@@ -107,27 +166,62 @@ function buildSeamlessLoop(ctx, buf, { fadeSec = 5.0, minStart = 0.4, endTrim = 
 
   const fadeN = Math.floor(fadeSec * sr);
   const span = endIdx - startIdx;
-  if (span < fadeN * 2 + Math.floor(sr * 1.5)) return buf;
-  const outLen = span - fadeN;
-  const out = ctx.createBuffer(nch, outLen, sr);
-  const halfPi = Math.PI * 0.5;
+  if (span < fadeN * 2 + Math.floor(sr * 1.5)) return null;
+  return { startIdx, outLen: span - fadeN, fadeN };
+}
 
-  const gInArr = new Float32Array(fadeN);
-  const gOutArr = new Float32Array(fadeN);
-  const invFade = halfPi / Math.max(1, fadeN);
-  for (let i = 0; i < fadeN; i++) {
-    const a = i * invFade;
-    gInArr[i] = Math.sin(a);
-    gOutArr[i] = Math.cos(a);
-  }
+/**
+ * Pre-render the planned equal-power loop so native BufferSource.loop=true wraps with zero click,
+ * zero -3 dB dip, and zero setTimeout drift. Synchronous version for short buffers.
+ */
+function buildSeamlessLoop(ctx, buf, opts = {}) {
+  const plan = ctx ? planSeamlessLoop(buf, opts) : null;
+  if (!plan) return buf;
+  const { startIdx, outLen, fadeN } = plan;
+  const nch = buf.numberOfChannels;
+  const out = ctx.createBuffer(nch, outLen, buf.sampleRate);
+  const invFade = (Math.PI * 0.5) / Math.max(1, fadeN);
   for (let ch = 0; ch < nch; ch++) {
     const src = buf.getChannelData(ch);
     const dst = out.getChannelData(ch);
     for (let i = 0; i < fadeN; i++) {
-      dst[i] = src[startIdx + i] * gInArr[i] + src[startIdx + outLen + i] * gOutArr[i];
+      const a = i * invFade;
+      dst[i] = src[startIdx + i] * Math.sin(a) + src[startIdx + outLen + i] * Math.cos(a);
     }
-    if (outLen > fadeN) {
-      dst.set(src.subarray(startIdx + fadeN, startIdx + outLen), fadeN);
+    if (outLen > fadeN) dst.set(src.subarray(startIdx + fadeN, startIdx + outLen), fadeN);
+  }
+  return out;
+}
+
+// Same loop, rendered in small slices across macrotasks. A 67 s stereo music stem is ~26 MB of
+// float samples: crossfading and copying it in one go blocked the main thread for 10..45 ms right
+// at the start of Act 1 (decodeAudioData continuations). Each slice now stays well under 2 ms.
+const LOOP_FADE_SLICE = 32768;
+const LOOP_COPY_SLICE = 1 << 19;
+const loopYield = () => new Promise(r => setTimeout(r, 0));
+async function buildSeamlessLoopAsync(ctx, buf, opts = {}) {
+  const plan = ctx ? planSeamlessLoop(buf, opts) : null;
+  if (!plan) return buf;
+  const { startIdx, outLen, fadeN } = plan;
+  const nch = buf.numberOfChannels;
+  await loopYield();
+  const out = ctx.createBuffer(nch, outLen, buf.sampleRate);
+  const invFade = (Math.PI * 0.5) / Math.max(1, fadeN);
+  for (let ch = 0; ch < nch; ch++) {
+    for (let a0 = 0; a0 < fadeN; a0 += LOOP_FADE_SLICE) {
+      await loopYield();
+      const src = buf.getChannelData(ch);
+      const dst = out.getChannelData(ch);
+      const a1 = Math.min(fadeN, a0 + LOOP_FADE_SLICE);
+      for (let i = a0; i < a1; i++) {
+        const a = i * invFade;
+        dst[i] = src[startIdx + i] * Math.sin(a) + src[startIdx + outLen + i] * Math.cos(a);
+      }
+    }
+    for (let c0 = fadeN; c0 < outLen; c0 += LOOP_COPY_SLICE) {
+      await loopYield();
+      const c1 = Math.min(outLen, c0 + LOOP_COPY_SLICE);
+      out.getChannelData(ch).set(buf.getChannelData(ch).subarray(startIdx + c0, startIdx + c1), c0);
     }
   }
   return out;
@@ -241,10 +335,155 @@ export class DocAudio {
       [65.41, 98.00, 130.81, 164.81, 261.63]  // C major warm close
     ];
     this._oscs = [];
+    this._padLfo = null;
+    this._padRetired = false;
+    this._padRetireTimer = null;
     this._filter = null;
     this._shimmerGain = null;
     this._windFilter = null;
     this._onVisChange = null;
+
+    // Voice routing through the master (same-origin http(s) only) & mastering helpers
+    this._voiceRouted = false;
+    this.voiceBus = null;     // user voice volume, feeds master
+    this._mixTrim = null;     // music + SFX trim, keeps the voice/music balance per routing mode
+    this._voiceNode = null;   // { el, src, trim } for the current routed element
+    this._deferredStart = null;
+    this._meter = null;
+    this._ambRetireTimer = null;
+  }
+
+  /** Same-origin http(s) media can feed a MediaElementAudioSourceNode without CORS silence. */
+  _detectVoiceRouting() {
+    if (!this.ctx || typeof this.ctx.createMediaElementSource !== 'function') return false;
+    if (typeof location === 'undefined') return false;
+    // Defer routed MediaElementAudioSourceNode on iOS/iPadOS until real-device hardware verification
+    // (avoids silent narration if iOS holds AudioContext in 'interrupted'/'suspended').
+    if (typeof navigator !== 'undefined') {
+      const ua = navigator.userAgent || '';
+      if (/iP(hone|ad|od)/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)) return false;
+    }
+    try {
+      const u = new URL(this._resolveUrl('manifest.json'), location.href);
+      return (u.protocol === 'http:' || u.protocol === 'https:') && u.origin === location.origin;
+    } catch {
+      return false;
+    }
+  }
+
+  _syncMixTrim(routed, immediate = false) {
+    if (!this._mixTrim || !this.ctx) return;
+    const db = routed
+      ? (VOICE_TARGET_LUFS - VOICE_REF_LUFS) + 20 * Math.log10(MASTER_LEVEL) + BASELINE_MAKEUP_DB
+      : BASELINE_MAKEUP_DB - LIMITER_MAKEUP_DB;
+    const val = dbToGain(db);
+    if (immediate) this._mixTrim.gain.value = val;
+    else rampDiscrete(this._mixTrim.gain, val, this.ctx.currentTime, 0.08);
+  }
+
+  /** Linear trim that brings one narration clip to VOICE_TARGET_LUFS (clamped to +/-8 dB). */
+  _voiceClipTrim(rel) {
+    const key = String(rel || '').split('/').pop().replace(/\.mp3$/i, '');
+    const lufs = Number.isFinite(VOICE_LUFS[key]) ? VOICE_LUFS[key] : VOICE_REF_LUFS;
+    return dbToGain(Math.max(-8, Math.min(8, VOICE_TARGET_LUFS - lufs)));
+  }
+
+  /** Route a narration element into the voice bus; returns false (direct element output) on failure. */
+  _attachVoice(el, rel) {
+    if (!this._voiceRouted || !this.ctx || !this.voiceBus || this.ctx.state !== 'running') return false;
+    try {
+      const src = this.ctx.createMediaElementSource(el);
+      const trim = this.ctx.createGain();
+      trim.gain.value = this._voiceClipTrim(rel);
+      src.connect(trim).connect(this.voiceBus);
+      this._voiceNode = { el, src, trim };
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /** Release a narration element; routed voices get a ~60 ms fade first so cuts never click. */
+  _releaseVoice(el, node) {
+    const finish = () => {
+      try { el.pause(); el.removeAttribute('src'); el.load(); } catch {}
+      if (node) { try { node.src.disconnect(); node.trim.disconnect(); } catch {} }
+    };
+    if (node && this.ctx && this.ctx.state === 'running' && !el.paused && !el.ended) {
+      rampDiscrete(node.trim.gain, 0.0001, this.ctx.currentTime, 0.012);
+      setTimeout(finish, 90);
+    } else {
+      finish();
+    }
+  }
+
+  /** Stop the synth bridge pad for good once the first real stem has taken over. */
+  _retireFallbackPad() {
+    if (this._padRetired) return;
+    this._padRetired = true;
+    if (this._padRetireTimer) { clearTimeout(this._padRetireTimer); this._padRetireTimer = null; }
+    for (const o of this._oscs) {
+      try { o.o1.stop(); o.o2.stop(); o.o1.disconnect(); o.o2.disconnect(); o.g.disconnect(); } catch {}
+    }
+    this._oscs = [];
+    if (this._padLfo) {
+      try { this._padLfo.osc.stop(); this._padLfo.osc.disconnect(); this._padLfo.gain.disconnect(); } catch {}
+      this.nodes = this.nodes.filter(n => n !== this._padLfo.osc && n !== this._padLfo.gain);
+      this._padLfo = null;
+    }
+    try { this._filter?.disconnect(); this.fallbackGain?.disconnect(); } catch {}
+  }
+
+  /** Stop a faded-out stem deck after it has been inaudible for a while (restarts on demand). */
+  _scheduleDeckRetire(key, deck, active) {
+    deck.retireToken = (deck.retireToken || 0) + 1;
+    if (deck.retireTimer) { clearTimeout(deck.retireTimer); deck.retireTimer = null; }
+    if (active) return;
+    const token = deck.retireToken;
+    deck.retireTimer = setTimeout(() => {
+      deck.retireTimer = null;
+      if (deck.retireToken !== token || this.activeStemKey === key || this._stemDecks.get(key) !== deck) return;
+      this._stemDecks.delete(key);
+      try { deck.src.stop(); deck.src.disconnect(); } catch {}
+      for (const n of deck.extras || []) { try { n.disconnect(); } catch {} }
+      try { deck.bus.disconnect(); } catch {}
+    }, 14000);
+  }
+
+  /** Live output meter (post-limiter) for QA: sample peak & RMS of the last ~85 ms in dBFS. */
+  getMeter() {
+    if (!this.ctx || !this.limiter) return null;
+    if (!this._meter) {
+      this._meter = this.ctx.createAnalyser();
+      this._meter.fftSize = 4096;
+      this.limiter.connect(this._meter);
+    }
+    const buf = new Float32Array(this._meter.fftSize);
+    this._meter.getFloatTimeDomainData(buf);
+    let pk = 0, ss = 0;
+    for (let i = 0; i < buf.length; i++) { const v = Math.abs(buf[i]); if (v > pk) pk = v; ss += buf[i] * buf[i]; }
+    const db = (x) => (x > 1e-9 ? 20 * Math.log10(x) : -180);
+    return { peakDb: db(pk), rmsDb: db(Math.sqrt(ss / buf.length)) };
+  }
+
+  /** Compact state snapshot for automated lifecycle checks. */
+  getDebugState() {
+    const v = this.voiceEl;
+    return {
+      ctxState: this.ctx ? this.ctx.state : 'none',
+      enabled: this.enabled,
+      voiceRouted: this._voiceRouted,
+      master: this.master ? this.master.gain.value : null,
+      bed: this.bedGain ? this.bedGain.gain.value : null,
+      voiceDipDb: this._voiceDip ? this._voiceDip.gain.value : null,
+      mixTrim: this._mixTrim ? this._mixTrim.gain.value : null,
+      voiceTrim: this._voiceNode ? this._voiceNode.trim.gain.value : null,
+      decks: [...this._stemDecks.keys()],
+      activeStem: this.activeStemKey,
+      padRunning: this._oscs.length > 0,
+      ambience: this._ambience ? this._ambience.kind : null,
+      voice: v ? { kind: this.voiceKind, cue: this.activeCueId, paused: v.paused, ended: v.ended, t: v.currentTime } : null
+    };
   }
 
   _setSmooth(tag, param, target, now, tau) {
@@ -281,16 +520,36 @@ export class DocAudio {
       this.ctx = new AC();
       this._satCurve = makeSoftSatCurve(2.2);
 
-      // Master gain -> transparent safety limiter (-3 dB, 20:1) -> destination
+      // Master gain -> true-peak-safe limiter (-6 dB, knee 2, 20:1, 1 ms) -> destination
       this.master = this.ctx.createGain();
       this.master.gain.value = 0.0001;
       this.limiter = this.ctx.createDynamicsCompressor();
-      this.limiter.threshold.value = -3;
-      this.limiter.knee.value = 6;
-      this.limiter.ratio.value = 20;
-      this.limiter.attack.value = 0.003;
-      this.limiter.release.value = 0.25;
+      this.limiter.threshold.value = LIMITER.threshold;
+      this.limiter.knee.value = LIMITER.knee;
+      this.limiter.ratio.value = LIMITER.ratio;
+      this.limiter.attack.value = LIMITER.attack;
+      this.limiter.release.value = LIMITER.release;
       this.master.connect(this.limiter).connect(this.ctx.destination);
+
+      // iOS 17+: a 'playback' audio session keeps narration audible with the ringer switch on
+      // (Web Audio defaults to 'ambient', which the silent switch mutes).
+      try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch {}
+
+      // Voice bus (user voice volume) feeds the master directly; music & SFX share a trim that
+      // keeps the measured baseline voice/music balance for both routing modes:
+      //   routed:  voice gets +4.6 dB clip trim, x0.94 master and the limiter makeup, so music
+      //            needs (target - ref) + 20log10(0.94) + baseline makeup = +4.82 dB
+      //   direct:  voice is untouched, music only has to cancel the makeup difference = -2.30 dB
+      this._voiceRouted = this._detectVoiceRouting();
+      this.voiceBus = this.ctx.createGain();
+      this.voiceBus.gain.value = this.voiceEnabled ? this.voiceVolume : 0;
+      this.voiceBus.connect(this.master);
+      const mixTrimDb = this._voiceRouted
+        ? (VOICE_TARGET_LUFS - VOICE_REF_LUFS) + 20 * Math.log10(MASTER_LEVEL) + BASELINE_MAKEUP_DB
+        : BASELINE_MAKEUP_DB - LIMITER_MAKEUP_DB;
+      this._mixTrim = this.ctx.createGain();
+      this._mixTrim.gain.value = dbToGain(mixTrimDb);
+      this._mixTrim.connect(this.master);
 
       // Music bus EQ chain: 32/105 Hz HP -> warm low-shelf -> 2.3 kHz vocal-pocket dip -> air-shelf -> LP -> bedGain
       this._musicHp = this.ctx.createBiquadFilter();
@@ -328,7 +587,7 @@ export class DocAudio {
         .connect(this._musicAirShelf)
         .connect(this._musicLp)
         .connect(this.bedGain)
-        .connect(this.master);
+        .connect(this._mixTrim);
 
       // Subtle warm fallback synth pad (fades out rapidly once the first real stem loads)
       this.fallbackGain = this.ctx.createGain();
@@ -345,6 +604,7 @@ export class DocAudio {
       lfo.connect(lfoGain).connect(this._filter.frequency);
       lfo.start();
       this.nodes.push(lfo, lfoGain);
+      this._padLfo = { osc: lfo, gain: lfoGain };
 
       const gains = [0.24, 0.16, 0.12, 0.07, 0.04];
       for (let i = 0; i < 5; i++) {
@@ -368,7 +628,7 @@ export class DocAudio {
       // Dedicated SFX bus
       this.sfxGain = this.ctx.createGain();
       this.sfxGain.gain.value = this.sfxEnabled ? this.sfxVolume : 0;
-      this.sfxGain.connect(this.master);
+      this.sfxGain.connect(this._mixTrim);
 
       // Soft airy pink-noise wash for high-speed Free Flight (bandpass mapped 200..700 Hz by speed)
       const len = this.ctx.sampleRate * 4;
@@ -400,16 +660,41 @@ export class DocAudio {
         this._onVisChange = () => this.setHidden(document.hidden);
         document.addEventListener('visibilitychange', this._onVisChange);
       }
+      if (!this._onCtxStateChange && typeof this.ctx.addEventListener === 'function') {
+        this._onCtxStateChange = () => {
+          if (!this.ctx) return;
+          const st = this.ctx.state;
+          if (st !== 'running') {
+            if (this._voiceNode && this.voiceEl && !this.voiceEl.paused && !this.voiceEl.ended) {
+              this._voicePausedByCtx = true;
+              try { this.voiceEl.pause(); } catch {}
+            }
+          } else if (this._voicePausedByCtx && this.enabled && !this._hidden && this.voiceEl && this.voiceEnabled && !this.voiceEl.ended) {
+            this._voicePausedByCtx = false;
+            this.voiceEl.play().catch(() => { this._playBlocked = true; });
+          }
+        };
+        this.ctx.addEventListener('statechange', this._onCtxStateChange);
+      }
+      if (typeof window !== 'undefined' && !this._onGestureResume) {
+        this._onGestureResume = () => {
+          if (!this.ctx || !this.enabled || this._hidden) return;
+          if (this.ctx.state === 'suspended' || this.ctx.state === 'interrupted') {
+            this.ctx.resume().catch(() => {});
+          }
+        };
+        window.addEventListener('pointerdown', this._onGestureResume, { passive: true });
+      }
     }
 
     if (this._suspendTimer) { clearTimeout(this._suspendTimer); this._suspendTimer = null; }
-    if (this.ctx.state === 'suspended') {
+    if (this.ctx.state === 'suspended' || this.ctx.state === 'interrupted') {
       await this.ctx.resume().catch(() => {});
     }
     this.enabled = true;
     this._playBlocked = false;
     this._t = {};
-    rampDiscrete(this.master.gain, this._hidden ? 0.0001 : 0.94, this.ctx.currentTime, 0.45);
+    rampDiscrete(this.master.gain, this._hidden ? 0.0001 : MASTER_LEVEL, this.ctx.currentTime, 0.45);
     await this._ensureManifest();
     void this._loadAllSfx();
 
@@ -435,16 +720,25 @@ export class DocAudio {
     return true;
   }
 
-  /** Suspend audio & pause film voice while tab is hidden so voice never drifts ahead of rAF. */
+  /**
+   * Suspend audio & pause narration (film and case) while the tab is hidden so the voice never
+   * drifts ahead of rAF or keeps talking unseen. Routed voices pause after the master fade
+   * (~-26 dB), direct elements pause at once; both resume exactly where they stopped.
+   */
   setHidden(hidden) {
     this._hidden = !!hidden;
     if (!this.ctx || !this.enabled) return;
     const now = this.ctx.currentTime;
     if (this._hidden) {
-      if (this.voiceEl && this.voiceKind === 'film' && !this.voiceEl.paused && !this.voiceEl.ended) {
-        try { this.voiceEl.pause(); this._voicePausedByHide = true; } catch {}
-      }
       rampDiscrete(this.master.gain, 0.0001, now, 0.06);
+      const el = this.voiceEl;
+      const pauseVoice = () => {
+        if (this._hidden && el && this.voiceEl === el && !el.paused && !el.ended) {
+          try { el.pause(); this._voicePausedByHide = true; } catch {}
+        }
+      };
+      if (el && this._voiceNode?.el === el) setTimeout(pauseVoice, 180);
+      else pauseVoice();
       if (this._suspendTimer) clearTimeout(this._suspendTimer);
       this._suspendTimer = setTimeout(() => {
         this._suspendTimer = null;
@@ -456,13 +750,17 @@ export class DocAudio {
       if (this._suspendTimer) { clearTimeout(this._suspendTimer); this._suspendTimer = null; }
       const restore = () => {
         if (!this.ctx || !this.enabled || this._hidden) return;
-        rampDiscrete(this.master.gain, 0.94, this.ctx.currentTime, 0.25);
-        if (this._voicePausedByHide && this.voiceEl && this.voiceKind === 'film' && this.voiceEnabled && !this.voiceEl.ended) {
+        rampDiscrete(this.master.gain, MASTER_LEVEL, this.ctx.currentTime, 0.25);
+        if (this._voicePausedByHide && this.voiceEl && this.voiceEnabled && !this.voiceEl.ended) {
           this._voicePausedByHide = false;
           this.voiceEl.play().catch(() => { this._playBlocked = true; });
         }
+        // A cue that became playable while hidden was held back; start it now.
+        const deferred = this._deferredStart;
+        this._deferredStart = null;
+        if (deferred) deferred();
       };
-      if (this.ctx.state === 'suspended') {
+      if (this.ctx.state === 'suspended' || this.ctx.state === 'interrupted') {
         this.ctx.resume().then(restore).catch(() => {});
       } else {
         restore();
@@ -484,8 +782,12 @@ export class DocAudio {
     if (typeof musicEnabled === 'boolean') this.musicEnabled = musicEnabled;
     if (typeof sfxEnabled === 'boolean') this.sfxEnabled = sfxEnabled;
     if (this.voiceEl) {
-      this.voiceEl.volume = this.voiceVolume;
+      this.voiceEl.volume = this._voiceNode?.el === this.voiceEl ? 1.0 : this.voiceVolume;
       if (!this.voiceEnabled && !this.voiceEl.paused) this.voiceEl.pause();
+    }
+    if (this.voiceBus && this.ctx) {
+      // Smooth slider moves on the routed voice (no zipper noise from abrupt element volume jumps)
+      rampDiscrete(this.voiceBus.gain, this.voiceEnabled ? this.voiceVolume : 0, this.ctx.currentTime, 0.05);
     }
     if (this.sfxGain && this.ctx) {
       rampDiscrete(this.sfxGain.gain, this.sfxEnabled ? this.sfxVolume : 0, this.ctx.currentTime, 0.08);
@@ -518,15 +820,16 @@ export class DocAudio {
     const p = fetch(this._resolveUrl(def.file))
       .then(r => { if (!r.ok) throw new Error(String(r.status)); return r.arrayBuffer(); })
       .then(ab => this.ctx ? this.ctx.decodeAudioData(ab) : null)
-      .then(raw => {
+      .then(async raw => {
         if (raw && this.ctx) {
           this._stemRaw.set(key, raw);
-          const loopBuf = buildSeamlessLoop(this.ctx, raw, {
+          const loopBuf = await buildSeamlessLoopAsync(this.ctx, raw, {
             fadeSec: def.fadeSec,
             minStart: def.minStart,
             endTrim: 0.5,
             autoTrim: true
           });
+          if (!this.ctx) { this._stemLoading.delete(key); return null; }
           this._stemLoop.set(key, loopBuf);
           this._stemLoading.delete(key);
           return loopBuf;
@@ -615,6 +918,10 @@ export class DocAudio {
     // Fade out fallback synth bridge promptly (0.4 s tau) to avoid harmonic overlap
     if (this.fallbackGain) {
       rampDiscrete(this.fallbackGain.gain, 0.0001, now, 0.40);
+      // ~10 tau later the pad sits ~-87 dB down: stop its 11 oscillators instead of idling forever
+      if (!this._padRetired && !this._padRetireTimer) {
+        this._padRetireTimer = setTimeout(() => this._retireFallbackPad(), 4000);
+      }
     }
 
     if (finale && key === 'wonder' && this._stemRaw.has('wonder')) {
@@ -666,6 +973,7 @@ export class DocAudio {
     for (const [k, deck] of this._stemDecks.entries()) {
       const active = k === this.activeStemKey;
       const g = deck.bus.gain;
+      this._scheduleDeckRetire(k, deck, active);
       if (active) {
         const cur = Math.max(0.0001, g.value);
         if (isSwitch && cur < 0.15) {
@@ -704,9 +1012,10 @@ export class DocAudio {
         const buf = await this.ctx.decodeAudioData(ab);
         this._sfxBuffers.set(name, buf);
         if (name === 'starRumble' || name === 'blackholeHum') {
-          this._ambLoopBuffers.set(name, buildSeamlessLoop(this.ctx, buf, {
+          const loopBuf = await buildSeamlessLoopAsync(this.ctx, buf, {
             fadeSec: 1.6, minStart: 0.4, endTrim: 0.4, autoTrim: false
-          }));
+          });
+          if (this.ctx) this._ambLoopBuffers.set(name, loopBuf);
         }
       } catch {}
     }));
@@ -874,11 +1183,44 @@ export class DocAudio {
     return 1.0;
   }
 
+  // Frame-smoothed voice position for camera sync. HTMLMediaElement.currentTime advances in irregular
+  // audio-callback quanta (measured 20/18/11 ms in Chrome, coarser on some Firefox backends); feeding it
+  // straight into the camera turns that quantization into speed jitter. Predict with the frame clock and
+  // bleed in the measured error (~0.25 s time constant); hard-resync on seeks, stalls or a new element.
+  // Call at most once per rendered frame.
+  voiceClock(dtSec) {
+    const el = this.voiceEl;
+    if (!el) { this._vc = null; return null; }
+    const raw = el.currentTime;
+    const vc = this._vc;
+    if (!vc || vc.el !== el || !Number.isFinite(raw) || Math.abs(raw - vc.t) > 0.25) {
+      this._vc = { el, t: raw };
+      return raw;
+    }
+    const dt = Math.max(0, Math.min(0.1, dtSec || 0));
+    if (!el.paused && !el.ended) vc.t += dt * (el.playbackRate || 1);
+    vc.t += (raw - vc.t) * Math.min(1, dt * 4);
+    return vc.t;
+  }
+
   _updateStarAmbience(active, caseObj, speaking, now, levelScale = 1.0) {
     if (!this.ctx || !this.sfxGain) return false;
     if (!active || !caseObj) {
       if (this._ambience) {
         this._setSmooth('ambGain', this._ambience.gain.gain, 0.0001, now, 0.55);
+        // ~11 tau after the fade the loop is inaudible: stop it instead of idling forever
+        if (!this._ambRetireTimer) {
+          const amb = this._ambience;
+          this._ambRetireTimer = setTimeout(() => {
+            this._ambRetireTimer = null;
+            if (this._ambience !== amb) return;
+            this._ambience = null;
+            try {
+              amb.src.stop(); amb.src.disconnect(); amb.hp.disconnect(); amb.lp.disconnect();
+              amb.dry.disconnect(); amb.sat.disconnect(); amb.wet.disconnect(); amb.gain.disconnect();
+            } catch {}
+          }, 6000);
+        }
       }
       this._lastCaseId = null;
       this._fluxArmedHigh = false;
@@ -891,6 +1233,7 @@ export class DocAudio {
     const sfxKey = isBh ? 'blackholeHum' : 'starRumble';
     const buf = this._ambLoopBuffers.get(sfxKey) || this._sfxBuffers.get(sfxKey);
     if (!buf) return false;
+    if (this._ambRetireTimer) { clearTimeout(this._ambRetireTimer); this._ambRetireTimer = null; }
 
     if (!this._ambience || this._ambience.kind !== wantKind) {
       if (this._ambience) {
@@ -1085,10 +1428,14 @@ export class DocAudio {
       if (this.voiceKind === 'film') this.stopVoice();
     }
 
-    // Smooth auto-ducking with 1.4 s hold-before-release (eliminates pumping between sentences)
+    // Smooth auto-ducking with 1.4 s hold-before-release (eliminates pumping between sentences).
+    // Pre-duck while a cue is loading (typically 50-300 ms) so the first syllable already lands
+    // on the settled bed instead of riding a half-finished duck.
     const speaking = this.isVoiceSpeaking();
     if (speaking) this._lastSpokeMs = nowMs;
-    const duckActive = speaking || (nowMs - this._lastSpokeMs) < 1400;
+    const voiceImminent = !!this.voiceEl && this.voiceEnabled && !this._startedOnce
+      && !this._playBlocked && (nowMs - this._loadStartMs) < 1500;
+    const duckActive = speaking || voiceImminent || (nowMs - this._lastSpokeMs) < 1400;
 
     // Helioseismic star / black-hole ambience (full in case mode, subtle 0.40x in Act 6 film preview)
     const wantAmb = (mode === 'case' || (mode === 'film' && caseFromFilm)) && !!caseObj;
@@ -1102,11 +1449,13 @@ export class DocAudio {
     const mapResting = this._updateMapRest(mode === 'map', nowMs);
 
     const musicScale = (this.musicEnabled && !mapResting) ? this.musicVolume : 0;
-    const baseLevel = (paused ? 0.105 : duckActive ? 0.092 : 0.210) * arcGain;
-    this._setSmooth('bed', this.bedGain.gain, Math.max(0.0001, baseLevel * musicScale), now, mapResting ? 2.8 : (duckActive ? 0.24 : 1.25));
+    // Duck depth -9.3 dB broadband (0.210 -> 0.072) plus the -4.2 dB 2.3 kHz pocket below = about
+    // -13.5 dB in the speech-presence band; attack tau 120 ms, release tau 1.25 s after the hold.
+    const baseLevel = (paused ? 0.105 : duckActive ? 0.072 : 0.210) * arcGain;
+    this._setSmooth('bed', this.bedGain.gain, Math.max(0.0001, baseLevel * musicScale), now, mapResting ? 2.8 : (duckActive ? 0.12 : 1.25));
 
     const dipDb = duckActive ? (isIntimateAct3 ? -5.0 : -4.2) : -0.6;
-    this._setSmooth('dip', this._voiceDip.gain, dipDb, now, duckActive ? 0.22 : 1.0);
+    this._setSmooth('dip', this._voiceDip.gain, dipDb, now, duckActive ? 0.12 : 1.0);
 
     if (this._musicLowShelf) {
       this._setSmooth('lowShelf', this._musicLowShelf.gain, ambActive ? 0.5 : (isIntimateAct3 ? 1.2 : 2.2), now, 0.8);
@@ -1125,7 +1474,7 @@ export class DocAudio {
 
     // Fallback synth filter breathing & speed-mapped Free-Flight airy wash (200..700 Hz)
     const cutoff = paused ? 220 : (duckActive ? 280 : 340) + Math.min(1, speedNorm) * (duckActive ? 140 : 300);
-    this._setSmooth('fbCut', this._filter.frequency, cutoff, now, 0.5);
+    if (!this._padRetired) this._setSmooth('fbCut', this._filter.frequency, cutoff, now, 0.5);
     const freeT = (mode === 'free' && speedNorm > 0.22) ? Math.min(1, (speedNorm - 0.22) / 0.62) : 0;
     this._setSmooth('windGain', this._shimmerGain.gain, Math.max(0.0001, freeT * 0.072), now, 0.35);
     if (this._windFilter) {
@@ -1215,7 +1564,11 @@ export class DocAudio {
       el.preload = 'auto';
       el.src = this._resolveUrl(rel);
     }
-    el.volume = this.voiceVolume;
+    // Routed voices take the user volume on voiceBus (element stays at unity); direct ones keep it on the element.
+    // Keep _mixTrim synchronized with the actual routing outcome so a direct fallback is never buried under +4.8 dB music.
+    const routed = this._attachVoice(el, rel);
+    el.volume = routed ? 1.0 : this.voiceVolume;
+    this._syncMixTrim(routed);
     try {
       el.playbackRate = kind === 'film' ? this.rate : 1.0;
       if ('preservesPitch' in el) el.preservesPitch = true;
@@ -1223,6 +1576,10 @@ export class DocAudio {
 
     el.addEventListener('error', () => {
       this.missing.add(rel);
+      if (this._voiceNode?.el === el) {
+        try { this._voiceNode.src.disconnect(); this._voiceNode.trim.disconnect(); } catch {}
+        this._voiceNode = null;
+      }
       if (this.voiceEl === el) {
         this.voiceEl = null;
         this.activeCueId = null;
@@ -1230,7 +1587,8 @@ export class DocAudio {
     }, { once: true });
 
     const startPlayback = () => {
-      if (this.voiceEl !== el || !this.enabled || !this.voiceEnabled || this._startedOnce || this._hidden) return;
+      if (this.voiceEl !== el || !this.enabled || !this.voiceEnabled || this._startedOnce) return;
+      if (this._hidden) { this._deferredStart = startPlayback; return; }
       this._startedOnce = true;
       try {
         if (offsetSec > 0.25 && Number.isFinite(el.duration) && offsetSec < el.duration - 0.12) {
@@ -1254,10 +1612,14 @@ export class DocAudio {
 
   stopVoice() {
     this._voicePausedByHide = false;
+    this._deferredStart = null;
     if (this.voiceEl) {
-      try { this.voiceEl.pause(); this.voiceEl.removeAttribute('src'); this.voiceEl.load(); } catch {}
+      const el = this.voiceEl;
+      const node = this._voiceNode?.el === el ? this._voiceNode : null;
       this.voiceEl = null;
+      this._releaseVoice(el, node);
     }
+    this._voiceNode = null;
     this.activeCueId = null;
     this.voiceKind = null;
     this._activeCueObj = null;
@@ -1271,7 +1633,16 @@ export class DocAudio {
       document.removeEventListener('visibilitychange', this._onVisChange);
       this._onVisChange = null;
     }
+    if (this._onCtxStateChange && this.ctx && typeof this.ctx.removeEventListener === 'function') {
+      this.ctx.removeEventListener('statechange', this._onCtxStateChange);
+      this._onCtxStateChange = null;
+    }
+    if (this._onGestureResume && typeof window !== 'undefined') {
+      window.removeEventListener('pointerdown', this._onGestureResume);
+      this._onGestureResume = null;
+    }
     if (this._suspendTimer) { clearTimeout(this._suspendTimer); this._suspendTimer = null; }
+    if (this._ambRetireTimer) { clearTimeout(this._ambRetireTimer); this._ambRetireTimer = null; }
     this.stopVoice();
     if (this.preloaded?.el) {
       try { this.preloaded.el.removeAttribute('src'); this.preloaded.el.load(); } catch {}
@@ -1282,6 +1653,7 @@ export class DocAudio {
       this._finale = null;
     }
     for (const deck of this._stemDecks.values()) {
+      if (deck.retireTimer) { clearTimeout(deck.retireTimer); deck.retireTimer = null; }
       try { deck.src.stop(); deck.src.disconnect(); } catch {}
       for (const n of deck.extras || []) { try { n.disconnect(); } catch {} }
       try { deck.bus.disconnect(); } catch {}
@@ -1304,10 +1676,17 @@ export class DocAudio {
       try { o.o1.stop(); o.o2.stop(); o.o1.disconnect(); o.o2.disconnect(); o.g.disconnect(); } catch {}
     }
     this._oscs = [];
+    if (this._padRetireTimer) { clearTimeout(this._padRetireTimer); this._padRetireTimer = null; }
     for (const n of this.nodes) {
       try { n.stop?.(); n.disconnect?.(); } catch {}
     }
     this.nodes = [];
+    for (const n of [this.voiceBus, this._mixTrim, this._meter]) {
+      try { n?.disconnect(); } catch {}
+    }
+    this.voiceBus = null;
+    this._mixTrim = null;
+    this._meter = null;
     if (this.ctx) {
       try { this.ctx.close(); } catch {}
       this.ctx = null;

@@ -457,6 +457,7 @@ export function makePlumeSystem(moonId, lean, track) {
 }
 
 // Shimmering polar auroral oval curtain crown mounted on an oblate gas giant.
+const _AUR_Z = new T.Vector3(0, 0, 1);
 function makeAuroraCrown({ flatten, latDeg = 76, height = 0.085, colorLow, colorHigh, tilt = 0.0, south = false, lean, track, name }) {
   const segs = lean ? 48 : 84;
   const lat = latDeg * (Math.PI / 180);
@@ -499,23 +500,33 @@ function makeAuroraCrown({ flatten, latDeg = 76, height = 0.085, colorLow, color
     uniforms: {
       uTime: { value: 0 },
       uGain: { value: 1.0 },
+      uSun: { value: new T.Vector3(0, 0, 1) },
       uLow: { value: new T.Color(colorLow) },
       uHigh: { value: new T.Color(colorHigh) }
     },
     vertexShader: `
       varying vec2 vUv;
+      varying vec3 vDir;
       void main() {
         vUv = uv;
+        vDir = normalize(position);
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
       }
     `,
     fragmentShader: `
       uniform float uTime;
       uniform float uGain;
+      uniform vec3 uSun;
       uniform vec3 uLow;
       uniform vec3 uHigh;
       varying vec2 vUv;
+      varying vec3 vDir;
       void main() {
+        // Visible-band auroral emission (~1e10-1e11 W) is swamped by sunlit cloud tops; Galileo SSI
+        // imaged it on the night side (Vasavada et al. 1999, JGR 104, 27133). Fade out across the
+        // terminator so no blue/violet curtain sits on the sunlit limb.
+        float night = smoothstep(0.12, -0.22, dot(normalize(vDir), normalize(uSun)));
+        if (night < 0.002) discard;
         float a = vUv.x * 6.2831853;
         float s = vUv.y;
         float r1 = sin(a * 9.0 + uTime * 0.52);
@@ -526,7 +537,7 @@ function makeAuroraCrown({ flatten, latDeg = 76, height = 0.085, colorLow, color
         float arc = smoothstep(0.25, 0.85, curtain);
         float vert = smoothstep(0.0, 0.18, s) * pow(1.0 - s, 1.75);
         vec3 col = mix(uLow, uHigh, smoothstep(0.12, 0.78, s));
-        float alpha = vert * (0.24 + 0.76 * arc) * 0.68 * uGain;
+        float alpha = vert * (0.24 + 0.76 * arc) * 0.68 * uGain * night;
         gl_FragColor = vec4(col * alpha, alpha);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -537,7 +548,9 @@ function makeAuroraCrown({ flatten, latDeg = 76, height = 0.085, colorLow, color
   mesh.name = name;
   mesh.rotation.z = tilt;
   mesh.renderOrder = 3;
-  return { mesh, mat };
+  // uSun arrives in the planet root frame; undo this mesh's own z tilt so the gate is exact.
+  const setSun = (rootSun) => mat.uniforms.uSun.value.copy(rootSun).applyAxisAngle(_AUR_Z, -tilt).normalize();
+  return { mesh, mat, setSun };
 }
 
 // Planetary close-up showstoppers: polar aurorae, Io plasma torus, Saturn hexagon & E-ring,
@@ -657,12 +670,13 @@ export function makePlanetExtras({ lean, jupiter, saturn, plutoObj, neptune, ura
         vec3 midSlate = vec3(0.38, 0.43, 0.37);
         vec3 warmGold = vec3(0.68, 0.62, 0.48);
         vec3 col = mix(deepTeal, midSlate, smoothstep(0.05, 0.20, hd) * 0.72 + band1 * 0.18);
-        col = mix(col, vec3(0.16, 0.22, 0.23), eye * 0.78);
+        col = mix(col, vec3(0.16, 0.22, 0.23), eye * 0.45);
         col = mix(col, warmGold, smoothstep(0.185, 0.26, hd) * 0.85);
         col = mix(col, vec3(0.56, 0.58, 0.48), rimJet * 0.28);
         float ndl = dot(normalize(vN), normalize(uSun));
         float lit = smoothstep(-0.12, 0.22, ndl) * (0.14 + 1.15 * max(0.0, ndl));
-        float a = cap * (0.48 + 0.18 * rimJet) * smoothstep(-0.18, 0.14, ndl);
+        // Cassini shows the hexagon as a subtle hue/albedo boundary, not an opaque decal.
+        float a = cap * (0.30 + 0.12 * rimJet) * smoothstep(-0.18, 0.14, ndl);
         gl_FragColor = vec4(col * (lit + 0.015), a);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -842,7 +856,12 @@ export function makePlanetExtras({ lean, jupiter, saturn, plutoObj, neptune, ura
 
   return {
     update(time, isFree, camera, ioMesh) {
-      const aurGain = isFree ? 1.0 : 0.45;
+      // Night-side only now; overall gain trimmed so the ovals read as a faint glow, not neon.
+      const aurGain = isFree ? 0.70 : 0.32;
+      jupAurN.setSun(jupiter.uniforms.sun.value);
+      jupAurS.setSun(jupiter.uniforms.sun.value);
+      satAurN.setSun(saturn.uniforms.sun.value);
+      satAurS.setSun(saturn.uniforms.sun.value);
       jupAurN.mat.uniforms.uTime.value = time;
       jupAurS.mat.uniforms.uTime.value = time + 2.1;
       jupAurN.mat.uniforms.uGain.value = aurGain;
@@ -899,7 +918,12 @@ export function makeComet67P({ pos, sunPos, scale = 0.72, variant = '67p', lean,
     name: isHalley ? 'Comet Halley nucleus' : 'Comet 67P nucleus',
     uniforms: {
       uSun: { value: sunDir.clone() },
-      uBase: { value: new T.Color(isHalley ? '#242528' : '#3d3835') }
+      // Charcoal-dark, slightly red-sloped regolith: Halley geometric albedo < 0.04 (Keller et al.
+      // 1986, Nature 321, 320), 67P 0.065 at 649 nm (Fornasier et al. 2015, A&A 583, A30).
+      uBase: { value: new T.Color(isHalley ? '#1f1c1a' : '#3a3430') },
+      // Close-up exposure for the nucleus (a flyby camera exposes for it, as Giotto HMC did), so
+      // the sunlit relief still reads although the surface itself stays charcoal-dark.
+      uExpo: { value: isHalley ? 2.6 : 1.25 }
     },
     vertexShader: `
       varying vec3 vN; varying vec3 vP; varying vec3 vL;
@@ -914,6 +938,7 @@ export function makeComet67P({ pos, sunPos, scale = 0.72, variant = '67p', lean,
     fragmentShader: `
       uniform vec3 uSun;
       uniform vec3 uBase;
+      uniform float uExpo;
       varying vec3 vN; varying vec3 vP; varying vec3 vL;
       float hash(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
       void main() {
@@ -923,9 +948,9 @@ export function makeComet67P({ pos, sunPos, scale = 0.72, variant = '67p', lean,
         float lit = smoothstep(-0.12, 0.18, ndl) * (0.14 + 1.55 * max(0.0, ndl));
         float gr = 0.70 + 0.60 * hash(floor(vL * 44.0));
         vec3 rock = uBase * gr;
-        // Faint cyan sunlit outgassing frost rim
+        // Faint sunlit limb from near-nucleus dust (neutral-warm, not a glossy cyan sheen)
         float rim = pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 2.8) * smoothstep(-0.1, 0.4, ndl);
-        vec3 col = rock * (lit + 0.055) + vec3(0.54, 0.88, 1.0) * rim * 0.44;
+        vec3 col = rock * (lit * uExpo + 0.04) + vec3(0.80, 0.76, 0.70) * rim * 0.12;
         gl_FragColor = vec4(col, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>

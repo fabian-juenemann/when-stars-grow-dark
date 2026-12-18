@@ -5,6 +5,7 @@
   --bg: #04060a;
   --ivory: #f2f0ea;
   --ivory-70: rgba(242, 240, 234, 0.78);
+  --ivory-60: rgba(242, 240, 234, 0.72);
   --ivory-45: rgba(242, 240, 234, 0.64);
   --ivory-14: rgba(242, 240, 234, 0.16);
   --ivory-08: rgba(242, 240, 234, 0.09);
@@ -19,6 +20,8 @@
   --glass-strong: rgba(5, 8, 15, 0.88);
   --font-sans: "Inter", "Segoe UI Variable Display", "Segoe UI", "Helvetica Neue", system-ui, -apple-system, sans-serif;
   --font-mono: "JetBrains Mono", "Cascadia Mono", "Consolas", ui-monospace, monospace;
+  --font-display: var(--font-sans);
+  --focus-ring: rgba(246, 214, 142, 0.95);
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -128,6 +131,12 @@ body.has-gate .hud { opacity: 0; pointer-events: none; }
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.62);
 }
 .gate-btn.is-secondary:hover { color: #ffffff; border-color: rgba(242, 240, 234, 0.62); }
+.gate-prep {
+  margin: 14px 0 0; font-size: 12.5px; letter-spacing: 0.04em; color: rgba(248, 226, 170, 0.92);
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.95);
+}
+.start-gate.is-preparing .gate-btn { opacity: 0.55; pointer-events: none; }
 
 #app { position: relative; width: 100%; height: 100%; overflow: hidden; }
 #view {
@@ -151,6 +160,8 @@ body.has-gate .hud { opacity: 0; pointer-events: none; }
   transition: opacity 0.30s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.30s;
 }
 body:not(.loading) #loader { opacity: 0; visibility: hidden; pointer-events: none; }
+/* UI rehearsal under the loader (hud.rehearseUi): not fully opaque, so the compositor rasterizes the HUD beneath */
+body.loading.ui-rehearsal #loader { opacity: 0.996; transition: none; }
 body:not(.loading) .loader-inner { opacity: 0; transition: opacity 0.12s ease; }
 .loader-inner { width: min(740px, 90vw); text-align: center; }
 .loader-kicker {
@@ -1224,7 +1235,7 @@ body.from-film .drawer-hint { display: none; }
 .subtitle-wrap.is-visible { opacity: 1; }
 body.cc-off .subtitle-wrap, body.in-map .subtitle-wrap, body.has-gate .subtitle-wrap, body.has-gate .scale-ribbon { opacity: 0 !important; pointer-events: none !important; }
 body.in-case:not(.from-film) .subtitle-wrap { left: calc(50% - 190px); bottom: 18px; max-width: min(560px, 54vw); }
-body.in-case:not(.from-film).has-morph-dock .subtitle-wrap { bottom: 60px; }
+body.in-case:not(.from-film).has-morph-dock .subtitle-wrap { bottom: 92px; }
 body.in-case.from-film .subtitle-wrap { left: calc(50% - 178px); bottom: 82px; max-width: min(560px, 56vw); }
 
 /* Sleek compact floating card during Act 6 guided film showcase (never crowds transport or star) */
@@ -1245,6 +1256,7 @@ body.in-case.from-film .drawer-hint,
 body.in-case.from-film .drawer-foot,
 body.in-case.from-film #btnRawPng,
 body.in-case.from-film .lc-caption,
+body.in-case.from-film #starFilterBar,
 body.in-case.from-film .case-cls { display: none !important; }
 body.in-case.from-film .drawer-top { margin-bottom: 8px; }
 body.in-case.from-film .drawer-top-right { margin-left: 0; }
@@ -2184,7 +2196,7 @@ body.hud-hidden .mw-beacon { opacity: 0 !important; pointer-events: none !import
 .dock-sub-btn[aria-expanded="true"] .chev { transform: rotate(180deg) !important; }
 
 /* Stronger glass backing so top/bottom controls stay crisp over the bright Planck CMB sphere */
-.mode-switch, .telemetry, .free-keys, .free-stops {
+.mode-switch, .telemetry {
   background: rgba(6, 9, 16, 0.84) !important;
   backdrop-filter: blur(12px);
 }
@@ -2370,10 +2382,10 @@ body.has-solar-focus .fk-foc { display: inline; color: var(--gold); }
 .star-pin.is-giant:hover { border-color: #ffe294; background: rgba(42,30,10,0.94); color: #fff; }
 
 /* Top 20 Cosmic Giants 1:1 Scale Studio UI & Live Caliper Ruler */
-.g-wrap { padding: 7px 9px !important; }
-.g-head-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
-.g-counter { font-family: var(--font-mono); font-size: 9.5px; color: var(--ivory-70); letter-spacing: 0.08em; }
-.g-rail { display: flex; gap: 3px; align-items: center; margin-bottom: 5px; }
+.g-wrap { padding: 6px 8px !important; }
+.g-head-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 3px; }
+.g-counter { font-family: var(--font-mono); font-size: 9.2px; color: var(--ivory-70); letter-spacing: 0.08em; }
+.g-rail { display: flex; gap: 3px; align-items: center; margin-bottom: 4px; }
 .g-dot {
   flex: 1 1 0; height: 5px; padding: 0; border: 0; border-radius: 3px; cursor: pointer;
   background: rgba(242,240,234,0.22); transition: transform 0.14s, background 0.14s, opacity 0.14s;
@@ -2394,11 +2406,11 @@ body.has-solar-focus .fk-foc { display: inline; color: var(--gold); }
 }
 .g-select:focus { border-color: var(--gold); }
 .g-select option { background: #0a101e; color: #f2f0ea; }
-.g-card { padding: 10px 12px !important; }
-.g-card .sol-tagline { margin: 2px 0 6px !important; font-size: 11px !important; line-height: 1.32 !important; }
-.g-card .sol-stats { margin: 5px 0 !important; gap: 5px !important; }
-.g-card .sol-summary { margin: 6px 0 !important; font-size: 11px !important; line-height: 1.38 !important; }
-.g-card .sol-highlight { margin: 6px 0 0 !important; padding: 6px 9px !important; font-size: 10.4px !important; line-height: 1.34 !important; }
+.g-card { padding: 8px 11px !important; }
+.g-card .sol-tagline { margin: 2px 0 5px !important; font-size: 10.6px !important; line-height: 1.28 !important; }
+.g-card .sol-stats { margin: 4px 0 !important; gap: 5px !important; }
+.g-card .sol-summary { margin: 5px 0 !important; font-size: 10.6px !important; line-height: 1.34 !important; }
+.g-card .sol-highlight { margin: 5px 0 0 !important; padding: 5px 8px !important; font-size: 10px !important; line-height: 1.30 !important; }
 .g-meta-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 4px; }
 .g-loc { font-family: var(--font-mono); font-size: 9.2px; color: var(--ivory-70); white-space: nowrap; }
 .g-title { margin: 0 0 1px; font-size: 18.5px; font-weight: 400; color: var(--ivory); letter-spacing: -0.01em; }
@@ -2414,7 +2426,7 @@ body.has-solar-focus .fk-foc { display: inline; color: var(--gold); }
 .g-bar { flex: 1 1 auto; height: 6px; border-radius: 3px; background: rgba(255,255,255,0.08); overflow: hidden; }
 .g-bar i { display: block; height: 100%; border-radius: 3px; transition: width 0.25s ease; }
 .g-fly-btn {
-  width: 100%; margin-top: 7px; padding: 7px 11px; border-radius: 8px; cursor: pointer;
+  width: 100%; margin-top: 6px; padding: 6px 10px; border-radius: 7px; cursor: pointer;
   background: linear-gradient(90deg, rgba(232,196,122,0.22), rgba(232,196,122,0.10));
   border: 1px solid rgba(232,196,122,0.58); color: #fff2cc;
   font-family: var(--font-sans); font-size: 11.2px; font-weight: 500; letter-spacing: 0.02em;
@@ -2423,7 +2435,7 @@ body.has-solar-focus .fk-foc { display: inline; color: var(--gold); }
 .g-fly-btn:hover { background: rgba(232,196,122,0.34); border-color: #ffe294; color: #fff; }
 
 .giants-ruler {
-  position: fixed; left: 16px; right: 368px; bottom: 12px; z-index: 16; pointer-events: none;
+  position: fixed; left: 16px; right: 416px; bottom: 12px; z-index: 16; pointer-events: none;
   display: flex; flex-direction: column; align-items: center; gap: 6px;
 }
 .giants-ruler[hidden], body.hud-hidden .giants-ruler { display: none !important; }
@@ -2457,6 +2469,34 @@ body.has-solar-focus .fk-foc { display: inline; color: var(--gold); }
 .gr-note { margin-top: 15px; font-family: var(--font-mono); font-size: 8.4px; letter-spacing: 0.06em; color: rgba(242,240,234,0.72); text-shadow: 0 1px 3px #000, 0 0 8px rgba(0,0,0,0.95); }
 .gr-credit { font-family: var(--font-mono); font-size: 8px; color: rgba(242,240,234,0.58); letter-spacing: 0.04em; text-shadow: 0 1px 3px #000, 0 0 8px rgba(0,0,0,0.95); }
 @media (max-width: 820px) { .giants-ruler { right: 14px; left: 14px; bottom: 10px; } .gr-note, .gr-tm { display: none; } }
+/* Spectral Filter Toggle (True Color broadband, H-alpha 656.3 nm narrowband, Coronagraph occulted disc) */
+.sf-bar {
+  display: flex; align-items: center; gap: 4px 6px; flex-wrap: wrap;
+  margin: 0 0 5px; padding: 3px 6px; border-radius: 7px;
+  background: rgba(8,14,26,0.72); border: 1px solid rgba(242,240,234,0.12);
+}
+.sf-bar[hidden] { display: none !important; }
+.sf-bar.is-sol { margin: 7px 0 8px; }
+.sf-bar.is-halpha { border-color: rgba(255,104,132,0.46); background: rgba(34,10,18,0.78); }
+.sf-bar.is-cor { border-color: rgba(164,198,255,0.46); background: rgba(10,18,34,0.82); }
+.sf-lbl { font-family: var(--font-mono); font-size: 7.6px; letter-spacing: 0.11em; color: var(--ivory-60); flex: 0 0 auto; }
+.sf-seg { display: inline-flex; gap: 2px; padding: 1px; border-radius: 5px; background: rgba(0,0,0,0.38); flex: 0 0 auto; }
+.sf-btn {
+  padding: 2px 7px; border: 0; border-radius: 4px; cursor: pointer;
+  background: transparent; color: var(--ivory-70);
+  font-family: var(--font-mono); font-size: 8.5px; letter-spacing: 0.02em; white-space: nowrap;
+  transition: background 0.14s, color 0.14s;
+}
+.sf-btn:hover { color: var(--ivory); }
+.sf-btn.is-active { background: rgba(255,237,230,0.20); color: #fff6f2; }
+.sf-btn.is-ha.is-active { background: rgba(235,68,104,0.36); color: #ffd4de; }
+.sf-btn.is-cor.is-active { background: rgba(132,178,255,0.30); color: #e2eeff; }
+.sf-tag {
+  flex: 1 0 100%; font-family: var(--font-mono); font-size: 7.4px; letter-spacing: 0.03em;
+  color: #ff9cb2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-left: 1px;
+}
+.sf-bar.is-cor .sf-tag { color: #b8d2ff; }
+.sf-tag[hidden] { display: none !important; }
 .ac-legend { display: flex; flex-wrap: wrap; gap: 9px; font-family: var(--font-mono); font-size: 8.2px; color: var(--ivory-70); }
 .ac-legend span { display: inline-flex; align-items: center; gap: 4px; }
 .ac-legend i { display: inline-block; width: 12px; height: 2px; }
@@ -2485,3 +2525,203 @@ body.has-solar-focus .fk-foc { display: inline; color: var(--gold); }
 .ac-w-note { font-size: 10px; line-height: 1.38; color: var(--ivory-70); margin: 0; }
 
 
+/* ==========================================================================
+   v28 editorial UI pass (agent-07): calm dock, legible spectral filter,
+   keyboard focus, reduced motion, readable captions. Appended last so every
+   rule below is a scoped, cherry-pickable override of the blocks above.
+   ========================================================================== */
+
+/* 1. Keyboard focus: one warm, quiet ring for every control (mouse clicks stay ring-free) */
+:where(button, a[href], summary, select, input, textarea, [tabindex]:not(#view)):focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+.sf-btn:focus-visible, .ed-btn:focus-visible, .mode-btn:focus-visible, .free-dom-btn:focus-visible, .tab-btn:focus-visible { outline-offset: -2px; }
+#caseSearch:focus-visible, .g-select:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+/* The documentary seek input is visually transparent: surface its focus on the visible rail */
+.rail-wrap:has(#seek:focus-visible) .rail-track { height: 3px; box-shadow: 0 0 0 2px var(--focus-ring); }
+
+/* 2. Reduced motion: honour the OS setting everywhere (pulses, sheens, slides) */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* 3. Free-Flight dock: one glass object with hairline rows instead of three floating capsules */
+.free-bar { gap: 6px; }
+.free-dock {
+  display: flex; flex-direction: column; align-items: stretch;
+  max-width: calc(100vw - 24px); min-width: 0;
+  padding: 2px 4px; border-radius: 15px;
+  background: rgba(6, 9, 16, 0.80);
+  border: 1px solid rgba(242, 240, 234, 0.12);
+  backdrop-filter: blur(16px) saturate(1.08); -webkit-backdrop-filter: blur(16px) saturate(1.08);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.40);
+}
+.free-dock > .free-stops,
+.free-dock > .mission-tray,
+.free-dock > .free-keys {
+  max-width: 100%; min-width: 0; justify-content: center;
+  background: none; border: 0; border-radius: 0; box-shadow: none;
+  backdrop-filter: none; -webkit-backdrop-filter: none;
+}
+.free-dock > :not([hidden]) ~ :not([hidden]) {
+  border-top: 1px solid rgba(242, 240, 234, 0.08);
+}
+.free-dock > .free-stops { padding: 4px 6px; }
+.free-dock > .mission-tray { padding: 2px 6px; gap: 2px; }
+.free-dock > .free-keys { padding: 4px 10px 5px; gap: 12px; }
+/* Spacecraft & comets: quiet text chips (sage accent) rather than 13 bordered capsules */
+.free-dock .mt-btn {
+  height: 21px; padding: 0 8px; border-color: transparent; background: transparent;
+  color: rgba(198, 236, 220, 0.82); font-size: 9.8px;
+}
+.free-dock .mt-btn:hover { color: #f0fff8; background: rgba(126, 196, 168, 0.14); border-color: rgba(126, 196, 168, 0.38); }
+.free-dock .mt-btn.is-visited { color: #dcf7ea; background: transparent; border-color: transparent; }
+.free-dock .mt-btn.is-active { color: #fff5d6; background: rgba(232, 196, 122, 0.16); border-color: rgba(232, 196, 122, 0.62); }
+.free-dock .free-stops .pill-btn { background: transparent; border-color: transparent; color: var(--ivory-70); }
+.free-dock .free-stops .pill-btn:hover { color: var(--ivory); border-color: rgba(242, 240, 234, 0.22); background: rgba(255, 255, 255, 0.04); }
+.free-dock .free-stops .pill-btn.is-active { color: var(--gold); border-color: rgba(232, 196, 122, 0.62); background: rgba(232, 196, 122, 0.14); }
+@media (max-width: 900px) {
+  /* Phone/tablet: the dock takes the full safe width and every row scrolls sideways inside it
+     (baseline let the flight-tool row run off both screen edges) */
+  .free-dock { width: calc(100vw - 16px); max-width: calc(100vw - 16px); }
+  .free-dock > .free-stops, .free-dock > .mission-tray, .free-dock > .free-keys {
+    overflow-x: auto; justify-content: flex-start; scrollbar-width: none; -webkit-overflow-scrolling: touch;
+  }
+  .free-dock > .free-keys::-webkit-scrollbar { display: none; }
+}
+@media (min-width: 2200px) {
+  .free-bar { gap: 10px; }
+  .free-dock .mt-btn { height: 26px; padding: 0 11px; font-size: 11px; }
+}
+/* Shorter dock -> the Solar card can sit lower without ever touching it */
+body.has-mission-tray .solar-card {
+  bottom: max(150px, calc(env(safe-area-inset-bottom) + 142px));
+  max-height: calc(100dvh - 220px);
+}
+
+/* 4. Spectral filter: a legible 3-way segmented control with an unmistakable active state */
+.sf-bar { gap: 4px 8px; padding: 4px 4px 4px 9px; border-radius: 8px; background: rgba(8, 12, 22, 0.70); }
+.sf-lbl { font-size: 9px; letter-spacing: 0.14em; color: var(--ivory-60); }
+.sf-seg {
+  flex: 1 1 auto; display: flex; gap: 2px; padding: 2px; border-radius: 6px;
+  background: rgba(0, 0, 0, 0.42); box-shadow: inset 0 0 0 1px rgba(242, 240, 234, 0.07);
+}
+.sf-btn {
+  flex: 1 1 auto; display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+  height: 22px; padding: 0 7px; border-radius: 4px;
+  font-family: var(--font-sans); font-size: 10.5px; letter-spacing: 0.01em; font-weight: 500;
+  color: var(--ivory-70);
+}
+/* Physical swatch per band: broadband solar white, 656.3 nm H-alpha red, white-light corona */
+.sf-btn::before {
+  content: ""; width: 6px; height: 6px; border-radius: 50%; flex: 0 0 auto;
+  background: #ffede6; opacity: 0.45; transition: opacity 0.14s;
+}
+.sf-btn.is-ha::before { background: #ff3b4e; }
+.sf-btn.is-cor::before { background: transparent; box-shadow: inset 0 0 0 1.5px #c9dbff; }
+.sf-btn:hover { color: var(--ivory); background: rgba(255, 255, 255, 0.05); }
+.sf-btn.is-active { color: #fff8f4; background: rgba(255, 237, 230, 0.16); box-shadow: inset 0 0 0 1px rgba(255, 237, 230, 0.58); }
+.sf-btn.is-active::before { opacity: 1; }
+.sf-btn.is-ha.is-active { color: #ffe2e8; background: rgba(214, 58, 92, 0.28); box-shadow: inset 0 0 0 1px rgba(255, 128, 156, 0.72); }
+.sf-btn.is-cor.is-active { color: #eef4ff; background: rgba(132, 178, 255, 0.22); box-shadow: inset 0 0 0 1px rgba(170, 202, 255, 0.72); }
+.sf-tag { font-size: 9px; letter-spacing: 0.02em; color: #ffc2cf; padding: 1px 0 0 1px; }
+.sf-bar.is-cor .sf-tag { color: #c8dbff; }
+
+/* 5. Light curve: band shape cues match the canvas (RP diamond) and a readable legend */
+.lc-head .lc-legend { font-size: 9px !important; gap: 6px !important; color: var(--ivory-70); }
+.lc-legend .dot-rp { border-radius: 0; transform: rotate(45deg) scale(0.86); }
+.lc-legend .dot-g { width: 7px; height: 7px; vertical-align: 0.5px; }
+
+/* 6. Giants caliper ruler: feathered scrim so labels survive bright corona and Betelgeuse dust */
+.giants-ruler::before {
+  content: ""; position: absolute; z-index: -1; pointer-events: none;
+  left: 50%; bottom: -12px; transform: translateX(-50%);
+  width: min(860px, 100%); height: calc(100% + 34px);
+  background: radial-gradient(ellipse 50% 62% at 50% 72%, rgba(3, 5, 10, 0.66) 0%, rgba(3, 5, 10, 0.36) 52%, rgba(3, 5, 10, 0) 100%);
+}
+.gr-note { font-size: 9px; color: rgba(242, 240, 234, 0.80); }
+.gr-credit { font-size: 8.8px; color: rgba(242, 240, 234, 0.70); }
+
+/* 7. Start gate: two CTAs lead; jump row is a quiet second tier, links a calm third tier */
+.gate-jump {
+  margin-top: 24px; padding-top: 16px; gap: 4px 6px;
+  font-family: var(--font-sans); font-size: 13px; letter-spacing: 0.01em; color: rgba(245, 242, 234, 0.60);
+  background: linear-gradient(90deg, transparent, rgba(242, 240, 234, 0.20) 30%, rgba(242, 240, 234, 0.20) 70%, transparent) top center / min(520px, 90%) 1px no-repeat;
+}
+.gate-jump > span:first-child {
+  flex-basis: 100%; margin-bottom: 2px;
+  font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.2em; text-transform: uppercase; color: rgba(242, 240, 234, 0.62);
+}
+.gate-jump .gate-link { color: rgba(250, 246, 236, 0.92); text-decoration-color: transparent; padding: 3px 6px; border-radius: 4px; }
+.gate-jump .gate-link:hover { color: #ffe5a3; text-decoration-color: rgba(255, 229, 163, 0.7); }
+.gate-full-tip { margin-top: 14px; font-size: 10.5px; color: rgba(242, 240, 234, 0.62); }
+.gate-full-tip .gate-link { color: rgba(242, 240, 234, 0.80); text-decoration-color: rgba(242, 240, 234, 0.28); }
+.gate-full-tip .gate-link:hover { color: #ffe5a3; text-decoration-color: #ffe5a3; }
+
+/* 8. Methods dialog: baseline "In short" ran ~120ch per line. Two balanced columns give ~60ch
+   without leaving half the box empty or pushing the charts below the fold. */
+.m-short ul { display: block; columns: 2 320px; column-gap: 30px; }
+.m-short li { break-inside: avoid; margin-bottom: 6px; }
+.proj-intro, .m-credits { max-width: 70ch; }
+
+/* 9. Caption floor: informational micro-labels no longer drop below ~8.5px */
+.sol-stat small { font-size: 8.4px; color: var(--ivory-60); opacity: 1; }
+.sol-stat b { font-size: 10.5px; }
+.sol-children-lbl { font-size: 8.6px; color: var(--ivory-60); opacity: 1; }
+.sol-hint { font-size: 9px; color: var(--ivory-45); opacity: 1; }
+.sol-badge, .sol-parent-btn { font-size: 9px; }
+.ac-focus-lbl { font-size: 9px; }
+.ac-legend { font-size: 9px; }
+.ac-w-tag { font-size: 8.4px; }
+.g-ratio-head { font-size: 8.8px; }
+.g-where { font-size: 9.2px; }
+.neb-badge { font-size: 9px; }
+
+/* 10. Phone topbar (<=640px): baseline pushed "?" half off-screen and the screenshot button fully
+   off-screen at 390px. "Captions" collapses to the universal CC mark (aria-label unchanged). */
+@media (max-width: 640px) {
+  .topbar { gap: 4px; }
+  .mode-btn { padding: 0 6px; }
+  .cc-pill { height: 26px; padding: 0 7px; gap: 4px; font-size: 10px; }
+  .cc-pill > span:not(.cc-dot) { display: none; }
+  .cc-pill::after { content: "CC"; font-family: var(--font-mono); font-weight: 600; letter-spacing: 0.06em; }
+  #btnMethods { padding: 0 6px; }
+  .icon-group { gap: 3px; }
+}
+@media (max-width: 420px) {
+  .mode-switch { padding: 2px; }
+  .mode-btn { padding: 0 5px; letter-spacing: 0; }
+  .icon-group { gap: 2px; }
+  .cc-pill { padding: 0 6px; }
+  #btnMethods { padding: 0 5px; }
+}
+/* 11. Tablet topbar (641-900px): baseline pushed "?", screenshot and hide-HUD off-screen at 768px.
+   Same trade as the existing phone rule: the brand lockup yields to the controls (the title card and
+   gate carry the name), and Captions collapses to CC. */
+@media (min-width: 641px) and (max-width: 900px) {
+  .brand-lockup { display: none; }
+  .topbar { grid-template-columns: auto 1fr auto; }
+  .cc-pill > span:not(.cc-dot) { display: none; }
+  .cc-pill::after { content: "CC"; font-family: var(--font-mono); font-weight: 600; letter-spacing: 0.06em; }
+  .cc-pill { padding: 0 8px; gap: 5px; }
+  .telemetry { gap: 8px; padding: 3px 9px; }
+}
+/* 12. Touch-target floor (WCAG 2.5.8) and horizontal scroll fade hint on compact Free-Flight dock rows. */
+@media (pointer: coarse) {
+  .sf-btn { min-height: 32px; }
+  #btnLcHelp { min-width: 32px; min-height: 32px; }
+}
+@media (max-width: 900px) {
+  .free-dock > .free-stops,
+  .free-dock > .mission-tray,
+  .free-dock > .free-keys {
+    -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent);
+    mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent);
+  }
+}

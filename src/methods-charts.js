@@ -26,7 +26,7 @@ export function buildMethodsChartsHtml() {
             <span class="mc-val">714 <em>(14/200 EB)</em></span>
           </div>
         </div>
-        <p class="mc-note">610 complete (gold) + 104 partial (blue). 500/714 (70.0%) enter Tier A only via the individual Test 4 pass outside calibrated Bin 3. Thresholds stayed fixed; 714 stars changed class.</p>
+        <p class="mc-note">610 complete (gold) + 104 partial (blue). 500/714 (70.0%) enter Tier A only via the individual Test 4 pass outside calibrated Bin 3. Thresholds stayed fixed; 714 stars changed class. Bars are scaled to 714 = full width (714 is 1.5% of the 46,337 run list).</p>
       </div>
 
       <div class="mc-card">

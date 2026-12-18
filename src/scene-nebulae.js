@@ -1,7 +1,9 @@
 // Real NASA/ESA/Hubble/JWST/Spitzer deep-sky nebulae anchored at their true
 // 3D Galactic (l, b, distance) positions inside the Milky Way.
 // Strictly visual context (NOT part of the Gaia DR4 dip candidate catalogue).
-// Textures are lazy-loaded only on the first frame nebulae become visible.
+// Textures are lazy-loaded on the first frame nebulae become visible, or earlier via prefetch():
+// the engine prefetches them while the loader is up and uploads them one by one through an
+// off-thread ImageBitmap decode, so the first nebula frame in Act 1 does no image work at all.
 
 import * as T from 'three';
 import { galToGalaxyUnits } from './config.js';
@@ -277,7 +279,9 @@ export const DEEP_SKY_NEBULAE = [
 const VERT = /* glsl */ `
   varying vec2 vUv;
   void main() {
-    vUv = uv;
+    // Textures are stored top row first (flipY = false, so they can be uploaded as ImageBitmaps);
+    // flipping v here samples exactly the pixels the former flipY = true upload did.
+    vUv = vec2(uv.x, 1.0 - uv.y);
     gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
   }
 `;
@@ -363,6 +367,30 @@ export function buildNebulaeGroup({ assetRoot = './assets/' } = {}) {
     items.push({ spec, anchor, front, back, ready: false });
   }
 
+  // GPU upload queue: one texture per ~2 frames through the optional uploader (off-thread
+  // ImageBitmap decode + initTexture). Without an uploader a texture is used as soon as it loads.
+  let uploader = null;
+  const uploadQueue = [];
+  let pumping = false;
+  const attach = (it, tex) => {
+    if (disposed) return;
+    it.front.mat.uniforms.uMap.value = tex;
+    it.back.mat.uniforms.uMap.value = tex;
+    it.ready = true;
+  };
+  function pumpUploads() {
+    if (pumping) return;
+    pumping = true;
+    const step = async () => {
+      const job = uploadQueue.shift();
+      if (!job || disposed) { pumping = false; return; }
+      try { await uploader(job.tex); } catch { /* fall back to the regular upload on first use */ }
+      attach(job.it, job.tex);
+      setTimeout(step, 34);
+    };
+    void step();
+  }
+
   function ensureLoaded() {
     if (loadStarted || disposed) return;
     loadStarted = true;
@@ -374,21 +402,31 @@ export function buildNebulaeGroup({ assetRoot = './assets/' } = {}) {
         (tex) => {
           if (disposed) { tex.dispose(); return; }
           tex.colorSpace = T.SRGBColorSpace;
+          tex.flipY = false;
           tex.wrapS = T.ClampToEdgeWrapping;
           tex.wrapT = T.ClampToEdgeWrapping;
           tex.minFilter = T.LinearMipmapLinearFilter;
           tex.magFilter = T.LinearFilter;
           tex.generateMipmaps = true;
           tex.needsUpdate = true;
-          it.front.mat.uniforms.uMap.value = tex;
-          it.back.mat.uniforms.uMap.value = tex;
-          it.ready = true;
           textures.push(tex);
+          if (uploader) {
+            uploadQueue.push({ it, tex });
+            pumpUploads();
+          } else {
+            attach(it, tex);
+          }
         },
         undefined,
         (err) => { console.warn('Nebula load failed:', it.spec.file, err?.message || err); }
       );
     }
+  }
+
+  /** Start loading now (e.g. behind the loader) and upload each texture via `upload(tex)`. */
+  function prefetch(upload) {
+    if (typeof upload === 'function' && !loadStarted) uploader = upload;
+    ensureLoaded();
   }
 
   function update(opacity, camera, camX, camY, camZ) {
@@ -436,5 +474,5 @@ export function buildNebulaeGroup({ assetRoot = './assets/' } = {}) {
     textures.length = 0;
   }
 
-  return { group, items, update, dispose };
+  return { group, items, update, prefetch, dispose };
 }

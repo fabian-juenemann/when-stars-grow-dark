@@ -4,8 +4,9 @@
 // Solid orbits = confirmed; dashed orbits = unconfirmed / disputed candidates.
 
 import * as T from 'three';
-import { makeStarAsset } from './star-assets.js';
+import { makeStarAsset, getGlobalStarFilter } from './star-assets.js';
 import { clamp, smooth } from '/saltkit/engine/math.js';
+import { prebake, takeBaked } from './bake-slice.js';
 
 const DEG = Math.PI / 180;
 const TAU = Math.PI * 2;
@@ -86,7 +87,8 @@ function makeHabitableZoneRing({ rIn, rOut, color = '#38d896', opacity = 0.14, l
 // Bake 110 true spherical circular impact craters (bowl + raised rim + ejecta + tangent slopes)
 // into a single 512x256 RGBA DataTexture (~3 ms once on CPU) so Proxima d's shader stays tiny and
 // compiles in milliseconds on ANGLE/D3D11 (avoiding multi-second FXC unroll freezes).
-function buildCraterTexture(track) {
+// Generator so the bake can run in short background slices (see bake-slice.js).
+function* bakeCraterTexture() {
   const W = 512, H = 256;
   const h = new Float32Array(W * H);
   const rim = new Float32Array(W * H);
@@ -145,6 +147,7 @@ function buildCraterTexture(track) {
         if (ej > rim[idx]) rim[idx] = Math.min(1, ej);
       }
     }
+    if ((i & 7) === 7) yield;
   }
   const rgba = new Uint8Array(W * H * 4);
   const inv2dLon = W / (4 * Math.PI);
@@ -166,7 +169,14 @@ function buildCraterTexture(track) {
       rgba[o + 2] = Math.max(0, Math.min(255, Math.round((gE / 24 + 0.5) * 255)));
       rgba[o + 3] = Math.max(0, Math.min(255, Math.round((gN / 24 + 0.5) * 255)));
     }
+    if ((y & 31) === 31) yield;
   }
+  return rgba;
+}
+
+function buildCraterTexture(track) {
+  const W = 512, H = 256;
+  const rgba = takeBaked('alpha-cen-craters', bakeCraterTexture);
   const tex = new T.DataTexture(rgba, W, H, T.RGBAFormat);
   tex.wrapS = T.RepeatWrapping;
   tex.wrapT = T.ClampToEdgeWrapping;
@@ -180,7 +190,8 @@ function buildCraterTexture(track) {
 // 256x256 repeating 2-slice 3D noise LUT (IQ shift trick: R = slice z, G = slice z+1).
 // Turns 8-tap hash3 ALU noise into a single bilinear texture fetch so ANGLE/D3D11 compiles
 // all 4 exoplanet shaders in ~10-20 ms each instead of 350-1250 ms each.
-function buildNoiseLut3D(track) {
+// Generator so the bake can run in short background slices (see bake-slice.js).
+function* bakeNoiseLut3D() {
   const S = 256;
   const raw = new Uint8Array(S * S);
   let seed = 13374209;
@@ -199,7 +210,14 @@ function buildNoiseLut3D(track) {
       rgba[o + 2] = 0;
       rgba[o + 3] = 255;
     }
+    if ((y & 63) === 63) yield;
   }
+  return rgba;
+}
+
+function buildNoiseLut3D(track) {
+  const S = 256;
+  const rgba = takeBaked('alpha-cen-noise3d', bakeNoiseLut3D);
   const tex = new T.DataTexture(rgba, S, S, T.RGBAFormat);
   tex.wrapS = T.RepeatWrapping;
   tex.wrapT = T.RepeatWrapping;
@@ -427,6 +445,12 @@ function makeExoplanetMesh({ radius, style, opacity = 1.0, lean, track, name, no
   return { mesh, mat };
 }
 
+/** Bake the procedural textures of this stage in short background slices before it is built. */
+export async function prebakeAlphaCentauriStage() {
+  await prebake('alpha-cen-noise3d', bakeNoiseLut3D);
+  await prebake('alpha-cen-craters', bakeCraterTexture);
+}
+
 export function buildAlphaCentauriStage(lean, track) {
   const group = new T.Group();
   group.name = 'Stage: triple-star (Alpha Centauri)';
@@ -459,21 +483,10 @@ export function buildAlphaCentauriStage(lean, track) {
   const anchorA = new T.Group();
   abPlane.add(anchorA);
   const starA = makeStarAsset({
-    radius: 0.72, bpRp: 0.80, absG: 4.38, archetype: 'solar-g', lean,
+    radius: 0.72, bpRp: 0.80, absG: 4.38, archetype: 'solar-g', spotActivity: 0.34, lean,
     name: 'Alpha Centauri A', seed: 5790, starOrder: 2, coronaOrder: 3, track
   });
   anchorA.add(starA.root);
-  if (starA.loops) starA.loops.visible = false;
-  const suA = starA.bodyMat?.uniforms;
-  if (suA) {
-    if (suA.uRadiative) suA.uRadiative.value = 0.14;
-    if (suA.uContrast) suA.uContrast.value = 0.96;
-    if (suA.uSpotActivity) suA.uSpotActivity.value = 0.28;
-    suA.uColorLow?.value.setRGB(0.86, 0.58, 0.26);
-    suA.uColorMid?.value.setRGB(1.85, 1.56, 1.08);
-    suA.uColorHigh?.value.setRGB(2.85, 2.66, 2.24);
-    suA.uColorPeak?.value.setRGB(3.75, 3.60, 3.25);
-  }
   // Habitable zone around Alpha Cen A (contains the JWST S1 candidate!)
   const hzA = makeHabitableZoneRing({ rIn: 1.30, rOut: 2.02, color: '#3cd89a', opacity: 0.13, lean, track, name: 'Alpha Cen A HZ' });
   anchorA.add(hzA);
@@ -528,23 +541,10 @@ export function buildAlphaCentauriStage(lean, track) {
   const anchorB = new T.Group();
   abPlane.add(anchorB);
   const starB = makeStarAsset({
-    radius: 0.52, bpRp: 1.04, absG: 5.71, archetype: 'solar-g', lean,
+    radius: 0.52, bpRp: 1.04, absG: 5.71, archetype: 'orange-k', spotActivity: 0.44, lean,
     name: 'Alpha Centauri B', seed: 5260, starOrder: 2, coronaOrder: 3, track
   });
   anchorB.add(starB.root);
-  if (starB.loops) starB.loops.visible = false;
-  const suB = starB.bodyMat?.uniforms;
-  if (suB) {
-    if (suB.uRadiative) suB.uRadiative.value = 0.08;
-    if (suB.uContrast) suB.uContrast.value = 1.08;
-    if (suB.uSpotActivity) suB.uSpotActivity.value = 0.42;
-    suB.uColorLow?.value.setRGB(0.72, 0.32, 0.08);
-    suB.uColorMid?.value.setRGB(1.65, 1.04, 0.48);
-    suB.uColorHigh?.value.setRGB(2.65, 2.02, 1.32);
-    suB.uColorPeak?.value.setRGB(3.55, 2.95, 2.24);
-    suB.uColorLimb?.value.setRGB(0.78, 0.30, 0.06);
-    suB.uColorRim?.value.setRGB(1.55, 0.78, 0.26);
-  }
   const hzB = makeHabitableZoneRing({ rIn: 0.92, rOut: 1.36, color: '#38c896', opacity: 0.075, lean, track, name: 'Alpha Cen B HZ' });
   anchorB.add(hzB);
 
@@ -564,62 +564,13 @@ export function buildAlphaCentauriStage(lean, track) {
   anchorProx.add(proxSys);
 
   const starP = makeStarAsset({
-    radius: 0.36, bpRp: 3.15, absG: 15.5, archetype: 'm-dwarf', lean,
+    radius: 0.36, bpRp: 3.15, absG: 15.5, archetype: 'red-dwarf-m', spotActivity: 1.08, lean,
     name: 'Proxima Centauri', seed: 3050, starOrder: 2, coronaOrder: 3, track
   });
   proxSys.add(starP.root);
-  const suP = starP.bodyMat?.uniforms;
-  if (suP) {
-    if (suP.uRadiative) suP.uRadiative.value = 0.02;
-    if (suP.uContrast) suP.uContrast.value = 1.24;
-    if (suP.uSpotActivity) suP.uSpotActivity.value = 0.72;
-    suP.uColorLow?.value.setRGB(0.42, 0.06, 0.02);
-    suP.uColorMid?.value.setRGB(1.38, 0.32, 0.10);
-    suP.uColorHigh?.value.setRGB(2.45, 0.82, 0.36);
-    suP.uColorPeak?.value.setRGB(3.65, 2.05, 1.45);
-    suP.uColorLimb?.value.setRGB(0.55, 0.08, 0.02);
-    suP.uColorRim?.value.setRGB(1.85, 0.42, 0.18);
-  }
-  if (starP.coronaMat?.uniforms?.uColorInner) {
-    starP.coronaMat.uniforms.uColorInner.value.setRGB(1.0, 0.48, 0.28);
-    starP.coronaMat.uniforms.uColorOuter?.value.setRGB(0.95, 0.22, 0.16);
-  }
-  // Subtle flare flash ring billboard on Proxima (periodic crisp M-dwarf superflare pulse)
-  const flareGeo = track(new T.PlaneGeometry(2.6, 2.6));
-  const flareMat = track(new T.ShaderMaterial({
-    name: 'Proxima flare burst',
-    transparent: true, depthWrite: false, blending: T.AdditiveBlending,
-    uniforms: { uGain: { value: 0 }, uAngle: { value: 0.6 } },
-    vertexShader: `
-      varying vec2 vUv;
-      void main() {
-        vUv = uv * 2.0 - 1.0;
-        vec4 mv = modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0);
-        mv.xy += position.xy;
-        gl_Position = projectionMatrix * mv;
-      }
-    `,
-    fragmentShader: `
-      uniform float uGain;
-      uniform float uAngle;
-      varying vec2 vUv;
-      void main() {
-        float r = length(vUv);
-        if (r > 1.0 || uGain < 0.002) discard;
-        float a = atan(vUv.y, vUv.x) - uAngle;
-        float jet = pow(max(0.0, cos(a)), 8.0) * smoothstep(0.18, 0.36, r) * exp(-pow((r - 0.34) * 3.8, 2.0));
-        float halo = exp(-r * r * 6.5) * 0.45;
-        vec3 col = mix(vec3(1.0, 0.42, 0.28), vec3(1.0, 0.88, 0.96), clamp(jet * 2.0, 0.0, 1.0));
-        float al = (jet * 1.15 + halo) * uGain;
-        gl_FragColor = vec4(col * al, al);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
-      }
-    `
-  }));
-  const flareMesh = new T.Mesh(flareGeo, flareMat);
-  flareMesh.renderOrder = 4;
-  proxSys.add(flareMesh);
+  // Single physically coupled 3D active-region flare direction (rotates with starP.body; no detached duplicate billboard!)
+  const proxFlareDir = new T.Vector3(0.58, 0.22, 0.78).normalize();
+  const proxCmeDir = new T.Vector3(0.42, 0.48, 0.77).normalize();
 
   // Proxima Habitable Zone (contains Proxima b!)
   const hzP = makeHabitableZoneRing({ rIn: 1.14, rOut: 1.66, color: '#38e09e', opacity: 0.16, lean, track, name: 'Proxima HZ' });
@@ -807,25 +758,33 @@ export function buildAlphaCentauriStage(lean, track) {
       planetC.mat.uniforms.uSunPos.value.copy(_wpP);
       planetC.mat.uniforms.uTime.value = time;
 
-      // Update live star shaders + occasional Proxima flare pulse every ~9.5 s
-      const flareCycle = (time * 0.105) % 1.0;
+      // Update live star shaders + episodic brief blue-white Proxima flare & coupled 3-part CME (~14 s cycle)
+      const fMode = getGlobalStarFilter();
+      const isHa = fMode === 'halpha';
+      const isCor = fMode === 'coronagraph';
+      const flareCycle = (time * 0.071) % 1.0;
       const flarePulse = flareCycle < 0.14 ? Math.sin((flareCycle / 0.14) * Math.PI) : 0.0;
-      flareMat.uniforms.uGain.value = flarePulse * flarePulse * 0.85;
-      if (flareCycle < 0.01) flareMat.uniforms.uAngle.value = (Math.floor(time * 0.105) * 2.17) % TAU;
+      const cmePhase = flareCycle < 0.46 ? flareCycle / 0.46 : 0.0;
 
       starA.body.rotation.y = time * 0.04;
-      starA.bodyMat.uniforms.uIntensity.value = 0.92;
-      starA.coronaMat.uniforms.uIntensity.value = 0.72;
+      starA.bodyMat.uniforms.uIntensity.value = 0.94;
+      starA.coronaMat.uniforms.uIntensity.value = isCor ? 1.02 : 0.76;
       starA.update(time, camera, height);
 
       starB.body.rotation.y = time * 0.032;
-      starB.bodyMat.uniforms.uIntensity.value = 0.88;
-      starB.coronaMat.uniforms.uIntensity.value = 0.66;
+      starB.bodyMat.uniforms.uIntensity.value = 0.92;
+      starB.coronaMat.uniforms.uIntensity.value = isCor ? 1.00 : 0.74;
       starB.update(time, camera, height);
 
       starP.body.rotation.y = time * 0.055;
-      starP.bodyMat.uniforms.uIntensity.value = 0.92 + flarePulse * 0.55;
-      starP.coronaMat.uniforms.uIntensity.value = 0.74 + flarePulse * 0.75;
+      starP.bodyMat.uniforms.uIntensity.value = 0.94 + flarePulse * 0.28;
+      starP.coronaMat.uniforms.uIntensity.value = isCor ? (1.05 + flarePulse * 0.35) : (0.76 + flarePulse * 0.42);
+      starP.setFlare?.(flarePulse * 1.15, {
+        wave: flarePulse * 0.75,
+        dir: proxFlareDir,
+        erupt: (isHa || isCor) ? flarePulse * 1.05 : 0.0
+      });
+      if (isCor) starP.setCmePhase?.(cmePhase, proxCmeDir);
       starP.update(time, camera, height);
 
       // Compute smooth camera aim offset & distance for the chosen focus mode (delta-compensated so orbiting planets stay rock-steady!)
@@ -846,7 +805,9 @@ export function buildAlphaCentauriStage(lean, track) {
       hasPrevTgt = true;
       const k = dt > 0 ? (1 - Math.exp(-dt * 5.8)) : 1.0;
       curAim.lerp(tgtAim, k);
-      curDist += (FOCUS_DIST[focusMode] - curDist) * k;
+      const isSingleStar = focusMode === 'a' || focusMode === 'b' || focusMode === 'proxima';
+      const wantDist = FOCUS_DIST[focusMode] * (isCor && isSingleStar ? 1.48 : 1.0);
+      curDist += (wantDist - curDist) * k;
       cam.dist = curDist;
 
       // Softly emphasize detail orbit rings when focused on that sub-system, and fade a planet's own hairline in tight close-up

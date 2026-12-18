@@ -1263,10 +1263,23 @@ export function createCosmicScene({ lean = false, cases = [] } = {}) {
   // Capping soft gas point radius cuts additive fill-rate overdraw ~10x on integrated laptop GPUs with identical look.
   const deepField = new DeepField({ count: lean ? 30000 : 56000, span: 360 });
   if (deepField.root?.material?.vertexShader) {
-    deepField.root.material.vertexShader = deepField.root.material.vertexShader.replace(
-      'float radius=clamp(s,1.3,188.);',
-      'float radius=clamp(s,1.3,shape.w<0.?58.:110.);'
-    );
+    // Local Group clearing: the illustrative field must not put resolved Milky-Way-size spirals
+    // inside the Local Group (M31 = 50.8 units, zero-velocity radius ~1.5 Mly around the MW-M31
+    // barycentre). Resolved discs fade in only beyond ~3 Mly (r = 62), soft knots beyond ~0.7 Mly.
+    // Root rotation does not change |position|, so this is a true galactocentric radius.
+    const dfVert = deepField.root.material.vertexShader;
+    const dfRadFrom = 'float radius=clamp(s,1.3,188.);';
+    const dfLightFrom = 'light=vec4(colour.rgb*lens.y*nearFade*l*l,colour.a);';
+    if (!dfVert.includes(dfRadFrom) || !dfVert.includes(dfLightFrom)) {
+      console.warn('[deep-field] lgClear patch target missing in DeepField vertexShader');
+    }
+    deepField.root.material.vertexShader = dfVert
+      .replace(dfRadFrom, 'float radius=clamp(s,1.3,shape.w<0.?58.:110.);')
+      .replace(
+        dfLightFrom,
+        'float rg=length(position);float lgClear=shape.w<0.?smoothstep(5.,14.,rg):smoothstep(30.,62.,rg);'
+        + 'light=vec4(colour.rgb*lens.y*nearFade*l*l*lgClear,colour.a);'
+      );
     deepField.root.material.needsUpdate = true;
   }
   deepField.root.rotation.set(-0.53, 0.74, 0, 'YXZ');
@@ -1419,6 +1432,7 @@ export function createCosmicScene({ lean = false, cases = [] } = {}) {
         lz = rr * s * Math.sin(phi);
         coreFrac = 0.25;
       }
+      const isDwarfHalo = lm.shape === 'sparse';
       const wx = lm.x + _cAx.x * lx + _cU.x * ly + _cV.x * lz;
       const wy = lm.y + _cAx.y * lx + _cU.y * ly + _cV.y * lz;
       const wz = lm.z + _cAx.z * lx + _cU.z * ly + _cV.z * lz;
@@ -1427,9 +1441,12 @@ export function createCosmicScene({ lean = false, cases = [] } = {}) {
       cPos[cCursor * 3 + 2] = wz;
 
       // Morphology-density relation: golden ellipticals dominate dense cores, blue-white spirals populate outskirts
-      const isSpiral = cRnd() < lerp(0.68, 0.24, coreFrac) ? 1.0 : 0.0;
-      const isBright = i < Math.max(4, n * 0.03) && lm.shape !== 'sparse';
-      const lum = (isBright ? (0.72 + cRnd() * 0.34) : (0.14 + Math.pow(cRnd(), 2.15) * 0.58)) * lm.lum;
+      // Local Group halo = dwarf spheroidals/irregulars only (its three spirals MW, M31, M33 are real meshes).
+      const spiralRoll = cRnd(); // always consumed so every other swarm keeps its seeded layout
+      const isSpiral = !isDwarfHalo && spiralRoll < lerp(0.68, 0.24, coreFrac) ? 1.0 : 0.0;
+      const isBright = i < Math.max(4, n * 0.03) && !isDwarfHalo;
+      const lum = (isBright ? (0.72 + cRnd() * 0.34) : (0.14 + Math.pow(cRnd(), 2.15) * 0.58)) * lm.lum
+        * (isDwarfHalo ? 0.62 : 1.0);
       if (isSpiral > 0.5) {
         cCol[cCursor * 3]     = lerp(0.68, lm.col[0], 0.28) * lum;
         cCol[cCursor * 3 + 1] = lerp(0.82, lm.col[1], 0.28) * lum;
@@ -1439,11 +1456,13 @@ export function createCosmicScene({ lean = false, cases = [] } = {}) {
         cCol[cCursor * 3 + 1] = lerp(0.84, lm.col[1], 0.45) * lum;
         cCol[cCursor * 3 + 2] = lerp(0.58, lm.col[2], 0.45) * lum;
       }
-      cSz[cCursor] = isBright
-        ? (3.2 + cRnd() * 2.4) * (lm.rad / 18)
-        : (1.05 + Math.pow(cRnd(), 2.4) * 2.9) * Math.max(0.75, lm.rad / 20);
+      cSz[cCursor] = isDwarfHalo
+        ? 0.22 + Math.pow(cRnd(), 2.0) * 0.46 // dwarfs: ~10-35 kly sprites (still exaggerated for legibility)
+        : isBright
+          ? (3.2 + cRnd() * 2.4) * (lm.rad / 18)
+          : (1.05 + Math.pow(cRnd(), 2.4) * 2.9) * Math.max(0.75, lm.rad / 20);
       cShape[cCursor * 3]     = cRnd() * Math.PI * 2;
-      cShape[cCursor * 3 + 1] = isSpiral > 0.5 ? (0.26 + cRnd() * 0.58) : (0.56 + cRnd() * 0.38);
+      cShape[cCursor * 3 + 1] = isSpiral > 0.5 ? (0.26 + cRnd() * 0.58) : isDwarfHalo ? (0.62 + cRnd() * 0.33) : (0.56 + cRnd() * 0.38);
       cShape[cCursor * 3 + 2] = isSpiral;
       cCursor++;
     }
@@ -1694,14 +1713,16 @@ export function createCosmicScene({ lean = false, cases = [] } = {}) {
       varying vec3 vWorldN;
       const float INV_2PI = 0.15915494;
       const float INV_PI  = 0.31830989;
-      vec3 samplePlanck(vec2 uv) {
-        // Gentle 5-tap soften so Planck false-colour pixels read like smooth primordial silk, not sharp camo
+      vec3 samplePlanck(vec2 uv, vec2 gx, vec2 gy) {
+        // Gentle 5-tap soften so Planck false-colour pixels read like smooth primordial silk, not sharp camo.
+        // Explicit gradients: the atan() wrap at l = 180 deg would otherwise force the 1x1 mip level
+        // and draw a visible meridian seam through the shell.
         vec2 e = vec2(0.0028, 0.0056);
-        vec3 c = texture2D(uCmb, uv).rgb * 0.40;
-        c += texture2D(uCmb, uv + vec2( e.x, 0.0)).rgb * 0.15;
-        c += texture2D(uCmb, uv + vec2(-e.x, 0.0)).rgb * 0.15;
-        c += texture2D(uCmb, vec2(uv.x, clamp(uv.y + e.y, 0.001, 0.999))).rgb * 0.15;
-        c += texture2D(uCmb, vec2(uv.x, clamp(uv.y - e.y, 0.001, 0.999))).rgb * 0.15;
+        vec3 c = textureGrad(uCmb, uv, gx, gy).rgb * 0.40;
+        c += textureGrad(uCmb, uv + vec2( e.x, 0.0), gx, gy).rgb * 0.15;
+        c += textureGrad(uCmb, uv + vec2(-e.x, 0.0), gx, gy).rgb * 0.15;
+        c += textureGrad(uCmb, vec2(uv.x, clamp(uv.y + e.y, 0.001, 0.999)), gx, gy).rgb * 0.15;
+        c += textureGrad(uCmb, vec2(uv.x, clamp(uv.y - e.y, 0.001, 0.999)), gx, gy).rgb * 0.15;
         return c;
       }
       void main() {
@@ -1711,15 +1732,22 @@ export function createCosmicScene({ lean = false, cases = [] } = {}) {
         float b = asin(clamp(d.y, -1.0, 1.0));
         float l = atan(d.z, -d.x);
         vec2 uv = vec2(fract(0.5 - l * INV_2PI), 0.5 + b * INV_PI);
-        vec3 raw = samplePlanck(uv);
+        // Seam-safe u derivatives (Tarini 2012): take the smaller of the wrapped / half-shifted u gradient.
+        float uA = uv.x, uB = fract(uv.x + 0.5);
+        float dxA = dFdx(uA), dxB = dFdx(uB), dyA = dFdy(uA), dyB = dFdy(uB);
+        vec2 gx = vec2(abs(dxA) <= abs(dxB) ? dxA : dxB, dFdx(uv.y));
+        vec2 gy = vec2(abs(dyA) <= abs(dyB) ? dyA : dyB, dFdy(uv.y));
+        vec3 raw = samplePlanck(uv, gx, gy);
         // Low-contrast, harmonious linear-HDR remap of real +-200 uK Planck ripples (deep midnight indigo -> smoky dusk -> soft warm amber)
         vec3 srgb = pow(max(raw, vec3(0.0)), vec3(1.0 / 2.2));
         float temp = clamp((srgb.r - srgb.b) * 0.44 + 0.5, 0.0, 1.0);
         float luma = dot(raw, vec3(0.299, 0.587, 0.114));
         float ripple = clamp(mix(temp, 0.5 + (luma - 0.35) * 0.6, 0.25), 0.0, 1.0);
-        vec3 cool = vec3(0.010, 0.022, 0.056);
-        vec3 mid  = vec3(0.020, 0.017, 0.022);
-        vec3 warm = vec3(0.115, 0.054, 0.022);
+        // Modest contrast lift so the real hot / cold spots stay legible from outside the shell.
+        ripple = clamp(0.5 + (ripple - 0.5) * 1.3, 0.0, 1.0);
+        vec3 cool = vec3(0.011, 0.028, 0.072);
+        vec3 mid  = vec3(0.016, 0.016, 0.022);
+        vec3 warm = vec3(0.108, 0.052, 0.024);
         vec3 col = ripple < 0.5
           ? mix(cool, mid, ripple * 2.0)
           : mix(mid, warm, (ripple - 0.5) * 2.0);
@@ -1731,9 +1759,11 @@ export function createCosmicScene({ lean = false, cases = [] } = {}) {
         float limbBand = exp(-pow((ndv - 0.34) / 0.24, 2.0));
         // Inside: whisper-soft primordial afterglow behind deep obsidian space; Outside: delicate backlit veil behind the Cosmic Web
         float gainIn = 0.36;
-        float gainOut = (0.34 + 0.68 * limbBand) * edgeFeather;
+        // Outside: near-uniform gain with only a faint limb lift (the old strong amber limb read as a
+        // solid brown ball and hid the anisotropies; a last-scattering surface has no glowing rim).
+        float gainOut = (0.46 + 0.26 * limbBand) * edgeFeather;
         float gain = mix(gainIn, gainOut, uOutside);
-        vec3 rimGlow = vec3(0.16, 0.095, 0.048) * limbBand * edgeFeather * uOutside * (0.45 + 0.55 * ripple);
+        vec3 rimGlow = vec3(0.050, 0.044, 0.040) * limbBand * edgeFeather * uOutside * (0.45 + 0.55 * ripple);
         gl_FragColor = vec4((col * gain + rimGlow) * uAlpha, 1.0);
       }
     `
@@ -2098,6 +2128,8 @@ export function createCosmicScene({ lean = false, cases = [] } = {}) {
   const giantPts = new T.Points(giantGeo, giantMat);
   giantPts.frustumCulled = false;
   giantPts.renderOrder = 15;
+  giantPts.visible = false;
+  let giantsVisible = false;
   overlayRoot.add(giantPts);
 
   // Real lazy-loaded NASA/ESA/Hubble/JWST/Spitzer deep-sky nebulae at true Galactic coordinates.
@@ -2258,14 +2290,14 @@ export function createCosmicScene({ lean = false, cases = [] } = {}) {
         if (isDoc) {
           // Documentary animated 3D filter cascade (high-contrast against dimmed Milky Way)
           // Step 1: Artefact & unclassified flash vivid coral-rose, then drop; single-event fade cleanly
-          if ((isUncl || isArt || isND) && !isHero) {
+          if (isUncl || isArt || isND) {
             float flash = sin(clamp((uFilterArtefacts - seed * 0.25) * 3.14159 * 1.4, 0.0, 3.14159));
             float drop = smoothstep(seed * 0.3, seed * 0.3 + 0.5, uFilterArtefacts);
             col = mix(col, vec3(1.00, 0.38, 0.32), flash * 0.96);
             alpha *= mix(1.0, 0.012, drop);
             sizeMul *= mix(1.0, 0.35, drop) + flash * 1.35;
           }
-          if (isSingle && !isHero) {
+          if (isSingle) {
             float drop = smoothstep(seed * 0.35 + 0.15, seed * 0.35 + 0.75, uFilterArtefacts);
             col = mix(col, vec3(0.72, 0.74, 0.84), drop * 0.55);
             alpha *= mix(1.0, 0.025, drop);
@@ -2273,7 +2305,7 @@ export function createCosmicScene({ lean = false, cases = [] } = {}) {
           }
 
           // Step 2: Known binaries / rotation / pulsators glow electric ice-blue and lift clearly out
-          if (isKnown && !isHero) {
+          if (isKnown) {
             float w = smoothstep(seed * 0.25, seed * 0.25 + 0.55, uFilterKnown);
             float pulse = sin(w * 3.14159);
             col = mix(col, vec3(0.32, 0.78, 1.00), min(1.0, pulse * 1.25 + w * 0.55));
@@ -2289,7 +2321,7 @@ export function createCosmicScene({ lean = false, cases = [] } = {}) {
               alpha = mix(alpha, 1.0, uFilterTierA);
               sizeMul *= mix(1.0, isAC ? 3.1 : 2.6, uFilterTierA);
               vBeacon = max(vBeacon, uFilterTierA * 0.52);
-            } else if (!isHero) {
+            } else {
               alpha *= mix(1.0, isTierB ? 0.14 : 0.02, uFilterTierA);
             }
           }
@@ -2301,8 +2333,8 @@ export function createCosmicScene({ lean = false, cases = [] } = {}) {
               alpha = 1.0;
               sizeMul *= mix(1.0, 4.8, uFilterTierAUnknown);
               vBeacon = max(vBeacon, uFilterTierAUnknown * 1.0);
-            } else if (!isHero) {
-              alpha *= mix(1.0, isTierA ? 0.14 : 0.04, uFilterTierAUnknown);
+            } else {
+              alpha *= mix(1.0, isTierA ? 0.10 : 0.025, uFilterTierAUnknown);
             }
           }
 
@@ -2469,6 +2501,7 @@ export function createCosmicScene({ lean = false, cases = [] } = {}) {
       uH: { value: 914 },
       uTime: { value: 0 },
       uOpacity: { value: 0 },
+      uSizeScale: { value: 1 },
       uSelectedIdx: { value: -1 },
       uHoveredIdx: { value: -1 }
     },
@@ -2484,6 +2517,7 @@ export function createCosmicScene({ lean = false, cases = [] } = {}) {
       uniform float uH;
       uniform float uTime;
       uniform float uOpacity;
+      uniform float uSizeScale;
       uniform float uSelectedIdx;
       uniform float uHoveredIdx;
       varying vec3 vColor;
@@ -2513,7 +2547,8 @@ export function createCosmicScene({ lean = false, cases = [] } = {}) {
         vec4 mv = vec4(mat3(viewMatrix) * rel, 1.0);
         float d = max(0.015, -mv.z);
         float distScale = clamp(1.35 / pow(d, 0.34), 0.72, 2.15);
-        gl_PointSize = clamp(sz * distScale * (uH / 760.0), isShow ? 6.5 : 3.2, isSel ? 34.0 : 28.0);
+        float szScale = (isSel || isHov) ? 1.0 : uSizeScale;
+        gl_PointSize = clamp(sz * szScale * distScale * (uH / 760.0), isShow ? (6.0 * szScale) : 3.2, isSel ? 34.0 : (28.0 * szScale));
         vColor = col;
         vAlpha = uOpacity * (isShow || isSel || isHov ? 1.0 : 0.88);
         vRing = ring;
@@ -2786,6 +2821,60 @@ export function createCosmicScene({ lean = false, cases = [] } = {}) {
   const _camHi = [0, 0];
   const _camLo = [0, 0];
   let galaxyScale = 1;
+  // Galaxy volume load governor. The warped Milky Way volume is ray-marched into an offscreen target of
+  // ~720 lines and costs 9-13 ms per frame on mid-range GPUs (R9 200 class at 1080p). During the long
+  // galaxy flights that pushes the frame past one vsync, so playback alternates between 60 and 30 fps.
+  // The stage's resolution budget only reacts below 30 fps and never sees this judder. The governor
+  // lowers only this soft volume target in small steps while frames keep missing (GPU timer when the
+  // browser exposes one, otherwise the share of frames that took longer than 22 ms) and raises it
+  // again with hysteresis once there is headroom. Fast GPUs never leave factor 1. `fixed` pins the
+  // factor for diagnostics.
+  const galaxyGov = {
+    factor: 1, min: 0.72, fixed: 0, steps: 0, active: false,
+    clock: 0, winT: 0, winN: 0, winSlow: 0, winGpu: 0, winGpuN: 0,
+    calm: 0, holdUntil: 0, probeAt: -1, lockUntil: 0, lockMs: 20000
+  };
+  function governGalaxy(frameMs, gpuMs) {
+    const g = galaxyGov;
+    if (g.fixed > 0) { g.factor = clamp(g.fixed, 0.5, 1); return; }
+    // Long gaps are stalls, seeks or hidden tabs, not GPU load.
+    if (!(frameMs > 0) || frameMs > 120) return;
+    g.clock += frameMs;
+    g.winT += frameMs;
+    g.winN++;
+    if (frameMs > 22) g.winSlow++;
+    if (gpuMs > 0) { g.winGpu += gpuMs; g.winGpuN++; }
+    if (g.winT < 1000) return;
+    const slow = g.winSlow / g.winN;
+    const gpu = g.winGpuN * 2 >= g.winN ? g.winGpu / g.winGpuN : 0;
+    g.winT = g.winN = g.winSlow = g.winGpu = g.winGpuN = 0;
+    const over = gpu > 0 ? gpu > 14.8 : slow >= 0.12;
+    if (over) {
+      g.calm = 0;
+      if (g.clock < g.holdUntil || g.factor <= g.min) return;
+      // A raise that brought the judder back within 4 s means the last step is out of reach for a while.
+      if (g.probeAt >= 0 && g.clock - g.probeAt < 4000) {
+        g.lockUntil = g.clock + g.lockMs;
+        g.lockMs = Math.min(g.lockMs * 2, 120000);
+      }
+      g.probeAt = -1;
+      g.factor = Math.max(g.min, g.factor * 0.9);
+      g.steps++;
+      g.holdUntil = g.clock + 1000;
+      return;
+    }
+    if (g.factor >= 1) return;
+    const roomy = gpu > 0 ? gpu < 11.0 : slow < 0.02;
+    g.calm = roomy ? g.calm + 1 : 0;
+    if (g.calm >= (gpu > 0 ? 3 : 8) && g.clock >= g.lockUntil) {
+      g.factor = Math.min(1, g.factor / 0.9);
+      if (g.factor > 0.995) g.factor = 1;
+      g.steps++;
+      g.calm = 0;
+      g.probeAt = gpu > 0 ? -1 : g.clock;
+      g.holdUntil = g.clock + 1500;
+    }
+  }
   let galaxyOpacity = 0;
   let galaxyVol = 1;
   let galaxyStars = 1;
@@ -2832,6 +2921,7 @@ export function createCosmicScene({ lean = false, cases = [] } = {}) {
     setWalkableFilter,
     applyCatalog,
     tryLoadRealCatalog,
+    prefetchNebulae(upload) { nebulae.prefetch(upload); },
     setState(params) {
       const u = starMat.uniforms;
       if (params.reveal !== undefined) {
@@ -2851,12 +2941,16 @@ export function createCosmicScene({ lean = false, cases = [] } = {}) {
         u.uWalkableActive.value = wOn ? 1 : 0;
         if (walkablePoints) {
           walkableMat.uniforms.uOpacity.value = wOn ? (params.walkableOpacity ?? 1.0) : 0.0;
+          walkableMat.uniforms.uSizeScale.value = params.walkableSizeScale ?? 1.0;
           walkablePoints.visible = walkableMat.uniforms.uOpacity.value > 0.002;
         }
       }
       if (params.walkableOpacity !== undefined && walkablePoints) {
         walkableMat.uniforms.uOpacity.value = params.walkableOpacity;
         walkablePoints.visible = params.walkableOpacity > 0.002;
+      }
+      if (params.walkableSizeScale !== undefined) {
+        walkableMat.uniforms.uSizeScale.value = params.walkableSizeScale;
       }
       if (params.selectedIdx !== undefined) {
         u.uSelectedIdx.value = params.selectedIdx;
@@ -2880,6 +2974,7 @@ export function createCosmicScene({ lean = false, cases = [] } = {}) {
       if (params.warpOpacity !== undefined) warpOverlay.update(params.warpOpacity, params.time || 0, params.viewH || 914);
       if (params.asteroidOpacity !== undefined) asteroidSweep.update(params.asteroidOpacity, params.time || 0);
       if (params.contextVisible !== undefined) esaContext.update(params.contextVisible, params.time || 0, params.viewH || 914);
+      if (params.giantsVisible !== undefined) giantsVisible = !!params.giantsVisible;
       if (params.realGalaxiesVisible !== undefined) {
         realGalVisible = !!params.realGalaxiesVisible;
         if (realGalVisible) ensureRealGalaxies();
@@ -2900,7 +2995,7 @@ export function createCosmicScene({ lean = false, cases = [] } = {}) {
       giantMat.uniforms.uTime.value = time;
       giantMat.uniforms.uH.value = dimensions.y;
       giantMat.uniforms.uCamR.value = camDistGC;
-      giantMat.uniforms.uGain.value = (galaxyOp > 0.05 || deepFieldGain > 0.05) ? 1.0 : 0.0;
+      giantMat.uniforms.uGain.value = (giantsVisible && (galaxyOp > 0.05 || deepFieldGain > 0.05)) ? 1.0 : 0.0;
       giantPts.visible = giantMat.uniforms.uGain.value > 0.01;
       const showDeep = deepFieldGain > 0.002;
       // Auto-load real 2MRS + 6dFGS + CF4 + SDSS galaxies & 1,743 MCXC X-ray clusters once stepping past Local Group
@@ -2959,27 +3054,35 @@ export function createCosmicScene({ lean = false, cases = [] } = {}) {
         cmbMat.uniforms.uTime.value = time;
         cmbHaloMat.uniforms.uAlpha.value = cmbAlpha;
         cmbHaloMat.uniforms.uOutside.value = cmbOut;
-        const ringGain = smooth(280, 520, camDistGC);
+        // Equatorial guide rings help from inside; from outside the shell they cut a flat ellipse
+        // across the Planck sphere, so they dissolve as the camera leaves the horizon.
+        const ringGain = smooth(280, 520, camDistGC) * (1.0 - smooth(R_CMB - 20, R_CMB + 220, camDistGC));
         for (const r of obsRings) r.m.opacity = r.baseOp * ringGain;
       }
       galaxyOpacity = galaxyOp;
       galaxyVol = galaxyVolume;
       galaxyStars = galaxyStarGain;
       galaxy.root.visible = galaxyOp > 0.005 && camDistGC < 190;
-      galaxyScale = clamp((lean ? 460 : 720) / dimensions.y, 0.44, 0.86);
+      const govF = galaxyGov.factor;
+      galaxyScale = clamp((lean ? 460 : 720) * govF / dimensions.y, 0.44 * govF, 0.86);
       // Hide distracting neighbour galaxies whenever the camera is focused on the Milky Way (unless overridden).
       const autoLgOp = smooth(2.6, 4.8, camDistGC) * clamp(galaxyOp * 1.05, 0, 1);
       localGroup.update(localGroupOp !== null ? localGroupOp : autoLgOp, camX, camY, camZ, camDistGC);
       if (nebulaeOp !== null) nebulaeOpacity = nebulaeOp;
       nebulae.update(nebulaeOpacity, camera, camX, camY, camZ);
     },
-    before(time, { renderer, camera, dimensions }) {
+    before(time, { renderer, camera, dimensions, frameMs = 0, gpuMs = 0 }) {
+      galaxyGov.active = galaxy.root.visible && galaxy.volume.visible;
       if (!galaxy.root.visible) return;
       const d = camera.position.length();
       const q = lean ? 0.78 : (d < 6.0 ? 1.0 : 0.88);
       galaxy.sample(time, camera, { opacity: galaxyOpacity, volume: galaxyVol, stars: galaxyStars, quality: q });
+      // Only frames that actually ray-march the volume steer the governor.
+      galaxyGov.active = galaxy.volume.visible;
+      if (galaxyGov.active) governGalaxy(frameMs, gpuMs);
       galaxy.prepare(renderer, camera, dimensions.x, dimensions.y, galaxyScale);
     },
+    get galaxyGovernor() { return galaxyGov; },
     projectHighlights(camera, width, height, camX, camY, camZ) {
       _hlOut.length = 0;
       if (!catalog) return _hlOut;

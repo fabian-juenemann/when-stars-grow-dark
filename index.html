@@ -60,6 +60,7 @@
         </button>
         <button id="btnStartMuted" class="gate-btn is-secondary">Play without sound (captions on)</button>
       </div>
+      <p id="gatePrep" class="gate-prep" hidden aria-live="polite">Preparing scenes for smooth playback...</p>
       <div class="gate-jump" aria-label="Skip straight to exploring">
         <span>Or jump straight to:</span>
         <button id="btnGateMap" class="gate-link" type="button">Star Map</button>
@@ -153,6 +154,15 @@
         <div class="sol-stats" id="solStats"></div>
         <p class="sol-summary" id="solSummary"></p>
         <p class="sol-highlight" id="solHighlight" hidden></p>
+        <div class="sf-bar is-sol" id="solStarFilter" hidden role="group" aria-label="Spectral filter" title="True Color: broadband visible light (Harre &amp; Heller 2021). H-alpha: 656.3 nm narrowband (chromosphere &amp; prominences). Coronagraph: occulted disc revealing the white-light K-corona &amp; CMEs.">
+          <span class="sf-lbl">FILTER</span>
+          <div class="sf-seg">
+            <button type="button" class="sf-btn is-active" data-sfilter="true" aria-pressed="true" title="Broadband visible light (Harre &amp; Heller 2021)">True Color</button>
+            <button type="button" class="sf-btn is-ha" data-sfilter="halpha" aria-pressed="false" title="656.3 nm narrowband H-alpha (chromosphere, filaments &amp; prominences)">H-alpha</button>
+            <button type="button" class="sf-btn is-cor" data-sfilter="coronagraph" aria-pressed="false" title="Occulted disc (ESA Proba-3 / SOHO LASCO style): white-light corona, dust shells &amp; CMEs">Corona</button>
+          </div>
+          <span class="sf-tag" hidden></span>
+        </div>
         <div class="sol-children-wrap" id="solChildrenWrap" hidden>
           <span class="sol-children-lbl" id="solChildrenLbl">IN THIS SYSTEM</span>
           <div class="sol-children" id="solChildren"></div>
@@ -431,7 +441,7 @@
         <span><i style="background:#e06a6a"></i>Artefact</span>
       </div>
       <p class="hr-tip" id="hrTip">Hover to inspect · Click any star to warp</p>
-      <p class="hr-note">Un-dereddened Gaia DR4 photometry (plx/err &gt;= 5). Interstellar dust shifts points down and right; not a spectral type.</p>
+      <p class="hr-note">Un-dereddened Gaia DR4 photometry (plx/err &gt;= 5). Interstellar dust shifts points down and right (arrow: A_V = 2 mag); not a spectral type. Dashed line: unreddened dwarf locus (Pecaut &amp; Mamajek 2013); Sun at BP-RP 0.82, M_G 4.67 (Casagrande &amp; VandenBerg 2018).</p>
     </aside>
 
     <!-- Case Inspector Drawer (right side; sleek compact card during Act 6 film mode) -->
@@ -507,6 +517,15 @@
         <button id="btnInspectFull" class="inspect-full-btn">Inspect full case ↗</button>
         <button id="btnFlySolar" class="inspect-full-btn is-solar" hidden>Fly our Solar System ↗</button>
         <button id="btnVisitAlphaCen" class="inspect-full-btn is-solar" hidden>Visit Alpha Centauri (4.37 ly) ↗</button>
+        <div class="sf-bar" id="starFilterBar" hidden role="group" aria-label="Spectral filter" title="True Color: broadband visible light (Harre &amp; Heller 2021). H-alpha: 656.3 nm narrowband (chromosphere &amp; prominences). Coronagraph: occulted disc revealing the white-light K-corona &amp; dust shells.">
+          <span class="sf-lbl">FILTER</span>
+          <div class="sf-seg">
+            <button type="button" class="sf-btn is-active" data-sfilter="true" aria-pressed="true" title="Broadband visible light (Harre &amp; Heller 2021)">True Color</button>
+            <button type="button" class="sf-btn is-ha" data-sfilter="halpha" aria-pressed="false" title="656.3 nm narrowband H-alpha (chromosphere, filaments &amp; prominences)">H-alpha</button>
+            <button type="button" class="sf-btn is-cor" data-sfilter="coronagraph" aria-pressed="false" title="Occulted disc (ESA Proba-3 / SOHO LASCO style): white-light corona, dust shells &amp; CMEs">Corona</button>
+          </div>
+          <span class="sf-tag" hidden></span>
+        </div>
         <div id="acFocusWrap" class="ac-focus-wrap" hidden>
           <div class="ac-focus-lbl">SELECT STAR OR PLANET</div>
           <div class="ac-focus-row is-views" id="acFocusRow">
@@ -709,7 +728,6 @@
           </div>
         </div>
       </div>
-      <div id="missionTray" class="mission-tray" hidden role="group" aria-label="NASA spacecraft quick jump"></div>
       <div id="surveyLegend" class="survey-legend" hidden aria-live="polite">
         <span><i style="background:#6bd6ff"></i>2MRS + CF4 (all-sky)</span>
         <span><i style="background:#6ef2c2"></i>6dFGS (south)</span>
@@ -718,7 +736,10 @@
         <span><i style="background:#ffe082"></i>MCXC X-ray clusters</span>
         <span class="sl-note">Pure measured data (illustrative web hidden)</span>
       </div>
+      <!-- One calm glass dock: destinations, spacecraft & comets, flight tools (hairline rows instead of 3 floating capsules) -->
+      <div class="free-dock">
       <div class="free-stops" id="freeStops"></div>
+      <div id="missionTray" class="mission-tray" hidden role="group" aria-label="Comets, asteroids and spacecraft quick jump"></div>
       <div class="free-keys">
         <span class="fk-kbd"><b>WASD / Arrows</b> Move</span>
         <span class="fk-kbd"><b>Space ↑ · Q ↓</b></span>
@@ -732,6 +753,7 @@
         <button id="btnFreeMilkyWay" class="mini-btn" type="button" hidden title="Fly out of the Solar System back into the Milky Way">← Milky Way</button>
         <button id="btnFreeGuide" class="mini-btn" type="button" title="Show Free Flight movement guide">Guide</button>
         <button id="btnExitFree" class="ghost-btn"><b class="fk-kbd">Esc</b> <span class="fk-free">Exit Flight</span><span class="fk-foc">Release</span></button>
+      </div>
       </div>
     </div>
 

@@ -212,8 +212,12 @@ async function boot() {
           await audio.enable(false);
           hud.setCaptionsEnabled?.(true);
         }
+        // Browsers without parallel shader linking finish preparing the film scenes first (Start Gate).
+        const prep = engine?.whenFilmPrepared?.();
+        if (prep) await prep;
         await engine?.seek(0, true);
       },
+      isStartPending: () => !!engine?.filmPrepPending,
       onSetSound: async (flag) => {
         const wasOff = !audio.enabled;
         const on = await audio.enable(!!flag);
@@ -346,6 +350,9 @@ async function boot() {
       else if (engine.mode === 'free') engine.setMode('map');
       return;
     }
+    // A modal <dialog> (Methods, PNG viewer) owns the keyboard: only I may toggle Methods closed, so
+    // Space/arrows scroll the dialog instead of seeking or hiding the HUD behind it.
+    if (document.querySelector('dialog[open]') && k !== 'i') return;
     if (tag === 'INPUT' || tag === 'TEXTAREA') return;
     if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
     if (engine.mode === 'free') {
@@ -412,6 +419,7 @@ async function boot() {
   hud.syncAudioUi?.(audio.getMix());
   if (showGate) {
     hud.showStartGate?.();
+    engine.prepareFilm?.();
   }
   if (initialCase) {
     engine.warpToCase(initialCase, true);

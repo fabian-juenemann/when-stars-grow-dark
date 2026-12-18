@@ -27,9 +27,9 @@ export const SOLAR_INFO = {
       { k: 'Surface', v: '5,772 K' },
       { k: 'Mass share', v: '99.86%' }
     ],
-    tagline: 'Rendered in true white light, shifting to a solar-filter view up close.',
-    summary: 'Our home star holds nearly all the mass of the Solar System. Its steady convection cells and brief dark sunspots provide the baseline we compare against every Gaia DR4 dip candidate.',
-    highlight: 'Zoom close to reveal granulation cells and dark umbra-penumbra sunspots beneath the Eddington-darkened limb.',
+    tagline: 'True 5,772 K broadband white light (#ffede6) - switch filters below for H-alpha or Coronagraph.',
+    summary: 'Our home star holds nearly all the mass of the Solar System. From space its photosphere shines bright neutral white with a faint warm tint; steady granulation and dark sunspots provide our baseline against every Gaia DR4 dip candidate.',
+    highlight: 'In broadband visible light, prominences and the corona are drowned out by the photosphere. Switch to H-alpha (656.3 nm) for the chromosphere and prominences, or Corona to mask the disc and reveal the white-light corona.',
     children: [
       { key: 'parker', label: 'Parker Probe', kind: 'mission' },
       { key: 'mercury', label: 'Mercury', kind: 'planet' },
@@ -110,7 +110,7 @@ export const SOLAR_INFO = {
     ],
     tagline: 'More than twice as massive as every other planet in the Solar System combined.',
     summary: 'Rapid 10-hour rotation stretches Jupiter visibly flat at the poles and drives counter-flowing ammonia cloud belts plus the centuries-old Great Red Spot.',
-    highlight: 'Look near the poles for shimmering aurora ovals and around Io\'s orbit for the faint ionized sulfur plasma torus.',
+    highlight: 'Turn to the night side and look near the poles for the faint aurora ovals (in visible light they only show against the dark hemisphere), and around Io\'s orbit for the faint ionized sulfur plasma torus.',
     children: [
       { key: 'io', label: 'Io', kind: 'moon' },
       { key: 'europa', label: 'Europa', kind: 'moon' },
@@ -185,7 +185,7 @@ export const SOLAR_INFO = {
     ],
     tagline: 'A geologically active Kuiper Belt world crowned by a vast nitrogen-ice heart.',
     summary: 'New Horizons revealed convecting glaciers in Sputnik Planitia, towering water-ice mountains, and reddish tholin plains, all wrapped in tenuous layered blue nitrogen haze.',
-    highlight: 'Pluto and Charon are so closely matched in mass that both keep the same face locked toward each other.',
+    highlight: 'Pluto and Charon are mutually tidally locked: both keep the same face toward each other, orbiting a shared centre of mass that lies outside Pluto.',
     children: [
       { key: 'charon', label: 'Charon', kind: 'moon' },
       { key: 'voyager', label: 'Voyager 1', kind: 'mission' }
@@ -257,7 +257,7 @@ export const SOLAR_INFO = {
       { k: 'Ocean depth', v: '~60-150 km' }
     ],
     tagline: 'A fractured water-ice shell hiding a global salty ocean twice Earth\'s volume.',
-    summary: 'Almost free of impact craters, Europa\'s bright surface is crisscrossed by reddish-brown lineae where warm ice wells up and freezes. Its buried ocean rests directly on rocky seafloor, heated by Jupiter\'s tides.',
+    summary: 'Almost free of impact craters, Europa\'s bright surface is crisscrossed by reddish-brown lineae where warm ice wells up and freezes. Its buried ocean likely rests directly on rocky seafloor, heated by Jupiter\'s tides.',
     highlight: 'Faint, intermittent south-polar mist jets illustrate the tentative water-vapor plumes reported in Hubble ultraviolet observations (still under investigation by Europa Clipper & JUICE).'
   },
   ganymede: {
@@ -495,14 +495,14 @@ export const SOLAR_INFO = {
     parent: 'earth_solar', parentLabel: 'Earth',
     stats: [{ k: 'Mirror', v: '6.5 m gold' }, { k: 'Station', v: 'Sun-Earth L2' }, { k: 'Band', v: 'Infrared' }],
     tagline: 'Observing the early cosmos, exoplanet atmospheres, and dusty stars from Sun-Earth L2.',
-    summary: 'Sharing the Sun-Earth L2 gravitational neighbourhood with ESA\'s Gaia, Webb\'s tennis-court-sized sunshield keeps its infrared instruments cold enough to peer straight through cosmic dust.'
+    summary: 'Orbiting near Sun-Earth L2, where ESA\'s Gaia also worked until its retirement in March 2025, Webb\'s tennis-court-sized sunshield keeps its infrared instruments cold enough to peer straight through cosmic dust.'
   },
   roman: {
     name: 'Nancy Grace Roman',
     badge: 'SPACE TELESCOPE · NASA',
     parent: 'earth_solar', parentLabel: 'Earth',
     stats: [{ k: 'Mirror', v: '2.4 m' }, { k: 'Station', v: 'Sun-Earth L2' }, { k: 'Field', v: '100x Hubble' }],
-    tagline: 'Wide-field infrared observatory slated for Sun-Earth L2 to map dark energy and exoplanets.',
+    tagline: 'Wide-field infrared observatory, launched in August 2026 toward Sun-Earth L2 to map dark energy and exoplanets.',
     summary: 'With Hubble-class sharpness across a field of view roughly 100 times wider, Roman surveys billions of galaxies and monitors the Galactic bulge for microlensing and transit events.'
   },
   bennu: {
@@ -515,7 +515,7 @@ export const SOLAR_INFO = {
   },
   juno: {
     name: 'Juno',
-    badge: 'ORBITER · NASA · 2016-PRESENT',
+    badge: 'ORBITER · NASA · AT JUPITER SINCE 2016',
     parent: 'jupiter', parentLabel: 'Jupiter',
     stats: [{ k: 'Solar span', v: '20 m' }, { k: 'Orbit', v: 'Polar' }, { k: 'Target', v: 'Jupiter & moons' }],
     tagline: 'Solar-powered polar explorer peering beneath Jupiter\'s cloud tops and skimming Io.',
@@ -533,7 +533,7 @@ export const SOLAR_INFO = {
     name: 'Voyager 1',
     badge: 'INTERSTELLAR PROBE · NASA · 1977',
     parent: 'pluto', parentLabel: 'Pluto',
-    stats: [{ k: 'Distance', v: '>165 AU' }, { k: 'Light time', v: '>23 hours' }, { k: 'Launch', v: 'Sep 1977' }],
+    stats: [{ k: 'Distance', v: '~173 AU' }, { k: 'Light time', v: '~1 day (Nov 2026)' }, { k: 'Launch', v: 'Sep 1977' }],
     tagline: 'The farthest human-made object from Earth, cruising beyond the heliosphere.',
     summary: 'After flybys of Jupiter and Saturn - and turning back in 1990 for the Pale Blue Dot portrait - Voyager 1 crossed into interstellar space in August 2012.'
   },
@@ -595,7 +595,7 @@ export const SOLAR_INFO = {
   },
   earth: {
     name: 'ESA Europe',
-    badge: 'MISSION HOME · 22+ MEMBER STATES',
+    badge: 'MISSION HOME · 23 MEMBER STATES',
     stats: [{ k: 'Launch', v: 'Dec 2013' }, { k: 'Operations', v: 'ESOC · Darmstadt' }, { k: 'Science', v: 'ESAC · Madrid' }],
     tagline: 'Thousands of engineers, scientists, and data-processing teams across Europe.',
     summary: 'ESA\'s Gaia mission was built and operated across Europe, with spacecraft control at ESOC in Germany, science operations at ESAC in Spain, and the Data Processing and Analysis Consortium (DPAC) spanning hundreds of European institutes.',
@@ -607,8 +607,8 @@ export const SOLAR_INFO = {
   },
   gaia: {
     name: 'ESA Gaia',
-    badge: 'SPACE OBSERVATORY · SUN-EARTH L2',
-    stats: [{ k: 'Station', v: '1.5M km · L2' }, { k: 'Sunshield', v: '10 m wide' }, { k: 'DR4 span', v: '66 months' }],
+    badge: 'SPACE OBSERVATORY · RETIRED MARCH 2025',
+    stats: [{ k: 'Station', v: 'L2 until 2025' }, { k: 'Sunshield', v: '10 m wide' }, { k: 'DR4 span', v: '66 months' }],
     tagline: 'Europe\'s billion-star surveyor behind every light curve in this documentary.',
     summary: 'Stationed at the Sun-Earth L2 Lagrange point behind Earth, Gaia spun steadily for over a decade with twin silicon-carbide telescopes and a gigapixel camera, measuring positions, motions, and repeated G/BP/RP brightness of roughly two billion objects.',
     highlight: 'Kept shielded from the Sun and Earth\'s glare by a 10-metre deployable sunshield to stay thermally stable near -110 C.',

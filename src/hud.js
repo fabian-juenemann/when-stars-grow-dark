@@ -13,7 +13,7 @@ import {
   FILTER_BY_KEY, OBSERVATIONAL_DIP_STAGES, STAGE_LABELS, MODEL_LABELS,
   COLOUR_BADGE_META, ARTEFACT_MECH_LABELS, ZTF_STATUS_LABELS, gaiaDayToUtc, GUIDED_TOUR_10
 } from './pk1895-data.js';
-import { estimateStarPhysics } from './star-assets.js';
+import { estimateStarPhysics, setGlobalStarFilter, getGlobalStarFilter } from './star-assets.js';
 
 function escHtml(s) {
   return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -113,6 +113,8 @@ export function createHud({
     btnGiantNext: $('btnGiantNext'),
     giantsRuler: $('giantsRuler'),
     giantsCard: $('giantsCard'),
+    starFilterBar: $('starFilterBar'),
+    solStarFilter: $('solStarFilter'),
     btnFreeAlphaCen: $('btnFreeAlphaCen'),
     btnFreeMilkyWay: $('btnFreeMilkyWay'),
     caseTestsWrap: $('caseTestsWrap'),
@@ -977,28 +979,40 @@ export function createHud({
         lcCtx.fillRect(padL, yHi, pw, Math.max(1.5, yLo - yHi));
       }
 
-      // Optional ground-based ZTF DR24 overlay (g=#48d69a, r=#f07c64, i=#e8c47a; flux = 10^(-0.4*dmag))
+      // Optional ground-based ZTF DR24 overlay (g=#48d69a, r=#f07c64, i=#e8c47a; flux = 10^(-0.4*dmag)).
+      // Drawn as hollow squares so ground follow-up never reads as Gaia space photometry (filled marks),
+      // and ZTF r stays distinct from Gaia RP without relying on hue alone (colour-vision-deficiency safe).
       if (ztf && ztf.points?.length) {
-        const zCol = { g: 'rgba(72,214,154,0.62)', r: 'rgba(240,124,100,0.58)', i: 'rgba(232,196,122,0.52)' };
+        const zCol = { g: 'rgba(72,214,154,0.55)', r: 'rgba(240,124,100,0.52)', i: 'rgba(232,196,122,0.48)' };
+        lcCtx.lineWidth = 0.8;
         for (let i = 0; i < ztf.points.length; i++) {
           const zp = ztf.points[i];
           if (zp.t < t0 || zp.t > t1 || !Number.isFinite(zp.flux)) continue;
-          lcCtx.fillStyle = zCol[zp.band] || 'rgba(72,214,154,0.5)';
-          lcCtx.fillRect(xOf((zp.t - t0) / span) - 1.1, yOf(zp.flux) - 1.1, 2.2, 2.2);
+          lcCtx.strokeStyle = zCol[zp.band] || 'rgba(72,214,154,0.6)';
+          lcCtx.strokeRect(xOf((zp.t - t0) / span) - 1.4, yOf(zp.flux) - 1.4, 2.8, 2.8);
         }
       }
 
-      const plotDots = (arr, color, r) => {
+      // Marker shape encodes the band as well as colour: G = large disc, BP = small disc, RP = diamond
+      const plotDots = (arr, color, r, shape = 'disc') => {
         if (!arr) return;
         lcCtx.fillStyle = color;
         for (let i = 0; i < arr.length; i++) {
           const t = real.t_day[i], v = arr[i];
           if (t < t0 || t > t1 || !Number.isFinite(v)) continue;
-          lcCtx.beginPath(); lcCtx.arc(xOf((t - t0) / span), yOf(v), r, 0, Math.PI * 2); lcCtx.fill();
+          const x = xOf((t - t0) / span), y = yOf(v);
+          lcCtx.beginPath();
+          if (shape === 'diamond') {
+            const d = r * 1.3;
+            lcCtx.moveTo(x, y - d); lcCtx.lineTo(x + d, y); lcCtx.lineTo(x, y + d); lcCtx.lineTo(x - d, y); lcCtx.closePath();
+          } else {
+            lcCtx.arc(x, y, r, 0, Math.PI * 2);
+          }
+          lcCtx.fill();
         }
       };
-      plotDots(real.flux_rp, 'rgba(217,123,115,0.78)', 1.9);
-      plotDots(real.flux_bp, 'rgba(142,200,246,0.82)', 1.9);
+      plotDots(real.flux_rp, 'rgba(217,123,115,0.80)', 1.9, 'diamond');
+      plotDots(real.flux_bp, 'rgba(142,200,246,0.84)', 1.9);
 
       // Subtle vertical error bars for G
       if (real.flux_g_err) {
@@ -1024,6 +1038,28 @@ export function createHud({
         }
       }
       lcCtx.restore();
+
+      // In-canvas ZTF key (top padding strip) so the ground-based overlay is never unlabeled
+      if (ztf && ztf.points?.length) {
+        lcCtx.save();
+        lcCtx.font = '9px "JetBrains Mono", ui-monospace, monospace';
+        lcCtx.textBaseline = 'middle';
+        lcCtx.textAlign = 'right';
+        const ky = 6;
+        let kx = W - padR;
+        const bands = [['i', 'rgba(232,196,122,0.9)'], ['r', 'rgba(240,124,100,0.95)'], ['g', 'rgba(72,214,154,0.95)']];
+        for (const [bn, bc] of bands) {
+          lcCtx.fillStyle = 'rgba(242,240,234,0.72)';
+          lcCtx.fillText(bn, kx, ky);
+          kx -= lcCtx.measureText(bn).width + 3;
+          lcCtx.strokeStyle = bc; lcCtx.lineWidth = 1;
+          lcCtx.strokeRect(kx - 3.5, ky - 1.75, 3.5, 3.5);
+          kx -= 9;
+        }
+        lcCtx.fillStyle = 'rgba(242,240,234,0.62)';
+        lcCtx.fillText('ZTF ground', kx, ky);
+        lcCtx.restore();
+      }
 
       // Active cursor & nearest real epoch readout (strictly anchored to Gaia window even when ZTF stretches t1 to 2025!)
       const gaiaSpan = Math.max(0.05, tGaia1 - tGaia0);
@@ -1213,7 +1249,7 @@ export function createHud({
         svgInner = `
           <circle cx="26" cy="27" r="${starRpx}" fill="url(#${gradId})" stroke="${tint}" stroke-width="1.15"/>
           <line x1="51" y1="27" x2="73" y2="27" stroke="rgba(242,240,234,0.30)" stroke-dasharray="2 2"/>
-          <circle cx="84" cy="27" r="${sunPx.toFixed(1)}" fill="#ffe8b0"/>
+          <circle cx="84" cy="27" r="${sunPx.toFixed(1)}" fill="#ffede6" stroke="#e8c47a" stroke-width="0.8"/>
           <text x="84" y="13" text-anchor="middle" fill="#e8c47a" font-family="monospace" font-size="7.8">Sun 1×</text>
         `;
       } else if (rSun > 0.55) {
@@ -1224,7 +1260,7 @@ export function createHud({
         svgInner = `
           <circle cx="28" cy="29" r="${starPx.toFixed(1)}" fill="url(#${gradId})" stroke="${tint}" stroke-width="1.1"/>
           <text x="28" y="10" text-anchor="middle" fill="${tint}" font-family="monospace" font-size="7.6">${phys.spectral}</text>
-          <circle cx="76" cy="29" r="${sunPx.toFixed(1)}" fill="#ffe8b0" fill-opacity="0.28" stroke="#e8c47a" stroke-width="1.05"/>
+          <circle cx="76" cy="29" r="${sunPx.toFixed(1)}" fill="#ffede6" fill-opacity="0.88" stroke="#e8c47a" stroke-width="1.05"/>
           <text x="76" y="10" text-anchor="middle" fill="#e8c47a" font-family="monospace" font-size="7.6">Sun 1×</text>
         `;
       } else {
@@ -1234,8 +1270,8 @@ export function createHud({
           ? `<line x1="78" y1="21" x2="78" y2="33" stroke="${tint}" stroke-width="0.7" opacity="0.65"/><line x1="72" y1="27" x2="84" y2="27" stroke="${tint}" stroke-width="0.7" opacity="0.65"/>`
           : '';
         svgInner = `
-          <circle cx="26" cy="27" r="${sunRpx}" fill="#ffe8b0" fill-opacity="0.20" stroke="#e8c47a" stroke-width="1.05"/>
-          <text x="26" y="30" text-anchor="middle" fill="#e8c47a" font-family="monospace" font-size="7.4">Sun</text>
+          <circle cx="26" cy="27" r="${sunRpx}" fill="#ffede6" fill-opacity="0.86" stroke="#e8c47a" stroke-width="1.05"/>
+          <text x="26" y="30" text-anchor="middle" fill="#181410" font-family="monospace" font-size="7.4" font-weight="700">Sun</text>
           <line x1="50" y1="27" x2="68" y2="27" stroke="rgba(242,240,234,0.30)" stroke-dasharray="2 2"/>
           ${cross}
           <circle cx="78" cy="27" r="${starPx.toFixed(1)}" fill="${tint}"/>
@@ -1396,6 +1432,7 @@ export function createHud({
   function hideSolarCard() {
     activeSolarKey = null;
     if (el.solarCard) el.solarCard.hidden = true;
+    if (el.solStarFilter) el.solStarFilter.hidden = true;
     document.body.classList.remove('has-solar-focus');
   }
   function resolveSolarInfo(key) {
@@ -1456,6 +1493,8 @@ export function createHud({
       if (info.highlight) { el.solHighlight.textContent = info.highlight; el.solHighlight.hidden = false; }
       else { el.solHighlight.textContent = ''; el.solHighlight.hidden = true; }
     }
+    if (el.solStarFilter) el.solStarFilter.hidden = key !== 'sun';
+    syncStarFilterUi();
     if (el.solChildrenWrap && el.solChildren) {
       const kids = info.children || [];
       if (kids.length) {
@@ -1597,6 +1636,10 @@ export function createHud({
       }
     }
     renderAlphaCenCard(activeAcMode);
+    if (el.starFilterBar && currentCase?.isAlphaCen) {
+      const isPlanet = activeAcMode === 's1' || activeAcMode === 'pd' || activeAcMode === 'pb' || activeAcMode === 'pc';
+      el.starFilterBar.hidden = isPlanet || document.body.classList.contains('from-film');
+    }
   }
   el.acFocusRow?.addEventListener('click', ev => {
     const b = ev.target.closest?.('.ac-fbtn[data-ac]');
@@ -1647,6 +1690,8 @@ export function createHud({
     const idx = Math.max(0, SCALE_GIANTS_LIST.findIndex(g => g.id === id));
     const g = SCALE_GIANTS_LIST[idx];
     activeGiantId = g.id;
+    if (el.starFilterBar) el.starFilterBar.hidden = g.tier !== 'star';
+    syncStarFilterUi();
     el.caseDrawer?.classList.add('is-ac-single');
     if (el.giantsCounter) el.giantsCounter.textContent = `${g.rank} / ${SCALE_GIANTS_LIST.length}`;
     const statsHtml = (g.stats || []).slice(0, 3)
@@ -1729,6 +1774,50 @@ export function createHud({
   }
   el.btnGiantPrev?.addEventListener('click', () => stepGiant(-1));
   el.btnGiantNext?.addEventListener('click', () => stepGiant(1));
+  function updateCaseStarFilterVisibility(isFilm = document.body.classList.contains('from-film')) {
+    if (!el.starFilterBar || !currentCase) return;
+    if (isFilm) { el.starFilterBar.hidden = true; return; }
+    if (currentCase.isScaleGiants) {
+      const g = SCALE_GIANTS_LIST.find(x => x.id === activeGiantId);
+      el.starFilterBar.hidden = !g || g.tier !== 'star';
+      return;
+    }
+    if (currentCase.isAlphaCen) {
+      const isPlanet = activeAcMode === 's1' || activeAcMode === 'pd' || activeAcMode === 'pb' || activeAcMode === 'pc';
+      el.starFilterBar.hidden = isPlanet;
+      return;
+    }
+    const stageStr = String(activeModelOverride || currentCase.stageType || currentCase.kind || '');
+    const nonStar = !!(currentCase.isBlackHole || currentCase.isNebula || /black-hole|\bbh\b|nebula|artefact|microlensing/i.test(stageStr));
+    el.starFilterBar.hidden = nonStar;
+  }
+  function syncStarFilterUi() {
+    const mode = getGlobalStarFilter();
+    const isHa = mode === 'halpha';
+    const isCor = mode === 'coronagraph';
+    const tagTxt = isHa ? '656.3 nm · narrowband chromosphere' : isCor ? 'Occulted disc · K-corona / dust · dashed = 1 R*' : '';
+    for (const bar of [el.starFilterBar, el.solStarFilter]) {
+      if (!bar) continue;
+      bar.classList.toggle('is-halpha', isHa);
+      bar.classList.toggle('is-cor', isCor);
+      for (const b of bar.querySelectorAll('[data-sfilter]')) {
+        const on = b.dataset.sfilter === mode;
+        b.classList.toggle('is-active', on);
+        b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      }
+      const tag = bar.querySelector('.sf-tag');
+      if (tag) { tag.textContent = tagTxt; tag.hidden = !tagTxt; }
+    }
+  }
+  for (const bar of [el.starFilterBar, el.solStarFilter]) {
+    bar?.addEventListener('click', ev => {
+      const b = ev.target.closest?.('[data-sfilter]');
+      if (!b) return;
+      callbacks.onUiSfx?.('filter');
+      setGlobalStarFilter(b.dataset.sfilter);
+      syncStarFilterUi();
+    });
+  }
   el.giantsSelect?.addEventListener('change', () => {
     callbacks.onUiSfx?.('filter');
     setGiantFocus(el.giantsSelect.value);
@@ -2019,9 +2108,21 @@ export function createHud({
       syncButtons(activeModelOverride);
       if (m.id) {
         setDrawerTab('story');
+        let sizeCaveat = '';
+        if (m.id === 'exoplanet-transit' || m.id === 'known-planet-candidate') {
+          const hp = estimateStarPhysics(caseObj);
+          const dep = Math.abs(caseObj.markedDepth ?? caseObj.g_depth ?? 0);
+          if (hp.sizeKnown && dep > 0) {
+            const rpEst = Math.sqrt(dep / 1.2) * hp.rSun;
+            if (rpEst > 0.2) {
+              sizeCaveat = `<p class="hc-con"><b>SIZE NOTE ·</b> At ~${rpEst.toFixed(1)} R☉ the transiting body would be a low-mass star, not a planet, if the host radius is right.</p>`;
+            }
+          }
+        }
         el.caseHypCard.innerHTML = `
           <p class="hc-pro"><b>FOR ·</b> ${escHtml(m.pro_en || 'Matches part of the observed light curve.')}</p>
           <p class="hc-con"><b>AGAINST ·</b> ${escHtml(m.contra_en || 'Requires follow-up spectroscopy or photometry.')}</p>
+          ${sizeCaveat}
         `;
         el.caseHypCard.hidden = false;
       } else {
@@ -2323,6 +2424,8 @@ export function createHud({
       } else {
         renderGiantsCard('');
       }
+      updateCaseStarFilterVisibility(fromFilm);
+      syncStarFilterUi();
     }
     hrDiagram.setActive(caseObj.id);
 
@@ -2358,7 +2461,7 @@ export function createHud({
     if (el.caseMetaBlock) el.caseMetaBlock.hidden = isCtx;
     if (el.caseTabs) el.caseTabs.hidden = isCtx || fromFilm;
     if (el.caseTechAcc) el.caseTechAcc.hidden = !isCtx;
-    if (el.caseStatsAcc) el.caseStatsAcc.hidden = !isCtx;
+    if (el.caseStatsAcc) el.caseStatsAcc.hidden = !isCtx || !!caseObj.isScaleGiants;
     setDrawerTab('story');
 
     if (isCtx) {
@@ -2729,8 +2832,9 @@ export function createHud({
     if (el.solarCard && !el.solarCard.hidden) avoidRects.push(el.solarCard.getBoundingClientRect());
     if (el.caseDrawer && !el.caseDrawer.hidden) avoidRects.push(el.caseDrawer.getBoundingClientRect());
     const hitsAvoid = (x, y, w) => avoidRects.some(r => x + w > r.left - 8 && x < r.right + 8 && y + 18 > r.top - 8 && y < r.bottom + 8);
-    const hasTray = document.body.classList.contains('has-mission-tray');
-    const maxY = vh - (hasTray ? 156 : 108);
+    // Keep labels clear of the real Free-Flight dock height (1-3 rows, tutorial) instead of a fixed guess
+    const fbRect = (el.freeBar && !el.freeBar.hidden) ? el.freeBar.getBoundingClientRect() : null;
+    const maxY = fbRect && fbRect.height > 0 ? Math.min(vh - 24, fbRect.top - 16) : vh - 108;
     const fitsAt = (x, y, w) => {
       if (x < 14 || x + w > vw - 14 || y < 58 || y > maxY) return false;
       if (hitsAvoid(x, y, w)) return false;
@@ -3132,16 +3236,28 @@ export function createHud({
     if (startGate) { startGate.classList.remove('is-visible'); startGate.hidden = true; }
     document.body.classList.remove('has-gate');
   };
-  $('btnStartSound')?.addEventListener('click', async () => {
-    closeStartGate();
-    await callbacks.onStartExperience?.(true);
+  const gatePrep = $('gatePrep');
+  // If Play is pressed while scenes are still being prepared (browsers without parallel shader
+  // linking), the gate stays up with a short progress line until the film can start smoothly.
+  const startFromGate = async (withSound) => {
+    if (startGate?.classList.contains('is-preparing')) return;
+    const holding = !!callbacks.isStartPending?.();
+    if (holding && startGate) {
+      startGate.classList.add('is-preparing');
+      if (gatePrep) gatePrep.hidden = false;
+    } else {
+      closeStartGate();
+    }
+    await callbacks.onStartExperience?.(withSound);
+    if (holding) {
+      startGate?.classList.remove('is-preparing');
+      if (gatePrep) gatePrep.hidden = true;
+      closeStartGate();
+    }
     syncAudioUi(callbacks.onGetAudioMix?.());
-  });
-  $('btnStartMuted')?.addEventListener('click', async () => {
-    closeStartGate();
-    await callbacks.onStartExperience?.(false);
-    syncAudioUi(callbacks.onGetAudioMix?.());
-  });
+  };
+  $('btnStartSound')?.addEventListener('click', () => { void startFromGate(true); });
+  $('btnStartMuted')?.addEventListener('click', () => { void startFromGate(false); });
 
   // Star Map dock collapse / expand
   const setDockCollapsed = (flag) => {
@@ -3529,6 +3645,16 @@ export function createHud({
   window.addEventListener('pointerdown', resetFreeIdle, { passive: true });
 
   let lastVeilKey = '';
+  // Per-frame HUD writes touch the DOM only when the visible value changes: identical textContent,
+  // innerHTML or inline-style writes still invalidate style/layout and repaint the blurred
+  // (backdrop-filter) HUD layers every frame, which shows up as frame-time jitter.
+  const setText = (node, text) => {
+    if (node && node.textContent !== text) node.textContent = text;
+  };
+  let lastRailW = '';
+  let uiRehearsal = false;
+  let lastSeekV = '';
+  let lastRibbonKey = null;
   const setWarpVeilImpl = (alpha, tint = 'dark') => {
       const a = Math.max(0, Math.min(1, alpha));
       const key = `${tint}:${Math.round(a * 250)}`;
@@ -3548,6 +3674,7 @@ export function createHud({
       el.warpVeil.style.background = `radial-gradient(ellipse at center, rgba(4,6,10,${centerA.toFixed(3)}) ${innerStop}%, rgba(4,6,10,${edgeA.toFixed(3)}) 100%)`;
   };
   return {
+    syncStarFilter: syncStarFilterUi,
     setProgress(pct, msg) {
       el.loaderFill.style.width = `${Math.max(0, Math.min(100, pct))}%`;
       el.loaderPct.textContent = `${Math.round(pct)}%`;
@@ -3555,6 +3682,47 @@ export function createHud({
     },
     hideLoader() {
       document.body.classList.remove('loading');
+    },
+    setStartPrep(pct) {
+      if (!gatePrep) return;
+      const v = Math.max(0, Math.min(100, Math.round(pct)));
+      setText(gatePrep, `Preparing scenes for smooth playback... ${v}%`);
+    },
+    // Chrome rasterizes DOM through Skia Graphite on Dawn, which compiles a GPU pipeline the first time a
+    // draw type appears and blocks the GPU thread meanwhile: the first solar row switch (ft 35.5 s, 83 ms)
+    // and the first Act 6 drawer + light-curve canvas (ft 194 s, 100-166 ms) stalled the film. Show those
+    // exact elements once under a 0.996-opacity loader (fully opaque layers would let the compositor
+    // skip rasterizing what lies beneath), then restore the film HUD.
+    async rehearseUi(caseObj, frame) {
+      if (uiRehearsal || typeof frame !== 'function') return;
+      uiRehearsal = true;
+      document.body.classList.add('ui-rehearsal');
+      try {
+        document.body.classList.add('has-ig');
+        for (let w = 0; w < 7; w++) {
+          infographics.update({ key: 'solar', u: w / 6, waypoint: w, time: 30, edition: currentEdition });
+          await frame();
+          await frame();
+        }
+        infographics.hide();
+        document.body.classList.remove('has-ig');
+        if (caseObj && !caseObj.isContext) {
+          showCase(caseObj, { fromFilm: true });
+          this.setMode('film', { inCase: true, fromFilm: true });
+          drawLightCurve(caseObj, 0.5, null);
+          await frame();
+          drawLightCurve(caseObj, 0.52, null);
+          await frame();
+          await frame();
+          hideCase();
+          lastGetFluxAt = null;
+          this.setMode('film');
+          await frame();
+        }
+      } catch { /* rehearsal is best effort */ }
+      infographics.hide();
+      document.body.classList.remove('has-ig', 'ui-rehearsal');
+      uiRehearsal = false;
     },
     showStartGate() {
       if (!startGate) return;
@@ -3632,9 +3800,13 @@ export function createHud({
     updateTimeline({ time, paused, act, cue, cueProgress = 0, infographic, edition }) {
       if (edition && edition !== currentEdition) applyEditionUi(edition);
       el.btnPlay.classList.toggle('is-paused', paused);
-      el.clockNow.textContent = formatClock(time);
-      el.railFill.style.width = `${(time / duration) * 100}%`;
-      if (document.activeElement !== el.seek) el.seek.value = String(time);
+      setText(el.clockNow, formatClock(time));
+      const railW = `${((time / duration) * 100).toFixed(2)}%`;
+      if (railW !== lastRailW) { lastRailW = railW; el.railFill.style.width = railW; }
+      if (document.activeElement !== el.seek) {
+        const seekV = time.toFixed(2);
+        if (seekV !== lastSeekV) { lastSeekV = seekV; el.seek.value = seekV; }
+      }
 
       if (act && act.id !== activeActId) {
         activeActId = act.id;
@@ -3661,7 +3833,9 @@ export function createHud({
         showCaptionSlice('', 0);
       }
 
-      if (infographic) {
+      if (uiRehearsal) {
+        // rehearseUi owns the infographic panel while the loader is up
+      } else if (infographic) {
         infographics.update({ ...infographic, time, edition: currentEdition });
         document.body.classList.add('has-ig');
       } else {
@@ -3679,12 +3853,12 @@ export function createHud({
       if (typeof speedKmS === 'number') {
         if (snap || speedKmS < 1e-3 || lastSpeed > speedKmS * 500 + 1e9) lastSpeed = speedKmS;
         else lastSpeed += (speedKmS - lastSpeed) * 0.22;
-        el.telSpeed.textContent = formatSpeed(lastSpeed);
+        setText(el.telSpeed, formatSpeed(lastSpeed));
         el.telSpeed.classList.toggle('is-warp', lastSpeed > KM_PER_SEC_C * 0.5);
       }
-      if (distLabel !== undefined) el.telDistLbl.textContent = distLabel;
-      if (distKm !== undefined) el.telDist.textContent = typeof distKm === 'string' ? distKm : formatDistance(distKm);
-      if (starLabel !== undefined) el.telStars.textContent = starLabel;
+      if (distLabel !== undefined) setText(el.telDistLbl, distLabel);
+      if (distKm !== undefined) setText(el.telDist, typeof distKm === 'string' ? distKm : formatDistance(distKm));
+      if (starLabel !== undefined) setText(el.telStars, starLabel);
     },
     setCaptionsEnabled,
     setCaseSubtitle(text, progress = 0) {
@@ -3706,9 +3880,16 @@ export function createHud({
     markMissionVisited,
     setScaleRibbon(info) {
       if (!el.scaleRibbon) return;
-      if (!info) { el.scaleRibbon.hidden = true; return; }
-      el.scaleRibbon.innerHTML = `<b>${escHtml(info.scale)}</b><span>${escHtml(info.note || '')}</span>`;
-      el.scaleRibbon.hidden = false;
+      if (!info) {
+        if (!el.scaleRibbon.hidden) el.scaleRibbon.hidden = true;
+        return;
+      }
+      const key = `${info.scale}|${info.note || ''}`;
+      if (key !== lastRibbonKey) {
+        lastRibbonKey = key;
+        el.scaleRibbon.innerHTML = `<b>${escHtml(info.scale)}</b><span>${escHtml(info.note || '')}</span>`;
+      }
+      if (el.scaleRibbon.hidden) el.scaleRibbon.hidden = false;
     },
     updateMwBeacon(info) {
       const b = el.mwBeacon;
@@ -3785,6 +3966,7 @@ export function createHud({
           ? `Illustrative hypothesis · ${MODEL_LABELS[activeModelOverride] || activeModelOverride}`
           : (STAGE_LABELS[currentCase.stageType] || currentCase.stageLabel);
         updateOcculterOverlay(currentCase, isFilm);
+        updateCaseStarFilterVisibility(isFilm);
       }
     },
     refreshActiveCaseLc() {

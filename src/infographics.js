@@ -16,6 +16,17 @@ const SOLAR_STOPS = [
   { title: 'Earth & Moon',  au: '1.0 AU',  color: '#8ec8f6' }
 ];
 
+// Funnel bar widths in percent: log10(n) / log10(reference), so the visual ratios are honest and labelled.
+const LOG_PCT = (n, ref) => (100 * Math.log10(n)) / Math.log10(ref);
+const LOG_W = {
+  det: LOG_PCT(41722, 2000033276),
+  delta: LOG_PCT(3437 + 1162 + 16, 2000033276),
+  run: LOG_PCT(46337, 2000033276),
+  tierB: LOG_PCT(13628, 46337),
+  tierA: LOG_PCT(714, 46337),
+  notListed: LOG_PCT(27, 46337)
+};
+
 export function createInfographics(container) {
   let currentKey = null;
   let refs = {};
@@ -184,6 +195,7 @@ export function createInfographics(container) {
           <p class="ig-subline">20 parallel Spot shards plus control machines across <b>1,788 adaptive HEALPix sky regions</b>. Independent personal project designed and architected by one person, from the search pipeline to this 3D experience.</p>
           <div class="ig-lanes" id="igLanes">${lanes}</div>
           <div class="ig-funnel">
+            <div class="ig-f-scale" style="font-size:9.5px;letter-spacing:0.04em;color:var(--ivory-70);opacity:0.8;text-align:right;margin-bottom:3px">Bar length: log10 scale (1 to 2.0 billion)</div>
             <div class="ig-f-row">
               <div class="ig-f-meta"><span>GaiaSource rows (~2.0B · 2,813 files)</span><b>2,000,033,276</b></div>
               <div class="ig-f-track"><div class="ig-f-bar" id="igBar0" style="background:rgba(242,240,234,0.42)"></div></div>
@@ -229,6 +241,7 @@ export function createInfographics(container) {
             <div class="ig-big" id="igSieveBig">46,337<span>run list</span></div>
           </div>
           <div class="ig-funnel">
+            <div class="ig-f-scale" style="font-size:9.5px;letter-spacing:0.04em;color:var(--ivory-70);opacity:0.8;text-align:right;margin-bottom:3px">Bar length: log10 scale (1 to 46,337)</div>
             <div class="ig-f-row">
               <div class="ig-f-meta"><span>Checked run list</span><b>46,337</b></div>
               <div class="ig-f-track"><div class="ig-f-bar" style="width:100%;background:rgba(242,240,234,0.42)"></div></div>
@@ -332,6 +345,7 @@ export function createInfographics(container) {
         </div>
       `;
       refs.num = slot.querySelector('#igDeepNum');
+      refs.deepStepsWrap = slot.querySelector('#igDeepSteps');
       refs.deepSteps = Array.from(slot.querySelectorAll('#igDeepSteps > span'));
       refs.stWorth = slot.querySelector('#igStWorth');
       refs.stUnc = slot.querySelector('#igStUnc');
@@ -351,7 +365,7 @@ export function createInfographics(container) {
             <div class="ig-stat"><b>13,628</b><span>Tier B (1+ miss)</span></div>
             <div class="ig-stat"><b>10,059</b><span>Excluded outside list (no hit)</span></div>
             <div class="ig-stat"><b style="color:#e8c47a">1,914 + 1</b><span>AI-screened (+ 1 benchmark)</span></div>
-            <div class="ig-stat"><b>50</b><span>Featured stories (575 shortlist)</span></div>
+            <div class="ig-stat"><b>50</b><span>Featured stories (30 in 575 · of 1,915)</span></div>
           </div>
           <p class="ig-finale-note">Built as a tribute to ESA/Gaia/DPAC. Free Flight opens next. <button type="button" class="ig-link-btn" data-open-projects="1">Salt Engine &amp; more projects &#8594;</button></p>
         </div>
@@ -388,12 +402,13 @@ export function createInfographics(container) {
         refs.spin.setAttribute('transform', `rotate(${(time * 24) % 360} 40 40)`);
       } else if (key === 'machine' && refs.lanes) {
         const setHtml = (n, h) => { if (n && n._h !== h) { n._h = h; n.innerHTML = h; } };
-        const scan = isStory ? clamp((u - 0.64) / 0.30, 0, 1) : clamp((u - 0.22) / 0.36, 0, 1);
+        const scan = isStory ? clamp((u - 0.67) / 0.27, 0, 1) : clamp((u - 0.22) / 0.36, 0, 1);
         const bigH = isStory
-          ? (u < 0.32 ? '~2.0B<span>Gaia DR4 stars</span>'
-            : u < 0.64 ? '7.075 TB<span>33,470 brightness files</span>'
-            : u < 0.79 ? '20<span>parallel cloud shards</span>'
-            : u < 0.91 ? '41,722<span>1D neural net + trees</span>'
+          ? (u < 0.17 ? '~2.0B<span>Gaia DR4 sources</span>'
+            : u < 0.39 ? '100s TB<span>full Gaia DR4 archive</span>'
+            : u < 0.67 ? '7.075 TB<span>33,470 brightness files</span>'
+            : u < 0.82 ? '20<span>parallel cloud shards</span>'
+            : u < 0.94 ? '~67M<span>1D net + trees (41,722 flagged)</span>'
             : `${fmtInt(STATS.runlist)}<span>stars on run list</span>`)
           : (u < 0.24 ? '7.075 TB<span>33,470 brightness files</span>'
             : u < 0.48 ? '1,788<span>HEALPix sky regions</span>'
@@ -406,32 +421,35 @@ export function createInfographics(container) {
           lane.firstElementChild.style.height = `${(lp * 100).toFixed(1)}%`;
           lane.classList.toggle('is-done', lp >= 0.99);
         }
-        // Log-scaled visual widths aligned to Story vs Deep Dive narration cues
-        refs.bars[0].style.width = `${(smooth(isStory ? 0.12 : 0.04, isStory ? 0.44 : 0.24, u) * 100).toFixed(1)}%`;
-        refs.bars[1].style.width = `${(smooth(isStory ? 0.70 : 0.46, isStory ? 0.86 : 0.68, u) * 76).toFixed(1)}%`;
-        refs.bars[2].style.width = `${(smooth(isStory ? 0.80 : 0.70, isStory ? 0.91 : 0.84, u) * 34).toFixed(1)}%`;
-        refs.bars[3].style.width = `${(smooth(isStory ? 0.84 : 0.80, isStory ? 0.96 : 0.96, u) * 80).toFixed(1)}%`;
+        // True log10 widths (labelled in the panel), animated on Story vs Deep Dive narration cues:
+        // log10(n) / log10(2,000,033,276) -> 41,722: 49.7%, 3,437 + 1,162 + 16 = 4,615: 39.4%, 46,337: 50.2%
+        refs.bars[0].style.width = `${(smooth(isStory ? 0.12 : 0.04, isStory ? 0.42 : 0.24, u) * 100).toFixed(1)}%`;
+        refs.bars[1].style.width = `${(smooth(isStory ? 0.80 : 0.46, isStory ? 0.91 : 0.68, u) * LOG_W.det).toFixed(1)}%`;
+        refs.bars[2].style.width = `${(smooth(isStory ? 0.88 : 0.70, isStory ? 0.95 : 0.84, u) * LOG_W.delta).toFixed(1)}%`;
+        refs.bars[3].style.width = `${(smooth(isStory ? 0.91 : 0.80, isStory ? 0.98 : 0.96, u) * LOG_W.run).toFixed(1)}%`;
       } else if (key === 'sieve' && refs.bars) {
-        const bW = smooth(isStory ? 0.54 : 0.40, isStory ? 0.68 : 0.62, u) * 82;
-        const aW = smooth(isStory ? 0.68 : 0.64, isStory ? 0.77 : 0.76, u) * 54;
-        const uW = smooth(isStory ? 0.76 : 0.80, isStory ? 0.90 : 0.93, u) * 28;
+        // True log10 widths relative to the 46,337 run list (13,628: 88.6%, 714: 61.2%, 27: 30.7%)
+        const bW = smooth(isStory ? 0.62 : 0.40, isStory ? 0.74 : 0.62, u) * LOG_W.tierB;
+        const aW = smooth(isStory ? 0.72 : 0.64, isStory ? 0.79 : 0.76, u) * LOG_W.tierA;
+        const uW = smooth(isStory ? 0.78 : 0.80, isStory ? 0.90 : 0.93, u) * LOG_W.notListed;
         refs.bars.b.style.width = `${bW.toFixed(1)}%`;
         refs.bars.a.style.width = `${aW.toFixed(1)}%`;
         refs.bars.u.style.width = `${uW.toFixed(1)}%`;
-        const chkStart = isStory ? 0.26 : 0.23;
-        const chkStep = isStory ? 0.08 : 0.058;
+        const chkStart = isStory ? 0.38 : 0.23;
+        const chkStep = isStory ? 0.068 : 0.058;
         for (let i = 0; i < 4; i++) {
           const t0 = chkStart + i * chkStep;
           const el = refs.checks[i];
           el.classList.toggle('is-active', u >= t0 && u < t0 + chkStep);
           el.classList.toggle('is-pass', u >= t0 + chkStep);
         }
-        refs.donut.style.opacity = u > (isStory ? 0.66 : 0.64) ? '1' : '0.28';
+        refs.donut.style.opacity = u > (isStory ? 0.74 : 0.64) ? '1' : '0.28';
         if (refs.sieveBig) {
           const h = isStory
-            ? (u < 0.58 ? '46,337<span>run list</span>'
-              : u < 0.72 ? '13,628<span>Tier B (1+ miss)</span>'
-              : u < 0.78 ? '714<span>Tier A</span>'
+            ? (u < 0.20 ? '46,337<span>run list</span>'
+              : u < 0.36 ? '10,790<span>automated core tests</span>'
+              : u < 0.67 ? '6<span>strict artefact checks</span>'
+              : u < 0.78 ? '18,322<span>known eclipsing pairs (&gt; 1/3)</span>'
               : '<b style="color:#e8c47a;font-weight:400">27</b><span>not in compared lists</span>')
             : (u < 0.46 ? '46,337<span>run list</span>'
               : u < 0.67 ? '13,628<span>Tier B (1+ miss)</span>'
@@ -440,35 +458,51 @@ export function createInfographics(container) {
           if (refs.sieveBig._h !== h) { refs.sieveBig._h = h; refs.sieveBig.innerHTML = h; }
         }
       } else if (key === 'deep' && refs.num) {
-        // Discrete verified milestones aligned with Story vs Deep Dive narration & live 3D star sieve
-        const t1914 = isStory ? 0.14 : 0.12;
-        const t1281 = isStory ? 0.34 : 0.25;
-        const t575  = isStory ? 0.44 : 0.57;
-        const t410  = isStory ? 0.52 : 0.64;
-        const t50   = isStory ? 0.57 : 0.72;
+        // Discrete verified milestones aligned with Story (measured s05_01 pauses) vs Deep Dive narration
         let stepIdx = 0;
         let numH = '';
-        if (u < t1914) {
-          numH = `${fmtInt(STATS.tiefCore)}<span>core list -> 1,914 screened</span>`;
-          stepIdx = 0;
-        } else if (u < t1281) {
-          numH = `${fmtInt(STATS.twoModelScreened)}<span>AI-screened (Neon + Opus 5.5)</span>`;
-          stepIdx = 0;
-        } else if (u < t575) {
-          numH = `${fmtInt(STATS.unpub1281)}<span>uncatalogued (633 known apart)</span>`;
-          stepIdx = 1;
-        } else if (u < t410) {
-          numH = `${fmtInt(STATS.shortlist575)}<span>shortlist · 217 pixel-audited</span>`;
-          stepIdx = 2;
-        } else if (u < t50) {
-          numH = `${fmtInt(STATS.clean410)}<span>default cleaner picks (426 w/ 50)</span>`;
-          stepIdx = 3;
+        if (isStory) {
+          if (u < 0.14) {
+            numH = `${fmtInt(STATS.twoModelScreened)}<span>promising charts to sort</span>`;
+            stepIdx = 0;
+          } else if (u < 0.41) {
+            numH = `2<span>AI families · same 1,914 PNGs</span>`;
+            stepIdx = 1;
+          } else if (u < 0.51) {
+            numH = `<b style="color:#7ec4a8;font-weight:400">${fmtInt(STATS.pixelAudited)}</b><span>checked down to the pixels</span>`;
+            stepIdx = 3;
+          } else {
+            numH = `<b style="color:#ffe28a;font-weight:400">${fmtInt(STATS.showcase50)}</b><span>featured (47 Milky Way · 3 LMC)</span>`;
+            stepIdx = 4;
+          }
         } else {
-          numH = `<b style="color:#ffe28a;font-weight:400">${fmtInt(STATS.showcase50)}</b><span>featured stories (all voiced)</span>`;
-          stepIdx = 4;
+          const t1914 = 0.12, t1281 = 0.25, t575 = 0.57, t410 = 0.64, t50 = 0.72;
+          if (u < t1914) {
+            numH = `${fmtInt(STATS.tiefCore)}<span>core list -> 1,914 screened</span>`;
+            stepIdx = 0;
+          } else if (u < t1281) {
+            numH = `${fmtInt(STATS.twoModelScreened)}<span>AI-screened (Neon + Opus 5.5)</span>`;
+            stepIdx = 0;
+          } else if (u < t575) {
+            numH = `${fmtInt(STATS.unpub1281)}<span>uncatalogued (633 known apart)</span>`;
+            stepIdx = 1;
+          } else if (u < t410) {
+            numH = `${fmtInt(STATS.shortlist575)}<span>shortlist · 217 pixel-audited</span>`;
+            stepIdx = 2;
+          } else if (u < t50) {
+            numH = `${fmtInt(STATS.clean410)}<span>default cleaner picks (426 w/ 50)</span>`;
+            stepIdx = 3;
+          } else {
+            numH = `<b style="color:#ffe28a;font-weight:400">${fmtInt(STATS.showcase50)}</b><span>featured stories (all voiced)</span>`;
+            stepIdx = 4;
+          }
         }
         if (refs.num._h !== numH) { refs.num._h = numH; refs.num.innerHTML = numH; }
-        if (refs.deepSteps) {
+        if (refs.deepStepsWrap) {
+          const disp = isStory ? 'none' : '';
+          if (refs.deepStepsWrap._d !== disp) { refs.deepStepsWrap._d = disp; refs.deepStepsWrap.style.display = disp; }
+        }
+        if (refs.deepSteps && !isStory) {
           refs.deepSteps.forEach((sp, idx) => {
             sp.classList.toggle('is-active', idx === stepIdx);
             sp.classList.toggle('is-done', idx < stepIdx);

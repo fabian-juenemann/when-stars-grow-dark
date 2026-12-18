@@ -1,6 +1,33 @@
 // Interactive observed Colour-Magnitude (HR) Diagram (BP-RP vs M_G).
 // Plots all walkable 1,915 stars with finite un-dereddened bp_rp, abs_g, and reliable parallax (plx/err >= 5).
 // Explicitly labelled un-dereddened (interstellar dust shifts points down and right).
+//
+// Reference overlays (all in data units, so they scale with the canvas):
+// - Unreddened dwarf locus: Pecaut & Mamajek (2013, ApJS 208, 9), Mamajek table v2022.04.16
+//   (columns Bp-Rp and M_G for A0V..M5V).
+// - Sun: BP-RP = 0.82, M_G = 4.67 (Casagrande & VandenBerg 2018, MNRAS 479, L102).
+// - Extinction vector for A_V = 2 mag (R_V = 3.1) with mean Gaia coefficients from the same paper:
+//   R_G = 2.740, R_BP = 3.374, R_RP = 2.035 per E(B-V) -> E(BP-RP) = 0.43 and A_G = 0.88 per A_V = 1.
+const DWARF_LOCUS = [
+  // [Bp-Rp, M_G]  spectral type
+  [-0.037, 1.00], // A0V
+  [0.194, 1.98],  // A5V
+  [0.377, 2.51],  // F0V
+  [0.587, 3.26],  // F5V
+  [0.784, 4.325], // G0V
+  [0.850, 4.801], // G5V
+  [0.983, 5.553], // K0V
+  [1.10, 5.83],   // K2V
+  [1.43, 6.83],   // K5V
+  [1.84, 8.16],   // M0V
+  [2.23, 9.29],   // M2V
+  [2.50, 10.05],  // M3V
+  [2.94, 11.21],  // M4V
+  [3.35, 12.45]   // M5V
+];
+const SUN_BPRP = 0.82, SUN_MG = 4.67;
+const AV_ARROW = 2; // mag
+const EBPRP_PER_AV = 0.432, AG_PER_AV = 0.884;
 
 export function createHrDiagram({ canvas, tipEl, countEl, stars, onSelect }) {
   const ctx = canvas?.getContext('2d');
@@ -94,17 +121,43 @@ export function createHrDiagram({ canvas, tipEl, countEl, stars, onSelect }) {
     ctx.fillText('Main sequence', xOf(0.85), yOf(6.8));
     ctx.fillText('Faint dwarfs', xOf(2.25), yOf(10.8));
 
-    // Subtle reddening direction arrow (dust shifts down-right)
-    const rx0 = xOf(2.55), ry0 = yOf(-3.2), rx1 = rx0 + 28, ry1 = ry0 + 18;
-    ctx.strokeStyle = 'rgba(217,138,78,0.45)';
-    ctx.lineWidth = 1;
+    // Physical extinction vector in data units (A_V = 2 mag): dust moves a star right and down
+    const ax0 = 2.35, ay0 = -3.55;
+    const ax1 = ax0 + AV_ARROW * EBPRP_PER_AV, ay1 = ay0 + AV_ARROW * AG_PER_AV;
+    const rx0 = xOf(ax0), ry0 = yOf(ay0), rx1 = xOf(ax1), ry1 = yOf(ay1);
+    ctx.strokeStyle = 'rgba(217,138,78,0.62)';
+    ctx.fillStyle = 'rgba(217,138,78,0.62)';
+    ctx.lineWidth = 1.1;
     ctx.beginPath(); ctx.moveTo(rx0, ry0); ctx.lineTo(rx1, ry1); ctx.stroke();
-    ctx.fillStyle = 'rgba(232,162,102,0.82)';
+    const ang = Math.atan2(ry1 - ry0, rx1 - rx0);
+    ctx.beginPath();
+    ctx.moveTo(rx1, ry1);
+    ctx.lineTo(rx1 - 6 * Math.cos(ang - 0.42), ry1 - 6 * Math.sin(ang - 0.42));
+    ctx.lineTo(rx1 - 6 * Math.cos(ang + 0.42), ry1 - 6 * Math.sin(ang + 0.42));
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = 'rgba(232,162,102,0.86)';
     ctx.font = '9.5px "JetBrains Mono", monospace';
-    ctx.fillText('dust', rx1 - 2, ry1 + 2);
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('dust A_V=2', rx0 - 4, ry0);
 
     ctx.save();
     ctx.beginPath(); ctx.rect(padL, padT, pw, ph); ctx.clip();
+
+    // Unreddened dwarf reference locus (behind the data points)
+    ctx.save();
+    ctx.setLineDash([3, 3]);
+    ctx.strokeStyle = 'rgba(150,205,255,0.42)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    DWARF_LOCUS.forEach(([c, m], i) => (i ? ctx.lineTo(xOf(c), yOf(m)) : ctx.moveTo(xOf(c), yOf(m))));
+    ctx.stroke();
+    ctx.restore();
+    ctx.font = 'italic 9.5px system-ui, sans-serif';
+    ctx.fillStyle = 'rgba(150,205,255,0.70)';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('dwarf locus', xOf(-0.45), yOf(2.7));
 
     // Batch non-showcase walkable stars by colour so 1,915 stars stay crisp and fast
     const mutedColor = 'rgba(210,218,232,0.52)';
@@ -141,6 +194,20 @@ export function createHrDiagram({ canvas, tipEl, countEl, stars, onSelect }) {
       ctx.strokeStyle = 'rgba(242,240,234,0.92)';
       ctx.lineWidth = 1.1;
       ctx.stroke();
+    }
+
+    // Sun reference marker (circle with central dot)
+    {
+      const sx = xOf(SUN_BPRP), sy = yOf(SUN_MG);
+      ctx.strokeStyle = 'rgba(255,236,170,0.95)';
+      ctx.fillStyle = 'rgba(255,236,170,0.95)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.arc(sx, sy, 4.2, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.arc(sx, sy, 1.1, 0, Math.PI * 2); ctx.fill();
+      ctx.font = '9.5px "JetBrains Mono", monospace';
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('Sun', sx - 7, sy);
     }
 
     // Highlight hovered or active star

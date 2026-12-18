@@ -564,7 +564,7 @@ function makeMagellanicStarCloud(isLmc, radius, lean, dotTex) {
     alphaTest: 0.02,
     vertexColors: true,
     transparent: true,
-    opacity: isLmc ? 0.72 : 0.66,
+    opacity: isLmc ? 0.44 : 0.40, // additive: 3200/1800 overlapping dots must not clip the bar to white
     depthWrite: false,
     blending: T.AdditiveBlending
   });
@@ -634,6 +634,9 @@ export function buildLocalGroup({ lean = false } = {}) {
   const mcHaloTex = makeGlowSpriteTexture('rgba(196,204,224,0.22)', 'rgba(132,148,184,0.06)');
   disposables.push(warmCoreTex, coolCoreTex, dwarfTex, starDotTex, mcHaloTex);
 
+  // Additive disc gain: below 1.0 so M31's inclined disc (i = 77 deg) keeps its dust lanes and
+  // arm contrast instead of clipping to a white smear under ACES at Local Group distances.
+  const SPIRAL_DISC_GAIN = 0.74;
   for (const spec of LOCAL_GROUP_SPECS) {
     const node = new T.Group();
     node.name = spec.name;
@@ -647,7 +650,7 @@ export function buildLocalGroup({ lean = false } = {}) {
         name: `${spec.short} disc`,
         map: tex,
         transparent: true,
-        opacity: 0.94,
+        opacity: SPIRAL_DISC_GAIN,
         side: T.DoubleSide,
         depthWrite: false,
         blending: T.AdditiveBlending
@@ -657,13 +660,13 @@ export function buildLocalGroup({ lean = false } = {}) {
       disc.frustumCulled = false;
       node.add(disc);
       disposables.push(geo, mat);
-      fadeMats.push({ mat, base: 1.0 });
+      fadeMats.push({ mat, base: SPIRAL_DISC_GAIN });
 
       // Compact luminous bulge sprite so tilted spiral arms & dust lanes stay prominent
       const bMat = new T.SpriteMaterial({
         map: spec.id === 'M31' ? warmCoreTex : coolCoreTex,
         transparent: true,
-        opacity: spec.id === 'M31' ? 0.62 : 0.48,
+        opacity: spec.id === 'M31' ? 0.42 : 0.36,
         depthWrite: false,
         blending: T.AdditiveBlending
       });
@@ -672,7 +675,7 @@ export function buildLocalGroup({ lean = false } = {}) {
       bulge.frustumCulled = false;
       node.add(bulge);
       disposables.push(bMat);
-      fadeMats.push({ mat: bMat, base: spec.id === 'M31' ? 0.62 : 0.48 });
+      fadeMats.push({ mat: bMat, base: spec.id === 'M31' ? 0.42 : 0.36 });
 
       // Companion dwarf ellipticals (M32 & M110 for Andromeda)
       if (spec.companions) {
@@ -681,7 +684,7 @@ export function buildLocalGroup({ lean = false } = {}) {
             map: warmCoreTex,
             color: new T.Color(c.tint.startsWith('rgba(255') ? '#ffe8c4' : '#ece4d6'),
             transparent: true,
-            opacity: 0.64,
+            opacity: 0.50,
             depthWrite: false,
             blending: T.AdditiveBlending
           });
@@ -691,7 +694,7 @@ export function buildLocalGroup({ lean = false } = {}) {
           sp.frustumCulled = false;
           node.add(sp);
           disposables.push(cMat);
-          fadeMats.push({ mat: cMat, base: 0.64 });
+          fadeMats.push({ mat: cMat, base: 0.50 });
         }
       }
     } else if (spec.kind === 'irregular') {
@@ -767,7 +770,7 @@ export function buildLocalGroup({ lean = false } = {}) {
         name: `${spec.short} tidal mist`,
         map: mcHaloTex,
         transparent: true,
-        opacity: isLmc ? 0.56 : 0.44,
+        opacity: isLmc ? 0.30 : 0.24,
         depthWrite: false,
         blending: T.AdditiveBlending
       });
@@ -776,12 +779,12 @@ export function buildLocalGroup({ lean = false } = {}) {
       hSp.frustumCulled = false;
       rig.add(hSp);
       disposables.push(hMat);
-      fadeMats.push({ mat: hMat, base: isLmc ? 0.56 : 0.44 });
+      fadeMats.push({ mat: hMat, base: isLmc ? 0.30 : 0.24 });
 
       const stars = makeMagellanicStarCloud(isLmc, spec.radius * 1.02, lean, starDotTex);
       rig.add(stars.pts);
       disposables.push(stars.geo, stars.mat);
-      fadeMats.push({ mat: stars.mat, base: isLmc ? 0.68 : 0.62 });
+      fadeMats.push({ mat: stars.mat, base: isLmc ? 0.44 : 0.40 });
       node.add(rig);
     } else {
       const dMat = new T.SpriteMaterial({

@@ -738,7 +738,7 @@ function makeTwinFovBeams(apertureY, apertureR, disposables) {
 }
 
 // Subtle procedural dark-space HDR PMREM (sun glare lobe + sapphire Earthshine + Milky Way band).
-function createSpaceEnv(renderer) {
+export function createSpaceEnv(renderer) {
   if (!renderer) return null;
   const w = 128;
   const h = 64;
@@ -1034,8 +1034,8 @@ function makeL2LissajousOrbit(disposables) {
 function phaseLabel(u) {
   if (u < 0.44) return 'Europe · ESA Gaia Tribute';
   if (u < 0.60) return 'Moon · 384,400 km';
-  if (u < 0.72) return 'Transfer to Sun–Earth L2';
-  if (u < 0.94) return 'ESA Gaia · Sun–Earth L2';
+  if (u < 0.72) return 'Transfer to Sun-Earth L2';
+  if (u < 0.94) return 'ESA Gaia · Sun-Earth L2';
   return 'Departing to the Milky Way';
 }
 
@@ -1045,6 +1045,7 @@ export async function createEarthGaiaScene({
   maxAniso = 4,
   assetRoot = SITE.assetRoot || './assets/',
   renderer: initialRenderer = null,
+  sharedEnvRT = null,
   scene: providedScene = null
 } = {}) {
   const scene = providedScene || new T.Scene();
@@ -1167,19 +1168,22 @@ export async function createEarthGaiaScene({
   scene.add(sunLight, hemi, rimLight);
 
   // Lazy HDR procedural PMREM so metallic Kapton gold MLI & solar panels glint realistically.
-  let envRT = null;
-  let envInitialized = false;
+  let envRT = sharedEnvRT || null;
+  let ownsEnv = !sharedEnvRT;
+  let envInitialized = !!sharedEnvRT;
+  if (envRT) scene.environment = envRT.texture;
   const ensureEnv = (renderer) => {
     if (envInitialized || !renderer) return;
     envInitialized = true;
     try {
       envRT = createSpaceEnv(renderer);
+      ownsEnv = true;
       if (envRT) scene.environment = envRT.texture;
     } catch (err) {
       console.warn('[scene-earth-gaia] Procedural PMREM skipped:', err);
     }
   };
-  if (initialRenderer) {
+  if (initialRenderer && !envInitialized) {
     await yieldTick();
     ensureEnv(initialRenderer);
   }
@@ -1285,8 +1289,8 @@ export async function createEarthGaiaScene({
       const distToEarthKm = alt < 3.3
         ? lerp(400, 384_400, Math.pow(alt / 3.3, 1.85))
         : 384_400 + ((alt - 3.3) / 6.2) * (L2_DISTANCE_KM - 384_400);
-      let label = 'Earth–Moon System';
-      if (dG < 3.5) label = 'ESA Gaia · Sun–Earth L2';
+      let label = 'Earth-Moon System';
+      if (dG < 3.5) label = 'ESA Gaia · Sun-Earth L2';
       else if (dM < 1.8) label = 'Moon · 384,400 km';
       else if (dE < 3.0) label = 'Earth · Europe';
       return { label, distToEarthKm, speedHintKmS: clamp(alt * 14, 1.2, 320), europeFade };
@@ -1322,7 +1326,7 @@ export async function createEarthGaiaScene({
     }
     if (envRT) {
       if (scene.environment === envRT.texture) scene.environment = null;
-      envRT.dispose();
+      if (ownsEnv) envRT.dispose();
       envRT = null;
     }
     if (!providedScene) {
@@ -1337,6 +1341,7 @@ export async function createEarthGaiaScene({
     bodies,
     gaiaGroup,
     projectEuropePins: (camera, width, height) => europeOverlay.projectPins(globe, camera, width, height),
+    europeAnchor: (out) => europeOverlay.anchorWorld(globe, out),
     dispose,
     report: () => ({
       gaiaFallback: gaiaAsset.isFallback,
