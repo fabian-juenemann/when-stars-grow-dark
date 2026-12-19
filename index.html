@@ -1,9 +1,13 @@
 <!doctype html>
-<html lang="en">
+<html lang="en-GB">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#04060a">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="When Stars Grow Dark">
+  <link rel="manifest" href="./app.webmanifest">
   <meta name="author" content="Fabian Juenemann">
   <meta name="description" content="Interactive 3D science documentary exploring 46,337 ESA Gaia DR4 dimming-star candidates, 1,915 walkable real stars, and 50 voiced featured stories.">
   <meta property="og:type" content="website">
@@ -18,7 +22,8 @@
   <meta name="twitter:description" content="Interactive 3D science documentary exploring 1,915 real ESA Gaia DR4 stars and 50 voiced featured stories.">
   <meta name="twitter:image" content="https://fabian-juenemann.github.io/when-stars-grow-dark/assets/og-preview.jpg">
   <title>When Stars Grow Dark · Gaia DR4</title>
-  <link rel="icon" href="data:,">
+  <link rel="icon" type="image/png" sizes="192x192" href="./assets/app-icon.png">
+  <link rel="apple-touch-icon" href="./assets/app-icon.png">
   <link rel="stylesheet" href="./style.css">
   <script type="importmap">{"imports":{"three":"/three/build/three.module.js","three/addons/":"/three/examples/jsm/"}}</script>
 </head>
@@ -38,7 +43,7 @@
   </div>
 
   <!-- Serene first-visit start gate (unlocks browser audio cleanly over the live Cosmic Web) -->
-  <div id="startGate" class="start-gate" hidden role="dialog" aria-modal="false" aria-labelledby="gateTitle">
+  <div id="startGate" class="start-gate" hidden inert role="dialog" tabindex="-1" aria-modal="true" aria-labelledby="gateTitle">
     <div class="gate-inner">
       <div class="gate-kicker">ESA Gaia DR4</div>
       <h2 class="gate-title" id="gateTitle">WHEN STARS<br><span>GROW DARK</span></h2>
@@ -65,17 +70,18 @@
         </button>
         <button type="button" id="btnGateFull" class="gate-cc-btn gate-fs-btn" aria-pressed="false" title="Press F for fullscreen">
           <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          <span>Fullscreen <kbd>F</kbd></span>
+          <span>Fullscreen</span><kbd>F</kbd>
         </button>
       </div>
-      <div id="gatePrepWrap" class="gate-prep-wrap" hidden aria-live="polite">
+      <p id="gateViewHint" class="gate-view-hint" hidden role="status"></p>
+      <div id="gatePrepWrap" class="gate-prep-wrap" hidden aria-live="off">
         <div class="gate-prep-track"><div id="gatePrepFill"></div></div>
         <p id="gatePrep" class="gate-prep">Preparing scenes...</p>
       </div>
     </div>
   </div>
 
-  <main id="app">
+  <main id="app" inert>
     <canvas id="view" tabindex="0" aria-label="Interactive 3D Gaia DR4 space documentary. Drag to look around, scroll to zoom, press Space to play or pause."></canvas>
 
     <!-- Subtle radial vignette & warp flash overlay -->
@@ -103,6 +109,9 @@
     <button id="mwBeacon" class="mw-beacon" hidden type="button" title="Return to the Milky Way" aria-label="Return to the Milky Way"></button>
     <div id="shotFlash" class="shot-flash" hidden aria-hidden="true"></div>
     <div id="shotToast" class="shot-toast" hidden role="status" aria-live="polite"></div>
+    <div class="narration-notice" role="status">
+      <button id="btnResumeVoice" class="mini-btn" type="button" hidden>Resume narration</button>
+    </div>
     <div id="mapGuideToast" class="map-guide-toast" hidden role="status">
       <span class="mgt-txt">50 narrated featured stars &amp; 1,865 more to fly into, or explore beyond:</span>
       <div class="mgt-btns">
@@ -222,7 +231,7 @@
               <div class="ap-head">
                 <span class="ap-title">Audio <small>(M to mute)</small></span>
                 <label class="ap-switch">
-                  <input id="apMaster" type="checkbox">
+                  <input id="apMaster" type="checkbox" aria-label="Sound">
                   <span class="ap-slider-sw"></span>
                 </label>
               </div>
@@ -274,7 +283,7 @@
           <button id="btnHideHud" class="icon-btn" title="Hide interface (H)" aria-pressed="false" aria-label="Hide interface">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 12s3.8-6.5 10-6.5S22 12 22 12s-3.8 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="2.8"/></svg>
           </button>
-          <button id="btnFull" class="icon-btn" title="Fullscreen (F)" aria-label="Fullscreen">
+          <button id="btnFull" class="icon-btn" title="Fullscreen (F)" aria-label="Fullscreen" aria-pressed="false">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M9 4H4v5m11-5h5v5M9 20H4v-5m11 5h5v-5"/></svg>
           </button>
         </div>
@@ -683,65 +692,11 @@
 
     <!-- Compact Free-Flight hint bar -->
     <button id="btnShowHud" class="hud-restore-btn" type="button" title="Restore interface (H)" aria-label="Restore interface">Show UI · H</button>
+    <button id="btnLeaveCinema" class="cinema-restore" type="button" hidden aria-label="Show controls and leave cinema view">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 9h5V4m6 0v5h5m0 6h-5v5m-6 0v-5H4"/></svg>
+      Controls
+    </button>
     <div id="freeBar" class="free-bar" hidden>
-      <div id="freeTutorial" class="free-tutorial" hidden role="region" aria-label="Free Flight controls mini-tutorial">
-        <div class="ft-head">
-          <span class="ft-kicker">Free Flight · The cosmos is yours</span>
-          <button id="btnFtClose" class="ft-close" type="button" aria-label="Dismiss flight guide" title="Dismiss">&#215;</button>
-        </div>
-        <div class="ft-grid ft-desktop">
-          <div class="ft-step" data-step="move">
-            <div class="ft-vis ft-wasd" aria-hidden="true">
-              <div class="ft-row"><kbd class="is-pulse">W</kbd></div>
-              <div class="ft-row"><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></div>
-            </div>
-            <div class="ft-label"><b>Fly</b><span>WASD or Arrows</span></div>
-          </div>
-          <div class="ft-step" data-step="look">
-            <div class="ft-vis" aria-hidden="true">
-              <svg class="ft-ico ft-drag-ico" viewBox="0 0 44 30" fill="none" stroke="currentColor" stroke-width="1.5">
-                <rect x="16" y="3" width="12" height="20" rx="6"/>
-                <line x1="22" y1="7" x2="22" y2="11"/>
-                <path class="ft-arr" d="M11 13H4m0 0 3-3m-3 3 3 3M33 13h7m0 0-3-3m3 3-3 3" stroke-linecap="round" stroke-linejoin="round"/>
-              </svg>
-            </div>
-            <div class="ft-label"><b>Look around</b><span>Click &amp; drag</span></div>
-          </div>
-          <div class="ft-step" data-step="alt">
-            <div class="ft-vis ft-alt" aria-hidden="true">
-              <div class="ft-row"><kbd>Space &#8593;</kbd><kbd>Q &#8595;</kbd></div>
-              <div class="ft-row"><kbd class="is-wide">Shift · 3&#215;</kbd></div>
-            </div>
-            <div class="ft-label"><b>Height &amp; boost</b><span>Up, down, faster</span></div>
-          </div>
-          <div class="ft-step" data-step="speed">
-            <div class="ft-vis" aria-hidden="true">
-              <svg class="ft-ico" viewBox="0 0 44 30" fill="none" stroke="currentColor" stroke-width="1.5">
-                <rect x="8" y="4" width="11" height="19" rx="5.5"/>
-                <line class="ft-wheel" x1="13.5" y1="8" x2="13.5" y2="12" stroke-linecap="round"/>
-                <circle cx="31" cy="14" r="2.2" fill="currentColor" stroke="none"/>
-                <circle cx="31" cy="14" r="6" stroke-dasharray="2.2 2.2"/>
-              </svg>
-            </div>
-            <div class="ft-label"><b>Speed &amp; stars</b><span>Scroll · Click any pin</span></div>
-          </div>
-        </div>
-        <div class="ft-grid ft-touch">
-          <div class="ft-step" data-step="look">
-            <div class="ft-label"><b>Look around</b><span>Drag with one finger</span></div>
-          </div>
-          <div class="ft-step" data-step="move">
-            <div class="ft-label"><b>Fly &amp; inspect</b><span>Pinch to fly · Tap any star</span></div>
-          </div>
-        </div>
-        <div class="ft-foot">
-          <span class="ft-tip">Try any two controls to hide, or pick a quick stop below (Solar System, Universe).</span>
-          <div class="ft-btns">
-            <button id="btnFtMap" class="ft-btn" type="button">Star Map</button>
-            <button id="btnFtOk" class="ft-btn is-primary" type="button">Got it</button>
-          </div>
-        </div>
-      </div>
       <div id="surveyLegend" class="survey-legend" hidden aria-live="polite">
         <span><i style="background:#6bd6ff"></i>2MRS + CF4 (all-sky)</span>
         <span><i style="background:#6ef2c2"></i>6dFGS (south)</span>
@@ -787,6 +742,9 @@
         </div>
         <span id="clockEnd" class="clock">4:30</span>
         <button id="btnRate" class="mini-btn" title="Playback speed">1×</button>
+        <button id="btnSmallFull" class="icon-btn" type="button" aria-label="Fullscreen" aria-pressed="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M9 4H4v5m11-5h5v5M9 20H4v-5m11 5h5v-5"/></svg>
+        </button>
       </div>
       <nav id="actNav" class="act-nav" aria-label="Documentary chapters"></nav>
     </footer>

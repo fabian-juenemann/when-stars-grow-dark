@@ -30,16 +30,31 @@ All claims, counts, public Gaia DR4 `source_id` identifiers (strictly text), coo
 - **Unified star physics and continuous scale (`src/star-assets.js`):** Pecaut-Mamajek empirical Gaia DR3 `(BP-RP) -> (Teff, BC_G)` calibration, 9-stop continuous ACES-Filmic HDR blackbody ramp, deterministic luminosity classes, monotonic `log10(R/R_sun)` visual scale, and a top-left proportional Sun-comparison badge (apparent, not dust-corrected).
 - **Published ESA / NASA Context Layer (on by default, toggleable via `Landmarks`):** Strictly separate published reference context (not part of this dataset): **Sagittarius A\***, **26** official level-1 solid dormant Gaia DR4 black holes (`Gaia BH1` to `BH26`, `arXiv:2612.04279`) with real-time geodesic lensing, **10** NASA/ESA/Hubble/JWST/Spitzer nebulae anchored at true 3D Galactic coordinates with original-image postcard cards, plus **LMC, SMC, M31, M33**.
 
+## Watching on an iPhone
+
+Tap **Story** with **Sound** on. At normal speed, the narration and score share the same audio context on iPhone and iPad. At higher speeds the browser preserves the pitch of the narration. If the browser blocks playback, choose **Resume narration** to continue the current clip. The start screen holds its opening frame while idle to save power.
+
+Fullscreen is optional. If the browser cannot show the entire page in fullscreen, **Cinema** hides the controls and keeps captions visible. Tap **Controls** to return. To watch without browser bars on an iPhone, open the page in Safari, choose **Share > Add to Home Screen**, enable **Open as Web App** if offered and launch it from the Home Screen.
+
+The eclipse icon is part of the application artwork. The source PNG is in `assets/app-icon.png` and is covered by the application licence.
+
 ## Build Standalone Bundle
 
-Requires Node.js `22.12+` and a sibling checkout of [`salt-engine`](https://github.com/fabian-juenemann/salt-engine) at `../salt-engine` (or replace `"saltkit-webgl"` in `package.json` with `"github:fabian-juenemann/salt-engine"` once published):
+Use Node.js `22.12+` and a sibling checkout of [`salt-engine` at tag `v2.0.1`](https://github.com/fabian-juenemann/salt-engine/tree/v2.0.1) at `../salt-engine`. The build checks the installed engine version before writing to `dist/`.
 
 ```sh
 npm install
+node --test scripts/test-narration.mjs
 npm run build
 ```
 
 This runs `node scripts/build-dist.mjs --allow-source-ids` and produces a self-contained static `dist/` folder (~84 MB, `.nojekyll`, `SALT_NOTICE.txt`, `THIRD_PARTY_LICENSES.md`, `100%` relative `./` paths, `0` hygiene issues, `0` internal `T#####`/`S###` keys). Serve `dist/` over any static HTTP server (enable Gzip/Brotli in production; GitHub Pages, Cloudflare Pages, and Netlify do this automatically).
+
+For local checks after changes to the interface or JavaScript, `node scripts/build-dist.mjs --allow-source-ids --refresh-app` updates the entry page, manifest, app icon, stylesheet and bundle in an existing build. It leaves the audio, catalogue and textures in place. Use a full build for a release.
+
+With Chrome and `playwright-core` installed, run `node scripts/check-experience.mjs http://127.0.0.1:4180/` if the server serves `dist/` at its root. Adjust the URL for a subdirectory. The checks cover loading, keyboard navigation, the accessibility tree, fullscreen, cinema view and narration. Append `--resources` to check idle rendering, wake on resize, Star Map filters and labels, decoded audio memory and pixel equality for the camera and texture optimisations. Append `--full` to play the entire film and check every narration clip separately from the score. The phone test simulates unavailable storage and blocked media playback in Chrome. For a device check on the published site, listen through the second chapter in a private Firefox tab on an iPhone, with the ringer silenced. Check VoiceOver navigation and the return from Cinema separately. Browser simulations cannot verify either device check.
+
+Run `node scripts/check-live.mjs path/to/when-stars-grow-dark <tag>` with the local release checkout and a published tag. This uses curl to compare the published page and the JavaScript file it references against the files in that tag. It leaves the checkout untouched.
 
 ## Updating the Zenodo DOI / Release Tag
 

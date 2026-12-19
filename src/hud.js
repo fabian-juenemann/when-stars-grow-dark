@@ -3,6 +3,7 @@
 
 import { SITE, FEATURES, KM_PER_SEC_C, formatClock, formatDistance, formatSpeed, formatGaiaDate, fmtInt } from './config.js';
 import { createInfographics } from './infographics.js';
+import { bindDisplayMode } from './display-mode.js';
 import { createHrDiagram } from './hr-diagram.js';
 import { buildMethodsChartsHtml } from './methods-charts.js';
 import { ESA_CONTEXT, SUN_LANDMARK, ALPHA_CEN_LANDMARK } from './esa-context.js';
@@ -30,6 +31,7 @@ export function createHud({
   ztfOverlays = null,
   getLightcurve = null,
   ensureZtfLightcurves = null,
+  startGated = false,
   callbacks
 }) {
   const allStars = [...cases, ...shortlist];
@@ -56,7 +58,6 @@ export function createHud({
     btnCc: $('btnCc'),
     btnSound: $('btnSound'),
     btnMethods: $('btnMethods'),
-    btnFull: $('btnFull'),
     chapterCard: $('chapterCard'),
     chapterKicker: $('chapterKicker'),
     chapterTitle: $('chapterTitle'),
@@ -1462,7 +1463,6 @@ export function createHud({
     const info = resolveSolarInfo(key);
     if (!info) { hideSolarCard(); return; }
     activeSolarKey = key;
-    hideFreeTutorial(false);
     hideNebulaCard();
     const isGiantPos = typeof key === 'string' && key.startsWith('GIANT_POS_');
     const isCos = COSMIC_CARD_SET.has(key) || isGiantPos;
@@ -2558,13 +2558,42 @@ export function createHud({
   }
 
   let freeLabelsVisible = true;
-  const _activeCtxSet = new Set();
+  let previousPins = new Set();
+  let visiblePins = new Set();
+  const contextOrder = [];
+  const starGroups = [[], [], [], [], []];
+  const byDepth = (a, b) => (a.depth || 9) - (b.depth || 9);
   const _placedPins = [];
   const _activeSolarSet = new Set();
   const _placedSolar = [];
   const _activeEarthSet = new Set();
   syncMissionTray();
   let dockCollapsed = false;
+
+  function contextPriority(cp) {
+    if (cp.id === 'SGR_A') return 0;
+    if (cp.lm.kind === 'giant') return 0.8;
+    if (cp.lm.kind === 'cluster') return 1;
+    if (cp.lm.kind === 'black-hole' && cp.lm.featuredBh) return 1;
+    if (cp.lm.kind === 'nebula' && cp.depth < (cp.lm.viewDist || 0.05) * 3.0) return 0;
+    if (cp.id === 'LMC' || cp.id === 'SMC') return 1.5;
+    if (cp.lm.kind === 'galaxy') return 2;
+    if (cp.lm.kind === 'black-hole') return 3;
+    return 4;
+  }
+  const byContext = (a, b) => contextPriority(a) - contextPriority(b) || byDepth(a, b);
+  const shortPinTitle = (c) => {
+    if (c.isShowcase && c.shortName) {
+      const clean = c.shortName.replace(/^The\s+/i, '');
+      return clean.length > 22 ? clean.slice(0, 21).replace(/[\s'"]+$/, '') + '…' : clean;
+    }
+    return c.shortId || c.id;
+  };
+  const signedMetric = (c) => {
+    const m = String(c.headlineMetric || '');
+    if (!m || m.startsWith('+') || m.startsWith('-') || c.event_sign === 'brightening' || m === 'See curve') return m;
+    return '-' + m;
+  };
 
   // Projected 3D star callout pins (+ separate ESA Context landmark pins) with panel safe areas
   function updatePins(projected, sunProj, { visible = false, activeId = null, mode = 'map', contextPins = [], mapDist = 1.8 } = {}) {
@@ -2582,8 +2611,8 @@ export function createHud({
     if (mode === 'map' && el.nebulaCard && !el.nebulaCard.hidden) {
       blocked.push(el.nebulaCard.getBoundingClientRect());
     }
-    if (mode === 'free' && freeTutEl && !freeTutEl.hidden) {
-      blocked.push(freeTutEl.getBoundingClientRect());
+    if (mode === 'free' && isExploreIntroOpen()) {
+      blocked.push(eiEl.getBoundingClientRect());
     }
     if (el.solarCard && !el.solarCard.hidden) {
       blocked.push(el.solarCard.getBoundingClientRect());
@@ -2646,39 +2675,31 @@ export function createHud({
     // Separate ESA/NASA Context landmark pins (Sgr A*, Gaia BH1-BH26, galaxies, 10 nebulae).
     // Prioritize Sgr A*, headline BHs & close objects so 27 BHs never bury the Milky Way in text labels
     // (all 27 glowing Einstein-ring markers remain visible, hoverable, and clickable in 3D).
-    const activeCtx = _activeCtxSet;
-    activeCtx.clear();
-    const ctxSorted = contextPins.length > 1
-      ? [...contextPins].sort((a, b) => {
-          const prio = (cp) => {
-            if (cp.id === 'SGR_A') return 0;
-            if (cp.lm.kind === 'giant') return 0.8;
-            if (cp.lm.kind === 'cluster') return 1;
-            if (cp.lm.kind === 'black-hole' && cp.lm.featuredBh) return 1;
-            if (cp.lm.kind === 'nebula' && cp.depth < (cp.lm.viewDist || 0.05) * 3.0) return 0;
-            if (cp.id === 'LMC' || cp.id === 'SMC') return 1.5;
-            if (cp.lm.kind === 'galaxy') return 2;
-            if (cp.lm.kind === 'black-hole') return 3;
-            return 4;
-          };
-          return prio(a) - prio(b) || (a.depth || 9) - (b.depth || 9);
-        })
-      : contextPins;
+    visiblePins.clear();
+    contextOrder.length = 0;
+    for (const cp of contextPins) if (cp.visible) contextOrder.push(cp);
+    contextOrder.sort(byContext);
     const maxBhPins = mapDist < 0.45 ? 16 : mapDist < 1.1 ? 10 : 7;
     const maxNebPins = mapDist < 0.55 ? 8 : 5;
     let bhShown = 0;
     let nebShown = 0;
-    for (const cp of ctxSorted) {
-      if (!cp.visible) continue;
+    for (const cp of contextOrder) {
       const isBh = cp.lm.kind === 'black-hole';
       const isNeb = cp.lm.kind === 'nebula';
       const isGal = cp.lm.kind === 'galaxy';
       const isCluster = cp.lm.kind === 'cluster';
       const isSat = cp.id === 'LMC' || cp.id === 'SMC';
-      const isLabelOnly = !!cp.lm.nonClickable;
       const isCloseNeb = isNeb && cp.depth < (cp.lm.viewDist || 0.05) * 2.15;
       if (isBh && bhShown >= maxBhPins && cp.id !== activeId) continue;
       if (isNeb && !isCloseNeb && nebShown >= maxNebPins && cp.id !== activeId) continue;
+      const labelMain = isSat
+        ? cp.lm.publicId
+        : cp.id === 'M31'
+          ? 'Andromeda (M31)'
+          : cp.lm.shortId;
+      const labelSub = (isSat || cp.id === 'M31')
+        ? `~${cp.lm.headlineMetric}`
+        : cp.lm.headlineMetric;
       let node = ctxPinNodes.get(cp.id);
       if (!node) {
         node = document.createElement(cp.lm.nonClickable ? 'span' : 'button');
@@ -2701,28 +2722,16 @@ export function createHud({
             if (targetId) callbacks.onWarpToCase(targetId);
           });
         }
-        el.starPins.appendChild(node);
-        ctxPinNodes.set(cp.id, node);
-      }
-      node.dataset.pinId = cp.id;
-      node.classList.toggle('is-label-only', isLabelOnly);
-      const labelMain = isSat
-        ? cp.lm.publicId
-        : cp.id === 'M31'
-          ? 'Andromeda (M31)'
-          : cp.lm.shortId;
-      const labelSub = (isSat || cp.id === 'M31')
-        ? `~${cp.lm.headlineMetric}`
-        : cp.lm.headlineMetric;
-      const labelKey = `${labelMain}|${labelSub}`;
-      if (node.dataset.labelKey !== labelKey) {
-        node.dataset.labelKey = labelKey;
+        node.dataset.pinId = cp.id;
+        node.style.display = 'none';
         node.innerHTML = `${labelMain} <span>${labelSub}</span>`;
         node.title = isCluster
           ? `${cp.lm.publicId} · ${cp.lm.shortName || ''} (illustrative cosmic-web scale)`
           : isNeb
             ? `${cp.lm.publicId} (${cp.lm.credit} · not in dataset)`
             : `${cp.lm.publicId} · ${cp.lm.shortName || ''} (ESA context, not in dataset)`;
+        el.starPins.appendChild(node);
+        ctxPinNodes.set(cp.id, node);
       }
       const nebScale = Math.max(0.7, Math.min(1.35, vh / 720));
       const px = isCloseNeb ? Math.min(vw - 156, cp.x + 88 * nebScale) : cp.x;
@@ -2739,80 +2748,73 @@ export function createHud({
         node.style.left = `${px.toFixed(1)}px`;
         node.style.top = `${py.toFixed(1)}px`;
         placed.push({ x: px, y: py, w: estW });
-        activeCtx.add(cp.id);
+        visiblePins.add(node);
         if (isBh) bhShown++;
         else if (isNeb) nebShown++;
       }
     }
-    for (const [id, node] of ctxPinNodes.entries()) {
-      if (!activeCtx.has(id)) node.style.display = 'none';
-    }
 
-    // Prioritize featured showcase stars, then clean-410, then nearest.
-    // Lazily create DOM nodes ONLY for winning visible pins so All 1,915 never spawns 1,915 buttons!
-    const sorted = [...projected].sort((a, b) =>
-      (b.id === activeId ? 1 : 0) - (a.id === activeId ? 1 : 0) ||
-      (b.caseObj.isShowcase ? 1 : 0) - (a.caseObj.isShowcase ? 1 : 0) ||
-      (b.caseObj.in_417_clean ? 1 : 0) - (a.caseObj.in_417_clean ? 1 : 0) ||
-      (a.depth || 9) - (b.depth || 9)
-    );
+    // The same stable order as a full sort, but distant groups need no depth
+    // sort once the selected, featured and clean stars fill the available slots.
     const maxPins = mode === 'free' ? 7 : 10;
     let shownCount = 0;
-    const activePinIds = new Set();
-    const shortPinTitle = (c) => {
-      if (c.isShowcase && c.shortName) {
-        const clean = c.shortName.replace(/^The\s+/i, '');
-        return clean.length > 22 ? clean.slice(0, 21).replace(/[\s'"]+$/, '') + '…' : clean;
-      }
-      return c.shortId || c.id;
-    };
-    const signedMetric = (c) => {
-      const m = String(c.headlineMetric || '');
-      if (!m || m.startsWith('+') || m.startsWith('-') || c.event_sign === 'brightening' || m === 'See curve') return m;
-      return '-' + m;
-    };
-    for (const p of sorted) {
-      if (shownCount >= maxPins && p.id !== activeId) break;
+    for (const group of starGroups) group.length = 0;
+    for (const p of projected) {
       if (!p.visible) continue;
-      if (mode === 'map' && activeThemeFilter !== 'all' && !matchesTheme(p.caseObj, activeThemeFilter)) continue;
-      // Keep artefact callout text off the Default 426 map so +37.5%/-6.2% lessons aren't mistaken for real events
-      // (their 3D marker dots remain clickable, and callouts appear tagged ARTEFACT in Featured / Artefacts / All).
-      const isArt = !!(p.caseObj.is_artefact || p.caseObj.showcase_group === 'artefact_lesson');
-      if (mode === 'map' && activeLayerFilter === 'default426' && isArt && p.id !== activeId) continue;
-      const lbl = shortPinTitle(p.caseObj);
-      const met = signedMetric(p.caseObj);
-      const estW = Math.min(248, Math.max(122, lbl.length * 6.6 + met.length * 6.5 + (isArt ? 90 : 34)));
-      if (isBlocked(p.x, p.y, estW)) continue;
-      if (p.id !== activeId && overlapsPlaced(p.x, p.y, estW)) continue;
-      let node = pinNodes.get(p.id);
-      if (!node) {
-        node = document.createElement('button');
-        node.className = 'star-pin'
-          + (isArt ? ' is-art' : '')
-          + ((p.caseObj.is_known_633 || p.caseObj.showcase_group === 'known_ref') ? ' is-exo' : '');
-        const artTag = isArt ? '<em class="pin-art-tag">ARTEFACT</em> ' : '';
-        node.innerHTML = `${artTag}${escHtml(lbl)} <span>${escHtml(met)}</span>`;
-        node.title = `${p.caseObj.shortName || ''} · ${p.caseObj.publicId || p.id}`;
-        node.addEventListener('click', ev => {
-          ev.stopPropagation();
-          const targetId = node.dataset.pinId;
-          if (targetId) callbacks.onWarpToCase(targetId);
-        });
-        el.starPins.appendChild(node);
-        pinNodes.set(p.id, node);
+      const c = p.caseObj;
+      const group = p.id === activeId ? 0 : (c.isShowcase ? 1 : 3) + (c.in_417_clean ? 0 : 1);
+      starGroups[group].push(p);
+    }
+    for (const group of starGroups) {
+      if (shownCount >= maxPins) break;
+      if (group.length > 1) group.sort(byDepth);
+      for (const p of group) {
+        if (shownCount >= maxPins && p.id !== activeId) break;
+        if (mode === 'map' && activeThemeFilter !== 'all' && !matchesTheme(p.caseObj, activeThemeFilter)) continue;
+        // Keep artefact callout text off the Default 426 map so +37.5%/-6.2% lessons aren't mistaken for real events
+        // (their 3D marker dots remain clickable, and callouts appear tagged ARTEFACT in Featured / Artefacts / All).
+        const isArt = !!(p.caseObj.is_artefact || p.caseObj.showcase_group === 'artefact_lesson');
+        if (mode === 'map' && activeLayerFilter === 'default426' && isArt && p.id !== activeId) continue;
+        const lbl = shortPinTitle(p.caseObj);
+        const met = signedMetric(p.caseObj);
+        const estW = Math.min(248, Math.max(122, lbl.length * 6.6 + met.length * 6.5 + (isArt ? 90 : 34)));
+        if (isBlocked(p.x, p.y, estW)) continue;
+        if (p.id !== activeId && overlapsPlaced(p.x, p.y, estW)) continue;
+        let node = pinNodes.get(p.id);
+        if (!node) {
+          node = document.createElement('button');
+          node.className = 'star-pin'
+            + (isArt ? ' is-art' : '')
+            + ((p.caseObj.is_known_633 || p.caseObj.showcase_group === 'known_ref') ? ' is-exo' : '');
+          const artTag = isArt ? '<em class="pin-art-tag">ARTEFACT</em> ' : '';
+          node.innerHTML = `${artTag}${escHtml(lbl)} <span>${escHtml(met)}</span>`;
+          node.title = `${p.caseObj.shortName || ''} · ${p.caseObj.publicId || p.id}`;
+          node.addEventListener('click', ev => {
+            ev.stopPropagation();
+            const targetId = node.dataset.pinId;
+            if (targetId) callbacks.onWarpToCase(targetId);
+          });
+          node.dataset.pinId = p.id;
+          el.starPins.appendChild(node);
+          pinNodes.set(p.id, node);
+        }
+        node.style.display = 'inline-flex';
+        node.style.left = `${p.x.toFixed(1)}px`;
+        node.style.top = `${p.y.toFixed(1)}px`;
+        node.classList.toggle('is-active', p.id === activeId);
+        placed.push({ x: p.x, y: p.y, w: estW });
+        visiblePins.add(node);
+        shownCount++;
       }
-      node.dataset.pinId = p.id;
-      node.style.display = 'inline-flex';
-      node.style.left = `${p.x.toFixed(1)}px`;
-      node.style.top = `${p.y.toFixed(1)}px`;
-      node.classList.toggle('is-active', p.id === activeId);
-      placed.push({ x: p.x, y: p.y, w: estW });
-      activePinIds.add(p.id);
-      shownCount++;
     }
-    for (const [id, node] of pinNodes.entries()) {
-      if (!activePinIds.has(id)) node.style.display = 'none';
+    // A long flight can visit the entire catalogue. Only the previous frame
+    // can still have labels to hide.
+    for (const node of previousPins) {
+      if (!visiblePins.has(node)) node.style.display = 'none';
     }
+    const spare = previousPins;
+    previousPins = visiblePins;
+    visiblePins = spare;
   }
 
   // Projected 3D Solar System planet & moon callout pins (clickable smooth glide in Free Flight)
@@ -3252,15 +3254,10 @@ export function createHud({
   apMusicMute?.addEventListener('click', () => pushMix({ musicEnabled: !(callbacks.onGetAudioMix?.()?.musicEnabled !== false) }));
   apSfxMute?.addEventListener('click', () => pushMix({ sfxEnabled: !(callbacks.onGetAudioMix?.()?.sfxEnabled !== false) }));
 
-  // Story vs Deep Dive edition sync (top mode switcher + any legacy .edition-switch buttons)
+  // Keep the chapter lead and clock in sync with the top mode switcher.
   const applyEditionUi = (ed) => {
     currentEdition = ed === 'deep' && FEATURES.deepDive ? 'deep' : 'story';
     syncModeButtons();
-    for (const btn of document.querySelectorAll('.edition-switch .ed-btn')) {
-      const on = btn.dataset.edition === currentEdition;
-      btn.classList.toggle('is-active', on);
-      btn.setAttribute('aria-pressed', String(on));
-    }
     const activeAct = narration.acts.find(a => a.id === activeActId);
     if (activeAct && el.chapterLead) {
       el.chapterLead.textContent = (currentEdition === 'story' && activeAct.leadStory) ? activeAct.leadStory : activeAct.lead;
@@ -3269,20 +3266,13 @@ export function createHud({
       el.clockEnd.textContent = currentEdition === 'deep' ? '~7:35' : '~8:10';
     }
   };
-  for (const btn of document.querySelectorAll('.edition-switch .ed-btn')) {
-    btn.addEventListener('click', () => {
-      const next = btn.dataset.edition === 'deep' && FEATURES.deepDive ? 'deep' : 'story';
-      if (next === currentEdition) return;
-      callbacks.onUiSfx?.('filter');
-      applyEditionUi(next);
-      callbacks.onSetEdition?.(next);
-    });
-  }
 
   // Start Gate (two modes: Story & Explore, plus Explore start point, Sound/Captions/Fullscreen pills & preload bar)
   const startGate = $('startGate');
+  const app = $('app');
   const closeStartGate = () => {
     if (startGate) { startGate.classList.remove('is-visible'); startGate.hidden = true; }
+    app.removeAttribute('inert');
     document.body.classList.remove('has-gate');
   };
   const gatePrepWrap = $('gatePrepWrap');
@@ -3375,22 +3365,7 @@ export function createHud({
   el.methodsDialog.addEventListener('close', () => el.freeBar?.removeAttribute('inert'));
   el.btnCloseMethods.addEventListener('click', () => el.methodsDialog.close());
   el.methodsDialog.addEventListener('click', ev => { if (ev.target === el.methodsDialog) el.methodsDialog.close(); });
-  const toggleFullscreen = () => {
-    if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {});
-    else document.exitFullscreen?.().catch(() => {});
-  };
-  el.btnFull.addEventListener('click', toggleFullscreen);
-  const btnGateFull = $('btnGateFull');
-  if (btnGateFull && document.fullscreenEnabled === false) btnGateFull.hidden = true;
-  btnGateFull?.addEventListener('click', toggleFullscreen);
-  document.addEventListener('fullscreenchange', () => {
-    if (!btnGateFull) return;
-    const on = !!document.fullscreenElement;
-    btnGateFull.classList.toggle('is-on', on);
-    btnGateFull.setAttribute('aria-pressed', String(on));
-    const sp = btnGateFull.querySelector('span');
-    if (sp) sp.innerHTML = on ? 'Fullscreen: On' : 'Fullscreen <kbd>F</kbd>';
-  });
+  const displayMode = bindDisplayMode();
 
   const onLayerPillClick = ev => {
     const btn = ev.target.closest('.f-pill[data-filter]');
@@ -3617,31 +3592,7 @@ export function createHud({
 
   let dockAutoCollapsedOnce = false;
   let freeIdleTimer = null;
-  const freeTutEl = $('freeTutorial');
-  let freeTutDismissed = false;
-  let freeTutAutoTimer = null;
-  let freeTutDoneTimer = null;
   const freeTutDone = new Set();
-  const clearFreeTutTimers = () => {
-    if (freeTutAutoTimer) { clearTimeout(freeTutAutoTimer); freeTutAutoTimer = null; }
-    if (freeTutDoneTimer) { clearTimeout(freeTutDoneTimer); freeTutDoneTimer = null; }
-  };
-  const hideFreeTutorial = (markDismissed = false) => {
-    if (markDismissed) freeTutDismissed = true;
-    clearFreeTutTimers();
-    if (!freeTutEl || freeTutEl.hidden) return;
-    freeTutEl.classList.remove('is-visible');
-    freeTutEl.hidden = true;
-    resetFreeIdle();
-  };
-  const armFreeTutAutoHide = (ms = 24000) => {
-    if (freeTutAutoTimer) clearTimeout(freeTutAutoTimer);
-    freeTutAutoTimer = setTimeout(() => {
-      if (freeTutEl && !freeTutEl.hidden && !freeTutEl.matches(':hover')) {
-        hideFreeTutorial(true);
-      }
-    }, ms);
-  };
   // 3-step skippable Explore onboarding card
   const EI_KEY = 'gaia_doku_explore_intro_v1';
   const eiEl = $('exploreIntro');
@@ -3752,7 +3703,6 @@ export function createHud({
   const showExploreIntro = ({ force = false } = {}) => {
     if (!eiEl) return;
     if (!force && eiSeen) return;
-    hideFreeTutorial(false);
     if (force) freeTutDone.clear();
     eiIdx = 0;
     renderExploreIntro();
@@ -3769,41 +3719,12 @@ export function createHud({
     else hideExploreIntro(true);
   });
 
-  const showFreeTutorial = ({ force = false } = {}) => {
-    // Unified with the 3-step skippable Explore onboarding card so two guides never compete.
-    showExploreIntro({ force });
-    return;
-    if (!force && freeTutDismissed) return;
-    if (!document.body.classList.contains('in-free')) return;
-    clearFreeTutTimers();
-    if (force) {
-      freeTutDone.clear();
-      freeTutEl.querySelectorAll('.ft-step').forEach(s => s.classList.remove('is-done'));
-    }
-    freeTutEl.hidden = false;
-    document.body.classList.remove('free-idle');
-    requestAnimationFrame(() => freeTutEl.classList.add('is-visible'));
-    armFreeTutAutoHide(24000);
-  };
   const isControlsGuideOpen = () => isExploreIntroOpen() && eiIdx === 1;
   const markFreeTutStep = (step) => {
-    if (!step || freeTutDone.has(step)) return;
-    if (isControlsGuideOpen()) {
-      freeTutDone.add(step);
-      eiBody?.querySelectorAll(`.ft-step[data-step="${step}"]`).forEach(s => s.classList.add('is-done'));
-      return;
-    }
-    if (!freeTutEl || freeTutEl.hidden) return;
+    if (!isControlsGuideOpen() || !step || freeTutDone.has(step)) return;
     freeTutDone.add(step);
-    freeTutEl.querySelectorAll(`.ft-step[data-step="${step}"]`).forEach(s => s.classList.add('is-done'));
-    const need = window.matchMedia?.('(pointer: coarse)').matches ? 1 : 2;
-    if (freeTutDone.size >= need && !freeTutDoneTimer) {
-      freeTutDoneTimer = setTimeout(() => hideFreeTutorial(true), 1500);
-    }
+    eiBody?.querySelectorAll(`.ft-step[data-step="${step}"]`).forEach(s => s.classList.add('is-done'));
   };
-  $('btnFtClose')?.addEventListener('click', () => { callbacks.onUiSfx?.('filter'); hideFreeTutorial(true); });
-  $('btnFtOk')?.addEventListener('click', () => { callbacks.onUiSfx?.('filter'); hideFreeTutorial(true); });
-  $('btnFtMap')?.addEventListener('click', () => { callbacks.onUiSfx?.('filter'); hideFreeTutorial(true); callbacks.onSetMode('map'); });
   $('freeSpeedWrap')?.addEventListener('click', () => {
     callbacks.onUiSfx?.('filter');
     callbacks.onResetFreeSpeed?.();
@@ -3813,11 +3734,8 @@ export function createHud({
     if (isExploreIntroOpen()) hideExploreIntro(true);
     else showExploreIntro({ force: true });
   });
-  freeTutEl?.addEventListener('pointerenter', () => { if (freeTutAutoTimer) { clearTimeout(freeTutAutoTimer); freeTutAutoTimer = null; } });
-  freeTutEl?.addEventListener('pointerleave', () => { if (freeTutEl && !freeTutEl.hidden && !freeTutDoneTimer) armFreeTutAutoHide(10000); });
-  const isAnyGuideOpen = () => isControlsGuideOpen() || !!(freeTutEl && !freeTutEl.hidden);
   window.addEventListener('keydown', ev => {
-    if (!isAnyGuideOpen()) return;
+    if (!isControlsGuideOpen()) return;
     const k = ev.key.toLowerCase();
     if (k === 'w' || k === 'a' || k === 's' || k === 'd' || k.startsWith('arrow')) markFreeTutStep('move');
     else if (k === ' ' || k === 'q' || ev.key === 'Shift') markFreeTutStep('alt');
@@ -3825,10 +3743,10 @@ export function createHud({
   let ftDragStart = null;
   const viewCanvas = document.getElementById('view');
   viewCanvas?.addEventListener('pointerdown', ev => {
-    if (isAnyGuideOpen()) ftDragStart = [ev.clientX, ev.clientY];
+    if (isControlsGuideOpen()) ftDragStart = [ev.clientX, ev.clientY];
   }, { passive: true });
   window.addEventListener('pointermove', ev => {
-    if (!ftDragStart || !isAnyGuideOpen()) return;
+    if (!ftDragStart || !isControlsGuideOpen()) return;
     if (Math.hypot(ev.clientX - ftDragStart[0], ev.clientY - ftDragStart[1]) > 14) {
       ftDragStart = null;
       markFreeTutStep('look');
@@ -3836,10 +3754,10 @@ export function createHud({
   }, { passive: true });
   window.addEventListener('pointerup', () => { ftDragStart = null; }, { passive: true });
   viewCanvas?.addEventListener('wheel', () => {
-    if (isAnyGuideOpen()) markFreeTutStep('speed');
+    if (isControlsGuideOpen()) markFreeTutStep('speed');
   }, { passive: true });
   viewCanvas?.addEventListener('touchstart', ev => {
-    if (isAnyGuideOpen() && ev.touches.length >= 2) markFreeTutStep('move');
+    if (isControlsGuideOpen() && ev.touches.length >= 2) markFreeTutStep('move');
   }, { passive: true });
 
   const resetFreeIdle = () => {
@@ -3847,7 +3765,7 @@ export function createHud({
     if (freeIdleTimer) clearTimeout(freeIdleTimer);
     if (!document.body.classList.contains('in-free')) return;
     freeIdleTimer = setTimeout(() => {
-      if (document.body.classList.contains('in-free') && (freeTutEl?.hidden ?? true) && !el.freeBar?.matches(':hover') && !document.querySelector('.topbar:hover')) {
+      if (document.body.classList.contains('in-free') && !isExploreIntroOpen() && !el.freeBar?.matches(':hover') && !document.querySelector('.topbar:hover')) {
         document.body.classList.add('free-idle');
       }
     }, 3600);
@@ -3896,6 +3814,7 @@ export function createHud({
   };
   return {
     syncStarFilter: syncStarFilterUi,
+    leaveCinema: displayMode.leaveCinema,
     setProgress(pct, msg) {
       el.loaderFill.style.width = `${Math.max(0, Math.min(100, pct))}%`;
       el.loaderPct.textContent = `${Math.round(pct)}%`;
@@ -3903,6 +3822,12 @@ export function createHud({
     },
     hideLoader() {
       document.body.classList.remove('loading');
+      el.loader.setAttribute('aria-hidden', 'true');
+      // Only expose the real start screen or direct link. The film controls stay
+      // outside the tab order and accessibility tree while the dialog is open.
+      if (!startGated) app.removeAttribute('inert');
+      startGate?.removeAttribute('inert');
+      gatePrepWrap?.setAttribute('aria-live', 'polite');
       // After its 0.3 s fade the hidden loader would keep restyling its title sheen every frame.
       setTimeout(() => { if (!document.body.classList.contains('loading')) el.loader?.classList.add('is-gone'); }, 450);
     },
@@ -4125,9 +4050,14 @@ export function createHud({
     },
     showStartGate() {
       if (!startGate) return;
+      app.setAttribute('inert', '');
       startGate.hidden = false;
       document.body.classList.add('has-gate');
-      requestAnimationFrame(() => startGate.classList.add('is-visible'));
+      requestAnimationFrame(() => {
+        if (startGate.hidden) return;
+        startGate.classList.add('is-visible');
+        startGate.focus({ preventScroll: true });
+      });
     },
     closeAudioPopover() { setAudioPopover(false); },
     isAudioPopoverOpen() { return !!(audioPopover && !audioPopover.hidden); },
@@ -4181,7 +4111,6 @@ export function createHud({
       if (mode !== 'free' && !(mode === 'map' && activeSolarKey && (COSMIC_CARD_SET.has(activeSolarKey) || activeSolarKey.startsWith('GIANT_POS_')))) hideSolarCard();
       if (mode !== 'free') document.body.classList.remove('has-mission-tray');
       if (el.mapGuideToast) el.mapGuideToast.hidden = !(mode === 'map' && !mapToastDismissed && !inCase);
-      if (mode !== 'free' || inCase) hideFreeTutorial(false);
       if (mode === 'film') hideExploreIntro(false);
       el.freeBar.hidden = mode !== 'free';
       document.body.classList.toggle('has-mission-tray', !!(mode === 'free' && el.missionTray && !el.missionTray.hidden));
@@ -4192,8 +4121,6 @@ export function createHud({
         el.chapterCard.classList.remove('is-visible');
       }
     },
-    showFreeTutorial,
-    hideFreeTutorial,
     showExploreIntro,
     hideExploreIntro,
     isExploreIntroOpen,

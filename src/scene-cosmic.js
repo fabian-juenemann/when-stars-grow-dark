@@ -173,15 +173,11 @@ function parseBinaryCatalog(buf, meta, cases, shortlist = []) {
   const posX = new Float64Array(N);
   const posY = new Float64Array(N);
   const posZ = new Float64Array(N);
-  const lDeg = new Float32Array(N);
-  const bDeg = new Float32Array(N);
-  const distLy = new Float32Array(N);
   const bpRp = new Float32Array(N);
   const gMag = new Float32Array(N);
   const cls = new Uint8Array(N);
   const known = new Uint8Array(N);
   const flags = new Uint16Array(N);
-  const uncertain = new Uint8Array(N);
   for (let i = 0; i < N; i++) {
     const l = view.getFloat32(off, true);
     const b = view.getFloat32(off + 4, true);
@@ -191,8 +187,6 @@ function parseBinaryCatalog(buf, meta, cases, shortlist = []) {
     cls[i] = view.getUint8(off + 20);
     known[i] = view.getUint8(off + 21);
     flags[i] = view.getUint16(off + 22, true);
-    uncertain[i] = view.getUint8(off + 24);
-    lDeg[i] = l; bDeg[i] = b; distLy[i] = d;
     const p = galToGalaxyUnits(l, b, d);
     posX[i] = p[0]; posY[i] = p[1]; posZ[i] = p[2];
     off += 32;
@@ -227,7 +221,7 @@ function parseBinaryCatalog(buf, meta, cases, shortlist = []) {
       pickableIndices.push({ index: -1, caseObj: s, x: p[0], y: p[1], z: p[2], isShowcase: false });
     }
   }
-  return { mode: meta.mode || 'release', count: N, posX, posY, posZ, lDeg, bDeg, distLy, bpRp, gMag, cls, known, flags, uncertain, highlightIndices, pickableIndices };
+  return { mode: meta.mode || 'release', count: N, posX, posY, posZ, bpRp, gMag, cls, known, flags, highlightIndices, pickableIndices };
 }
 
 // Build ESA-Gaia-inspired 3D full-sky spherical dome of 1,788 adaptive all-sky HEALPix sky regions
@@ -1255,7 +1249,7 @@ function buildAsteroidSweep() {
   };
 }
 
-export function createCosmicScene({ lean = false, cases = [] } = {}) {
+export function createCosmicScene({ lean = false, cases = [], deferCatalog = false } = {}) {
   const scene = new T.Scene();
   scene.background = new T.Color(0.0, 0.0, 0.0);
 
@@ -2705,6 +2699,12 @@ export function createCosmicScene({ lean = false, cases = [] } = {}) {
   let walkableVisAttr = null;
   const walkableEntries = [];
   const visibleWalkableEntries = [];
+  // Star positions are fixed. Reuse projections only for an identical camera,
+  // viewport and selection. The HUD still checks panels and labels every frame.
+  const projectedView = {
+    valid: false, view: new T.Matrix4(), projection: new T.Matrix4(),
+    width: 0, height: 0, x: 0, y: 0, z: 0
+  };
   const walkableMat = new T.ShaderMaterial({
     name: '1,915 walkable Gaia DR4 stars (RTE)',
     transparent: true,
@@ -2848,6 +2848,7 @@ export function createCosmicScene({ lean = false, cases = [] } = {}) {
   }
 
   function setWalkableStars(stars) {
+    projectedView.valid = false;
     walkableEntries.length = 0;
     visibleWalkableEntries.length = 0;
     if (walkablePoints) {
@@ -2892,7 +2893,7 @@ export function createCosmicScene({ lean = false, cases = [] } = {}) {
     }
     walkableGeo = new T.BufferGeometry();
     walkableGeo.setAttribute('position', new T.BufferAttribute(hi, 3));
-    walkableGeo.setAttribute('aPosHi', new T.BufferAttribute(hi, 3));
+    walkableGeo.setAttribute('aPosHi', walkableGeo.getAttribute('position'));
     walkableGeo.setAttribute('aPosLo', new T.BufferAttribute(lo, 3));
     walkableGeo.setAttribute('aCol', new T.BufferAttribute(col, 3));
     walkableGeo.setAttribute('aMeta', new T.BufferAttribute(meta, 4));
@@ -2909,6 +2910,7 @@ export function createCosmicScene({ lean = false, cases = [] } = {}) {
   }
 
   function setWalkableFilter(predicateFn) {
+    projectedView.valid = false;
     visibleWalkableEntries.length = 0;
     if (!walkableEntries.length || !walkableVisAttr) return 0;
     const arr = walkableVisAttr.array;
@@ -2966,7 +2968,7 @@ export function createCosmicScene({ lean = false, cases = [] } = {}) {
   }
 
   function applyCatalog(cat) {
-    catalog = cat;
+    projectedView.valid = false;
     const N = cat.count;
     const hi = new Float32Array(N * 3);
     const lo = new Float32Array(N * 3);
@@ -2996,9 +2998,9 @@ export function createCosmicScene({ lean = false, cases = [] } = {}) {
       starGeo.dispose();
     }
     starGeo = new T.BufferGeometry();
-    // Dummy position attribute so Three.js knows vertex count
+    // Three.js uses position for the count. The shader reads the same GPU buffer.
     starGeo.setAttribute('position', new T.BufferAttribute(hi, 3));
-    starGeo.setAttribute('aPosHi', new T.BufferAttribute(hi, 3));
+    starGeo.setAttribute('aPosHi', starGeo.getAttribute('position'));
     starGeo.setAttribute('aPosLo', new T.BufferAttribute(lo, 3));
     starGeo.setAttribute('aCol', new T.BufferAttribute(col, 3));
     starGeo.setAttribute('aMeta', new T.BufferAttribute(meta, 4));
@@ -3010,12 +3012,17 @@ export function createCosmicScene({ lean = false, cases = [] } = {}) {
     starPoints.visible = starMat.uniforms.uReveal.value > 0.001;
     scene.add(starPoints);
 
-    if (walkableEntries.length) rebuildUncertaintyRaysFromList(walkableEntries);
-    else rebuildUncertaintyRays(cat);
+    // setWalkableStars has already prepared the rays for the interactive layer.
+    if (!walkableEntries.length) rebuildUncertaintyRays(cat);
+    // Picking and projections use the indexed entries. The source columns can
+    // now be collected, whilst the geometry keeps its attributes for restoration.
+    const { mode, count, highlightIndices, pickableIndices } = cat;
+    catalog = { mode, count, highlightIndices, pickableIndices };
   }
 
-  // Initialize immediately with the exact-count preview catalog
-  applyCatalog(buildPreviewCatalog(cases));
+  // The release waits for the real catalogue before its first draw. Build the
+  // deterministic preview only if there is no release catalogue or loading fails.
+  if (!deferCatalog) applyCatalog(buildPreviewCatalog(cases));
 
   // Optional async upgrade to real exported catalog.bin + catalog-meta.json (zero 404 via config flag)
   async function tryLoadRealCatalog(dataRoot, hasReleaseCatalog, updatedCases, shortlist = []) {
@@ -3031,6 +3038,8 @@ export function createCosmicScene({ lean = false, cases = [] } = {}) {
       return true;
     } catch {
       return false;
+    } finally {
+      if (!catalog) applyCatalog(buildPreviewCatalog(cases));
     }
   }
 
@@ -3355,8 +3364,19 @@ export function createCosmicScene({ lean = false, cases = [] } = {}) {
     // True while GPU readings may still describe frames that reused the galaxy march (cheaper than playback).
     get galaxyReadingsStale() { return galaxyReadingsStale; },
     projectHighlights(camera, width, height, camX, camY, camZ) {
+      const last = projectedView;
+      if (last.valid && width === last.width && height === last.height &&
+          camX === last.x && camY === last.y && camZ === last.z &&
+          last.view.equals(camera.matrixWorldInverse) && last.projection.equals(camera.projectionMatrix)) {
+        return _hlOut;
+      }
       _hlOut.length = 0;
       if (!catalog) return _hlOut;
+      last.view.copy(camera.matrixWorldInverse);
+      last.projection.copy(camera.projectionMatrix);
+      last.width = width; last.height = height;
+      last.x = camX; last.y = camY; last.z = camZ;
+      last.valid = true;
       const e = camera.matrixWorldInverse.elements;
       const projMat = camera.projectionMatrix;
       const list = walkableEntries.length ? visibleWalkableEntries : (catalog?.highlightIndices || []);
@@ -3364,7 +3384,7 @@ export function createCosmicScene({ lean = false, cases = [] } = {}) {
         const h = list[i];
         let slot = _hlPool[i];
         if (!slot) {
-          slot = { id: '', visible: false, x: 0, y: 0, depth: 0, distLy: 0, caseObj: null, index: 0 };
+          slot = { id: '', visible: false, x: 0, y: 0, depth: 0, caseObj: null, index: 0 };
           _hlPool[i] = slot;
         }
         slot.id = h.caseObj.id;
@@ -3389,7 +3409,6 @@ export function createCosmicScene({ lean = false, cases = [] } = {}) {
         slot.x = sx;
         slot.y = sy;
         slot.depth = -vz;
-        slot.distLy = Math.hypot(rx, ry, rz) * GALAXY_RADIUS_LY;
         _hlOut.push(slot);
       }
       return _hlOut;
@@ -3482,7 +3501,7 @@ export function createCosmicScene({ lean = false, cases = [] } = {}) {
         slot.x = sx;
         slot.y = sy;
         slot.depth = -vz;
-        slot.lm = {
+        if (slot.lm?.id !== slot.id) slot.lm = {
           id: `CL_${lm.id}`,
           kind: 'cluster',
           nonClickable: false,
@@ -3528,7 +3547,7 @@ export function createCosmicScene({ lean = false, cases = [] } = {}) {
         slot.x = sx;
         slot.y = sy;
         slot.depth = -vz;
-        slot.lm = {
+        if (slot.lm?.id !== slot.id) slot.lm = {
           id: g.id,
           kind: 'giant',
           giantId: g.giantId,

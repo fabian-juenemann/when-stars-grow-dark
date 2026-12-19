@@ -4,7 +4,7 @@
 // Gaia 3D model, data files, audio manifest, and writes THIRD_PARTY_LICENSES.md.
 // Runs a public-hygiene leak scan (0 local paths, 0 internal filenames, 0 salt-archiv refs).
 //
-// Usage: node scripts/build-dist.mjs [--allow-source-ids]
+// Usage: node scripts/build-dist.mjs [--allow-source-ids] [--refresh-app]
 
 import { createHash } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
@@ -24,6 +24,8 @@ const SALTKIT_DIR = existsSync(join(LOCAL_NM, 'saltkit-webgl/package.json'))
 const MEDIA_ROOT = existsSync(join(APP_DIR, 'vendor-media')) ? join(APP_DIR, 'vendor-media') : join(WORKSPACE, 'salt-media');
 const DIST = join(APP_DIR, 'dist');
 const ALLOW_IDS = process.argv.includes('--allow-source-ids');
+const REFRESH_APP = process.argv.includes('--refresh-app');
+const ENGINE_VERSION = '2.0.1';
 
 const SPACE_FILES = [
   'galaxy-2k.webp',
@@ -79,14 +81,25 @@ function dirSize(dir) {
 }
 
 function main() {
-  rmSync(DIST, { recursive: true, force: true });
-  mkdirSync(DIST, { recursive: true });
+  // A sibling checkout can change independently of the documentary and its lockfile.
+  const kit = JSON.parse(readFileSync(join(SALTKIT_DIR, 'package.json'), 'utf8'));
+  if (kit.name !== 'saltkit-webgl' || kit.version !== ENGINE_VERSION) {
+    throw new Error('Expected saltkit-webgl ' + ENGINE_VERSION + ', found ' + kit.name + ' ' + kit.version + '. Check the engine checkout before building.');
+  }
+  if (REFRESH_APP) {
+    for (const file of ['app.js', 'index.html', 'style.css', 'audio/manifest.json', 'data/narration.json', 'SALT_NOTICE.txt']) {
+      if (!existsSync(join(DIST, file))) throw new Error('App refresh requires an existing build. Missing ' + file);
+    }
+  } else {
+    if (existsSync(DIST)) rmSync(DIST, { recursive: true, force: true });
+    mkdirSync(DIST, { recursive: true });
+  }
 
   // 1. Bundle src/main.js -> dist/app.js via esbuild (aliasing /saltkit/, three, three/addons/)
   // Works both inside the studio workspace and in the standalone when-stars-grow-dark repository.
   const aliasPluginScript = `
     import { build } from ${JSON.stringify('file:///' + join(NODE_MODULES, 'esbuild/lib/main.js').replace(/\\/g, '/'))};
-    import { resolve } from 'node:path';
+    import { resolve, sep } from 'node:path';
     const nm = ${JSON.stringify(NODE_MODULES)};
     const sk = ${JSON.stringify(SALTKIT_DIR)};
     await build({
@@ -96,6 +109,7 @@ function main() {
       target: ['es2022'],
       minify: true,
       keepNames: false,
+      logOverride: { 'ignored-bare-import': 'error' },
       sourcemap: false,
       outfile: ${JSON.stringify(join(DIST, 'app.js'))},
       plugins: [{
@@ -105,6 +119,15 @@ function main() {
           b.onResolve({ filter: /^\\/three\\// }, a => ({ path: resolve(nm, 'three', a.path.slice(7)) }));
           b.onResolve({ filter: /^three\\/addons\\// }, a => ({ path: resolve(nm, 'three/examples/jsm', a.path.slice(13)) }));
           b.onResolve({ filter: /^three$/ }, () => ({ path: resolve(nm, 'three/build/three.module.js') }));
+          // All local imports spell out their file extension. Resolve them directly so a
+          // restricted build never needs to enumerate the parent of the workspace.
+          b.onResolve({ filter: /.*/ }, a => {
+            if (a.kind === 'entry-point') return { path: a.path };
+            if (a.path.startsWith('.') && a.path.endsWith('.js')) {
+              const path = resolve(a.resolveDir, a.path);
+              return path.startsWith(sk + sep) ? { path, sideEffects: false } : { path };
+            }
+          });
         }
       }]
     });
@@ -112,7 +135,9 @@ function main() {
   execFileSync(process.execPath, ['--input-type=module', '-e', aliasPluginScript], { stdio: 'inherit' });
 
   // 2. Copy static HTML (rewritten to load hashed ./app.js & ./style.css & ./media/ directly with zero importmap or stale cache)
-  copyChecked(join(APP_DIR, 'style.css'), join(DIST, 'style.css'));
+  writeFileSync(join(DIST, 'style.css'), readFileSync(join(APP_DIR, 'style.css')));
+  writeFileSync(join(DIST, 'app.webmanifest'), readFileSync(join(APP_DIR, 'app.webmanifest')));
+  if (REFRESH_APP) writeFileSync(join(DIST, 'assets/app-icon.png'), readFileSync(join(APP_DIR, 'assets/app-icon.png')));
   const jsHash = createHash('sha256').update(readFileSync(join(DIST, 'app.js'))).digest('hex').slice(0, 8);
   const cssHash = createHash('sha256').update(readFileSync(join(DIST, 'style.css'))).digest('hex').slice(0, 8);
   let html = readFileSync(join(APP_DIR, 'index.html'), 'utf8');
@@ -128,6 +153,11 @@ function main() {
   // Hide the "Studio" back-link in standalone export via data attribute
   html = html.replace('<body ', '<body data-standalone="1" ');
   writeFileSync(join(DIST, 'index.html'), html);
+  if (!REFRESH_APP) exportAssets();
+  auditDist();
+}
+
+function exportAssets() {
   writeFileSync(join(DIST, '.nojekyll'), '');
 
   // 3. Copy assets (excluding legacy T-keyed fig PNGs), filtered data, and filtered audio (never deleting source files)
@@ -261,6 +291,9 @@ function main() {
   ].join('\n');
   writeFileSync(join(DIST, 'THIRD_PARTY_LICENSES.md'), licDoc);
 
+}
+
+function auditDist() {
   // 6. Public-hygiene leak scan on text files inside dist/
   // Build wording-rule regexes dynamically so this script itself stays free of banned literals.
   const forbiddenAlways = [
@@ -296,7 +329,7 @@ function main() {
     for (const e of readdirSync(dir, { withFileTypes: true })) {
       const p = join(dir, e.name);
       if (e.isDirectory()) { scan(p); continue; }
-      if (!/\.(html|css|js|json|md|txt)$/i.test(e.name)) continue;
+      if (!/\.(html|css|js|json|webmanifest|md|txt)$/i.test(e.name)) continue;
       const rel = p.slice(DIST.length + 1).replace(/\\/g, '/');
       const txt = readFileSync(p, 'utf8');
       for (const f of forbiddenAlways) {

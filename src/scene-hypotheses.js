@@ -4745,8 +4745,16 @@ export async function createHypothesisStage({ lean = false } = {}) {
   for (let i = 0; i < stageBuilders.length; i++) {
     const [key, build] = stageBuilders[i];
     stages[key] = build();
-    stages[key].group.visible = false;
-    root.add(stages[key].group);
+    const group = stages[key].group;
+    group.visible = false;
+    // Three.js normally recomputes every hidden stage's transforms on every
+    // draw. Only the active stage and explicit rehearsals need world matrices.
+    // Both set visibility before drawing, so the first frame is fully updated.
+    const updateWorld = group.updateMatrixWorld;
+    group.updateMatrixWorld = function (force) {
+      if (this.visible) updateWorld.call(this, force);
+    };
+    root.add(group);
     if (i < stageBuilders.length - 1) await yieldTick();
   }
   const STAGE_ALIAS = {

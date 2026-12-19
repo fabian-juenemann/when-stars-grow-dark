@@ -167,6 +167,9 @@ async function boot() {
   }
 
   const audio = new DocAudio({ audioRoot: SITE.audioRoot });
+  const resumeVoice = document.getElementById('btnResumeVoice');
+  audio.onNarrationBlocked = blocked => { resumeVoice.hidden = !blocked; };
+  resumeVoice.addEventListener('click', () => audio.retryNarration());
   // The audio graph is built under the loader (prepareAudioEarly below): the synchronous output-device
   // query of `new AudioContext()` (about 60 ms, up to 0.55 s for an idle device) must not land in a
   // running film or in the Start click. The first-gesture hook only retries when that early build failed.
@@ -191,6 +194,7 @@ async function boot() {
   let engine = null;
 
   const hud = createHud({
+    startGated: showGate,
     narration,
     cases,
     shortlist,
@@ -204,7 +208,7 @@ async function boot() {
     callbacks: {
       onSeek: (t, playAfter) => engine?.seek(t, playAfter),
       onTogglePlay: () => engine?.togglePlay(),
-      onRate: r => engine?.setRate(r),
+      onRate: r => { engine?.setRate(r); audio.setFilmRate(r); },
       onSetMode: m => engine?.setMode(m),
       onResetFreeSpeed: () => engine?.resetFreeSpeed?.(),
       onSetEdition: ed => engine?.setDocEdition?.(ed),
@@ -346,10 +350,12 @@ async function boot() {
   });
 
   window.addEventListener('keydown', ev => {
+    if (document.body.classList.contains('loading')) return;
     const tag = ev.target?.tagName;
     const k = ev.key.toLowerCase();
     if (document.body.classList.contains('has-gate')) {
-      if (k === 'f' && !ev.ctrlKey && !ev.metaKey && !ev.altKey) document.getElementById('btnFull')?.click();
+      if (k === 'escape') hud.leaveCinema();
+      if (k === 'f' && !ev.repeat && !ev.ctrlKey && !ev.metaKey && !ev.altKey) document.getElementById('btnGateFull')?.click();
       return;
     }
     if (k === 'escape') {
@@ -362,6 +368,7 @@ async function boot() {
         return;
       }
       if (tag === 'INPUT' || tag === 'TEXTAREA') { ev.target.blur(); return; }
+      if (hud.leaveCinema()) return;
       if (engine.mode === 'case') {
         const acFoc = engine.getStageFocus?.();
         if (acFoc && acFoc !== 'full' && acFoc !== 'ab') { engine.setStageFocus?.('full'); return; }
@@ -376,6 +383,7 @@ async function boot() {
     // Space/arrows scroll the dialog instead of seeking or hiding the HUD behind it.
     if (document.querySelector('dialog[open]') && k !== 'i') return;
     if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+    if (k === ' ' && tag === 'BUTTON') return;
     if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
     if (engine.mode === 'free') {
       if (k === 'w' || k === 'arrowup') { if (k === 'arrowup') ev.preventDefault(); engine.keys.f = 1; }
@@ -421,7 +429,7 @@ async function boot() {
       const dlg = document.getElementById('methodsDialog');
       if (dlg.open) dlg.close(); else dlg.showModal();
     }
-    if (k === 'f') document.getElementById('btnFull').click();
+    if (k === 'f' && !ev.repeat) document.getElementById('btnFull').click();
     if (k >= '1' && k <= '7' && !ev.ctrlKey && !ev.metaKey) {
       const act = narration.acts[parseInt(k, 10) - 1];
       if (act) engine.seek(act.start + 0.05);

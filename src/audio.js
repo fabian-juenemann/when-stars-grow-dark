@@ -1,3 +1,5 @@
+import { BufferedNarration, isAppleTouchDevice, loadNarration } from './narration.js';
+
 // Documentary 3-bus audio engine for "When Stars Grow Dark":
 //  1. Voice bus: ElevenLabs eleven_v4 cue-synced narration on <audio>, with next-cue preloading,
 //     playbackRate sync, and smooth voice-aware film timeline dilation. On same-origin http(s)
@@ -109,10 +111,6 @@ const DIP_STAGES = new Set([
   'eclipsing-binary', 'plateau-eclipse', 'dust-disk', 'dust-cloud',
   'ringed-companion', 'exoplanet-transit', 'white-dwarf-debris', 'be-star-envelope'
 ]);
-
-const FILM_NOMINAL_END = 270;
-const ACT7_NOMINAL_START = 242;
-const ACT7_REAL_EST_SEC = 62.5;
 
 function makeSoftSatCurve(amount = 2.2, samples = 2048) {
   const curve = new Float32Array(samples);
@@ -271,7 +269,15 @@ export class DocAudio {
     this.voiceEl = null;
     this._activeCueObj = null;
     this.pendingCaseCue = null;
-    this.preloaded = null; // { file, el }
+    this.preloaded = null; // one look-ahead, either a media element or a decode job
+    this._appleTouch = isAppleTouchDevice();
+    this._voiceGeneration = 0;
+    this._voiceLoad = null;
+    this._voiceEvents = null;
+    this._directVoice = null;
+    this._filmPaused = false;
+    this._voicePausedByCtx = false;
+    this.onNarrationBlocked = null;
     this.missing = new Set();
     this.available = null; // Set<string> from ./audio/manifest.json
     this.availableStems = new Set();
@@ -280,18 +286,14 @@ export class DocAudio {
     this.manifestMeta = null;
     this._manifestPromise = null;
 
-    // Stem buffers (raw + pre-rendered seamless loop) & native-loop decks
-    this._stemRaw = new Map();
+    // Keep one seamless loop per track. Playback decks share these buffers.
     this._stemLoop = new Map();
     this._stemLoading = new Map();
     this._stemDecks = new Map(); // key -> { bus, src, extras }
-    this._finale = null;         // { bus, src, trim } non-looping Act 7 wonder pass
-    this._finaleEnded = false;
     this.activeStemKey = null;
 
     // SFX buffers & pre-rendered seamless ambience loops
     this._sfxBuffers = new Map();
-    this._ambLoopBuffers = new Map();
     this._sfxLoading = false;
     this._sfxLastMs = new Map();
     this._ambience = null; // { kind: 'star'|'bh', src, hp, lp, dry, sat, wet, gain }
@@ -360,12 +362,9 @@ export class DocAudio {
   _detectVoiceRouting() {
     if (!this.ctx || typeof this.ctx.createMediaElementSource !== 'function') return false;
     if (typeof location === 'undefined') return false;
-    // Defer routed MediaElementAudioSourceNode on iOS/iPadOS until real-device hardware verification
-    // (avoids silent narration if iOS holds AudioContext in 'interrupted'/'suspended').
-    if (typeof navigator !== 'undefined') {
-      const ua = navigator.userAgent || '';
-      if (/iP(hone|ad|od)/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)) return false;
-    }
+    // On Apple touch devices the direct media path preserves pitch at faster
+    // speeds and serves as a fallback if a clip cannot be decoded in Web Audio.
+    if (this._appleTouch) return false;
     try {
       const u = new URL(this._resolveUrl('manifest.json'), location.href);
       return (u.protocol === 'http:' || u.protocol === 'https:') && u.origin === location.origin;
@@ -409,8 +408,14 @@ export class DocAudio {
   /** Release a narration element; routed voices get a ~60 ms fade first so cuts never click. */
   _releaseVoice(el, node) {
     const finish = () => {
-      try { el.pause(); el.removeAttribute('src'); el.load(); } catch {}
-      if (node) { try { node.src.disconnect(); node.trim.disconnect(); } catch {} }
+      try {
+        el.pause();
+        if (!(el instanceof BufferedNarration) && el !== this._directVoice) {
+          el.removeAttribute('src');
+          el.load();
+        }
+      } catch {}
+      if (node) { try { node.src?.disconnect(); node.trim.disconnect(); } catch {} }
     };
     if (node && this.ctx && this.ctx.state === 'running' && !el.paused && !el.ended) {
       rampDiscrete(node.trim.gain, 0.0001, this.ctx.currentTime, 0.012);
@@ -475,7 +480,7 @@ export class DocAudio {
     return {
       ctxState: this.ctx ? this.ctx.state : 'none',
       enabled: this.enabled,
-      voiceRouted: this._voiceRouted,
+      voiceRouted: !!this._voiceNode || this._voiceRouted,
       master: this.master ? this.master.gain.value : null,
       bed: this.bedGain ? this.bedGain.gain.value : null,
       voiceDipDb: this._voiceDip ? this._voiceDip.gain.value : null,
@@ -536,7 +541,7 @@ export class DocAudio {
     this.voiceBus = this.ctx.createGain();
     this.voiceBus.gain.value = this.voiceEnabled ? this.voiceVolume : 0;
     this.voiceBus.connect(this.master);
-    const mixTrimDb = this._voiceRouted
+    const mixTrimDb = (this._voiceRouted || this._appleTouch)
       ? (VOICE_TARGET_LUFS - VOICE_REF_LUFS) + 20 * Math.log10(MASTER_LEVEL) + BASELINE_MAKEUP_DB
       : BASELINE_MAKEUP_DB - LIMITER_MAKEUP_DB;
     this._mixTrim = this.ctx.createGain();
@@ -633,7 +638,7 @@ export class DocAudio {
           }
         } else if (this._voicePausedByCtx && this.enabled && !this._hidden && this.voiceEl && this.voiceEnabled && !this.voiceEl.ended) {
           this._voicePausedByCtx = false;
-          this.voiceEl.play().catch(() => { this._playBlocked = true; });
+          this._playVoice();
         }
       };
       this.ctx.addEventListener('statechange', this._onCtxStateChange);
@@ -646,6 +651,8 @@ export class DocAudio {
         }
       };
       window.addEventListener('pointerdown', this._onGestureResume, { passive: true });
+      window.addEventListener('keydown', this._onGestureResume);
+      window.addEventListener('pageshow', this._onGestureResume);
     }
     return true;
   }
@@ -671,6 +678,7 @@ export class DocAudio {
       this.enabled = false;
       this._voicePausedByHide = false;
       this.stopVoice();
+      this._dropPreload();
       this.pendingCaseCue = keepCase || null;
       if (this.master && this.ctx) {
         rampDiscrete(this.master.gain, 0.0001, this.ctx.currentTime, 0.25);
@@ -699,8 +707,8 @@ export class DocAudio {
     await this._ensureManifest();
     void this._loadAllSfx();
 
-    // Pre-start the appropriate stem immediately; stagger remaining stems one at a time
-    // so 4 large stereo MP3 decodes never pile up on the same frame during Act 1/2 playback.
+    // Start the current track immediately and stagger the other two decodes
+    // to minimise interruptions during the opening scenes.
     const initStem = this._pickStem(this.lastMode || 'film', Math.max(0, this.lastAct));
     void this._activateStem(initStem);
     const otherStems = ACTIVE_STEMS.filter(k => k !== initStem);
@@ -752,9 +760,12 @@ export class DocAudio {
       const restore = () => {
         if (!this.ctx || !this.enabled || this._hidden) return;
         rampDiscrete(this.master.gain, MASTER_LEVEL, this.ctx.currentTime, 0.25);
-        if (this._voicePausedByHide && this.voiceEl && this.voiceEnabled && !this.voiceEl.ended) {
+        // The system can restore the audio clock before the page is visible.
+        // In that order the statechange handler deliberately stays silent.
+        if ((this._voicePausedByHide || this._voicePausedByCtx) && this.voiceEl && this.voiceEnabled && !this.voiceEl.ended) {
           this._voicePausedByHide = false;
-          this.voiceEl.play().catch(() => { this._playBlocked = true; });
+          this._voicePausedByCtx = false;
+          this._playVoice();
         }
         // A cue that became playable while hidden was held back; start it now.
         const deferred = this._deferredStart;
@@ -771,8 +782,6 @@ export class DocAudio {
 
   notifySeek() {
     this._lastSeekMs = performance.now();
-    this._finaleEnded = false;
-    this._stopFinale(0.25);
   }
 
   setMix({ voice, music, sfx, voiceEnabled, musicEnabled, sfxEnabled } = {}) {
@@ -783,8 +792,17 @@ export class DocAudio {
     if (typeof musicEnabled === 'boolean') this.musicEnabled = musicEnabled;
     if (typeof sfxEnabled === 'boolean') this.sfxEnabled = sfxEnabled;
     if (this.voiceEl) {
-      this.voiceEl.volume = this._voiceNode?.el === this.voiceEl ? 1.0 : this.voiceVolume;
+      if (this._voiceNode?.el !== this.voiceEl) {
+        try { this.voiceEl.volume = this.voiceVolume; } catch { /* Hardware volume only. */ }
+      }
       if (!this.voiceEnabled && !this.voiceEl.paused) this.voiceEl.pause();
+    }
+    if (!this.voiceEnabled) {
+      this._dropPreload();
+      this.onNarrationBlocked?.(false);
+    } else if (voiceEnabled) {
+      if (this._playBlocked) this.retryNarration();
+      else if (this.voiceKind === 'case' && this.voiceEl?.paused) this._playVoice();
     }
     if (this.voiceBus && this.ctx) {
       // Smooth slider moves on the routed voice (no zipper noise from abrupt element volume jumps)
@@ -823,7 +841,7 @@ export class DocAudio {
       .then(ab => this.ctx ? this.ctx.decodeAudioData(ab) : null)
       .then(async raw => {
         if (raw && this.ctx) {
-          this._stemRaw.set(key, raw);
+          // Retain only the seamless loop. No cue plays the untrimmed recording.
           const loopBuf = await buildSeamlessLoopAsync(this.ctx, raw, {
             fadeSec: def.fadeSec,
             minStart: def.minStart,
@@ -880,18 +898,6 @@ export class DocAudio {
     this._stemDecks.set(key, { bus, src, extras });
   }
 
-  _stopFinale(tau = 1.2) {
-    if (!this._finale || !this.ctx) return;
-    const fin = this._finale;
-    this._finale = null;
-    try {
-      rampDiscrete(fin.bus.gain, 0.0001, this.ctx.currentTime, tau);
-      setTimeout(() => {
-        try { fin.src.stop(); fin.src.disconnect(); fin.trim?.disconnect(); fin.bus.disconnect(); } catch {}
-      }, Math.ceil(tau * 4200) + 150);
-    } catch {}
-  }
-
   /** Restart a stem deck at a fresh offset (e.g. after a map-mode rest) while silent. */
   _restartDeckRandom(key) {
     const deck = this._stemDecks.get(key);
@@ -908,7 +914,7 @@ export class DocAudio {
     deck.src = src;
   }
 
-  async _activateStem(key, { finale = false, time = 0, randomOffset = false } = {}) {
+  async _activateStem(key, { randomOffset = false } = {}) {
     if (!this.ctx || !STEM_DEFS[key]) return;
     const prevKey = this.activeStemKey;
     this.activeStemKey = key;
@@ -925,40 +931,6 @@ export class DocAudio {
       }
     }
 
-    if (finale && key === 'wonder' && this._stemRaw.has('wonder')) {
-      if (!this._finale) {
-        const raw = this._stemRaw.get('wonder');
-        const fracRem = Math.max(0.15, Math.min(1.0, (FILM_NOMINAL_END - time) / (FILM_NOMINAL_END - ACT7_NOMINAL_START)));
-        const remEst = Math.max(8, Math.min(raw.duration - 2, fracRem * ACT7_REAL_EST_SEC));
-        const offset = Math.max(0, raw.duration - remEst);
-        const bus = this.ctx.createGain();
-        bus.gain.setValueAtTime(0.0001, now);
-        bus.connect(this._musicHp);
-        const src = this.ctx.createBufferSource();
-        src.buffer = raw;
-        src.loop = false;
-        const trim = this.ctx.createGain();
-        trim.gain.value = STEM_DEFS.wonder.gain;
-        src.connect(trim).connect(bus);
-        src.onended = () => {
-          try { src.disconnect(); trim.disconnect(); bus.disconnect(); } catch {}
-          if (this._finale?.src === src) {
-            this._finale = null;
-            this._finaleEnded = true;
-          }
-        };
-        src.start(now, offset);
-        rampDiscrete(bus.gain, 1.0, now, 2.8);
-        this._finale = { bus, src, trim };
-      }
-      // Fade down all looping decks gently while the back-timed finale blooms in
-      for (const [k, deck] of this._stemDecks.entries()) {
-        rampDiscrete(deck.bus.gain, 0.0001, now, 2.1);
-      }
-      return;
-    }
-
-    this._stopFinale(2.0);
     const startOffset = randomOffset ? Math.random() * Math.max(1, loopBuf.duration - 8) : 0;
     this._startStemDeck(key, loopBuf, { startOffset });
 
@@ -1011,12 +983,14 @@ export class DocAudio {
         const ab = await r.arrayBuffer();
         if (!this.ctx) return;
         const buf = await this.ctx.decodeAudioData(ab);
+        if (!this.ctx) return;
         this._sfxBuffers.set(name, buf);
         if (name === 'starRumble' || name === 'blackholeHum') {
           const loopBuf = await buildSeamlessLoopAsync(this.ctx, buf, {
             fadeSec: 1.6, minStart: 0.4, endTrim: 0.4, autoTrim: false
           });
-          if (this.ctx) this._ambLoopBuffers.set(name, loopBuf);
+          // Use the raw ambience only while the seamless loop is being prepared.
+          if (this.ctx) this._sfxBuffers.set(name, loopBuf);
         }
       } catch {}
     }));
@@ -1125,8 +1099,15 @@ export class DocAudio {
     if (this.missing.has(cue.audio)) return;
     const baseName = cue.audio.split('/').pop();
     if (!this.available.has(baseName)) return;
-    if (this.preloaded?.file === baseName) return;
     if (this.voiceEl && this.activeCueId === cue.id) return;
+    const buffered = this._appleTouch && (this.lastMode !== 'film' || this.rate === 1);
+    if (this.preloaded?.file === baseName && !!this.preloaded.load === buffered) return;
+    this._dropPreload();
+    if (buffered) {
+      this.preloaded = { file: baseName, load: loadNarration(this.ctx, this._resolveUrl(cue.audio)) };
+      return;
+    }
+    if (this._appleTouch) return;
     try {
       const el = new Audio();
       el.preload = 'auto';
@@ -1134,6 +1115,27 @@ export class DocAudio {
       el.load();
       this.preloaded = { file: baseName, el };
     } catch {}
+  }
+
+  _dropPreload() {
+    const prev = this.preloaded;
+    this.preloaded = null;
+    if (prev?.load) prev.load.cancel();
+    if (prev?.el) this._releaseVoice(prev.el, null);
+  }
+
+  // Use native pitch preservation at 1.5x and 2x. Switch transports in the
+  // speed button's activation, preserving the spoken position across the change.
+  setFilmRate(rate) {
+    const previous = this.rate;
+    this.rate = Math.max(0.5, Math.min(3, rate || 1));
+    if (!this._appleTouch || (previous === 1) === (this.rate === 1)) return;
+    this._dropPreload();
+    if (this.voiceKind !== 'film' || !this._activeCueObj || this.voiceEl?.ended) return;
+    // A native element reports zero until loadedmetadata applies the pending seek.
+    const offset = this.voiceEl?.readyState >= 1 ? this.voiceEl.currentTime : (this._voiceOffset ?? 0);
+    if (this.voiceEnabled) this.playCueVoice(this._activeCueObj, offset, 'film');
+    else this.stopVoice();
   }
 
   getFilmTimeScale(cue, time, dtSec = 0.016) {
@@ -1153,6 +1155,7 @@ export class DocAudio {
     }
 
     if (!this.voiceEl) {
+      if (this._voiceLoad && performance.now() - this._loadStartMs < 2500) return 0;
       if (remSlot <= 0.18 && (performance.now() - this._loadStartMs) < 1800) return 0.0;
       return 1.0;
     }
@@ -1232,7 +1235,7 @@ export class DocAudio {
     const isBh = st === 'black-hole';
     const wantKind = isBh ? 'bh' : 'star';
     const sfxKey = isBh ? 'blackholeHum' : 'starRumble';
-    const buf = this._ambLoopBuffers.get(sfxKey) || this._sfxBuffers.get(sfxKey);
+    const buf = this._sfxBuffers.get(sfxKey);
     if (!buf) return false;
     if (this._ambRetireTimer) { clearTimeout(this._ambRetireTimer); this._ambRetireTimer = null; }
 
@@ -1352,11 +1355,12 @@ export class DocAudio {
   } = {}) {
     const prevMode = this.lastMode;
     this.lastMode = mode;
+    this._filmPaused = paused && mode === 'film';
     if (!this.enabled || !this.ctx || this._hidden) {
       this.lastAct = actIndex;
       return;
     }
-    this.rate = Math.max(0.5, Math.min(3.0, rate || 1));
+    if (rate !== this.rate) this.setFilmRate(rate);
     const now = this.ctx.currentTime;
     const nowMs = performance.now();
     const chord = this._actChords[Math.max(0, Math.min(this._actChords.length - 1, actIndex))];
@@ -1382,13 +1386,9 @@ export class DocAudio {
       else if (lookT >= 28) musicAct = 1;
     }
     const desiredStem = this._pickStem(mode, musicAct);
-    const wantFinale = false; // Keep Act 6 -> Act 7 -> Map on one continuous stellarAwe arc
-    if (!wantFinale) this._finaleEnded = false;
-    const enteringMap = mode === 'map' && prevMode !== 'map';
-    if (desiredStem !== this.activeStemKey || (wantFinale && !this._finale && !this._finaleEnded && time < FILM_NOMINAL_END - 1.5)) {
-      void this._activateStem(desiredStem, { finale: wantFinale && !this._finaleEnded, time, randomOffset: enteringMap });
-    } else if (!wantFinale && this._finale) {
-      void this._activateStem(desiredStem, { finale: false, randomOffset: enteringMap });
+    // Acts 6 and 7 share a continuous track with the map.
+    if (desiredStem !== this.activeStemKey) {
+      void this._activateStem(desiredStem, { randomOffset: mode === 'map' && prevMode !== 'map' });
     }
 
     // Mode-aware cue synchronization
@@ -1400,12 +1400,12 @@ export class DocAudio {
       if (paused || !this.voiceEnabled) {
         if (this.voiceEl && !this.voiceEl.paused) this.voiceEl.pause();
       } else if (cue && cue.audio) {
-        if (nextCue) this.preloadCue(nextCue);
         if (cue.id !== this.activeCueId || this.voiceKind !== 'film') {
           const slot = Math.max(0.5, (cue.end ?? 0) - (cue.start ?? 0));
           const rawOff = Math.max(0, time - (cue.start ?? 0));
           const dur = this.getCueDuration(cue);
-          const offsetSec = (rawOff > 0.65 && dur > 0) ? (rawOff / slot) * dur : rawOff;
+          // A frame crossing the cue boundary must not trim the first syllable.
+          const offsetSec = rawOff <= 0.25 ? 0 : (rawOff > 0.65 && dur > 0) ? (rawOff / slot) * dur : rawOff;
           const tailLimit = dur > 0 ? dur - 0.35 : slot - 0.35;
           if (offsetSec < tailLimit) {
             this.playCueVoice(cue, offsetSec, 'film');
@@ -1414,13 +1414,16 @@ export class DocAudio {
           if (Math.abs(this.voiceEl.playbackRate - this.rate) > 0.01) {
             try { this.voiceEl.playbackRate = this.rate; } catch {}
           }
-          if (this.voiceEl.paused && !this.voiceEl.ended && this.voiceEl.readyState >= 2
+          if (this.voiceEl.paused && !this.voiceEl.ended && (this.voiceEl.readyState >= 2 || this._appleTouch)
               && this._startedOnce && !this._playBlocked && !this.missing.has(cue.audio)) {
-            this.voiceEl.play().catch(() => { this._playBlocked = true; });
+            this._playVoice();
           }
         }
+        // Consume this cue's look-ahead before replacing it with the next one.
+        if (nextCue) this.preloadCue(nextCue);
       } else {
         if (nextCue) this.preloadCue(nextCue);
+        if (this.voiceKind === 'film' && (this._playBlocked || this._voiceLoad)) this.stopVoice();
         if (this.voiceKind === 'film' && (!this.voiceEl || this.voiceEl.ended)) {
           this.activeCueId = null;
         }
@@ -1434,7 +1437,7 @@ export class DocAudio {
     // on the settled bed instead of riding a half-finished duck.
     const speaking = this.isVoiceSpeaking();
     if (speaking) this._lastSpokeMs = nowMs;
-    const voiceImminent = !!this.voiceEl && this.voiceEnabled && !this._startedOnce
+    const voiceImminent = !!(this.voiceEl || this._voiceLoad) && this.voiceEnabled && !this._startedOnce
       && !this._playBlocked && (nowMs - this._loadStartMs) < 1500;
     const duckActive = speaking || voiceImminent || (nowMs - this._lastSpokeMs) < 1400;
 
@@ -1526,8 +1529,40 @@ export class DocAudio {
     }
   }
 
+  _playVoice() {
+    const el = this.voiceEl;
+    if (!el || el.ended || !this.enabled || !this.voiceEnabled || this._hidden) return;
+    if (this.voiceKind === 'film' && this._filmPaused) return;
+    if (this._voiceNode && this.ctx.state !== 'running') {
+      this._voicePausedByCtx = true;
+      return;
+    }
+    const generation = this._voiceGeneration;
+    const failed = error => {
+      if (this.voiceEl !== el || generation !== this._voiceGeneration || error?.name === 'AbortError') return;
+      this._playBlocked = true;
+      if (this.enabled && this.voiceEnabled && !this._hidden) this.onNarrationBlocked?.(true);
+    };
+    try {
+      const result = el.play();
+      if (result?.catch) result.catch(failed);
+    } catch (error) { failed(error); }
+  }
+
+  retryNarration() {
+    if (!this.enabled || !this.voiceEnabled || !this._activeCueObj || this._hidden) return;
+    if (this.ctx.state === 'suspended' || this.ctx.state === 'interrupted') this.ctx.resume().catch(() => {});
+    this._playBlocked = false;
+    this.onNarrationBlocked?.(false);
+    if (this.voiceEl && !this.voiceEl.error) {
+      this._playVoice();
+    } else {
+      this.playCueVoice(this._activeCueObj, this._voiceOffset, this.voiceKind);
+    }
+  }
+
   playCueVoice(cue, offsetSec = 0, kind = 'film') {
-    if (!cue || !cue.audio) return;
+    if (!cue?.audio) return;
     if (!this.enabled) {
       if (kind === 'case') this.pendingCaseCue = cue;
       return;
@@ -1535,83 +1570,123 @@ export class DocAudio {
     if (!this.voiceEnabled || this.missing.has(cue.audio)) return;
 
     this.stopVoice();
+    const generation = this._voiceGeneration;
     this.activeCueId = cue.id;
     this.voiceKind = kind;
     this._activeCueObj = cue;
     this._loadStartMs = performance.now();
-    this._startedOnce = false;
-    this._playBlocked = false;
+    this._voiceOffset = offsetSec;
     this._lastAudioTime = 0;
-    this._stallSec = 0;
 
-    const rel = cue.audio;
-    const baseName = rel.split('/').pop();
+    const file = cue.audio.split('/').pop();
     if (!this.available) {
-      this._ensureManifest().then(set => {
-        if (this.activeCueId === cue.id && this.voiceKind === kind && this.enabled && this.voiceEnabled && set.has(baseName)) {
-          this.playCueVoice(cue, offsetSec, kind);
-        }
+      this._ensureManifest().then(() => {
+        if (generation === this._voiceGeneration) this.playCueVoice(cue, offsetSec, kind);
       });
       return;
     }
-    if (!this.available.has(baseName)) return;
-
-    let el = null;
-    if (this.preloaded && this.preloaded.file === baseName) {
-      el = this.preloaded.el;
-      this.preloaded = null;
-    } else {
-      el = new Audio();
-      el.preload = 'auto';
-      el.src = this._resolveUrl(rel);
+    if (!this.available.has(file)) {
+      // Only a populated catalogue can confirm an omission. A network or
+      // permission error must never blacklist a clip for the whole visit.
+      if (this.available.size) this.missing.add(cue.audio);
+      return;
     }
-    // Routed voices take the user volume on voiceBus (element stays at unity); direct ones keep it on the element.
-    // Keep _mixTrim synchronized with the actual routing outcome so a direct fallback is never buried under +4.8 dB music.
-    const routed = this._attachVoice(el, rel);
-    el.volume = routed ? 1.0 : this.voiceVolume;
+
+    const prepared = this.preloaded?.file === file ? this.preloaded : null;
+    if (prepared) this.preloaded = null;
+    if (this._appleTouch && (kind === 'case' || this.rate === 1)) {
+      const load = prepared?.load || loadNarration(this.ctx, this._resolveUrl(cue.audio));
+      this._voiceLoad = load;
+      load.result.then(async buffer => {
+        if (generation !== this._voiceGeneration) return;
+        // A speculative request may have failed well before the cue was due.
+        // Give the active cue its own attempt before switching to native media.
+        if (!buffer && prepared?.load) {
+          this._voiceLoad = loadNarration(this.ctx, this._resolveUrl(cue.audio));
+          buffer = await this._voiceLoad.result;
+        }
+        if (generation !== this._voiceGeneration) return;
+        this._voiceLoad = null;
+        if (!buffer) {
+          this._startMediaVoice(cue, offsetSec);
+          return;
+        }
+        const trim = this.ctx.createGain();
+        trim.gain.value = this._voiceClipTrim(cue.audio);
+        trim.connect(this.voiceBus);
+        const el = new BufferedNarration(this.ctx, buffer, trim, offsetSec);
+        this._voiceNode = { el, trim };
+        this.voiceEl = el;
+        this._syncMixTrim(true);
+        this._startVoice();
+      });
+      return;
+    }
+
+    prepared?.load?.cancel();
+    this._startMediaVoice(cue, offsetSec, prepared?.el);
+  }
+
+  _startVoice() {
+    this._startedOnce = true;
+    this._lastAudioTime = this.voiceEl.currentTime || 0;
+    if (this._hidden) {
+      this._deferredStart = () => this._playVoice();
+      return;
+    }
+    this._playVoice();
+  }
+
+  _startMediaVoice(cue, offsetSec, prepared = null) {
+    // Reuse a single direct element on Apple devices. A new play permission
+    // must not be required for every change of chapter or narration clip.
+    const el = this._appleTouch ? (this._directVoice ??= new Audio()) : (prepared || new Audio());
+    const generation = this._voiceGeneration;
+    const current = () => this.voiceEl === el && generation === this._voiceGeneration;
+    this.voiceEl = el;
+    const events = this._voiceEvents = new AbortController();
+    const once = { once: true, signal: events.signal };
+    const routed = this._attachVoice(el, cue.audio);
+    try { el.volume = routed ? 1 : this.voiceVolume; } catch { /* Hardware volume only. */ }
     this._syncMixTrim(routed);
+    el.addEventListener('error', () => {
+      if (!current()) return;
+      this._playBlocked = true;
+      if (this.enabled && this.voiceEnabled && !this._hidden) this.onNarrationBlocked?.(true);
+    }, once);
+    if (!prepared) {
+      el.preload = 'auto';
+      el.src = this._resolveUrl(cue.audio);
+    }
     try {
-      el.playbackRate = kind === 'film' ? this.rate : 1.0;
+      el.playbackRate = this.voiceKind === 'film' ? this.rate : 1;
       if ('preservesPitch' in el) el.preservesPitch = true;
     } catch {}
-
-    el.addEventListener('error', () => {
-      this.missing.add(rel);
-      if (this._voiceNode?.el === el) {
-        try { this._voiceNode.src.disconnect(); this._voiceNode.trim.disconnect(); } catch {}
-        this._voiceNode = null;
-      }
-      if (this.voiceEl === el) {
-        this.voiceEl = null;
-        this.activeCueId = null;
-      }
-    }, { once: true });
-
-    const startPlayback = () => {
-      if (this.voiceEl !== el || !this.enabled || !this.voiceEnabled || this._startedOnce) return;
-      if (this._hidden) { this._deferredStart = startPlayback; return; }
-      this._startedOnce = true;
+    const seek = () => {
+      if (!current()) return;
       try {
-        if (offsetSec > 0.25 && Number.isFinite(el.duration) && offsetSec < el.duration - 0.12) {
-          el.currentTime = offsetSec;
-        }
+        if (offsetSec > 0.25 && Number.isFinite(el.duration) && offsetSec < el.duration - 0.12) el.currentTime = offsetSec;
       } catch {}
-      this._lastAudioTime = el.currentTime || 0;
-      const p = el.play();
-      if (p && typeof p.catch === 'function') {
-        p.catch(() => { this._playBlocked = true; });
-      }
     };
+    if (el.readyState >= 1) seek();
+    else el.addEventListener('loadedmetadata', seek, once);
 
-    this.voiceEl = el;
-    if (el.readyState >= 2) {
-      startPlayback();
-    } else {
-      el.addEventListener('canplay', startPlayback, { once: true });
-    }
+    // Calling play on the gesture also starts the network request on browsers
+    // which do not honour preload until playback has actually been requested.
+    if (this._appleTouch || el.readyState >= 2) this._startVoice();
+    else el.addEventListener('canplay', () => { if (current()) this._startVoice(); }, once);
   }
 
   stopVoice() {
+    this._voiceGeneration++;
+    this._voiceLoad?.cancel();
+    this._voiceLoad = null;
+    this._voiceEvents?.abort();
+    this._voiceEvents = null;
+    this._vc = null;
+    this._voicePausedByCtx = false;
+    if (this._playBlocked) this.onNarrationBlocked?.(false);
+    this._playBlocked = false;
     this._voicePausedByHide = false;
     this._deferredStart = null;
     if (this.voiceEl) {
@@ -1640,18 +1715,18 @@ export class DocAudio {
     }
     if (this._onGestureResume && typeof window !== 'undefined') {
       window.removeEventListener('pointerdown', this._onGestureResume);
+      window.removeEventListener('keydown', this._onGestureResume);
+      window.removeEventListener('pageshow', this._onGestureResume);
       this._onGestureResume = null;
     }
+    if (this._idleSuspendTimer) { clearTimeout(this._idleSuspendTimer); this._idleSuspendTimer = null; }
     if (this._suspendTimer) { clearTimeout(this._suspendTimer); this._suspendTimer = null; }
     if (this._ambRetireTimer) { clearTimeout(this._ambRetireTimer); this._ambRetireTimer = null; }
     this.stopVoice();
-    if (this.preloaded?.el) {
-      try { this.preloaded.el.removeAttribute('src'); this.preloaded.el.load(); } catch {}
-      this.preloaded = null;
-    }
-    if (this._finale) {
-      try { this._finale.src.stop(); this._finale.src.disconnect(); this._finale.trim?.disconnect(); this._finale.bus.disconnect(); } catch {}
-      this._finale = null;
+    this._dropPreload();
+    if (this._directVoice) {
+      try { this._directVoice.removeAttribute('src'); this._directVoice.load(); } catch {}
+      this._directVoice = null;
     }
     for (const deck of this._stemDecks.values()) {
       if (deck.retireTimer) { clearTimeout(deck.retireTimer); deck.retireTimer = null; }
@@ -1669,10 +1744,8 @@ export class DocAudio {
       this._ambience = null;
     }
     this._stemDecks.clear();
-    this._stemRaw.clear();
     this._stemLoop.clear();
     this._sfxBuffers.clear();
-    this._ambLoopBuffers.clear();
     for (const o of this._oscs) {
       try { o.o1.stop(); o.o2.stop(); o.o1.disconnect(); o.o2.disconnect(); o.g.disconnect(); } catch {}
     }

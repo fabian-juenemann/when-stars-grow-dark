@@ -156,8 +156,22 @@ export async function createEngine(canvas, {
     aperture: 0, shutter: 0, maxBlur: 14, taps: lean ? 6 : 8, vignette: 0.085,
     reducedMotion: reduced
   });
-  const glare = stage.own(new LensGlare({ maxLights: 1, lean }).attach(lens));
-  stage.own(lens);
+  lens.setSubrect(true);
+  // Keep the unmodified camera shader for frames with no glare sources. Both
+  // materials use the same live exposure, grading, bloom and viewport uniforms.
+  const withGlare = lens.final;
+  const { vertexShader, fragmentShader, uniforms, defines } = withGlare;
+  const withoutGlare = new T.ShaderMaterial({
+    name: 'Camera without glare', vertexShader, fragmentShader, uniforms, defines,
+    depthTest: false, depthWrite: false
+  });
+  const glare = new LensGlare({ maxLights: 1, lean }).attach(lens);
+  stage.own({ dispose() {
+    lens.final = withGlare;
+    glare.dispose();
+    withoutGlare.dispose();
+    lens.dispose();
+  } });
 
   const manager = stage.own(new DeviceBudget(caps, {
     width: dimensions.x, height: dimensions.y, targetFps: 30, passBytes: lens.bytes, pressure: true
@@ -172,8 +186,6 @@ export async function createEngine(canvas, {
     { lean, profileMaxPixels: balancedCap, desktopCeiling: balancedCap, leanCeiling: 1_382_400 }
   );
   stage.maxPixels = pxBudget.maxPixels;
-  // Native OS HiDPI & universal 4K/ultrawide/portrait scaling via adaptive subrect
-  lens.setSubrect(true);
   // The canvas rounds each side to an even size, so it can exceed maxPixels by up to one row and one
   // column (1752x1096 = 1,920,192 px against 1.92M). With the subrect capped at exactly maxPixels the
   // ceiling then shrank to 1750x1094 and every frame paid a full-screen EASU resample for 2 px, which
@@ -192,6 +204,9 @@ export async function createEngine(canvas, {
   const images = new ImageBank({ bytes: (tiny ? 160 : small ? 300 : 540) * MiB, ...imagePolicy(manager, caps), maxWidth: tiny ? 1024 : small ? 2048 : 4096 });
   stage.own(images);
 
+  // Both Earth scenes read only .r from these linear maps. Keep every texel and
+  // mip level at its original precision, without allocating three unused channels.
+  const singleChannelMaps = new Set(['space/earth-clouds.webp', 'space/earth-water.webp', 'space/moon-height.webp']);
   async function loadTex(relPath, srgb = true, width = 4096, opts = {}) {
     const url = (relPath.startsWith('/') || relPath.startsWith('./') || relPath.startsWith('http'))
       ? relPath : SITE.mediaRoot + relPath;
@@ -218,15 +233,21 @@ export async function createEngine(canvas, {
       }
     }
     const map = await lease.ready;
+    // The three uncompressed, linear masks use the red channel exclusively.
+    if (!srgb && !map.isCompressedTexture && map.type === T.UnsignedByteType &&
+        map.format === T.RGBAFormat && singleChannelMaps.has(relPath)) map.format = T.RedFormat;
     if (opts.anisotropy) map.anisotropy = Math.min(opts.anisotropy, maxAniso);
     return map;
   }
 
   hud.setProgress(24, 'Loading Milky Way skybox...');
+  // Warm both display variants here, including on synchronous WebGL drivers.
+  const screenQuad = new T.PlaneGeometry(2, 2).deleteAttribute('normal');
   const skyMap = (await Promise.all([
     loadTex('space/galaxy-2k.webp', true, 2048, { anisotropy: maxAniso }),
-    lens.warmup(stage)
-  ]))[0];
+    lens.warmup(stage),
+    compileForTarget(renderer, new T.Mesh(screenQuad, withoutGlare), camera, undefined, null)
+  ]).finally(() => screenQuad.dispose()))[0];
   // Fix Three.js SphereGeometry BackSide longitude mirroring so l=+90 (Cygnus) sits on +Z (left of GC -X)
   skyMap.wrapS = T.RepeatWrapping;
   skyMap.repeat.set(-1, 1);
@@ -307,7 +328,7 @@ export async function createEngine(canvas, {
   stage.own(sky);
 
   hud.setProgress(52, 'Building cosmic web & 46,337-star map...');
-  const cosmic = createCosmicScene({ lean, cases });
+  const cosmic = createCosmicScene({ lean, cases, deferCatalog: !!manifest?.hasReleaseCatalog });
   cosmicRef = cosmic.scene;
   stage.own(cosmic);
 
@@ -1647,7 +1668,7 @@ export async function createEngine(canvas, {
         void ensureFullLightcurves?.();
         void ensureZtfLightcurves?.();
       }
-      hud.showFreeTutorial?.({ force: showTutorial });
+      hud.showExploreIntro?.({ force: showTutorial });
     }
     stage.continuous = true;
     stage.request(2);
@@ -2358,6 +2379,28 @@ export async function createEngine(canvas, {
   let activeAct6Id = null;
   let activeAct6Morph = null;
   let activeAct6MorphInit = false;
+
+  // Keep the staggered warm-up independent of drawing. Touch devices can wait
+  // at the opening screen without a running frame loop or a desktop preload.
+  function streamScenes(elapsed) {
+    if (elapsed > 0.30 && !solarPromise) void ensureSolar();
+    if (!earthGaiaPromise && (solarWarmed || elapsed > 6.5 || (mode === 'film' && time > 22))) void ensureEarthGaia();
+    if (!hypPromise && earthGaiaWarmed && ((isPaused && elapsed > 12) || mode !== 'film' || time > 108)) void ensureHypotheses();
+  }
+  const atStartGate = () => mode === 'film' && isPaused && time === 0 && document.body.classList.contains('has-gate');
+  let gateTimer = 0;
+  let gateEpoch = 0;
+  function warmAtRest() {
+    gateTimer = 0;
+    if (stage.disposed || document.hidden || !atStartGate()) return;
+    streamScenes((performance.now() - gateEpoch) / 1000);
+    if ((!solarPromise && solarFails < MAX_SCENE_FAILS) ||
+        (!earthGaiaPromise && earthGaiaFails < MAX_SCENE_FAILS) ||
+        (!hypPromise && hypFails < MAX_SCENE_FAILS && earthGaiaFails < MAX_SCENE_FAILS)) {
+      gateTimer = setTimeout(warmAtRest, 250);
+    }
+  }
+
   function run(dt) {
     const sec = Math.min(0.05, Math.max(0.001, dt));
     simTime += sec;
@@ -2392,9 +2435,7 @@ export async function createEngine(canvas, {
     // Strictly sequential background streaming: Solar (load+warm) -> Earth/Gaia (load+warm) ->
     // Hypotheses (ONLY after Act 2 finishes, or while idle on Start Gate > 12 s) so heavy builds
     // never pile up or steal frames during the Solar System / Earth flythrough.
-    if (simTime > 0.30 && !solarPromise) void ensureSolar();
-    if (!earthGaiaPromise && (solarWarmed || simTime > 6.5 || (mode === 'film' && time > 22))) void ensureEarthGaia();
-    if (!hypPromise && earthGaiaWarmed && ((isPaused && simTime > 12) || mode !== 'film' || time > 108)) void ensureHypotheses();
+    streamScenes(simTime);
     if (hypRestWaiting && hypRestWarm && !hypRestBlockedByFilm() && activeSceneKey !== 'hypotheses') {
       hypRestWaiting = false;
       hypRestWarm();
@@ -3581,7 +3622,14 @@ export async function createEngine(canvas, {
 
     // Stash per-frame lights for before-render pass
     frameLights = lights;
-    stage.continuous = true;
+    // At time zero the opening view is static. Stage still redraws on resize,
+    // context restoration and explicit requests. Paused scenes later in the film
+    // retain their motion, including clouds, star fields and instrument sweeps.
+    stage.continuous = !atStartGate();
+    if (!stage.continuous && !gateTimer) {
+      gateEpoch = performance.now() - simTime * 1000;
+      warmAtRest();
+    }
   }
 
   let frameLights = null;
@@ -3667,7 +3715,7 @@ export async function createEngine(canvas, {
   stage.use((_, dt) => {
     const nowMs = performance.now();
     const frameMs = lastUseAt > 0 ? nowMs - lastUseAt : 0;
-    lastUseAt = nowMs;
+    lastUseAt = stage.continuous ? nowMs : 0;
     // Paused-tab or background-warming frames are not representative of playback load.
     const steer = !bootWarming && !document.hidden;
     const gpuMs = steer ? (stage.stats?.lastGpu || 0) : 0;
@@ -3686,6 +3734,7 @@ export async function createEngine(canvas, {
     else if (activeSceneKey === 'solar' && solar) solar.before?.(mode === 'free' ? 0.45 : lastSolarU, simTime, { camera, dimensions });
     else if (activeSceneKey === 'earthGaia' && earthGaia) earthGaia.before?.(mode === 'free' ? 0.68 : clamp((time - 44) / 26, 0, 1), simTime, { camera, dimensions });
     glare.update(camera, frameLights || emptyLights, dt);
+    lens.final = glare.count ? withGlare : withoutGlare;
   });
 
   // Boot initial frame (preload Planck 2018 CMB & 8K Milky Way cubemap so zero mid-flight upload spike hits!)
@@ -4070,8 +4119,8 @@ export async function createEngine(canvas, {
     },
     get allStars() { return allStars; },
     get prewarmState() { return { lean, small, solarWarmed, earthGaiaWarmed, loaded: !!hypotheses, ...prewarmer.state }; },
-    togglePlay() { isPaused = !isPaused; if (!isPaused && time >= duration) time = 0; return !isPaused; },
-    setPaused(v) { isPaused = !!v; },
+    togglePlay() { isPaused = !isPaused; if (!isPaused && time >= duration) time = 0; stage.request(); return !isPaused; },
+    setPaused(v) { isPaused = !!v; stage.request(); },
     setRate(r) { rate = r; },
     scrubPhase(u, { showGuide = true } = {}) {
       casePhase = clamp(u, 0, 1);
@@ -4192,6 +4241,7 @@ export async function createEngine(canvas, {
       for (let i = 0; i < n; i++) await nextFrame();
     },
     dispose() {
+      clearTimeout(gateTimer);
       audio.dispose();
       stage.dispose();
     }
