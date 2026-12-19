@@ -1346,7 +1346,7 @@ function makeMoonSystem({ lean, moonMaps, saturnRoot, jupiterRoot, marsRoot, ura
 
 // Strictly lazy-loaded NASA Public Domain 3D spacecraft & asteroid geek landmarks (Solar Free Flight only).
 // Zero download, zero VRAM, and zero draw calls during the documentary or Star Map.
-function makeGeekMissions({ assetRoot, scene }) {
+function makeGeekMissions({ assetRoot, scene, prepareModel = null }) {
   const root = new T.Group();
   root.name = 'NASA spacecraft geek landmarks (lazy)';
   root.visible = false;
@@ -1447,7 +1447,14 @@ function makeGeekMissions({ assetRoot, scene }) {
           });
           e.anchor.add(m);
           e.model = m;
-          e.loaded = true;
+          // A model stays hidden until the host has uploaded its textures and buffers and linked its
+          // programs (prepareModel): its first visible frame otherwise did all of that at once (TESS near
+          // Earth 70-83 ms, Juno at Jupiter 35-47 ms). After 20 s it shows anyway, so a stalled prepare
+          // never hides a spacecraft for good.
+          const ready = () => { if (!disposed) e.loaded = true; };
+          if (prepareModel) {
+            Promise.race([Promise.resolve().then(() => prepareModel(m)), new Promise(r => setTimeout(r, 20000))]).then(ready, ready);
+          } else ready();
         }, undefined, (err) => { console.warn('Spacecraft load failed:', e.file, err?.message || err); });
       }
     } catch (err) {
@@ -1742,7 +1749,7 @@ function activeWaypointIndex(u) {
   return best;
 }
 
-export async function createSolarScene({ lean = false, lens = null, load, maxAniso = 4, scene: providedScene = null } = {}) {
+export async function createSolarScene({ lean = false, lens = null, load, maxAniso = 4, scene: providedScene = null, prepareModel = null } = {}) {
   const scene = providedScene || new T.Scene();
   if (!scene.name) scene.name = 'Solar System';
   scene.background = new T.Color(0.00061, 0.00092, 0.0025);
@@ -2089,7 +2096,7 @@ export async function createSolarScene({ lean = false, lens = null, load, maxAni
       }
     })();
   }
-  const missions = makeGeekMissions({ assetRoot: SITE.assetRoot, scene });
+  const missions = makeGeekMissions({ assetRoot: SITE.assetRoot, scene, prepareModel });
   const streaks = makeSpeedStreaks(lean);
   const kuiper = makeKuiperBelt(lean);
 

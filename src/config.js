@@ -7,13 +7,13 @@ export const SITE = {
   author: 'Created & architected by Fabian Juenemann',
   authorYear: '2026',
   version: 'v1.0.0-stage1-pk1896c',
-  doi: '10.5281/zenodo.25324447',
-  doiUrl: 'https://doi.org/10.5281/zenodo.25324447',
+  doi: '10.5281/zenodo.25384688',
+  doiUrl: 'https://doi.org/10.5281/zenodo.25384688',
   conceptDoi: '10.5281/zenodo.25324446',
   conceptDoiUrl: 'https://doi.org/10.5281/zenodo.25324446',
   sha256sums: '8020266ed44f7e7d4351b364447f22358b0ad9dc868e9dd9dbd4143d7a323561',
   pipelineRepo: 'https://github.com/fabian-juenemann/gaia-dr4-dip-candidates',
-  doiPlaceholder: 'Zenodo DOI 10.5281/zenodo.25324447 (v1.0.0-stage1-pk1896c)',
+  doiPlaceholder: 'Zenodo DOI 10.5281/zenodo.25384688 (v1.0.0-stage1-pk1896c)',
   licence: 'CC BY-NC 4.0',
   gaiaLicence: 'CC BY-NC 3.0 IGO',
   gaiaCredit: 'ESA/Gaia/DPAC',
@@ -23,6 +23,13 @@ export const SITE = {
   assetRoot: './assets/',
   dataRoot: './data/',
   audioRoot: './audio/'
+};
+
+// Release feature switches. Deep Dive (verbatim technical narration cut) is withdrawn for now:
+// its mode button, guide-toast button and ?cut=deep deep link stay off until set back to true.
+// Setting it back also needs the two-cut sentence in data/methods.json and README.md restored.
+export const FEATURES = {
+  deepDive: false
 };
 
 // Verified constants from Zenodo release v1.0.0 (stage 1, build v1.0.0-stage1-pk1896c)
@@ -127,6 +134,10 @@ export const PALETTE = {
   bg: '#04060a',
   ivory: '#f2f0ea',
   gold: '#e8c47a',
+  // Kapton MLI foil gold: reserved for dip candidates and Gaia's own hardware / beams
+  kaptonCore: '#f5c451',
+  kaptonMid: '#e5a72c',
+  kaptonGlint: '#fbe399',
   amber: '#d98a4e',
   ice: '#8ec8f6',
   rose: '#d97b73',

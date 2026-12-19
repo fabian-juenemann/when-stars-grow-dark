@@ -1810,6 +1810,163 @@ export function createCosmicScene({ lean = false, cases = [] } = {}) {
   cmbHaloMesh.renderOrder = -24;
   obsGroup.add(cmbHaloMesh);
 
+  // Colossal hypothetical unobservable cosmic web outside R_CMB = 560 (Story Act 1 brief ~5 s reveal only).
+  // Single additive Points draw call (120k desktop / 36k lean): dense cellular IllustrisTNG-style filaments
+  // and bright supercluster knots surrounding the entire CMB bubble in cool silver-ivory, contrasting with the
+  // warm amber/indigo Planck horizon; visible = false whenever beyondGain <= 0.
+  const bRnd = random(20261218);
+  const B_R_MIN = R_CMB + 14;
+  const B_R_MAX = 4400;
+  const bCount = lean ? 48000 : 180000;
+  const bNodeCount = lean ? 340 : 760;
+  const bNodes = [];
+  for (let i = 0; i < bNodeCount; i++) {
+    const u = bRnd() * 2 - 1, phi = bRnd() * Math.PI * 2;
+    // Slight inward concentration so the web looks tremendously dense right around the observable bubble
+    // while still stretching cleanly all the way out to B_R_MAX.
+    const rr = B_R_MIN + Math.pow(bRnd(), 0.92) * (B_R_MAX - B_R_MIN - 60);
+    const s = Math.sqrt(Math.max(0, 1 - u * u));
+    bNodes.push([rr * s * Math.cos(phi), rr * u, rr * s * Math.sin(phi)]);
+  }
+  const bEdges = [];
+  const bEdgeSeen = new Set();
+  for (let i = 0; i < bNodeCount; i++) {
+    const a = bNodes[i];
+    const dists = [];
+    for (let j = 0; j < bNodeCount; j++) {
+      if (i === j) continue;
+      const b = bNodes[j];
+      const dx = a[0] - b[0], dy = a[1] - b[1], dz = a[2] - b[2];
+      dists.push([j, dx * dx + dy * dy + dz * dz]);
+    }
+    dists.sort((p, q) => p[1] - q[1]);
+    for (let k = 0; k < 5; k++) {
+      const j = dists[k][0];
+      const key = i < j ? `${i}_${j}` : `${j}_${i}`;
+      if (!bEdgeSeen.has(key)) { bEdgeSeen.add(key); bEdges.push([bNodes[i], bNodes[j], 0.45 + 0.55 * bRnd()]); }
+    }
+  }
+  const bPos = new Float32Array(bCount * 3);
+  const bCol = new Float32Array(bCount * 3);
+  const bSz = new Float32Array(bCount);
+  const bRNorm = new Float32Array(bCount);
+  for (let i = 0; i < bCount; i++) {
+    let x, y, z;
+    const isMist = i < bCount * 0.10;
+    let nodeBoost = 1.0;
+    if (i < bCount * 0.80) {
+      const e = bEdges[Math.floor(bRnd() * bEdges.length)];
+      const t = bRnd();
+      // Gently curved bow so filaments look organic rather than rigid ruler lines
+      const bow = Math.sin(t * Math.PI);
+      const pinch = 0.34 + 0.86 * bow;
+      const spread = (isMist ? 58 : 10 + Math.pow(bRnd(), 1.25) * 42) * pinch;
+      x = lerp(e[0][0], e[1][0], t) + (bRnd() + bRnd() - 1) * spread;
+      y = lerp(e[0][1], e[1][1], t) + (bRnd() + bRnd() - 1) * spread;
+      z = lerp(e[0][2], e[1][2], t) + (bRnd() + bRnd() - 1) * spread;
+      nodeBoost = e[2] * (1.25 - 0.35 * bow);
+    } else if (i < bCount * 0.94) {
+      const n = bNodes[Math.floor(bRnd() * bNodes.length)];
+      const spread = isMist ? 66 : 7 + Math.pow(bRnd(), 1.9) * 46;
+      x = n[0] + (bRnd() + bRnd() - 1) * spread;
+      y = n[1] + (bRnd() + bRnd() - 1) * spread;
+      z = n[2] + (bRnd() + bRnd() - 1) * spread;
+      nodeBoost = 1.38;
+    } else {
+      const u = bRnd() * 2 - 1, phi = bRnd() * Math.PI * 2;
+      const rr = B_R_MIN + Math.pow(bRnd(), 0.72) * (B_R_MAX - B_R_MIN);
+      const s = Math.sqrt(Math.max(0, 1 - u * u));
+      x = rr * s * Math.cos(phi); y = rr * u; z = rr * s * Math.sin(phi);
+      nodeBoost = 0.65;
+    }
+    let r = Math.hypot(x, y, z);
+    if (r < B_R_MIN || r > B_R_MAX) {
+      const targetR = B_R_MIN + Math.pow(bRnd(), 0.85) * (B_R_MAX - B_R_MIN);
+      const sc = targetR / Math.max(1e-3, r);
+      x *= sc; y *= sc; z *= sc;
+      r = targetR;
+    }
+    const rn = clamp((r - B_R_MIN) / (B_R_MAX - B_R_MIN), 0, 1);
+    bPos[i * 3] = x; bPos[i * 3 + 1] = y; bPos[i * 3 + 2] = z;
+    bRNorm[i] = rn;
+    const edgeIn = smooth(0.0, 0.03, rn);
+    const edgeOut = 1.0 - smooth(0.72, 1.0, rn);
+    const lum = (isMist ? (0.022 + bRnd() * 0.018) : (0.26 + Math.pow(bRnd(), 1.85) * 0.88)) * nodeBoost * (0.62 + 0.38 * edgeIn) * edgeOut;
+    const warm = bRnd();
+    // Ethereal cool silver-blue / pale ivory (contrasts with warm amber-indigo Planck CMB)
+    bCol[i * 3]     = lerp(0.58, 0.90, warm) * lum;
+    bCol[i * 3 + 1] = lerp(0.70, 0.86, warm) * lum;
+    bCol[i * 3 + 2] = lerp(0.98, 0.78, warm) * lum;
+    bSz[i] = isMist
+      ? -(46 + bRnd() * 58)
+      : (1.5 + Math.pow(bRnd(), 2.9) * 3.8);
+  }
+  const beyondGeo = new T.BufferGeometry();
+  beyondGeo.setAttribute('position', new T.BufferAttribute(bPos, 3));
+  beyondGeo.setAttribute('aCol', new T.BufferAttribute(bCol, 3));
+  beyondGeo.setAttribute('aSz', new T.BufferAttribute(bSz, 1));
+  beyondGeo.setAttribute('aRNorm', new T.BufferAttribute(bRNorm, 1));
+  const beyondMat = new T.ShaderMaterial({
+    name: 'Hypothetical cosmic web beyond observable horizon',
+    transparent: true, depthWrite: false, blending: T.AdditiveBlending,
+    uniforms: {
+      uGain: { value: 0 },
+      uWave: { value: 1 },
+      uH: { value: 914 },
+      uCamGC: { value: new T.Vector3(0, 0, 1280) }
+    },
+    vertexShader: `
+      attribute vec3 aCol; attribute float aSz; attribute float aRNorm;
+      uniform float uGain; uniform float uWave; uniform float uH; uniform vec3 uCamGC;
+      varying vec3 vCol; varying float vA; varying float vSoft;
+      void main() {
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        if (mv.z >= -80.0 || uGain <= 0.002) { vA = 0.0; vSoft = 0.0; gl_PointSize = 0.0; gl_Position = vec4(2.0,2.0,2.0,1.0); return; }
+        float d = -mv.z;
+        float wave = smoothstep(aRNorm - 0.14, aRNorm + 0.06, uWave * 1.14);
+        if (wave <= 0.002) { vA = 0.0; vSoft = 0.0; gl_PointSize = 0.0; gl_Position = vec4(2.0,2.0,2.0,1.0); return; }
+        vSoft = aSz < 0.0 ? 1.0 : 0.0;
+        float sz = abs(aSz);
+        // Razor-fine pinpoint galaxies (1.0..2.9 px) plus distant whisper-soft filament glow (no close-up snow/bokeh).
+        gl_PointSize = vSoft > 0.5 ? clamp((sz * uH * 0.48) / d, 7.0, 32.0) : clamp((sz * uH * 0.62) / d, 1.15, 3.1);
+        float nearIn = vSoft > 0.5 ? smoothstep(950.0, 1550.0, d) : smoothstep(540.0, 1040.0, d);
+        float farOut = 1.0 - smoothstep(4800.0, 7200.0, d);
+        float camR = length(uCamGC);
+        float fgDim = 1.0;
+        // Exact horizon-rim mask so the web wraps tightly behind & around the CMB bubble without cluttering its front face.
+        if (camR > 620.0) {
+          vec3 toOrig = -uCamGC / max(camR, 1e-3);
+          vec3 toPt = (position - uCamGC) / max(length(position - uCamGC), 1e-3);
+          float c = dot(toOrig, toPt);
+          float cosRim = sqrt(max(0.0, 1.0 - (562.0 * 562.0) / (camR * camR)));
+          float inDisc = smoothstep(cosRim - 0.018, cosRim + 0.012, c);
+          fgDim = mix(1.0, d < camR ? 0.0 : 0.12, inDisc);
+        }
+        vCol = aCol;
+        vA = uGain * wave * nearIn * farOut * fgDim;
+        gl_Position = projectionMatrix * mv;
+      }
+    `,
+    fragmentShader: `
+      varying vec3 vCol; varying float vA; varying float vSoft;
+      void main() {
+        if (vA <= 0.002) discard;
+        vec2 q = gl_PointCoord * 2.0 - 1.0;
+        float r2 = dot(q, q);
+        if (r2 > 1.0) discard;
+        float g = vSoft > 0.5 ? exp(-r2 * 2.4) * (1.0 - r2) : exp(-r2 * 4.4);
+        // Linear HDR additive (matches cmbMesh / cmbHaloMesh: no alpha-squaring dimming).
+        gl_FragColor = vec4(vCol * g * vA, 1.0);
+      }
+    `
+  });
+  const beyondPts = new T.Points(beyondGeo, beyondMat);
+  beyondPts.name = 'Hypothetical outer galaxy web (beyond CMB horizon)';
+  beyondPts.frustumCulled = false;
+  beyondPts.visible = false;
+  beyondPts.renderOrder = -26;
+  obsGroup.add(beyondPts);
+
   // Delicate outer horizon reference ring (93 Gly diameter)
   const makeHorizonRing = (rad, colHex, op) => {
     const pts = [];
@@ -2209,6 +2366,11 @@ export function createCosmicScene({ lean = false, cases = [] } = {}) {
       uFilterDeep: { value: 0 },
       uFilterExo: { value: 0 },
       uFilterHighlights: { value: 0 },
+      uDocReopen: { value: 0 },
+      uDocDim: { value: 0 },
+      uBucketFocus: { value: new T.Vector3(0, 0, 0) },
+      uScanWave: { value: new T.Vector2(-10, 0) },
+      uSunPos: { value: new T.Vector3(SOLAR_X, SOLAR_Y, SOLAR_Z) },
       uMapMode: { value: -1 }, // -1 = documentary cascade; 0..6 = interactive star map filter
       uWalkableActive: { value: 0 }, // 1 = dim 46k backdrop so 1,915 walkable stars pop
       uSelectedIdx: { value: -1 },
@@ -2232,6 +2394,11 @@ export function createCosmicScene({ lean = false, cases = [] } = {}) {
       uniform float uFilterDeep;
       uniform float uFilterExo;
       uniform float uFilterHighlights;
+      uniform float uDocReopen;
+      uniform float uDocDim;
+      uniform vec3 uBucketFocus;
+      uniform vec2 uScanWave;
+      uniform vec3 uSunPos;
       uniform float uMapMode;
       uniform float uWalkableActive;
       uniform float uSelectedIdx;
@@ -2285,6 +2452,9 @@ export function createCosmicScene({ lean = false, cases = [] } = {}) {
         float alpha = rev * (isDoc ? 0.92 : 0.72);
         float sizeMul = mix(isDoc ? 1.85 : 1.45, isDoc ? 0.98 : 0.72, clamp((gMag - 9.5) / 7.0, 0.0, 1.0));
         vec3 col = mix(aCol, vec3(0.98, 0.96, 0.92), isDoc ? 0.42 : 0.25);
+        float baseAlpha = alpha;
+        float baseSize = sizeMul;
+        vec3 baseCol = col;
         vec3 drift = vec3(0.0);
 
         if (isDoc) {
@@ -2317,7 +2487,7 @@ export function createCosmicScene({ lean = false, cases = [] } = {}) {
           // Step 3: Tier A 714 ignite radiant warm gold
           if (uFilterTierA > 0.001) {
             if (isTierA) {
-              col = mix(col, vec3(1.00, 0.84, 0.44), uFilterTierA * 0.96);
+              col = mix(col, vec3(0.961, 0.769, 0.318), uFilterTierA * 0.96); // Kapton core #f5c451
               alpha = mix(alpha, 1.0, uFilterTierA);
               sizeMul *= mix(1.0, isAC ? 3.1 : 2.6, uFilterTierA);
               vBeacon = max(vBeacon, uFilterTierA * 0.52);
@@ -2329,13 +2499,41 @@ export function createCosmicScene({ lean = false, cases = [] } = {}) {
           // Step 4: 27 unknown Tier A beacons burst into golden-white landmarks
           if (uFilterTierAUnknown > 0.001) {
             if (isTierA && !isKnown) {
-              col = mix(col, vec3(1.00, 0.94, 0.72), uFilterTierAUnknown);
+              col = mix(col, vec3(0.984, 0.890, 0.600), uFilterTierAUnknown); // Kapton champagne glint
               alpha = 1.0;
               sizeMul *= mix(1.0, 4.8, uFilterTierAUnknown);
               vBeacon = max(vBeacon, uFilterTierAUnknown * 1.0);
             } else {
               alpha *= mix(1.0, isTierA ? 0.10 : 0.025, uFilterTierAUnknown);
             }
+          }
+
+          // Softly reopen the wider 46,337-star pool in natural starlight (without replaying rejection flashes)
+          if (uDocReopen > 0.001) {
+            float rWave = smoothstep(seed * 0.42, seed * 0.42 + 0.58, uDocReopen);
+            if (!(isTierA && !isKnown)) {
+              col = mix(col, baseCol, rWave);
+              alpha = mix(alpha, baseAlpha * 0.88, rWave);
+              sizeMul = mix(sizeMul, baseSize * 1.08, rWave);
+              drift *= (1.0 - rWave);
+            }
+          }
+
+          // Optional real-cohort spotlighting: x=singleEvent, y=notADip, z=unclassified+tierB
+          float focusMax = max(uBucketFocus.x, max(uBucketFocus.y, uBucketFocus.z));
+          if (focusMax > 0.001) {
+            float inS = isSingle ? uBucketFocus.x : 0.0;
+            float inN = isND ? uBucketFocus.y : 0.0;
+            float inG = (isUncl || isTierB) ? uBucketFocus.z : 0.0;
+            float f = max(inS, max(inN, inG));
+            vec3 fCol = (inS >= inN && inS >= inG) ? vec3(0.62, 0.86, 1.00)
+                      : (inN >= inG)               ? vec3(1.00, 0.78, 0.42)
+                                                   : vec3(0.64, 0.90, 0.80);
+            float isDense = (inS >= inN || inG >= inN) ? 1.0 : 0.0;
+            col = mix(col, fCol, f * 0.94);
+            alpha = mix(alpha * mix(1.0, 0.20, focusMax), mix(0.90, 0.58, isDense), f);
+            sizeMul = mix(sizeMul * mix(1.0, 0.72, focusMax), sizeMul * mix(1.24, 0.94, isDense), f);
+            if (inN > 0.1) vBeacon = max(vBeacon, f * 0.24);
           }
 
           // Step 5: Exploratory Deep Search (1,535 core -> 1,066 stay -> 609 worth closer look)
@@ -2371,10 +2569,27 @@ export function createCosmicScene({ lean = false, cases = [] } = {}) {
           // Highlight cases
           if (isHero && uFilterHighlights > 0.001) {
             float p = 0.88 + 0.12 * sin(uTime * 2.4 + seed * 12.0);
-            col = mix(col, isArt ? vec3(0.62, 0.82, 1.0) : isExo ? vec3(0.56, 0.94, 0.76) : vec3(1.0, 0.92, 0.64), uFilterHighlights);
+            col = mix(col, isArt ? vec3(0.62, 0.82, 1.0) : isExo ? vec3(0.56, 0.94, 0.76) : vec3(0.984, 0.890, 0.600), uFilterHighlights);
             alpha = mix(alpha, 1.0, uFilterHighlights);
             sizeMul = max(sizeMul, 6.2 * p * uFilterHighlights);
             vBeacon = max(vBeacon, uFilterHighlights);
+          }
+
+          // Calm outward radial champagne ripple from the Sun (used during Story Act 5 screening pass)
+          if (uScanWave.y > 0.001) {
+            float rSun = length(aPosHi.xz - uSunPos.xz);
+            float ring = exp(-pow((rSun - uScanWave.x) / 0.15, 2.0)) * uScanWave.y;
+            col = mix(col, vec3(0.99, 0.90, 0.66), ring * 0.80);
+            alpha = max(alpha, ring * 0.92);
+            sizeMul *= 1.0 + ring * 0.95;
+            vBeacon = max(vBeacon, ring * 0.38);
+          }
+
+          // Smooth crossfade out into the 1,914 walkable stars without snapping out of documentary mode
+          if (uDocDim > 0.001) {
+            alpha *= mix(1.0, 0.06, uDocDim);
+            sizeMul *= mix(1.0, 0.62, uDocDim);
+            vBeacon *= (1.0 - uDocDim);
           }
         } else {
           // Interactive 3D Star Map filter modes
@@ -2396,8 +2611,8 @@ export function createCosmicScene({ lean = false, cases = [] } = {}) {
               sizeMul = max(sizeMul * 2.4, 3.2 * ps2);
               alpha = 0.96;
               vBeacon = isHero ? 0.95 : 0.42;
-            } else if (isTierA && !isKnown) { col = vec3(1.0, 0.90, 0.62); sizeMul *= 2.8; alpha = 0.98; vBeacon = 0.5; }
-            else if (isTierA) { col = vec3(0.92, 0.76, 0.48); sizeMul *= 1.9; alpha = 0.88; }
+            } else if (isTierA && !isKnown) { col = vec3(0.984, 0.890, 0.600); sizeMul *= 2.8; alpha = 0.98; vBeacon = 0.5; }
+            else if (isTierA) { col = vec3(0.961, 0.769, 0.318); sizeMul *= 1.9; alpha = 0.88; }
             else if (isShort) { col = isND ? vec3(1.0, 0.56, 0.38) : isWorth ? vec3(1.0, 0.86, 0.48) : vec3(0.58, 0.86, 1.0); sizeMul = max(sizeMul * 1.65, 2.5); alpha = 0.94; vBeacon = 0.42; }
             else if (isWorth) { col = vec3(0.94, 0.70, 0.40); sizeMul *= 1.35; alpha = 0.78; }
             else if (isTiefStay) { col = vec3(0.58, 0.82, 0.98); sizeMul *= 1.15; alpha = 0.62; }
@@ -2410,7 +2625,7 @@ export function createCosmicScene({ lean = false, cases = [] } = {}) {
           }
           if (isHero && (!showShortlistMode || isShort)) {
             float p = 0.92 + 0.08 * sin(uTime * 2.2 + seed * 10.0);
-            col = isArt ? vec3(0.64, 0.84, 1.0) : isExo ? vec3(0.56, 0.94, 0.76) : vec3(1.0, 0.92, 0.64);
+            col = isArt ? vec3(0.64, 0.84, 1.0) : isExo ? vec3(0.56, 0.94, 0.76) : vec3(0.984, 0.890, 0.600);
             alpha = 1.0;
             sizeMul = max(sizeMul, 5.8 * p);
             vBeacon = 1.0;
@@ -2587,8 +2802,10 @@ export function createCosmicScene({ lean = false, cases = [] } = {}) {
     if (s.is_known_633 || s.showcase_group === 'known_ref') return [0.37, 0.90, 0.72];
     if (s.event_sign === 'brightening') return [0.49, 0.78, 1.00];
     if (s.showcase_group === 'unconfirmed_corner') return [0.95, 0.68, 0.42];
-    if (s.isShowcase) return [1.00, 0.90, 0.62];
-    if (s.in_417_clean) return [0.92, 0.77, 0.48];
+    // Kapton MLI gold for dip candidates: showcase beacons in champagne glint #fbe399,
+    // default clean candidates in Kapton core #f5c451.
+    if (s.isShowcase) return [0.984, 0.890, 0.600];
+    if (s.in_417_clean) return [0.961, 0.769, 0.318];
     return [0.76, 0.80, 0.90];
   }
 
@@ -2821,6 +3038,20 @@ export function createCosmicScene({ lean = false, cases = [] } = {}) {
   const _camHi = [0, 0];
   const _camLo = [0, 0];
   let galaxyScale = 1;
+  // Frames in a row that ray-marched the galaxy. GPU timer results describe earlier frames (the timer ring
+  // holds 8 and the last reading stays until a new one arrives), so readings count only after this many
+  // marched frames in a row: a reused frame is cheaper than the march it stands for.
+  let galaxyMarchRun = 0;
+  const GALAXY_READING_LAG = 10;
+  let galaxyReadingsStale = false;
+  // After a move with the factor below 1, a view at rest keeps marching every frame while the governor
+  // looks for room to raise it, as every frame did before rest reuse existed. Reuse starts once the factor
+  // is 1, two windows in a row show no room, or no readings come (a locked cadence, a hidden tab). A pause in
+  // measuring (a governor lock, a locked cadence) resumes once it ends; only the two-window stop lasts until
+  // the next move.
+  let galaxyRestMeasure = false;
+  let galaxyRestTight = 0;
+  let galaxyRestDone = false;
   // Galaxy volume load governor. The warped Milky Way volume is ray-marched into an offscreen target of
   // ~720 lines and costs 9-13 ms per frame on mid-range GPUs (R9 200 class at 1080p). During the long
   // galaxy flights that pushes the frame past one vsync, so playback alternates between 60 and 30 fps.
@@ -2834,12 +3065,20 @@ export function createCosmicScene({ lean = false, cases = [] } = {}) {
     clock: 0, winT: 0, winN: 0, winSlow: 0, winGpu: 0, winGpuN: 0,
     calm: 0, holdUntil: 0, probeAt: -1, lockUntil: 0, lockMs: 20000
   };
-  function governGalaxy(frameMs, gpuMs) {
+  // listen = false: the readings describe frames that did not march the volume. Such a frame only
+  // advances the clock (holds and locks run in wall time) and drops the open window and the calm count,
+  // which would otherwise mix in readings of an earlier view.
+  // Returns the verdict of a window that closed: true room to raise, false no room; otherwise undefined.
+  function governGalaxy(frameMs, gpuMs, listen = true) {
     const g = galaxyGov;
     if (g.fixed > 0) { g.factor = clamp(g.fixed, 0.5, 1); return; }
     // Long gaps are stalls, seeks or hidden tabs, not GPU load.
     if (!(frameMs > 0) || frameMs > 120) return;
     g.clock += frameMs;
+    if (!listen) {
+      g.winT = g.winN = g.winSlow = g.winGpu = g.winGpuN = g.calm = 0;
+      return;
+    }
     g.winT += frameMs;
     g.winN++;
     if (frameMs > 22) g.winSlow++;
@@ -2851,7 +3090,9 @@ export function createCosmicScene({ lean = false, cases = [] } = {}) {
     const over = gpu > 0 ? gpu > 14.8 : slow >= 0.12;
     if (over) {
       g.calm = 0;
-      if (g.clock < g.holdUntil || g.factor <= g.min) return;
+      // Inside the hold after a step the window has no verdict yet.
+      if (g.clock < g.holdUntil) return;
+      if (g.factor <= g.min) return false;
       // A raise that brought the judder back within 4 s means the last step is out of reach for a while.
       if (g.probeAt >= 0 && g.clock - g.probeAt < 4000) {
         g.lockUntil = g.clock + g.lockMs;
@@ -2861,9 +3102,9 @@ export function createCosmicScene({ lean = false, cases = [] } = {}) {
       g.factor = Math.max(g.min, g.factor * 0.9);
       g.steps++;
       g.holdUntil = g.clock + 1000;
-      return;
+      return false;
     }
-    if (g.factor >= 1) return;
+    if (g.factor >= 1) return false;
     const roomy = gpu > 0 ? gpu < 11.0 : slow < 0.02;
     g.calm = roomy ? g.calm + 1 : 0;
     if (g.calm >= (gpu > 0 ? 3 : 8) && g.clock >= g.lockUntil) {
@@ -2874,6 +3115,7 @@ export function createCosmicScene({ lean = false, cases = [] } = {}) {
       g.probeAt = gpu > 0 ? -1 : g.clock;
       g.holdUntil = g.clock + 1500;
     }
+    return roomy;
   }
   let galaxyOpacity = 0;
   let galaxyVol = 1;
@@ -2935,6 +3177,10 @@ export function createCosmicScene({ lean = false, cases = [] } = {}) {
       if (params.filterDeep !== undefined) u.uFilterDeep.value = params.filterDeep;
       if (params.filterExo !== undefined) u.uFilterExo.value = params.filterExo;
       if (params.filterHighlights !== undefined) u.uFilterHighlights.value = params.filterHighlights;
+      if (params.docReopen !== undefined) u.uDocReopen.value = params.docReopen;
+      if (params.docDim !== undefined) u.uDocDim.value = params.docDim;
+      if (params.bucketFocus !== undefined) u.uBucketFocus.value.set(params.bucketFocus[0], params.bucketFocus[1], params.bucketFocus[2]);
+      if (params.scanWave !== undefined) u.uScanWave.value.set(params.scanWave[0], params.scanWave[1]);
       if (params.mapMode !== undefined) {
         u.uMapMode.value = params.mapMode;
         const wOn = walkableEntries.length > 0 && params.mapMode >= 0;
@@ -2984,7 +3230,7 @@ export function createCosmicScene({ lean = false, cases = [] } = {}) {
         if (nebulaeOpacity <= 0.002) nebulae.group.visible = false;
       }
     },
-    update({ camX, camY, camZ, time, camera, dimensions, deepFieldGain = 0, galaxyOp = 1, galaxyVolume = 1, galaxyStarGain = 1, localGroupOp = null, nebulaeOp = null }) {
+    update({ camX, camY, camZ, time, camera, dimensions, deepFieldGain = 0, galaxyOp = 1, galaxyVolume = 1, galaxyStarGain = 1, localGroupOp = null, nebulaeOp = null, beyondGain = 0, beyondWave = 1 }) {
       syncCameraRTE(camX, camY, camZ, camera);
       starMat.uniforms.uH.value = dimensions.y;
       starMat.uniforms.uTime.value = time;
@@ -3054,6 +3300,14 @@ export function createCosmicScene({ lean = false, cases = [] } = {}) {
         cmbMat.uniforms.uTime.value = time;
         cmbHaloMat.uniforms.uAlpha.value = cmbAlpha;
         cmbHaloMat.uniforms.uOutside.value = cmbOut;
+        const bVis = beyondGain > 0.002 && cmbOut > 0.05;
+        beyondPts.visible = bVis;
+        if (bVis) {
+          beyondMat.uniforms.uGain.value = beyondGain * cmbOut;
+          beyondMat.uniforms.uWave.value = clamp(beyondWave, 0, 1);
+          beyondMat.uniforms.uH.value = dimensions.y;
+          beyondMat.uniforms.uCamGC.value.set(camX, camY, camZ);
+        }
         // Equatorial guide rings help from inside; from outside the shell they cut a flat ellipse
         // across the Planck sphere, so they dissolve as the camera leaves the horizon.
         const ringGain = smooth(280, 520, camDistGC) * (1.0 - smooth(R_CMB - 20, R_CMB + 220, camDistGC));
@@ -3064,25 +3318,42 @@ export function createCosmicScene({ lean = false, cases = [] } = {}) {
       galaxyStars = galaxyStarGain;
       galaxy.root.visible = galaxyOp > 0.005 && camDistGC < 190;
       const govF = galaxyGov.factor;
-      galaxyScale = clamp((lean ? 460 : 720) * govF / dimensions.y, 0.44 * govF, 0.86);
+      galaxyScale = clamp((lean ? 460 : 720) * govF / dimensions.y, Math.max(0.25, 0.44 * govF), 0.86);
       // Hide distracting neighbour galaxies whenever the camera is focused on the Milky Way (unless overridden).
       const autoLgOp = smooth(2.6, 4.8, camDistGC) * clamp(galaxyOp * 1.05, 0, 1);
       localGroup.update(localGroupOp !== null ? localGroupOp : autoLgOp, camX, camY, camZ, camDistGC);
       if (nebulaeOp !== null) nebulaeOpacity = nebulaeOp;
       nebulae.update(nebulaeOpacity, camera, camX, camY, camZ);
     },
-    before(time, { renderer, camera, dimensions, frameMs = 0, gpuMs = 0 }) {
+    // reuse = false: the caller needs every frame marched (see the resolution budget in engine.js).
+    before(time, { renderer, camera, dimensions, frameMs = 0, gpuMs = 0, reuse = true }) {
       galaxyGov.active = galaxy.root.visible && galaxy.volume.visible;
-      if (!galaxy.root.visible) return;
+      if (!galaxy.root.visible) { galaxyMarchRun = 0; galaxyReadingsStale = false; return; }
       const d = camera.position.length();
       const q = lean ? 0.78 : (d < 6.0 ? 1.0 : 0.88);
       galaxy.sample(time, camera, { opacity: galaxyOpacity, volume: galaxyVol, stars: galaxyStars, quality: q });
-      // Only frames that actually ray-march the volume steer the governor.
-      galaxyGov.active = galaxy.volume.visible;
-      if (galaxyGov.active) governGalaxy(frameMs, gpuMs);
-      galaxy.prepare(renderer, camera, dimensions.x, dimensions.y, galaxyScale);
+      galaxy.prepare(renderer, camera, dimensions.x, dimensions.y, galaxyScale, reuse && !galaxyRestMeasure);
+      // Only readings of marched frames steer the governor. It only sets next frame's galaxyScale, so it
+      // may run after prepare; a pinned factor applies on every frame.
+      const g = galaxyGov;
+      const visible = galaxy.volume.visible;
+      const marched = visible && galaxy.marched;
+      g.active = marched;
+      const verdict = visible ? governGalaxy(frameMs, gpuMs, galaxyMarchRun >= GALAXY_READING_LAG) : undefined;
+      galaxyMarchRun = marched ? galaxyMarchRun + 1 : 0;
+      galaxyReadingsStale = visible && galaxyMarchRun < GALAXY_READING_LAG;
+      if (!galaxy.resting) galaxyRestDone = false;
+      if (!visible || !(frameMs > 0) || g.fixed > 0 || g.factor >= 1 || g.clock < g.lockUntil) galaxyRestMeasure = false;
+      else if (!galaxy.resting) { galaxyRestMeasure = true; galaxyRestTight = 0; }
+      else if (!galaxyRestMeasure) { if (!galaxyRestDone) { galaxyRestMeasure = true; galaxyRestTight = 0; } }
+      else if (verdict === true) galaxyRestTight = 0;
+      else if (verdict === false && ++galaxyRestTight >= 2) { galaxyRestMeasure = false; galaxyRestDone = true; }
     },
+    // A return to this scene: the GPU readings of the next frames describe the scene before it.
+    resetGalaxyReadings() { galaxyMarchRun = 0; galaxyReadingsStale = galaxy.root.visible && galaxy.volume.visible; },
     get galaxyGovernor() { return galaxyGov; },
+    // True while GPU readings may still describe frames that reused the galaxy march (cheaper than playback).
+    get galaxyReadingsStale() { return galaxyReadingsStale; },
     projectHighlights(camera, width, height, camX, camY, camZ) {
       _hlOut.length = 0;
       if (!catalog) return _hlOut;
@@ -3386,6 +3657,7 @@ export function createCosmicScene({ lean = false, cases = [] } = {}) {
       realClusterMat.dispose();
       cmbGeo.dispose(); cmbMat.dispose();
       cmbHaloGeo.dispose(); cmbHaloMat.dispose();
+      beyondGeo.dispose(); beyondMat.dispose();
       if (cmbTex) cmbTex.dispose();
       obsRings.forEach(r => { r.g.dispose(); r.m.dispose(); });
       deepField.dispose();

@@ -86,9 +86,11 @@ const VOICE_LUFS = {
   'case_5905982354485061248': -27.5, 'case_5924145599401009664': -27.5,
   'case_6019852967002069760': -27.4, 'case_6056825656062924800': -26.5,
   'case_6069294328383249408': -28.2, 'case_6239951825929022720': -27.6,
-  'case_6427641282587712128': -28.0, 'case_6436057941023190784': -27.1, 's03_01_story': -27.3,
-  's03_02_story': -27.5, 's03_03_story': -27.8, 's04_01_story': -26.9, 's05_01_story': -27.1,
-  's06_01_story': -27.8, 's06_02_story': -28.2, 's06_03_story': -27.1, 's07_01_story': -26.9
+  'case_6427641282587712128': -28.0, 'case_6436057941023190784': -27.1,
+  's01_01_story': -28.3, 's02_02_story': -27.6, 's02_03_story': -27.6, 's02_04_story': -27.3,
+  's03_01_story': -27.3, 's03_02_story': -27.4, 's03_03_story': -27.3, 's04_01_story': -27.5,
+  's05_01_story': -28.3, 's05_02_story': -26.9, 's06_01_story': -27.8, 's06_02_story': -28.2,
+  's06_03_story': -27.1, 's07_01_story': -27.1
 };
 
 // Master stage. The Web Audio DynamicsCompressorNode applies an automatic makeup gain derived
@@ -311,6 +313,7 @@ export class DocAudio {
     // Tab-visibility suspend/resume state
     this._hidden = false;
     this._suspendTimer = null;
+    this._idleSuspendTimer = null;
     this._voicePausedByHide = false;
 
     this._loadStartMs = 0;
@@ -502,6 +505,166 @@ export class DocAudio {
     return 'wonder';                        // Acts 1-2 (Observable Universe, Solar System, Europe & Gaia)
   }
 
+  // Builds the AudioContext and the mixing graph. `new AudioContext()` queries the output device
+  // synchronously (about 60 ms on Windows, about 0.55 s when the device has been idle), so prepare() runs
+  // it under the loader on every start path, ahead of the first click; the first pointerdown/keydown
+  // only retries if that failed. The master stays muted until enable(true).
+  _createContext() {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return false;
+    this.ctx = new AC();
+    this._satCurve = makeSoftSatCurve(2.2);
+
+    // Master gain -> true-peak-safe limiter (-6 dB, knee 2, 20:1, 1 ms) -> destination
+    this.master = this.ctx.createGain();
+    this.master.gain.value = 0.0001;
+    this.limiter = this.ctx.createDynamicsCompressor();
+    this.limiter.threshold.value = LIMITER.threshold;
+    this.limiter.knee.value = LIMITER.knee;
+    this.limiter.ratio.value = LIMITER.ratio;
+    this.limiter.attack.value = LIMITER.attack;
+    this.limiter.release.value = LIMITER.release;
+    this.master.connect(this.limiter).connect(this.ctx.destination);
+
+
+    // Voice bus (user voice volume) feeds the master directly; music & SFX share a trim that
+    // keeps the measured baseline voice/music balance for both routing modes:
+    //   routed:  voice gets +4.6 dB clip trim, x0.94 master and the limiter makeup, so music
+    //            needs (target - ref) + 20log10(0.94) + baseline makeup = +4.82 dB
+    //   direct:  voice is untouched, music only has to cancel the makeup difference = -2.30 dB
+    this._voiceRouted = this._detectVoiceRouting();
+    this.voiceBus = this.ctx.createGain();
+    this.voiceBus.gain.value = this.voiceEnabled ? this.voiceVolume : 0;
+    this.voiceBus.connect(this.master);
+    const mixTrimDb = this._voiceRouted
+      ? (VOICE_TARGET_LUFS - VOICE_REF_LUFS) + 20 * Math.log10(MASTER_LEVEL) + BASELINE_MAKEUP_DB
+      : BASELINE_MAKEUP_DB - LIMITER_MAKEUP_DB;
+    this._mixTrim = this.ctx.createGain();
+    this._mixTrim.gain.value = dbToGain(mixTrimDb);
+    this._mixTrim.connect(this.master);
+
+    // Music bus EQ chain: 32/105 Hz HP -> warm low-shelf -> 2.3 kHz vocal-pocket dip -> air-shelf -> LP -> bedGain
+    this._musicHp = this.ctx.createBiquadFilter();
+    this._musicHp.type = 'highpass';
+    this._musicHp.frequency.value = 32;
+    this._musicHp.Q.value = 0.7;
+
+    this._musicLowShelf = this.ctx.createBiquadFilter();
+    this._musicLowShelf.type = 'lowshelf';
+    this._musicLowShelf.frequency.value = 135;
+    this._musicLowShelf.gain.value = 2.2;
+
+    this._voiceDip = this.ctx.createBiquadFilter();
+    this._voiceDip.type = 'peaking';
+    this._voiceDip.frequency.value = 2300;
+    this._voiceDip.Q.value = 0.85;
+    this._voiceDip.gain.value = -0.6;
+
+    this._musicAirShelf = this.ctx.createBiquadFilter();
+    this._musicAirShelf.type = 'highshelf';
+    this._musicAirShelf.frequency.value = 7500;
+    this._musicAirShelf.gain.value = 1.8;
+
+    this._musicLp = this.ctx.createBiquadFilter();
+    this._musicLp.type = 'lowpass';
+    this._musicLp.frequency.value = 16500;
+    this._musicLp.Q.value = 0.55;
+
+    this.bedGain = this.ctx.createGain();
+    this.bedGain.gain.value = 0.0001;
+
+    this._musicHp
+      .connect(this._musicLowShelf)
+      .connect(this._voiceDip)
+      .connect(this._musicAirShelf)
+      .connect(this._musicLp)
+      .connect(this.bedGain)
+      .connect(this._mixTrim);
+
+    // Keep startup completely silent until the real piano stem (score-wonder.mp3) blooms in;
+    // the legacy 55/82 Hz detuned fallback synth pad caused an audible low hum right on click.
+    this.fallbackGain = this.ctx.createGain();
+    this.fallbackGain.gain.value = 0.0001;
+    this._padRetired = true;
+
+    // Dedicated SFX bus
+    this.sfxGain = this.ctx.createGain();
+    this.sfxGain.gain.value = this.sfxEnabled ? this.sfxVolume : 0;
+    this.sfxGain.connect(this._mixTrim);
+
+    // Soft airy pink-noise wash for high-speed Free Flight (bandpass mapped 200..700 Hz by speed)
+    const len = this.ctx.sampleRate * 4;
+    const rawNoise = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+    const data = rawNoise.getChannelData(0);
+    let b0 = 0, b1 = 0, b2 = 0;
+    for (let i = 0; i < len; i++) {
+      const w = Math.random() * 2 - 1;
+      b0 = 0.997 * b0 + w * 0.029;
+      b1 = 0.985 * b1 + w * 0.032;
+      b2 = 0.950 * b2 + w * 0.048;
+      data[i] = (b0 + b1 + b2) * 0.35;
+    }
+    const noiseBuf = buildSeamlessLoop(this.ctx, rawNoise, { fadeSec: 0.8, minStart: 0.1, endTrim: 0.1, autoTrim: false });
+    const noise = this.ctx.createBufferSource();
+    noise.buffer = noiseBuf;
+    noise.loop = true;
+    this._windFilter = this.ctx.createBiquadFilter();
+    this._windFilter.type = 'bandpass';
+    this._windFilter.frequency.value = 220;
+    this._windFilter.Q.value = 0.65;
+    this._shimmerGain = this.ctx.createGain();
+    this._shimmerGain.gain.value = 0.0001;
+    noise.connect(this._windFilter).connect(this._shimmerGain).connect(this.sfxGain);
+    noise.start();
+    this.nodes.push(noise, this._windFilter, this._shimmerGain);
+
+    if (typeof document !== 'undefined' && !this._onVisChange) {
+      this._onVisChange = () => this.setHidden(document.hidden);
+      document.addEventListener('visibilitychange', this._onVisChange);
+    }
+    if (!this._onCtxStateChange && typeof this.ctx.addEventListener === 'function') {
+      this._onCtxStateChange = () => {
+        if (!this.ctx) return;
+        const st = this.ctx.state;
+        if (st !== 'running') {
+          if (this._voiceNode && this.voiceEl && !this.voiceEl.paused && !this.voiceEl.ended) {
+            this._voicePausedByCtx = true;
+            try { this.voiceEl.pause(); } catch {}
+          }
+        } else if (this._voicePausedByCtx && this.enabled && !this._hidden && this.voiceEl && this.voiceEnabled && !this.voiceEl.ended) {
+          this._voicePausedByCtx = false;
+          this.voiceEl.play().catch(() => { this._playBlocked = true; });
+        }
+      };
+      this.ctx.addEventListener('statechange', this._onCtxStateChange);
+    }
+    if (typeof window !== 'undefined' && !this._onGestureResume) {
+      this._onGestureResume = () => {
+        if (!this.ctx || !this.enabled || this._hidden) return;
+        if (this.ctx.state === 'suspended' || this.ctx.state === 'interrupted') {
+          this.ctx.resume().catch(() => {});
+        }
+      };
+      window.addEventListener('pointerdown', this._onGestureResume, { passive: true });
+    }
+    return true;
+  }
+
+  prepare() {
+    if (!this.ctx && this._createContext() && !this.enabled) this._suspendWhileOff(1500);
+    return !!this.ctx;
+  }
+
+  // While sound is off the graph (with its looping wind noise) has nothing to play: suspend the context
+  // so the audio thread sleeps. enable(true) resumes it.
+  _suspendWhileOff(delayMs = 0) {
+    if (this._idleSuspendTimer) clearTimeout(this._idleSuspendTimer);
+    this._idleSuspendTimer = setTimeout(() => {
+      this._idleSuspendTimer = null;
+      if (!this.enabled && this.ctx && this.ctx.state === 'running') this.ctx.suspend().catch(() => {});
+    }, delayMs);
+  }
+
   async enable(flag = true) {
     if (!flag) {
       const keepCase = this.voiceKind === 'case' ? this._activeCueObj : this.pendingCaseCue;
@@ -511,185 +674,23 @@ export class DocAudio {
       this.pendingCaseCue = keepCase || null;
       if (this.master && this.ctx) {
         rampDiscrete(this.master.gain, 0.0001, this.ctx.currentTime, 0.25);
+        this._suspendWhileOff(400);
       }
       return false;
     }
-    if (!this.ctx) {
-      const AC = window.AudioContext || window.webkitAudioContext;
-      if (!AC) return false;
-      this.ctx = new AC();
-      this._satCurve = makeSoftSatCurve(2.2);
-
-      // Master gain -> true-peak-safe limiter (-6 dB, knee 2, 20:1, 1 ms) -> destination
-      this.master = this.ctx.createGain();
-      this.master.gain.value = 0.0001;
-      this.limiter = this.ctx.createDynamicsCompressor();
-      this.limiter.threshold.value = LIMITER.threshold;
-      this.limiter.knee.value = LIMITER.knee;
-      this.limiter.ratio.value = LIMITER.ratio;
-      this.limiter.attack.value = LIMITER.attack;
-      this.limiter.release.value = LIMITER.release;
-      this.master.connect(this.limiter).connect(this.ctx.destination);
-
-      // iOS 17+: a 'playback' audio session keeps narration audible with the ringer switch on
-      // (Web Audio defaults to 'ambient', which the silent switch mutes).
-      try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch {}
-
-      // Voice bus (user voice volume) feeds the master directly; music & SFX share a trim that
-      // keeps the measured baseline voice/music balance for both routing modes:
-      //   routed:  voice gets +4.6 dB clip trim, x0.94 master and the limiter makeup, so music
-      //            needs (target - ref) + 20log10(0.94) + baseline makeup = +4.82 dB
-      //   direct:  voice is untouched, music only has to cancel the makeup difference = -2.30 dB
-      this._voiceRouted = this._detectVoiceRouting();
-      this.voiceBus = this.ctx.createGain();
-      this.voiceBus.gain.value = this.voiceEnabled ? this.voiceVolume : 0;
-      this.voiceBus.connect(this.master);
-      const mixTrimDb = this._voiceRouted
-        ? (VOICE_TARGET_LUFS - VOICE_REF_LUFS) + 20 * Math.log10(MASTER_LEVEL) + BASELINE_MAKEUP_DB
-        : BASELINE_MAKEUP_DB - LIMITER_MAKEUP_DB;
-      this._mixTrim = this.ctx.createGain();
-      this._mixTrim.gain.value = dbToGain(mixTrimDb);
-      this._mixTrim.connect(this.master);
-
-      // Music bus EQ chain: 32/105 Hz HP -> warm low-shelf -> 2.3 kHz vocal-pocket dip -> air-shelf -> LP -> bedGain
-      this._musicHp = this.ctx.createBiquadFilter();
-      this._musicHp.type = 'highpass';
-      this._musicHp.frequency.value = 32;
-      this._musicHp.Q.value = 0.7;
-
-      this._musicLowShelf = this.ctx.createBiquadFilter();
-      this._musicLowShelf.type = 'lowshelf';
-      this._musicLowShelf.frequency.value = 135;
-      this._musicLowShelf.gain.value = 2.2;
-
-      this._voiceDip = this.ctx.createBiquadFilter();
-      this._voiceDip.type = 'peaking';
-      this._voiceDip.frequency.value = 2300;
-      this._voiceDip.Q.value = 0.85;
-      this._voiceDip.gain.value = -0.6;
-
-      this._musicAirShelf = this.ctx.createBiquadFilter();
-      this._musicAirShelf.type = 'highshelf';
-      this._musicAirShelf.frequency.value = 7500;
-      this._musicAirShelf.gain.value = 1.8;
-
-      this._musicLp = this.ctx.createBiquadFilter();
-      this._musicLp.type = 'lowpass';
-      this._musicLp.frequency.value = 16500;
-      this._musicLp.Q.value = 0.55;
-
-      this.bedGain = this.ctx.createGain();
-      this.bedGain.gain.value = 0.24 * this.musicVolume;
-
-      this._musicHp
-        .connect(this._musicLowShelf)
-        .connect(this._voiceDip)
-        .connect(this._musicAirShelf)
-        .connect(this._musicLp)
-        .connect(this.bedGain)
-        .connect(this._mixTrim);
-
-      // Subtle warm fallback synth pad (fades out rapidly once the first real stem loads)
-      this.fallbackGain = this.ctx.createGain();
-      this.fallbackGain.gain.value = 0.65;
-      this._filter = this.ctx.createBiquadFilter();
-      this._filter.type = 'lowpass';
-      this._filter.frequency.value = 340;
-      this._filter.Q.value = 0.65;
-      const lfo = this.ctx.createOscillator();
-      const lfoGain = this.ctx.createGain();
-      lfo.type = 'sine';
-      lfo.frequency.value = 0.048;
-      lfoGain.gain.value = 80;
-      lfo.connect(lfoGain).connect(this._filter.frequency);
-      lfo.start();
-      this.nodes.push(lfo, lfoGain);
-      this._padLfo = { osc: lfo, gain: lfoGain };
-
-      const gains = [0.24, 0.16, 0.12, 0.07, 0.04];
-      for (let i = 0; i < 5; i++) {
-        const o1 = this.ctx.createOscillator();
-        const o2 = this.ctx.createOscillator();
-        const g = this.ctx.createGain();
-        o1.type = i < 2 ? 'sine' : 'triangle';
-        o2.type = 'sine';
-        o1.frequency.value = this._padFreqs[i];
-        o2.frequency.value = this._padFreqs[i] * (1 + (i % 2 ? 0.0021 : -0.0018));
-        g.gain.value = gains[i];
-        o1.connect(g);
-        o2.connect(g);
-        g.connect(this._filter);
-        o1.start();
-        o2.start();
-        this._oscs.push({ o1, o2, g });
-      }
-      this._filter.connect(this.fallbackGain).connect(this._musicHp);
-
-      // Dedicated SFX bus
-      this.sfxGain = this.ctx.createGain();
-      this.sfxGain.gain.value = this.sfxEnabled ? this.sfxVolume : 0;
-      this.sfxGain.connect(this._mixTrim);
-
-      // Soft airy pink-noise wash for high-speed Free Flight (bandpass mapped 200..700 Hz by speed)
-      const len = this.ctx.sampleRate * 4;
-      const rawNoise = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
-      const data = rawNoise.getChannelData(0);
-      let b0 = 0, b1 = 0, b2 = 0;
-      for (let i = 0; i < len; i++) {
-        const w = Math.random() * 2 - 1;
-        b0 = 0.997 * b0 + w * 0.029;
-        b1 = 0.985 * b1 + w * 0.032;
-        b2 = 0.950 * b2 + w * 0.048;
-        data[i] = (b0 + b1 + b2) * 0.35;
-      }
-      const noiseBuf = buildSeamlessLoop(this.ctx, rawNoise, { fadeSec: 0.8, minStart: 0.1, endTrim: 0.1, autoTrim: false });
-      const noise = this.ctx.createBufferSource();
-      noise.buffer = noiseBuf;
-      noise.loop = true;
-      this._windFilter = this.ctx.createBiquadFilter();
-      this._windFilter.type = 'bandpass';
-      this._windFilter.frequency.value = 220;
-      this._windFilter.Q.value = 0.65;
-      this._shimmerGain = this.ctx.createGain();
-      this._shimmerGain.gain.value = 0.0001;
-      noise.connect(this._windFilter).connect(this._shimmerGain).connect(this.sfxGain);
-      noise.start();
-      this.nodes.push(noise, this._windFilter, this._shimmerGain);
-
-      if (typeof document !== 'undefined' && !this._onVisChange) {
-        this._onVisChange = () => this.setHidden(document.hidden);
-        document.addEventListener('visibilitychange', this._onVisChange);
-      }
-      if (!this._onCtxStateChange && typeof this.ctx.addEventListener === 'function') {
-        this._onCtxStateChange = () => {
-          if (!this.ctx) return;
-          const st = this.ctx.state;
-          if (st !== 'running') {
-            if (this._voiceNode && this.voiceEl && !this.voiceEl.paused && !this.voiceEl.ended) {
-              this._voicePausedByCtx = true;
-              try { this.voiceEl.pause(); } catch {}
-            }
-          } else if (this._voicePausedByCtx && this.enabled && !this._hidden && this.voiceEl && this.voiceEnabled && !this.voiceEl.ended) {
-            this._voicePausedByCtx = false;
-            this.voiceEl.play().catch(() => { this._playBlocked = true; });
-          }
-        };
-        this.ctx.addEventListener('statechange', this._onCtxStateChange);
-      }
-      if (typeof window !== 'undefined' && !this._onGestureResume) {
-        this._onGestureResume = () => {
-          if (!this.ctx || !this.enabled || this._hidden) return;
-          if (this.ctx.state === 'suspended' || this.ctx.state === 'interrupted') {
-            this.ctx.resume().catch(() => {});
-          }
-        };
-        window.addEventListener('pointerdown', this._onGestureResume, { passive: true });
-      }
-    }
+    if (!this.ctx && !this._createContext()) return false;
+    // iOS 17+: a 'playback' audio session keeps narration audible with the ringer switch on (Web Audio
+    // defaults to 'ambient', which the silent switch mutes). Set only when sound is turned on: the graph
+    // is now built at boot, and a 'playback' session would stop other apps' audio for visitors who never
+    // turn sound on.
+    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch {}
 
     if (this._suspendTimer) { clearTimeout(this._suspendTimer); this._suspendTimer = null; }
+    if (this._idleSuspendTimer) { clearTimeout(this._idleSuspendTimer); this._idleSuspendTimer = null; }
     if (this.ctx.state === 'suspended' || this.ctx.state === 'interrupted') {
-      await this.ctx.resume().catch(() => {});
+      // Bounded: a context built before the first gesture starts suspended, and the film start waits on
+      // this; an output device that never answers must not hold the film back.
+      await Promise.race([this.ctx.resume().catch(() => {}), new Promise(r => setTimeout(r, 500))]);
     }
     this.enabled = true;
     this._playBlocked = false;
@@ -760,7 +761,7 @@ export class DocAudio {
         this._deferredStart = null;
         if (deferred) deferred();
       };
-      if (this.ctx.state === 'suspended' || this.ctx.state === 'interrupted') {
+      if (this.enabled && (this.ctx.state === 'suspended' || this.ctx.state === 'interrupted')) {
         this.ctx.resume().then(restore).catch(() => {});
       } else {
         restore();
@@ -969,7 +970,7 @@ export class DocAudio {
     const isSeek = (performance.now() - this._lastSeekMs) < 1000;
     const outTau = isSeek ? 0.90 : 1.65;
     const holdSec = isSeek ? 0.65 : 2.10;
-    const inTau = isSwitch ? (isSeek ? 1.40 : 3.20) : 2.20;
+    const inTau = isSwitch ? (isSeek ? 1.40 : 3.20) : 2.80;
     for (const [k, deck] of this._stemDecks.entries()) {
       const active = k === this.activeStemKey;
       const g = deck.bus.gain;
@@ -1449,12 +1450,12 @@ export class DocAudio {
     const mapResting = this._updateMapRest(mode === 'map', nowMs);
 
     const musicScale = (this.musicEnabled && !mapResting) ? this.musicVolume : 0;
-    // Duck depth -9.3 dB broadband (0.210 -> 0.072) plus the -4.2 dB 2.3 kHz pocket below = about
-    // -13.5 dB in the speech-presence band; attack tau 120 ms, release tau 1.25 s after the hold.
-    const baseLevel = (paused ? 0.105 : duckActive ? 0.072 : 0.210) * arcGain;
+    // Gentler music bed (-3.2 dB overall, -4.3 dB quieter under voice) plus a -5.4/-6.2 dB 2.3 kHz pocket;
+    // attack tau 120 ms, release tau 1.25 s after the hold.
+    const baseLevel = (paused ? 0.072 : duckActive ? 0.044 : 0.145) * arcGain;
     this._setSmooth('bed', this.bedGain.gain, Math.max(0.0001, baseLevel * musicScale), now, mapResting ? 2.8 : (duckActive ? 0.12 : 1.25));
 
-    const dipDb = duckActive ? (isIntimateAct3 ? -5.0 : -4.2) : -0.6;
+    const dipDb = duckActive ? (isIntimateAct3 ? -6.2 : -5.4) : -0.6;
     this._setSmooth('dip', this._voiceDip.gain, dipDb, now, duckActive ? 0.12 : 1.0);
 
     if (this._musicLowShelf) {

@@ -572,7 +572,9 @@ function makeTwinFovBeams(apertureY, apertureR, disposables) {
   const sharedFade = { value: 0 };
   const sharedTime = { value: 0 };
 
-  const makeBeamMat = (hex, label) => {
+  // FOV-1 wears Kapton MLI gold (core #f5c451) with a thin champagne glint (#fbe399) along the beam
+  // axis; FOV-2 stays ice (its glint equals its colour, so both beams share one program).
+  const makeBeamMat = (hex, label, glintHex = hex) => {
     const mat = new T.ShaderMaterial({
       name: `Gaia FOV beam (${label})`,
       transparent: true,
@@ -581,6 +583,7 @@ function makeTwinFovBeams(apertureY, apertureR, disposables) {
       side: T.DoubleSide,
       uniforms: {
         uColor: { value: new T.Color(hex) },
+        uGlint: { value: new T.Color(glintHex) },
         uFade: sharedFade,
         uTime: sharedTime
       },
@@ -593,6 +596,7 @@ function makeTwinFovBeams(apertureY, apertureR, disposables) {
       `,
       fragmentShader: `
         uniform vec3 uColor;
+        uniform vec3 uGlint;
         uniform float uFade;
         uniform float uTime;
         varying vec2 vUv;
@@ -606,7 +610,8 @@ function makeTwinFovBeams(apertureY, apertureR, disposables) {
           float pulse = 0.93 + 0.07 * sin(s * 14.0 - uTime * 2.2);
           float alpha = (body + core + rim) * along * 0.56 * pulse * uFade;
           if (alpha < 0.0005) discard;
-          gl_FragColor = vec4(uColor * alpha * 2.35, clamp(alpha, 0.0, 0.95));
+          vec3 tint = mix(uColor, uGlint, 0.45 * core / max(body + core + rim, 1e-4));
+          gl_FragColor = vec4(tint * alpha * 2.35, clamp(alpha, 0.0, 0.95));
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }
@@ -616,7 +621,7 @@ function makeTwinFovBeams(apertureY, apertureR, disposables) {
     return mat;
   };
 
-  const beamGold = new T.Mesh(beamGeo, makeBeamMat(PALETTE.gold, 'FOV-1 gold'));
+  const beamGold = new T.Mesh(beamGeo, makeBeamMat(PALETTE.kaptonCore, 'FOV-1 Kapton gold', PALETTE.kaptonGlint));
   beamGold.name = 'Gaia FOV-1 beam';
   beamGold.rotation.y = TWIN_FOV_HALF_RAD; // +53.25 deg from +Z
   beamGold.renderOrder = 20;

@@ -1,9 +1,9 @@
 {
   "name": "when-stars-grow-dark",
-  "version": "1.0.0",
+  "version": "1.0.5",
   "private": true,
   "type": "module",
-  "description": "Interactive 3D science documentary exploring the ESA Gaia DR4 dip candidate catalogue (v1.0.0-stage1-pk1896c, DOI 10.5281/zenodo.25324447). Source code Apache-2.0; embedded Gaia DR4 data files CC BY-NC 4.0.",
+  "description": "Interactive 3D science documentary exploring the ESA Gaia DR4 dip candidate catalogue (v1.0.0-stage1-pk1896c, Zenodo v1.0.1 DOI 10.5281/zenodo.25384688). Source code Apache-2.0; embedded Gaia DR4 data files CC BY-NC 4.0.",
   "author": "Fabian Juenemann",
   "license": "Apache-2.0",
   "homepage": "https://fabian-juenemann.github.io/when-stars-grow-dark/",

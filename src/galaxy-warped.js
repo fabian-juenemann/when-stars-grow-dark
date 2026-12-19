@@ -814,6 +814,45 @@ export function buildGalaxy({ scene, lean = false, seed = 173 } = {}) {
   let closed = false;
   let time = 0;
   let resolved = null;
+  // Everything the low-resolution march reads apart from its two fixed textures. The march has no time
+  // input and its dither depends on the pixel alone, so while none of these values changes, the target
+  // still holds exactly the image a new march would draw: a camera at rest (an Explore stop, a paused
+  // film) then costs the volume nothing. Values are compared bit for bit; any change draws again.
+  const VIEW_KEYS = 4 * 16 + 13; // four matrices and the 13 values of readView()
+  const viewNow = new Float64Array(VIEW_KEYS + 3);
+  const viewLast = new Float64Array(VIEW_KEYS);
+  const drawn = new Float64Array(VIEW_KEYS + 3);
+  let drawnValid = false;
+  let stillFrames = 0;
+  let reused = false;
+  // True when the volume was ray-marched in the last frame: into the target, or in the main pass when
+  // the low-resolution path is off.
+  let marched = false;
+  let contextCanvas = null;
+  // A restored WebGL context comes back with empty targets.
+  const forgetMarch = () => { drawnValid = false; };
+  const putMatrix = (k, i, m) => {
+    const e = m.elements;
+    for (let j = 0; j < 16; j++) k[i + j] = e[j];
+    return i + 16;
+  };
+  const same = (a, b, n) => {
+    for (let j = 0; j < n; j++) if (a[j] !== b[j]) return false;
+    return true;
+  };
+  function readView(camera) {
+    const k = viewNow;
+    let i = putMatrix(k, 0, camera.matrixWorld);
+    i = putMatrix(k, i, camera.matrixWorldInverse);
+    i = putMatrix(k, i, camera.projectionMatrix);
+    i = putMatrix(k, i, volume.matrixWorld);
+    const budget = surface.uniforms.uBudget.value;
+    k[i++] = eye.x; k[i++] = eye.y; k[i++] = eye.z;
+    k[i++] = common.uNear.value; k[i++] = common.uInside.value; k[i++] = common.uAtlas.value;
+    k[i++] = uVolume.value; k[i++] = uQuality.value; k[i++] = budget[0]; k[i++] = budget[1];
+    k[i++] = surface.version; k[i++] = lanes.version; k[i++] = cloud.version;
+    return i;
+  }
 
   function allocate(width, height) {
     const target = new WebGLRenderTarget(width, height, { type: HalfFloatType, depthBuffer: false });
@@ -854,25 +893,55 @@ export function buildGalaxy({ scene, lean = false, seed = 173 } = {}) {
     return { target, proxy, present };
   }
 
-  function prepare(renderer, camera, width, height, scale = 0.625) {
+  // reuse = false draws every frame even when nothing changed, so the caller can measure the load of
+  // a view at rest.
+  function prepare(renderer, camera, width, height, scale = 0.625, reuse = true) {
     if (closed) return false;
     if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1 ||
       !Number.isFinite(scale) || scale < 0.25 || scale > 1) {
       throw RangeError('Expected positive integer dimensions and a scale in [.25,1]');
     }
     volume.material = surface;
-    if (scale === 1 || !root.visible || !volume.visible) return false;
+    reused = false;
+    marched = false;
+    if (scale === 1 || !root.visible || !volume.visible) {
+      stillFrames = 0;
+      marched = root.visible && volume.visible;
+      return false;
+    }
     if (!camera?.isPerspectiveCamera) throw TypeError('Expected a perspective camera');
+    // The same world matrix updates the draw below would make, so the comparison sees the drawn camera.
+    if (camera.parent === null && camera.matrixWorldAutoUpdate) camera.updateMatrixWorld();
+    volume.updateWorldMatrix(true, false);
+    const n = readView(camera);
+    stillFrames = same(viewNow, viewLast, n) ? stillFrames + 1 : 0;
+    for (let j = 0; j < n; j++) viewLast[j] = viewNow[j];
     const w = Math.ceil(width * scale);
     const h = Math.ceil(height * scale);
     if (w > renderer.capabilities.maxTextureSize || h > renderer.capabilities.maxTextureSize ||
       !renderer.extensions.has('EXT_color_buffer_float') && !renderer.extensions.has('EXT_color_buffer_half_float')) {
+      // The main pass marches the volume at full resolution instead.
+      marched = true;
       return false;
     }
     resolved ??= allocate(w, h);
     const { target, proxy, present } = resolved;
+    const canvas = renderer.domElement;
+    if (canvas !== contextCanvas) {
+      contextCanvas?.removeEventListener?.('webglcontextrestored', forgetMarch);
+      canvas?.addEventListener?.('webglcontextrestored', forgetMarch);
+      contextCanvas = canvas;
+      drawnValid = false;
+    }
+    viewNow[n] = w; viewNow[n + 1] = h; viewNow[n + 2] = proxy.material.version;
+    if (reuse && drawnValid && same(viewNow, drawn, n + 3)) {
+      reused = true;
+      volume.material = present;
+      return true;
+    }
+    // Recorded only after the draw went through, so a failed draw is never reused.
+    drawnValid = false;
     target.setSize(w, h);
-    volume.updateWorldMatrix(true, false);
     proxy.matrix.copy(volume.matrixWorld);
     proxy.matrixWorldNeedsUpdate = true;
     const last = renderer.getRenderTarget();
@@ -889,6 +958,9 @@ export function buildGalaxy({ scene, lean = false, seed = 173 } = {}) {
       shadows.autoUpdate = shadows.needsUpdate = false;
       renderer.setRenderTarget(target);
       renderer.render(proxy, camera);
+      for (let j = 0; j < n + 3; j++) drawn[j] = viewNow[j];
+      drawnValid = true;
+      marched = true;
       volume.material = present;
       return true;
     } finally {
@@ -936,7 +1008,8 @@ export function buildGalaxy({ scene, lean = false, seed = 173 } = {}) {
     const targetBytes = resolved ? resolved.target.width * resolved.target.height * 8 : 0;
     return {
       seed, lean, time, closed, prepared, targetBytes, stars: attributes.position.count,
-      draws: closed ? 0 : Number(volume.visible) + Number(stars.visible) + Number(prepared),
+      draws: closed ? 0 : Number(volume.visible) + Number(stars.visible) + Number(prepared && !reused),
+      reused, stillFrames,
       minSamples: max(10, minSamples * uQuality.value), maxSamples: min(52, maxSamples * uQuality.value),
       distanceToSun: eye.distanceTo(sun), atlasBytes: atlas, cloudBytes: noise, pointBytes: points
     };
@@ -945,6 +1018,8 @@ export function buildGalaxy({ scene, lean = false, seed = 173 } = {}) {
   function dispose() {
     if (closed) return;
     closed = true;
+    contextCanvas?.removeEventListener?.('webglcontextrestored', forgetMarch);
+    contextCanvas = null;
     root.removeFromParent();
     root.remove(volume, stars);
     volume.visible = stars.visible = false;
@@ -958,5 +1033,14 @@ export function buildGalaxy({ scene, lean = false, seed = 173 } = {}) {
     for (const obj of [lanes, cloud, volume.geometry, field, surface, pointMaterial]) obj.dispose();
   }
 
-  return { root, sun, stars, volume, sample, prepare, report, dispose };
+  return {
+    root, sun, stars, volume, sample, prepare, report, dispose,
+    // True when the last prepare() kept the previous march because none of its inputs changed.
+    get reused() { return reused; },
+    // True when the last prepare() saw the same view as the frame before (camera and volume at rest).
+    get resting() { return stillFrames > 0; },
+    // True when the last prepare() ray-marched the volume (or left it to the main pass), false when it
+    // reused the previous march or the volume is hidden.
+    get marched() { return marched; }
+  };
 }

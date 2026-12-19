@@ -26,12 +26,12 @@
   <!-- Mandatory themed loading overlay -->
   <div id="loader" role="status" aria-live="polite">
     <div class="loader-inner">
-      <div class="loader-kicker">ESA Gaia DR4 · Interactive 3D Documentary</div>
+      <div class="loader-kicker">ESA Gaia DR4</div>
       <h1 class="loader-title">WHEN STARS<br><span>GROW DARK</span></h1>
-      <p class="loader-sub">46,337 Gaia DR4 stars screened. 1,914 AI-screened (+ 1 benchmark). 50 featured stories.</p>
+      <p class="loader-sub">Interactive 3D Documentary</p>
       <div class="loader-bar"><div id="loaderFill"></div></div>
       <div class="loader-meta">
-        <span id="loaderMsg">Initializing WebGL2 optics...</span>
+        <span id="loaderMsg">Initialising optics...</span>
         <span id="loaderPct">0%</span>
       </div>
     </div>
@@ -40,44 +40,37 @@
   <!-- Serene first-visit start gate (unlocks browser audio cleanly over the live Cosmic Web) -->
   <div id="startGate" class="start-gate" hidden role="dialog" aria-modal="false" aria-labelledby="gateTitle">
     <div class="gate-inner">
-      <div class="gate-kicker">ESA Gaia DR4 · Interactive 3D Documentary</div>
+      <div class="gate-kicker">ESA Gaia DR4</div>
       <h2 class="gate-title" id="gateTitle">WHEN STARS<br><span>GROW DARK</span></h2>
-      <p class="gate-meta">Searching Europe's Gaia space telescope for stars that unexpectedly dimmed · 50 narrated stars</p>
+      <p class="gate-meta">Two billion stars. Some grew dark.</p>
+      <div class="gate-actions">
+        <button id="btnStartStory" class="gate-btn is-primary" type="button">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg>
+          <span>Story</span>
+          <small>~8 min</small>
+        </button>
+        <button id="btnStartExplore" class="gate-btn is-secondary" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="9"/><polygon points="15.5,8.5 13.6,13.6 8.5,15.5 10.4,10.4" fill="currentColor" stroke="none"/></svg>
+          <span>Explore</span>
+        </button>
+      </div>
       <div class="gate-options">
-        <div class="edition-switch is-gate" role="group" aria-label="Documentary version">
-          <button type="button" class="ed-btn is-active" data-edition="story" aria-pressed="true" title="Warm, jargon-free story with 3 highlight stars">Story <span>· accessible</span></button>
-          <button type="button" class="ed-btn" data-edition="deep" aria-pressed="false" title="Full technical breakdown with exact counts and 4 v1.0.0 highlight stars">Deep Dive <span>· technical</span></button>
-        </div>
-        <button type="button" id="btnGateCc" class="gate-cc-btn is-on" aria-pressed="true" title="Subtitles are on by default (press C any time to toggle)">
+        <button type="button" id="btnGateSound" class="gate-cc-btn is-on" aria-pressed="true">
+          <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 9.5h4l5-4v13l-5-4H4z"/><path d="M16 8.6c1.6 1.7 1.6 5.1 0 6.8"/></svg>
+          <span>Sound: On</span>
+        </button>
+        <button type="button" id="btnGateCc" class="gate-cc-btn is-on" aria-pressed="true">
           <span class="cc-dot" aria-hidden="true"></span>
           <span>Captions: On</span>
         </button>
-      </div>
-      <div class="gate-actions">
-        <button id="btnStartSound" class="gate-btn is-primary">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 9.5h4l5-4v13l-5-4H4z"/><path d="M16 8.2c1.9 2 1.9 5.6 0 7.6m2.8-10.3c3.5 3.6 3.5 9.4 0 13"/></svg>
-          <span>Play with sound</span>
+        <button type="button" id="btnGateFull" class="gate-cc-btn gate-fs-btn" aria-pressed="false" title="Press F for fullscreen">
+          <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span>Fullscreen <kbd>F</kbd></span>
         </button>
-        <button id="btnStartMuted" class="gate-btn is-secondary">Play without sound (captions on)</button>
       </div>
-      <p id="gatePrep" class="gate-prep" hidden aria-live="polite">Preparing scenes for smooth playback...</p>
-      <div class="gate-jump" aria-label="Skip straight to exploring">
-        <span>Or jump straight to:</span>
-        <button id="btnGateMap" class="gate-link" type="button">Star Map</button>
-        <span aria-hidden="true">·</span>
-        <button id="btnGateSolar" class="gate-link" type="button">Solar System</button>
-        <span aria-hidden="true">·</span>
-        <button id="btnGateAlphaCen" class="gate-link" type="button">Alpha Centauri</button>
-        <span aria-hidden="true">·</span>
-        <button id="btnGateGiants" class="gate-link" type="button">Top 20 Giants</button>
-        <span aria-hidden="true">·</span>
-        <button id="btnGateUniverse" class="gate-link" type="button">Universe</button>
-      </div>
-      <div class="gate-full-tip">
-        <span id="gateFullTip"><button id="btnGateFull" class="gate-link" type="button">Enter fullscreen</button> (<b>F</b>) <span aria-hidden="true">·</span> </span>
-        <a class="gate-link" href="https://www.youtube.com/watch?v=ux_3wsRlPhg" target="_blank" rel="noopener">Watch 7-min video ↗</a>
-        <span aria-hidden="true">·</span>
-        <button id="btnGateProjects" class="gate-link" type="button">Salt Engine &amp; Projects</button>
+      <div id="gatePrepWrap" class="gate-prep-wrap" hidden aria-live="polite">
+        <div class="gate-prep-track"><div id="gatePrepFill"></div></div>
+        <p id="gatePrep" class="gate-prep">Preparing scenes...</p>
       </div>
     </div>
   </div>
@@ -118,7 +111,7 @@
         <button id="btnToastSolar" class="mini-btn" type="button">Solar System</button>
         <button id="btnToastAlphaCen" class="mini-btn" type="button">Alpha Centauri</button>
         <button id="btnToastUniverse" class="mini-btn" type="button">Universe</button>
-        <button id="btnToastDeep" class="mini-btn" type="button" title="Watch the full technical breakdown of Acts 3 to 7">Deep Dive</button>
+        <button id="btnToastDeep" class="mini-btn" type="button" hidden title="Watch the full technical breakdown of Acts 3 to 7">Deep Dive</button>
       </div>
       <button id="btnToastClose" class="icon-btn" type="button" aria-label="Dismiss guide">×</button>
     </div>
@@ -193,9 +186,10 @@
 
       <div class="topbar-center">
         <nav class="mode-switch" aria-label="Experience mode">
-          <button id="modeFilm" class="mode-btn is-active" aria-pressed="true">Documentary</button>
+          <button id="modeFilm" class="mode-btn is-active" aria-pressed="true" title="Watch the narrated story">Story</button>
+          <button id="modeDeep" class="mode-btn" aria-pressed="false" hidden title="Technical deep dive: exact rules, counts and 4 Act VI stars">Deep Dive</button>
           <button id="modeMap" class="mode-btn" aria-pressed="false">Star Map</button>
-          <button id="modeFree" class="mode-btn" aria-pressed="false" title="Free flight (E or WASD)">Free Flight</button>
+          <button id="modeFree" class="mode-btn" aria-pressed="false" title="Explore freely (E or WASD)">Explore</button>
         </nav>
       </div>
 
@@ -215,7 +209,7 @@
           </div>
         </div>
         <div class="icon-group">
-          <button id="btnCc" class="pill-btn cc-pill is-on" title="Toggle subtitles (C)" aria-pressed="true" aria-label="Toggle subtitles"><span class="cc-dot" aria-hidden="true"></span><span>Captions</span></button>
+          <button id="btnCc" class="pill-btn cc-pill is-on" title="Toggle subtitles (C)" aria-pressed="true" aria-label="Toggle subtitles"><span class="cc-dot" aria-hidden="true"></span><span>CC</span></button>
           <div class="audio-wrap">
             <button id="btnSound" class="icon-btn" title="Audio mixer & mute (M)" aria-pressed="false" aria-expanded="false" aria-controls="audioPopover" aria-label="Audio settings">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
@@ -258,8 +252,8 @@
             <div id="helpPopover" class="help-popover" hidden role="dialog" aria-label="Controls and quick glossary">
               <div class="hp-sec">
                 <div class="hp-title">How to explore</div>
-                <p><b>Drag</b> to look around · <b>Scroll</b> to zoom (or set speed in Free Flight). In Free Flight, use <b>WASD</b> or <b>Arrow keys</b> to fly, <b>Space / Q</b> up and down, <b>Shift</b> for boost.</p>
-                <p>Tip: Open <b>Free Flight → Solar System</b> for all 8 planets, Pluto, moons &amp; 9 NASA spacecraft. Press <b>P</b> for a PNG screenshot or <b>H</b> to hide the UI.</p>
+                <p><span class="hint-ptr"><b>Drag</b> to look around · <b>Scroll</b> to zoom (or fine-tune adaptive speed in Explore). In Explore, use <b>WASD</b> or <b>Arrow keys</b> to fly, <b>Space / Q</b> up and down, <b>Shift</b> for boost.</span><span class="hint-touch"><b>Drag</b> with one finger to look around · <b>Pinch</b> to zoom or fly in Explore · <b>Tap</b> any star, planet, or landmark to inspect.</span></p>
+                <p>Tip: Open <b>Explore → Solar System</b> for all 8 planets, Pluto, moons &amp; 9 NASA spacecraft.<span class="hint-ptr"> Press <b>P</b> for a PNG screenshot or <b>H</b> to hide the UI.</span></p>
               </div>
               <div class="hp-sec">
                 <div class="hp-title">Quick glossary</div>
@@ -612,7 +606,7 @@
             <div class="model-views" id="caseAiNotes"></div>
           </div>
           <div class="cite-box" id="caseCiteBox">
-            <b>Dataset citation:</b> v1.0.0-stage1-pk1896c · DOI: <a href="https://doi.org/10.5281/zenodo.25324447" target="_blank" rel="noopener"><code>10.5281/zenodo.25324447</code></a> (concept: <a href="https://doi.org/10.5281/zenodo.25324446" target="_blank" rel="noopener"><code>10.5281/zenodo.25324446</code></a>) · CC BY-NC 4.0 · Credit: ESA/Gaia/DPAC (CC BY-NC 3.0 IGO) · Read <code>source_id</code> strictly as text.
+            <b>Dataset citation:</b> v1.0.0-stage1-pk1896c (Zenodo v1.0.1) · DOI: <a href="https://doi.org/10.5281/zenodo.25384688" target="_blank" rel="noopener"><code>10.5281/zenodo.25384688</code></a> (concept: <a href="https://doi.org/10.5281/zenodo.25324446" target="_blank" rel="noopener"><code>10.5281/zenodo.25324446</code></a>) · CC BY-NC 4.0 · Credit: ESA/Gaia/DPAC (CC BY-NC 3.0 IGO) · Read <code>source_id</code> strictly as text.
           </div>
         </div>
 
@@ -667,6 +661,26 @@
       <p id="subtitleText" class="subtitle-text"></p>
     </div>
 
+    <!-- Compact, skippable 3-step Explore onboarding card -->
+    <div id="exploreIntro" class="explore-intro" hidden role="dialog" aria-modal="false" aria-labelledby="eiTitle">
+      <div class="ei-head">
+        <span id="eiKicker" class="ei-kicker">Explore · 1 / 3</span>
+        <button id="btnEiClose" class="ft-close" type="button" aria-label="Skip guide" title="Skip">&#215;</button>
+      </div>
+      <h3 id="eiTitle" class="ei-title">The cosmos is yours</h3>
+      <div id="eiBody" class="ei-body"></div>
+      <div class="ei-foot">
+        <button id="btnEiSkip" class="ei-skip" type="button">Skip</button>
+        <div id="eiDots" class="ei-dots" aria-hidden="true">
+          <i class="is-on"></i><i></i><i></i>
+        </div>
+        <div class="ei-nav">
+          <button id="btnEiBack" class="ft-btn" type="button" hidden>Back</button>
+          <button id="btnEiNext" class="ft-btn is-primary" type="button">Next &#8594;</button>
+        </div>
+      </div>
+    </div>
+
     <!-- Compact Free-Flight hint bar -->
     <button id="btnShowHud" class="hud-restore-btn" type="button" title="Restore interface (H)" aria-label="Restore interface">Show UI · H</button>
     <div id="freeBar" class="free-bar" hidden>
@@ -696,7 +710,7 @@
           <div class="ft-step" data-step="alt">
             <div class="ft-vis ft-alt" aria-hidden="true">
               <div class="ft-row"><kbd>Space &#8593;</kbd><kbd>Q &#8595;</kbd></div>
-              <div class="ft-row"><kbd class="is-wide">Shift · 4&#215;</kbd></div>
+              <div class="ft-row"><kbd class="is-wide">Shift · 3&#215;</kbd></div>
             </div>
             <div class="ft-label"><b>Height &amp; boost</b><span>Up, down, faster</span></div>
           </div>
@@ -741,18 +755,14 @@
       <div class="free-stops" id="freeStops"></div>
       <div id="missionTray" class="mission-tray" hidden role="group" aria-label="Comets, asteroids and spacecraft quick jump"></div>
       <div class="free-keys">
-        <span class="fk-kbd"><b>WASD / Arrows</b> Move</span>
-        <span class="fk-kbd"><b>Space ↑ · Q ↓</b></span>
-        <span class="fk-kbd"><b>Shift</b> Boost</span>
-        <span><b>Drag</b> <span class="fk-free">Look</span><span class="fk-foc">Orbit</span></span>
-        <span class="fk-kbd"><b>Scroll</b> <span class="fk-free">Speed <b id="freeMul">1.0×</b></span><span class="fk-foc">Zoom</span></span>
+        <span class="fk-kbd" id="freeSpeedWrap" style="cursor:pointer" title="Adaptive speed (scroll to fine-tune, click to reset to Auto)"><span class="fk-free">Speed <b id="freeMul">Auto</b></span><span class="fk-foc">Scroll zoom</span></span>
         <button id="btnFreeLabels" class="mini-btn is-on" aria-pressed="true" title="Toggle labels in Free Flight">Labels</button>
         <button id="btnFreeSurvey" class="mini-btn" aria-pressed="false" title="Pure measured 3D catalog mode: 97,319 galaxies &amp; quasars (2MRS, 6dFGS, CF4, SDSS DR18) + 1,743 MCXC X-ray clusters (hides illustrative background web)">Survey Only</button>
         <button id="btnFreeMissions" class="mini-btn is-missions" aria-pressed="false" title="Show comets (67P, Halley), Ceres, ESA Rosetta, and NASA spacecraft">Comets &amp; Probes 13</button>
         <button id="btnFreeAlphaCen" class="mini-btn" type="button" hidden title="Jump to Alpha Centauri (4.37 ly), our nearest triple star system">α Cen ↗</button>
         <button id="btnFreeMilkyWay" class="mini-btn" type="button" hidden title="Fly out of the Solar System back into the Milky Way">← Milky Way</button>
         <button id="btnFreeGuide" class="mini-btn" type="button" title="Show Free Flight movement guide">Guide</button>
-        <button id="btnExitFree" class="ghost-btn"><b class="fk-kbd">Esc</b> <span class="fk-free">Exit Flight</span><span class="fk-foc">Release</span></button>
+        <button id="btnExitFree" class="ghost-btn"><b class="fk-kbd">Esc</b> <span class="fk-free">Exit</span><span class="fk-foc">Release</span></button>
       </div>
       </div>
     </div>
@@ -776,10 +786,6 @@
           <input id="seek" type="range" min="0" max="270" step="0.05" value="0" aria-label="Documentary timeline">
         </div>
         <span id="clockEnd" class="clock">4:30</span>
-        <div class="edition-switch is-rail" role="group" aria-label="Narration version">
-          <button type="button" class="ed-btn is-active" data-edition="story" aria-pressed="true" title="Story: warm, accessible narration (3 stars in Act VI)">Story</button>
-          <button type="button" class="ed-btn" data-edition="deep" aria-pressed="false" title="Deep Dive: exact rules, counts and 4 v1.0.0 stars in Act VI">Deep Dive</button>
-        </div>
         <button id="btnRate" class="mini-btn" title="Playback speed">1×</button>
       </div>
       <nav id="actNav" class="act-nav" aria-label="Documentary chapters"></nav>

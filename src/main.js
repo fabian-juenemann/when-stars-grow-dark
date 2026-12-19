@@ -1,6 +1,6 @@
 // Entry point for "When Stars Grow Dark" (Gaia DR4 interactive 3D documentary).
 
-import { SITE } from './config.js';
+import { SITE, FEATURES } from './config.js';
 import { DocAudio } from './audio.js';
 import { createHud } from './hud.js';
 import { createEngine } from './engine.js';
@@ -26,7 +26,7 @@ async function boot() {
   const initialMode = params.get('mode');
   const initialFree = params.get('free');
   const rawCut = (params.get('cut') || params.get('edition') || '').toLowerCase();
-  const initialEdition = rawCut === 'deep' ? 'deep' : 'story';
+  const initialEdition = rawCut === 'deep' && FEATURES.deepDive ? 'deep' : 'story';
 
   const manifest = await loadJson('manifest.json', { mode: 'public-v1.0.0', hasReleaseCatalog: false, hasLightcurves: true, availableFigs: [] });
   const [narration, methods, walkableJson, showcaseMeta, showcaseLc] = await Promise.all([
@@ -167,6 +167,12 @@ async function boot() {
   }
 
   const audio = new DocAudio({ audioRoot: SITE.audioRoot });
+  // The audio graph is built under the loader (prepareAudioEarly below): the synchronous output-device
+  // query of `new AudioContext()` (about 60 ms, up to 0.55 s for an idle device) must not land in a
+  // running film or in the Start click. The first-gesture hook only retries when that early build failed.
+  const prepareAudio = () => { try { audio.prepare(); } catch {} };
+  window.addEventListener('pointerdown', prepareAudio, { once: true, capture: true, passive: true });
+  window.addEventListener('keydown', prepareAudio, { once: true, capture: true });
   const MIX_KEY = 'gaia_doku_audio_mix_v1';
   try {
     const saved = JSON.parse(localStorage.getItem(MIX_KEY) || 'null');
@@ -200,8 +206,10 @@ async function boot() {
       onTogglePlay: () => engine?.togglePlay(),
       onRate: r => engine?.setRate(r),
       onSetMode: m => engine?.setMode(m),
+      onResetFreeSpeed: () => engine?.resetFreeSpeed?.(),
       onSetEdition: ed => engine?.setDocEdition?.(ed),
       onPlayDeepDive: () => {
+        if (!FEATURES.deepDive) return;
         engine?.setDocEdition?.('deep');
         void engine?.seek(70.05, true);
       },
@@ -212,10 +220,23 @@ async function boot() {
           await audio.enable(false);
           hud.setCaptionsEnabled?.(true);
         }
-        // Browsers without parallel shader linking finish preparing the film scenes first (Start Gate).
         const prep = engine?.whenFilmPrepared?.();
         if (prep) await prep;
         await engine?.seek(0, true);
+      },
+      onStartExplore: async (stop = 'observable', withSound = true) => {
+        if (withSound) {
+          await audio.enable(true);
+        } else {
+          await audio.enable(false);
+          hud.setCaptionsEnabled?.(true);
+        }
+        if (stop === 'map') engine?.setMode?.('map');
+        else if (stop === 'solar') await engine?.goFreeStop?.('solar');
+        else if (stop === 'alpha_cen') await engine?.warpToCase?.('ALPHA_CEN', true);
+        else if (stop === 'giants') await engine?.warpToCase?.('SCALE_GIANTS', true);
+        else await engine?.goFreeStop?.('observable');
+        hud.showExploreIntro?.();
       },
       isStartPending: () => !!engine?.filmPrepPending,
       onSetSound: async (flag) => {
@@ -272,7 +293,13 @@ async function boot() {
     getLightcurve: (sid) => hydrateStarLc(sid),
     ensureFullLightcurves,
     ensureZtfLightcurves,
-    hud, audio, start, paused: paused || showGate, lean, initialEdition
+    hud, audio, start, paused: paused || showGate, lean, initialEdition,
+    // The audio graph is built under the loader on every start path: when the output device has been
+    // idle for a while, `new AudioContext()` waits for it to wake (about 0.55 s measured on Windows),
+    // and that wait froze the first frames after the Story or Explore press, or the playing film at the
+    // first click on a deep link. The context starts suspended without user activation (Chrome notes
+    // that in the console) and enable() resumes it asynchronously. The gesture hook above is the fallback.
+    prepareAudioEarly: prepareAudio
   });
 
   // Keyboard shortcuts
@@ -299,16 +326,7 @@ async function boot() {
     }
   });
 
-  // Direct explore jumps from the title gate (captions on, muted)
-  const jumpFromGate = async (fn) => {
-    hud.closeStartGate?.();
-    await fn();
-  };
-  document.getElementById('btnGateMap')?.addEventListener('click', () => { void jumpFromGate(() => engine.setMode('map')); });
-  document.getElementById('btnGateSolar')?.addEventListener('click', () => { void jumpFromGate(() => engine.goFreeStop('solar')); });
-  document.getElementById('btnGateAlphaCen')?.addEventListener('click', () => { void jumpFromGate(() => engine.warpToCase('ALPHA_CEN', true)); });
-  document.getElementById('btnGateGiants')?.addEventListener('click', () => { void jumpFromGate(() => engine.warpToCase('SCALE_GIANTS', true)); });
-  document.getElementById('btnGateUniverse')?.addEventListener('click', () => { void jumpFromGate(() => engine.goFreeStop('observable')); });
+  // Direct explore jumps are now driven by #btnStartExplore + .gate-stop in hud.js.
 
   // Compact Controls & Glossary popover
   const btnHelp = document.getElementById('btnHelp');
@@ -330,8 +348,12 @@ async function boot() {
   window.addEventListener('keydown', ev => {
     const tag = ev.target?.tagName;
     const k = ev.key.toLowerCase();
-    if (document.body.classList.contains('has-gate')) return;
+    if (document.body.classList.contains('has-gate')) {
+      if (k === 'f' && !ev.ctrlKey && !ev.metaKey && !ev.altKey) document.getElementById('btnFull')?.click();
+      return;
+    }
     if (k === 'escape') {
+      if (hud.isExploreIntroOpen?.()) { hud.hideExploreIntro?.(true); return; }
       if (document.querySelector('dialog[open]')) return;
       if (helpPop && !helpPop.hidden) { setHelpOpen(false); return; }
       if (hud.isAudioPopoverOpen?.()) {

@@ -1,11 +1,12 @@
 // HUD, Interactive Retina Light-Curve Canvas, Star Map Dock, Case Inspector Drawer,
 // Projected 3D Star Pins, Methods Dialog, and Transport Controls.
 
-import { SITE, KM_PER_SEC_C, formatClock, formatDistance, formatSpeed, formatGaiaDate, fmtInt } from './config.js';
+import { SITE, FEATURES, KM_PER_SEC_C, formatClock, formatDistance, formatSpeed, formatGaiaDate, fmtInt } from './config.js';
 import { createInfographics } from './infographics.js';
 import { createHrDiagram } from './hr-diagram.js';
 import { buildMethodsChartsHtml } from './methods-charts.js';
 import { ESA_CONTEXT, SUN_LANDMARK, ALPHA_CEN_LANDMARK } from './esa-context.js';
+import { ESA_MEMBERS } from './esa-tribute.js';
 import { DEEP_SKY_NEBULAE } from './scene-nebulae.js';
 import { SOLAR_INFO, SOLAR_PLANET_ORDER, COSMIC_CARD_ORDER, COSMIC_CARD_SET } from './solar-info.js';
 import { SCALE_GIANTS_LIST, SCALE_GIANTS_LANDMARK } from './stage-scale-giants.js';
@@ -45,6 +46,7 @@ export function createHud({
     starHoverTip: $('starHoverTip'),
     dataBadge: $('dataBadge'),
     modeFilm: $('modeFilm'),
+    modeDeep: $('modeDeep'),
     modeMap: $('modeMap'),
     modeFree: $('modeFree'),
     telSpeed: $('telSpeed'),
@@ -2404,8 +2406,8 @@ export function createHud({
     el.btnCloseCase.title = fromFilm ? 'Explore Star Map' : `Back to ${returnLabel} (Esc)`;
     if (!fromFilm) {
       const fromFree = returnLabel === 'Free Flight';
-      el.modeFree.classList.toggle('is-active', fromFree);
-      el.modeMap.classList.toggle('is-active', !fromFree);
+      lastModeState = { mode: 'case', inCase: true, fromFilm: false, fromFree };
+      syncModeButtons();
     }
     if (el.btnFlySolar) el.btnFlySolar.hidden = !((caseObj.isHome || caseObj.isAlphaCen) && !fromFilm);
     if (el.btnVisitAlphaCen) el.btnVisitAlphaCen.hidden = !(caseObj.isHome && !fromFilm);
@@ -3024,6 +3026,15 @@ export function createHud({
   el.btnPlay.addEventListener('click', () => callbacks.onTogglePlay());
   el.btnRestart.addEventListener('click', () => callbacks.onSeek(0, true));
   el.seek.addEventListener('input', () => callbacks.onSeek(parseFloat(el.seek.value)));
+  // The rail value moves in 0.25 s steps; keyboard focus syncs it to the exact time so arrow keys step
+  // from there. A pointer press sets the value itself, so its focus must not move the thumb back.
+  let seekByPointer = false;
+  el.seek.addEventListener('pointerdown', () => { seekByPointer = true; setTimeout(() => { seekByPointer = false; }, 0); }, { passive: true });
+  el.seek.addEventListener('focus', () => {
+    if (seekByPointer) return;
+    lastSeekV = lastTimelineTime.toFixed(2);
+    el.seek.value = lastSeekV;
+  });
   const rates = [1, 1.5, 2];
   let rateIdx = 0;
   el.btnRate.addEventListener('click', () => {
@@ -3032,7 +3043,45 @@ export function createHud({
     callbacks.onRate(rates[rateIdx]);
   });
 
-  el.modeFilm.addEventListener('click', () => { callbacks.onUiSfx?.('filter'); callbacks.onSetMode('film'); });
+  let currentEdition = 'story';
+  let lastModeState = { mode: 'film', inCase: false, fromFilm: false, fromFree: false };
+  const syncModeButtons = () => {
+    const { mode, inCase, fromFilm, fromFree } = lastModeState;
+    const isFilmActive = mode === 'film' || (inCase && fromFilm);
+    const onStory = isFilmActive && currentEdition === 'story';
+    const onDeep = isFilmActive && currentEdition === 'deep';
+    const onMap = mode === 'map' || (inCase && !fromFilm && !fromFree);
+    const onFree = mode === 'free' || (inCase && !fromFilm && fromFree);
+    el.modeFilm?.classList.toggle('is-active', onStory);
+    el.modeFilm?.setAttribute('aria-pressed', String(onStory));
+    el.modeDeep?.classList.toggle('is-active', onDeep);
+    el.modeDeep?.setAttribute('aria-pressed', String(onDeep));
+    el.modeMap?.classList.toggle('is-active', onMap);
+    el.modeMap?.setAttribute('aria-pressed', String(onMap));
+    el.modeFree?.classList.toggle('is-active', onFree);
+    el.modeFree?.setAttribute('aria-pressed', String(onFree));
+  };
+  // Deep Dive entry points ship hidden in index.html and only appear when the feature is on.
+  if (FEATURES.deepDive) {
+    if (el.modeDeep) el.modeDeep.hidden = false;
+    const toastDeep = $('btnToastDeep');
+    if (toastDeep) toastDeep.hidden = false;
+  }
+  const selectFilmEdition = (ed) => {
+    const next = ed === 'deep' && FEATURES.deepDive ? 'deep' : 'story';
+    callbacks.onUiSfx?.('filter');
+    if (next !== currentEdition) {
+      applyEditionUi(next);
+      callbacks.onSetEdition?.(next);
+    }
+    if (lastModeState.mode !== 'film' || (lastModeState.inCase && !lastModeState.fromFilm)) {
+      callbacks.onSetMode('film');
+    } else {
+      syncModeButtons();
+    }
+  };
+  el.modeFilm.addEventListener('click', () => selectFilmEdition('story'));
+  el.modeDeep?.addEventListener('click', () => selectFilmEdition('deep'));
   el.modeMap.addEventListener('click', () => { callbacks.onUiSfx?.('filter'); callbacks.onSetMode('map'); });
   el.modeFree.addEventListener('click', () => { callbacks.onUiSfx?.('filter'); callbacks.onSetMode('free'); });
 
@@ -3169,7 +3218,7 @@ export function createHud({
     if (el.clockEnd) {
       el.clockEnd.dataset.voiceOn = (on && mix.voiceEnabled !== false) ? '1' : '0';
       el.clockEnd.textContent = (on && mix.voiceEnabled !== false)
-        ? (currentEdition === 'deep' ? '~7:35' : '~6:50')
+        ? (currentEdition === 'deep' ? '~7:35' : '~8:10')
         : formatClock(duration);
       el.clockEnd.title = (on && mix.voiceEnabled !== false)
         ? 'Approx. narrated runtime (timeline coordinates stay 0:00 to 4:30)'
@@ -3203,10 +3252,10 @@ export function createHud({
   apMusicMute?.addEventListener('click', () => pushMix({ musicEnabled: !(callbacks.onGetAudioMix?.()?.musicEnabled !== false) }));
   apSfxMute?.addEventListener('click', () => pushMix({ sfxEnabled: !(callbacks.onGetAudioMix?.()?.sfxEnabled !== false) }));
 
-  // Story vs Deep Dive edition switchers (Start Gate + transport rail)
-  let currentEdition = 'story';
+  // Story vs Deep Dive edition sync (top mode switcher + any legacy .edition-switch buttons)
   const applyEditionUi = (ed) => {
-    currentEdition = ed === 'deep' ? 'deep' : 'story';
+    currentEdition = ed === 'deep' && FEATURES.deepDive ? 'deep' : 'story';
+    syncModeButtons();
     for (const btn of document.querySelectorAll('.edition-switch .ed-btn')) {
       const on = btn.dataset.edition === currentEdition;
       btn.classList.toggle('is-active', on);
@@ -3217,12 +3266,12 @@ export function createHud({
       el.chapterLead.textContent = (currentEdition === 'story' && activeAct.leadStory) ? activeAct.leadStory : activeAct.lead;
     }
     if (el.clockEnd && el.clockEnd.dataset.voiceOn === '1') {
-      el.clockEnd.textContent = currentEdition === 'deep' ? '~7:35' : '~6:50';
+      el.clockEnd.textContent = currentEdition === 'deep' ? '~7:35' : '~8:10';
     }
   };
   for (const btn of document.querySelectorAll('.edition-switch .ed-btn')) {
     btn.addEventListener('click', () => {
-      const next = btn.dataset.edition === 'deep' ? 'deep' : 'story';
+      const next = btn.dataset.edition === 'deep' && FEATURES.deepDive ? 'deep' : 'story';
       if (next === currentEdition) return;
       callbacks.onUiSfx?.('filter');
       applyEditionUi(next);
@@ -3230,34 +3279,52 @@ export function createHud({
     });
   }
 
-  // Start Gate buttons
+  // Start Gate (two modes: Story & Explore, plus Explore start point, Sound/Captions/Fullscreen pills & preload bar)
   const startGate = $('startGate');
   const closeStartGate = () => {
     if (startGate) { startGate.classList.remove('is-visible'); startGate.hidden = true; }
     document.body.classList.remove('has-gate');
   };
+  const gatePrepWrap = $('gatePrepWrap');
+  const gatePrepFill = $('gatePrepFill');
   const gatePrep = $('gatePrep');
-  // If Play is pressed while scenes are still being prepared (browsers without parallel shader
-  // linking), the gate stays up with a short progress line until the film can start smoothly.
-  const startFromGate = async (withSound) => {
+  let gateSoundOn = true;
+  const btnGateSound = $('btnGateSound');
+  const syncGateSoundBtn = () => {
+    if (!btnGateSound) return;
+    btnGateSound.classList.toggle('is-on', gateSoundOn);
+    btnGateSound.setAttribute('aria-pressed', String(gateSoundOn));
+    const sp = btnGateSound.querySelector('span:last-child');
+    if (sp) sp.textContent = gateSoundOn ? 'Sound: On' : 'Sound: Off';
+  };
+  btnGateSound?.addEventListener('click', () => {
+    gateSoundOn = !gateSoundOn;
+    syncGateSoundBtn();
+  });
+  const startStoryFromGate = async () => {
     if (startGate?.classList.contains('is-preparing')) return;
     const holding = !!callbacks.isStartPending?.();
     if (holding && startGate) {
       startGate.classList.add('is-preparing');
-      if (gatePrep) gatePrep.hidden = false;
+      if (gatePrepWrap) gatePrepWrap.hidden = false;
     } else {
       closeStartGate();
     }
-    await callbacks.onStartExperience?.(withSound);
+    await callbacks.onStartExperience?.(gateSoundOn);
     if (holding) {
       startGate?.classList.remove('is-preparing');
-      if (gatePrep) gatePrep.hidden = true;
       closeStartGate();
     }
     syncAudioUi(callbacks.onGetAudioMix?.());
   };
-  $('btnStartSound')?.addEventListener('click', () => { void startFromGate(true); });
-  $('btnStartMuted')?.addEventListener('click', () => { void startFromGate(false); });
+  const startExploreFromGate = async () => {
+    if (startGate?.classList.contains('is-preparing')) return;
+    closeStartGate();
+    await callbacks.onStartExplore?.('observable', gateSoundOn);
+    syncAudioUi(callbacks.onGetAudioMix?.());
+  };
+  $('btnStartStory')?.addEventListener('click', () => { void startStoryFromGate(); });
+  $('btnStartExplore')?.addEventListener('click', () => { void startExploreFromGate(); });
 
   // Star Map dock collapse / expand
   const setDockCollapsed = (flag) => {
@@ -3299,7 +3366,6 @@ export function createHud({
   };
   el.btnMethods.addEventListener('click', () => openMethodsDialog());
   el.dataBadge.addEventListener('click', () => openMethodsDialog());
-  $('btnGateProjects')?.addEventListener('click', () => openMethodsDialog('m-projects'));
   document.addEventListener('click', ev => {
     if (ev.target?.closest?.('[data-open-projects]')) {
       ev.preventDefault();
@@ -3314,12 +3380,16 @@ export function createHud({
     else document.exitFullscreen?.().catch(() => {});
   };
   el.btnFull.addEventListener('click', toggleFullscreen);
-  const gateFullTip = $('gateFullTip');
   const btnGateFull = $('btnGateFull');
-  if (gateFullTip && document.fullscreenEnabled === false) gateFullTip.hidden = true;
+  if (btnGateFull && document.fullscreenEnabled === false) btnGateFull.hidden = true;
   btnGateFull?.addEventListener('click', toggleFullscreen);
   document.addEventListener('fullscreenchange', () => {
-    if (btnGateFull) btnGateFull.textContent = document.fullscreenElement ? 'Exit fullscreen' : 'Enter fullscreen';
+    if (!btnGateFull) return;
+    const on = !!document.fullscreenElement;
+    btnGateFull.classList.toggle('is-on', on);
+    btnGateFull.setAttribute('aria-pressed', String(on));
+    const sp = btnGateFull.querySelector('span');
+    if (sp) sp.innerHTML = on ? 'Fullscreen: On' : 'Fullscreen <kbd>F</kbd>';
   });
 
   const onLayerPillClick = ev => {
@@ -3572,8 +3642,137 @@ export function createHud({
       }
     }, ms);
   };
+  // 3-step skippable Explore onboarding card
+  const EI_KEY = 'gaia_doku_explore_intro_v1';
+  const eiEl = $('exploreIntro');
+  const eiKicker = $('eiKicker');
+  const eiTitle = $('eiTitle');
+  const eiBody = $('eiBody');
+  const eiDots = $('eiDots');
+  const btnEiBack = $('btnEiBack');
+  const btnEiNext = $('btnEiNext');
+  let eiIdx = 0;
+  let eiSeen = false;
+  try { eiSeen = localStorage.getItem(EI_KEY) === '1'; } catch {}
+  const EI_SLIDES = [
+    {
+      title: 'The cosmos is yours',
+      html: '<p>Fly freely from the edge of the observable universe down to Earth and individual stars.</p>'
+    },
+    {
+      title: 'Controls',
+      html: `<div class="ft-grid ft-desktop">
+        <div class="ft-step" data-step="move">
+          <div class="ft-vis ft-wasd" aria-hidden="true">
+            <div class="ft-row"><kbd class="is-pulse">W</kbd></div>
+            <div class="ft-row"><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></div>
+          </div>
+          <div class="ft-label"><b>Fly</b><span>WASD or Arrows</span></div>
+        </div>
+        <div class="ft-step" data-step="look">
+          <div class="ft-vis" aria-hidden="true">
+            <svg class="ft-ico ft-drag-ico" viewBox="0 0 44 30" fill="none" stroke="currentColor" stroke-width="1.5">
+              <rect x="16" y="5" width="12" height="20" rx="6"/>
+              <line x1="22" y1="9" x2="22" y2="13" stroke-linecap="round"/>
+              <path class="ft-arr" d="M11 15H4m0 0 3-3m-3 3 3 3M33 15h7m0 0-3-3m3 3-3 3" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
+          <div class="ft-label"><b>Look around</b><span>Click &amp; drag</span></div>
+        </div>
+        <div class="ft-step" data-step="alt">
+          <div class="ft-vis ft-alt" aria-hidden="true">
+            <div class="ft-row"><kbd>Space &#8593;</kbd><kbd>Q &#8595;</kbd></div>
+            <div class="ft-row"><kbd class="is-wide">Shift · 3&#215;</kbd></div>
+          </div>
+          <div class="ft-label"><b>Height &amp; boost</b><span>Up, down, faster</span></div>
+        </div>
+        <div class="ft-step" data-step="speed">
+          <div class="ft-vis" aria-hidden="true">
+            <svg class="ft-ico" viewBox="0 0 44 30" fill="none" stroke="currentColor" stroke-width="1.5">
+              <rect x="8" y="5" width="12" height="20" rx="6"/>
+              <line class="ft-wheel" x1="14" y1="9" x2="14" y2="13" stroke-linecap="round"/>
+              <circle cx="31" cy="15" r="2.2" fill="currentColor" stroke="none"/>
+              <circle cx="31" cy="15" r="6" stroke-dasharray="2.2 2.2"/>
+            </svg>
+          </div>
+          <div class="ft-label"><b>Speed &amp; stars</b><span>Auto · Click any pin</span></div>
+        </div>
+      </div>
+      <div class="ft-grid ft-touch">
+        <div class="ft-step" data-step="look">
+          <div class="ft-vis" aria-hidden="true">
+            <svg class="ft-ico" viewBox="0 0 44 30" fill="none" stroke="currentColor" stroke-width="1.5">
+              <circle cx="22" cy="15" r="4"/>
+              <circle cx="22" cy="15" r="7.8" stroke-dasharray="2.2 2.2" opacity="0.55"/>
+              <path class="ft-arr" d="M10 15H4m0 0 3-3m-3 3 3 3M34 15h6m0 0-3-3m3 3-3 3" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
+          <div class="ft-label"><b>Look around</b><span>Drag with one finger</span></div>
+        </div>
+        <div class="ft-step" data-step="move">
+          <div class="ft-vis" aria-hidden="true">
+            <svg class="ft-ico" viewBox="0 0 44 30" fill="none" stroke="currentColor" stroke-width="1.5">
+              <circle cx="15" cy="19" r="3.4"/>
+              <circle cx="29" cy="11" r="3.4"/>
+              <path class="ft-arr" d="M11 22l-4 3m0 0h3.2M7 25v-3.2M33 8l4-3m0 0h-3.2M37 5v3.2" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
+          <div class="ft-label"><b>Fly &amp; inspect</b><span>Pinch to fly · Tap any pin</span></div>
+        </div>
+      </div>`
+    },
+    {
+      title: 'Inside the map',
+      html: '<ul class="ei-list"><li><b>1,915 Gaia stars</b><span>50 narrated</span></li><li><b>97k real galaxies</b><span>Survey Only button</span></li><li><b>Solar System · Alpha Centauri · Top 20 Giants</b><span></span></li></ul><p class="ei-hint"><span class="hint-ptr">P screenshot · H hide UI · F fullscreen · </span><span class="hint-touch">Tap </span>Guide to reopen</p>'
+    }
+  ];
+  const renderExploreIntro = () => {
+    const s = EI_SLIDES[eiIdx] || EI_SLIDES[0];
+    if (eiKicker) eiKicker.textContent = `Explore · ${eiIdx + 1} / ${EI_SLIDES.length}`;
+    if (eiTitle) eiTitle.textContent = s.title;
+    if (eiBody) eiBody.innerHTML = s.html;
+    if (eiBody && eiIdx === 1) {
+      freeTutDone.forEach(step => {
+        eiBody.querySelectorAll(`.ft-step[data-step="${step}"]`).forEach(el => el.classList.add('is-done'));
+      });
+    }
+    if (eiDots) Array.from(eiDots.children).forEach((d, i) => d.classList.toggle('is-on', i === eiIdx));
+    if (btnEiBack) btnEiBack.hidden = eiIdx === 0;
+    if (btnEiNext) btnEiNext.textContent = eiIdx >= EI_SLIDES.length - 1 ? 'Start' : 'Next →';
+  };
+  const hideExploreIntro = (markSeen = true) => {
+    if (markSeen) {
+      eiSeen = true;
+      try { localStorage.setItem(EI_KEY, '1'); } catch {}
+    }
+    if (!eiEl || eiEl.hidden) return;
+    eiEl.classList.remove('is-visible');
+    eiEl.hidden = true;
+  };
+  const showExploreIntro = ({ force = false } = {}) => {
+    if (!eiEl) return;
+    if (!force && eiSeen) return;
+    hideFreeTutorial(false);
+    if (force) freeTutDone.clear();
+    eiIdx = 0;
+    renderExploreIntro();
+    eiEl.hidden = false;
+    requestAnimationFrame(() => eiEl.classList.add('is-visible'));
+  };
+  const isExploreIntroOpen = () => !!(eiEl && !eiEl.hidden);
+  $('btnEiClose')?.addEventListener('click', () => { callbacks.onUiSfx?.('filter'); hideExploreIntro(true); });
+  $('btnEiSkip')?.addEventListener('click', () => { callbacks.onUiSfx?.('filter'); hideExploreIntro(true); });
+  btnEiBack?.addEventListener('click', () => { callbacks.onUiSfx?.('filter'); if (eiIdx > 0) { eiIdx--; renderExploreIntro(); } });
+  btnEiNext?.addEventListener('click', () => {
+    callbacks.onUiSfx?.('filter');
+    if (eiIdx < EI_SLIDES.length - 1) { eiIdx++; renderExploreIntro(); }
+    else hideExploreIntro(true);
+  });
+
   const showFreeTutorial = ({ force = false } = {}) => {
-    if (!freeTutEl) return;
+    // Unified with the 3-step skippable Explore onboarding card so two guides never compete.
+    showExploreIntro({ force });
+    return;
     if (!force && freeTutDismissed) return;
     if (!document.body.classList.contains('in-free')) return;
     clearFreeTutTimers();
@@ -3586,8 +3785,15 @@ export function createHud({
     requestAnimationFrame(() => freeTutEl.classList.add('is-visible'));
     armFreeTutAutoHide(24000);
   };
+  const isControlsGuideOpen = () => isExploreIntroOpen() && eiIdx === 1;
   const markFreeTutStep = (step) => {
-    if (!freeTutEl || freeTutEl.hidden || !step || freeTutDone.has(step)) return;
+    if (!step || freeTutDone.has(step)) return;
+    if (isControlsGuideOpen()) {
+      freeTutDone.add(step);
+      eiBody?.querySelectorAll(`.ft-step[data-step="${step}"]`).forEach(s => s.classList.add('is-done'));
+      return;
+    }
+    if (!freeTutEl || freeTutEl.hidden) return;
     freeTutDone.add(step);
     freeTutEl.querySelectorAll(`.ft-step[data-step="${step}"]`).forEach(s => s.classList.add('is-done'));
     const need = window.matchMedia?.('(pointer: coarse)').matches ? 1 : 2;
@@ -3598,15 +3804,20 @@ export function createHud({
   $('btnFtClose')?.addEventListener('click', () => { callbacks.onUiSfx?.('filter'); hideFreeTutorial(true); });
   $('btnFtOk')?.addEventListener('click', () => { callbacks.onUiSfx?.('filter'); hideFreeTutorial(true); });
   $('btnFtMap')?.addEventListener('click', () => { callbacks.onUiSfx?.('filter'); hideFreeTutorial(true); callbacks.onSetMode('map'); });
+  $('freeSpeedWrap')?.addEventListener('click', () => {
+    callbacks.onUiSfx?.('filter');
+    callbacks.onResetFreeSpeed?.();
+  });
   $('btnFreeGuide')?.addEventListener('click', () => {
     callbacks.onUiSfx?.('filter');
-    if (freeTutEl && !freeTutEl.hidden) hideFreeTutorial(true);
-    else showFreeTutorial({ force: true });
+    if (isExploreIntroOpen()) hideExploreIntro(true);
+    else showExploreIntro({ force: true });
   });
   freeTutEl?.addEventListener('pointerenter', () => { if (freeTutAutoTimer) { clearTimeout(freeTutAutoTimer); freeTutAutoTimer = null; } });
   freeTutEl?.addEventListener('pointerleave', () => { if (freeTutEl && !freeTutEl.hidden && !freeTutDoneTimer) armFreeTutAutoHide(10000); });
+  const isAnyGuideOpen = () => isControlsGuideOpen() || !!(freeTutEl && !freeTutEl.hidden);
   window.addEventListener('keydown', ev => {
-    if (!freeTutEl || freeTutEl.hidden) return;
+    if (!isAnyGuideOpen()) return;
     const k = ev.key.toLowerCase();
     if (k === 'w' || k === 'a' || k === 's' || k === 'd' || k.startsWith('arrow')) markFreeTutStep('move');
     else if (k === ' ' || k === 'q' || ev.key === 'Shift') markFreeTutStep('alt');
@@ -3614,10 +3825,10 @@ export function createHud({
   let ftDragStart = null;
   const viewCanvas = document.getElementById('view');
   viewCanvas?.addEventListener('pointerdown', ev => {
-    if (freeTutEl && !freeTutEl.hidden) ftDragStart = [ev.clientX, ev.clientY];
+    if (isAnyGuideOpen()) ftDragStart = [ev.clientX, ev.clientY];
   }, { passive: true });
   window.addEventListener('pointermove', ev => {
-    if (!ftDragStart || !freeTutEl || freeTutEl.hidden) return;
+    if (!ftDragStart || !isAnyGuideOpen()) return;
     if (Math.hypot(ev.clientX - ftDragStart[0], ev.clientY - ftDragStart[1]) > 14) {
       ftDragStart = null;
       markFreeTutStep('look');
@@ -3625,10 +3836,10 @@ export function createHud({
   }, { passive: true });
   window.addEventListener('pointerup', () => { ftDragStart = null; }, { passive: true });
   viewCanvas?.addEventListener('wheel', () => {
-    if (freeTutEl && !freeTutEl.hidden) markFreeTutStep('speed');
+    if (isAnyGuideOpen()) markFreeTutStep('speed');
   }, { passive: true });
   viewCanvas?.addEventListener('touchstart', ev => {
-    if (freeTutEl && !freeTutEl.hidden && ev.touches.length >= 2) markFreeTutStep('move');
+    if (isAnyGuideOpen() && ev.touches.length >= 2) markFreeTutStep('move');
   }, { passive: true });
 
   const resetFreeIdle = () => {
@@ -3651,8 +3862,18 @@ export function createHud({
   const setText = (node, text) => {
     if (node && node.textContent !== text) node.textContent = text;
   };
-  let lastRailW = '';
+  let lastRailS = '';
+  let lastTimelineTime = 0;
   let uiRehearsal = false;
+  const RAIL_REHEARSAL_SCALES = ['0.0004', '0.0015', '0.0062', '0.0241', '0.3817'];
+  const GATE_PREP_REHEARSAL_WIDTHS = ['8%', '38.4%', '58%', '74.6%', '88%', '100%'];
+  const CASE_VEIL_REHEARSAL = [0.96, 0.81, 0.62, 0.43, 0.24, 0.09, 0];
+  // Stand-ins for the size badge forms: a giant (radius over 2.2 Suns), a Sun-sized star, a dwarf, a tiny
+  // remnant (radius under 0.08 Suns) and a star without a usable distance.
+  const SCALE_BADGE_REHEARSAL = [
+    { bp_rp: 1.6, raw: { abs_g: -1.5 } }, { bp_rp: 0.8, raw: { abs_g: 3.8 } }, { bp_rp: 1.9, raw: { abs_g: 9.5 } },
+    { bp_rp: 0.1, raw: { abs_g: 12.5 } }, { bp_rp: 1.0, raw: { distUncertain: true } }
+  ];
   let lastSeekV = '';
   let lastRibbonKey = null;
   const setWarpVeilImpl = (alpha, tint = 'dark') => {
@@ -3682,22 +3903,72 @@ export function createHud({
     },
     hideLoader() {
       document.body.classList.remove('loading');
+      // After its 0.3 s fade the hidden loader would keep restyling its title sheen every frame.
+      setTimeout(() => { if (!document.body.classList.contains('loading')) el.loader?.classList.add('is-gone'); }, 450);
     },
-    setStartPrep(pct) {
+    setStartPrep(pct, msg) {
       if (!gatePrep) return;
       const v = Math.max(0, Math.min(100, Math.round(pct)));
-      setText(gatePrep, `Preparing scenes for smooth playback... ${v}%`);
+      if (gatePrepWrap) {
+        gatePrepWrap.hidden = false;
+        gatePrepWrap.classList.toggle('is-ready', v >= 100);
+      }
+      if (gatePrepFill) gatePrepFill.style.width = `${v}%`;
+      setText(gatePrep, v >= 100 ? 'Ready' : `${msg || 'Preparing scenes...'} ${v}%`);
     },
     // Chrome rasterizes DOM through Skia Graphite on Dawn, which compiles a GPU pipeline the first time a
     // draw type appears and blocks the GPU thread meanwhile: the first solar row switch (ft 35.5 s, 83 ms)
-    // and the first Act 6 drawer + light-curve canvas (ft 194 s, 100-166 ms) stalled the film. Show those
-    // exact elements once under a 0.996-opacity loader (fully opaque layers would let the compositor
-    // skip rasterizing what lies beneath), then restore the film HUD.
+    // and the first Act 6 drawer + light-curve canvas (ft 194 s, 100-166 ms) stalled the film, and so did
+    // the clipped four-stop gradient of the progress rail (Story start, ~110 ms), the backdrop blur behind
+    // the subtitles (ft 3 s) and the Earth tribute card with its member-state pins, whose blurred text
+    // shadow, fractionally placed label layers and fades compiled three more (ft 45-56 s, 30-60 ms each).
+    // Show those exact elements once, in their film state and through their real transitions, under a
+    // 0.996-opacity loader (fully opaque layers would let the compositor skip rasterizing what lies
+    // beneath), then restore the film HUD.
     async rehearseUi(caseObj, frame) {
       if (uiRehearsal || typeof frame !== 'function') return;
       uiRehearsal = true;
       document.body.classList.add('ui-rehearsal');
+      const railScale = el.railFill.style.transform;
+      // Earth pins: every member state, packed tightly enough that the repulsion pass draws leader lines.
+      const cx = window.innerWidth * 0.31 + 0.37, cy = window.innerHeight * 0.42 + 0.61;
+      const rehearsalPins = (k) => ESA_MEMBERS.map((m, i) => ({
+        code: m.code, name: m.name, hub: !!m.hub, joined: m.joined || null,
+        x: cx + (i % 6) * 17.3 + k * 0.29, y: cy + Math.floor(i / 6) * 9.7 + k * 0.17,
+        alpha: 0.6 + 0.4 * ((i % 3) / 2)
+      }));
+      const framesFor = async (ms, each) => {
+        const until = performance.now() + ms;
+        for (let k = 0; k < 48 && performance.now() < until; k++) { each?.(k); await frame(); }
+      };
+      let rhCaseOpen = false;
+      let rhSolarCard = false;
+      // Nothing the rehearsal writes under the loader is announced: every live region of the app
+      // (caption, tribute and solar cards, occulter badge, hypothesis banner, scale ribbon) is muted.
+      const rhLive = [...document.querySelectorAll('#app [aria-live]')].map(n => [n, n.getAttribute('aria-live')]);
       try {
+        for (const [n] of rhLive) n.setAttribute('aria-live', 'off');
+        showCaptionSlice('When Stars Grow Dark: an interactive documentary on Gaia data.', 0);
+        document.body.classList.add('has-ig');
+        // The tribute card slides in from a hidden stage and back out, as in the film: the last frames of
+        // its fade-in are already opaque while the stage still sits on a fractional slide offset, and its
+        // fade-out draws the card translucent on that offset. Meanwhile the progress rail steps through
+        // sub-pixel to wide fills (the first Story frames draw it under a pixel wide, which takes a
+        // different, clipped draw than a wide fill).
+        infographics.update({ key: 'tribute', u: 0.55, time: 50, edition: currentEdition });
+        // The speed readout's warp glow (a blurred text shadow) compiled a 10 ms pipeline on the first
+        // warp in Explore.
+        el.telSpeed?.classList.add('is-warp');
+        await framesFor(700, k => {
+          el.railFill.style.transform = `scaleX(${RAIL_REHEARSAL_SCALES[k % RAIL_REHEARSAL_SCALES.length]})`;
+          updateEarthPins(rehearsalPins(k), Math.min(1, 0.3 + k * 0.05), { hasCard: true });
+        });
+        infographics.hide();
+        document.body.classList.remove('has-ig');
+        el.telSpeed?.classList.remove('is-warp');
+        showCaptionSlice('', 0);
+        await framesFor(500, k => updateEarthPins(rehearsalPins(48 + k), Math.max(0.05, 0.8 - k * 0.06), { hasCard: true }));
+        updateEarthPins([], 0);
         document.body.classList.add('has-ig');
         for (let w = 0; w < 7; w++) {
           infographics.update({ key: 'solar', u: w / 6, waypoint: w, time: 30, edition: currentEdition });
@@ -3706,7 +3977,32 @@ export function createHud({
         }
         infographics.hide();
         document.body.classList.remove('has-ig');
+        // Giants caliper (Explore, Cosmic Scale): its hard-stop centre tick and the shadowed labels took a
+        // 90 ms GPU-process stall when the first giant opened.
+        for (let k = 0; k < 3; k++) {
+          updateGiantsRuler({
+            span: '1,640 Sun widths', mid: '820', note: 'Caliper at true scale', credit: 'Rehearsal', pxW: 220 + k * 37,
+            items: [
+              { label: 'Sun', sub: '1', color: '#ffd27a' },
+              { label: 'Giant', sub: '1,640', color: '#e06a6a', isHero: true },
+              { label: 'Horizon 2r_s', sub: 'dashed', color: '#ffd28a', dashed: true }
+            ]
+          });
+          await frame();
+        }
+        updateGiantsRuler(null);
+        // Solar card in its Explore forms (a planet with orbit controls, a 1:1 giant, a galaxy neighbour):
+        // its first show in Solar free flight compiled a shadow blur pipeline (16 ms at Earth).
+        if (el.solarCard && el.solarCard.hidden) {
+          const giantKey = SCALE_GIANTS_LIST.find(g => g.flyKey && g.flyKey.startsWith('GIANT_POS_'))?.flyKey;
+          const cards = [['earth', true], [giantKey, false], ['M31', false]].filter(([k]) => k && resolveSolarInfo(k));
+          rhSolarCard = true;
+          for (const [k, isOrbit] of cards) { showSolarCard(k, { isOrbit }); await frame(); await frame(); }
+          hideSolarCard();
+          rhSolarCard = false;
+        }
         if (caseObj && !caseObj.isContext) {
+          rhCaseOpen = true;
           showCase(caseObj, { fromFilm: true });
           this.setMode('film', { inCase: true, fromFilm: true });
           drawLightCurve(caseObj, 0.5, null);
@@ -3718,9 +4014,112 @@ export function createHud({
           lastGetFluxAt = null;
           this.setMode('film');
           await frame();
+          // The same case in its Explore look (opened from the Star Map): the full case panel draws its
+          // own rounded gradient boxes, which compiled five pipelines (about 350 ms) on the first case.
+          // The arrival veil fades over that panel from nearly opaque to clear, which is its own draw too.
+          const veilBg = el.warpVeil.style.background;
+          const veilKey = lastVeilKey;
+          // A copy without the ZTF flag: opening the real case from the map loads the ZTF light curves (0.45 MB).
+          showCase({ ...caseObj, hasZtfOverlay: false });
+          this.setMode('case', { inCase: true });
+          drawLightCurve(caseObj, 0.5, null);
+          try {
+            for (let k = 0; k < CASE_VEIL_REHEARSAL.length; k++) {
+              setWarpVeilImpl(CASE_VEIL_REHEARSAL[k]);
+              if (k === 2) drawLightCurve(caseObj, 0.52, null);
+              await frame();
+            }
+            // The top-left size badge draws each of its SVG forms (gradient disc with a ring, dashed
+            // unknown size, tiny star with a cross) with its own pipeline; the first case with a gradient
+            // disc stalled the GPU process for about 145 ms.
+            for (const v of SCALE_BADGE_REHEARSAL) { updateScaleRefBadge(v); await frame(); await frame(); }
+            updateScaleRefBadge(caseObj);
+            // A case with competing physical models adds the model dock with its pulsing glow (a wide
+            // shadow blur, 18 ms pipeline on the first such case from the map).
+            const dockCase = allStars.find(c => c && c !== caseObj && c.isShowcase && !c.isContext && !c.is_artefact
+              && !String(c.stageType || '').startsWith('known-')
+              && Array.isArray(c.competing_models) && c.competing_models.some(m => m.id && m.id !== 'artefact-epsl'));
+            if (dockCase) {
+              showCase({ ...dockCase, hasZtfOverlay: false });
+              for (let k = 0; k < 4; k++) await frame();
+            }
+            // The Giants studio: the active rail dot glows through a box shadow on a scaled dot, which
+            // takes a mask blur (a 9-13 ms pipeline on the first visit to the giants).
+            showCase({ ...SCALE_GIANTS_LANDMARK });
+            for (let k = 0; k < 4; k++) await frame();
+          } finally {
+            el.warpVeil.style.background = veilBg;
+            lastVeilKey = veilKey;
+          }
+          hideCase();
+          lastGetFluxAt = null;
+          this.setMode('film');
+          rhCaseOpen = false;
+          await frame();
+        }
+        // Explore guide card, each of its three slides (stroked SVG icons and key caps), over the flight bar:
+        // the first Explore frame drew them through a coverage-mask pipeline the film never used.
+        if (eiEl && eiEl.hidden && el.freeBar) {
+          const idx0 = eiIdx;
+          const barHidden = el.freeBar.hidden;
+          el.freeBar.hidden = false;
+          eiEl.hidden = false;
+          eiEl.classList.add('is-visible');
+          try {
+            for (let k = 0; k < EI_SLIDES.length; k++) { eiIdx = k; renderExploreIntro(); await frame(); await frame(); }
+          } finally {
+            eiIdx = idx0;
+            renderExploreIntro();
+            eiEl.classList.remove('is-visible');
+            eiEl.hidden = true;
+            el.freeBar.hidden = barHidden;
+          }
+        }
+        // Start Gate: its first raster (gold title, blurred buttons, prep bar) and the hover re-raster of
+        // each control compile their own GPU-process pipelines; the first hover over Story stalled the
+        // GPU process for 165 ms, right before the click.
+        if (startGate && startGate.hidden) {
+          const prepFill = gatePrepFill;
+          const prepWidth = prepFill ? prepFill.style.width : '';
+          const prepHidden = gatePrepWrap ? gatePrepWrap.hidden : true;
+          const prepReady = gatePrepWrap ? gatePrepWrap.classList.contains('is-ready') : false;
+          const hoverables = startGate.querySelectorAll('.gate-btn, .gate-cc-btn, .gate-link');
+          if (gatePrepWrap) { gatePrepWrap.hidden = false; gatePrepWrap.classList.remove('is-ready'); }
+          startGate.hidden = false;
+          startGate.classList.add('is-visible');
+          try {
+            await frame(); await frame();
+            for (let k = 0; k < GATE_PREP_REHEARSAL_WIDTHS.length; k++) {
+              if (prepFill) prepFill.style.width = GATE_PREP_REHEARSAL_WIDTHS[k];
+              for (const b of hoverables) b.classList.toggle('rh-hover', k % 2 === 0);
+              await frame(); await frame();
+            }
+            // The toggles above never let the 0.18 s hover transition finish; the settled hover state is
+            // a re-raster of its own (an 80 ms GPU-process stall in the Story click, as the transition ends).
+            for (const b of hoverables) b.style.transition = 'none';
+            for (const b of hoverables) b.classList.add('rh-hover');
+            await frame(); await frame(); await frame();
+            for (const b of hoverables) b.classList.remove('rh-hover');
+            await frame(); await frame(); await frame();
+          } finally {
+            for (const b of hoverables) { b.classList.remove('rh-hover'); b.style.transition = ''; }
+            if (prepFill) prepFill.style.width = prepWidth;
+            if (gatePrepWrap) { gatePrepWrap.hidden = prepHidden; gatePrepWrap.classList.toggle('is-ready', prepReady); }
+            startGate.classList.remove('is-visible');
+            startGate.hidden = true;
+          }
         }
       } catch { /* rehearsal is best effort */ }
+      // A rehearsal step that threw leaves nothing behind the gate.
+      el.telSpeed?.classList.remove('is-warp');
+      updateGiantsRuler(null);
+      if (rhSolarCard) hideSolarCard();
+      if (rhCaseOpen) { hideCase(); lastGetFluxAt = null; this.setMode('film'); }
       infographics.hide();
+      showCaptionSlice('', 0);
+      for (const [n, v] of rhLive) n.setAttribute('aria-live', v);
+      updateEarthPins([], 0);
+      el.railFill.style.transform = railScale;
       document.body.classList.remove('has-ig', 'ui-rehearsal');
       uiRehearsal = false;
     },
@@ -3748,7 +4147,8 @@ export function createHud({
       el.btnWarpToggle.setAttribute('aria-pressed', String(!!on));
     },
     setWarpLegendVisible(visible) {
-      if (el.warpLegend) el.warpLegend.hidden = !visible;
+      // Called every frame: writing the same hidden value still restyles the legend.
+      if (el.warpLegend && el.warpLegend.hidden !== !visible) el.warpLegend.hidden = !visible;
     },
     setDocEdition: applyEditionUi,
     setWarpVeil: setWarpVeilImpl,
@@ -3757,9 +4157,8 @@ export function createHud({
       document.body.classList.toggle('in-case', inCase);
       document.body.classList.toggle('from-film', !!(inCase && fromFilm));
       document.body.classList.toggle('in-free', mode === 'free');
-      el.modeFilm.classList.toggle('is-active', mode === 'film' || (inCase && fromFilm));
-      el.modeMap.classList.toggle('is-active', mode === 'map' || (inCase && !fromFilm && !fromFree));
-      el.modeFree.classList.toggle('is-active', mode === 'free' || (inCase && !fromFilm && fromFree));
+      lastModeState = { mode, inCase, fromFilm, fromFree };
+      syncModeButtons();
       if (mode === 'map' && !dockAutoCollapsedOnce && window.innerWidth < 900) {
         dockAutoCollapsedOnce = true;
         dockCollapsed = true;
@@ -3783,6 +4182,7 @@ export function createHud({
       if (mode !== 'free') document.body.classList.remove('has-mission-tray');
       if (el.mapGuideToast) el.mapGuideToast.hidden = !(mode === 'map' && !mapToastDismissed && !inCase);
       if (mode !== 'free' || inCase) hideFreeTutorial(false);
+      if (mode === 'film') hideExploreIntro(false);
       el.freeBar.hidden = mode !== 'free';
       document.body.classList.toggle('has-mission-tray', !!(mode === 'free' && el.missionTray && !el.missionTray.hidden));
       el.transport.hidden = mode === 'map' || mode === 'free' || (inCase && !fromFilm);
@@ -3794,17 +4194,25 @@ export function createHud({
     },
     showFreeTutorial,
     hideFreeTutorial,
+    showExploreIntro,
+    hideExploreIntro,
+    isExploreIntroOpen,
     setFreeMul(mul) {
-      el.freeMul.textContent = `${mul.toFixed(1)}×`;
+      el.freeMul.textContent = Math.abs(mul - 1.0) < 0.035 ? 'Auto' : `${mul.toFixed(1)}×`;
     },
     updateTimeline({ time, paused, act, cue, cueProgress = 0, infographic, edition }) {
       if (edition && edition !== currentEdition) applyEditionUi(edition);
       el.btnPlay.classList.toggle('is-paused', paused);
       setText(el.clockNow, formatClock(time));
-      const railW = `${((time / duration) * 100).toFixed(2)}%`;
-      if (railW !== lastRailW) { lastRailW = railW; el.railFill.style.width = railW; }
+      lastTimelineTime = time;
+      // The fill is a full-width layer the compositor scales: the playhead moves without repainting or
+      // re-rasterizing the transport bar every frame (same 0.01 % steps as the old width update).
+      const railS = Math.min(1, Math.max(0, time / duration)).toFixed(4);
+      if (railS !== lastRailS && !uiRehearsal) { lastRailS = railS; el.railFill.style.transform = `scaleX(${railS})`; }
+      // The seek input is transparent: a quarter-second value is plenty for assistive technology, and
+      // focus syncs it exactly. Writing it every frame repainted the invisible slider 20 times a second.
       if (document.activeElement !== el.seek) {
-        const seekV = time.toFixed(2);
+        const seekV = (Math.round(time * 4) / 4).toFixed(2);
         if (seekV !== lastSeekV) { lastSeekV = seekV; el.seek.value = seekV; }
       }
 
@@ -3825,7 +4233,9 @@ export function createHud({
       const showTitle = act && time >= (act.showTitleFrom ?? act.start) && time <= (act.showTitleTo ?? act.start + 9);
       el.chapterCard.classList.toggle('is-visible', !!showTitle);
 
-      if (cue) {
+      if (uiRehearsal) {
+        // rehearseUi owns the caption while the loader is up
+      } else if (cue) {
         activeCueId = cue.id;
         showCaptionSlice(cue.subtitle || cue.text || '', cueProgress);
       } else {
@@ -3854,7 +4264,8 @@ export function createHud({
         if (snap || speedKmS < 1e-3 || lastSpeed > speedKmS * 500 + 1e9) lastSpeed = speedKmS;
         else lastSpeed += (speedKmS - lastSpeed) * 0.22;
         setText(el.telSpeed, formatSpeed(lastSpeed));
-        el.telSpeed.classList.toggle('is-warp', lastSpeed > KM_PER_SEC_C * 0.5);
+        // rehearseUi owns the warp glow while the loader is up
+        if (!uiRehearsal) el.telSpeed.classList.toggle('is-warp', lastSpeed > KM_PER_SEC_C * 0.5);
       }
       if (distLabel !== undefined) setText(el.telDistLbl, distLabel);
       if (distKm !== undefined) setText(el.telDist, typeof distKm === 'string' ? distKm : formatDistance(distKm));
@@ -3994,7 +4405,10 @@ export function createHud({
       if (currentCase) updateLcCaption(currentCase, resolveLc(currentCase));
     },
     updatePins,
-    updateEarthPins,
+    updateEarthPins(pins, fade, opts) {
+      if (uiRehearsal) return; // rehearseUi owns the Earth pins while the loader is up
+      updateEarthPins(pins, fade, opts);
+    },
     updateSolarPins,
     updateGiantsRuler,
     setHoverTip(info) {

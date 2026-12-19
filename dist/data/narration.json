@@ -434,8 +434,8 @@
     "5869912531996629504": {
       "id": "case_5869912531996629504",
       "audio": "case_5869912531996629504.mp3",
-      "subtitle": "The Two-Year Storm of Dips. After 1,200 quiet days, this star underwent a ~650-day, strongly reddened multi-dip sequence down to 0.886, bouncing cleanly back to normal in the middle before a second drop. Open What could this be to compare competing explanations.",
-      "spoken": "[documentary] The Two-Year Storm of Dips. After 1,200 quiet days, this star underwent a about 650-day, strongly reddened multi-dip sequence down to 0.886, bouncing cleanly back to normal in the middle before a second drop. Open What could this be to compare competing explanations."
+      "subtitle": "The Two-Year Storm of Dips. After 1,200 quiet days, this star underwent a ~650-day, reddened multi-dip sequence down to 0.886, bouncing cleanly back to normal in the middle before a second drop. Open What could this be to compare competing explanations.",
+      "spoken": "[documentary] The Two-Year Storm of Dips. After 1,200 quiet days, this star underwent a roughly 650-day, reddened multi-dip sequence down to 0.886, bouncing cleanly back to normal in the middle before a second drop. Open What could this be to compare competing explanations."
     },
     "6019852967002069760": {
       "id": "case_6019852967002069760",
@@ -573,7 +573,7 @@
       "id": "case_1997098877126219648",
       "audio": "case_1997098877126219648.mp3",
       "subtitle": "A Blue Glow on an Accelerating Star. An unseen companion tugs this bright star (G = 12.07), which briefly brightened by 7.1% in broad (white) light (+9.4% in blue BP) over ~80 to 110 days near the start of Gaia's measurements, then stayed flat for 1,800 days. Open What could this be to compare competing explanations.",
-      "spoken": "[documentary] A Blue Glow on an Accelerating Star. An unseen companion tugs this bright star (G = 12.07), which briefly brightened by 7.1% in broad (white) light (+9.4% in blue blue-band) over about 80 to 110 days near the start of Gaia's measurements, then stayed flat for 1,800 days. Open What could this be to compare competing explanations."
+      "spoken": "[documentary] A Blue Glow on an Accelerating Star. An unseen companion tugs this bright star (G = 12.07), which briefly brightened by 7.1% in broad (white) light (+9.4% in the blue band) over about 80 to 110 days near the start of Gaia's measurements, then stayed flat for 1,800 days. Open What could this be to compare competing explanations."
     },
     "2946383750160742400": {
       "id": "case_2946383750160742400",
@@ -597,7 +597,7 @@
       "id": "case_5530139524577020032",
       "audio": "case_5530139524577020032.mp3",
       "subtitle": "The Dimming That Flickers Only While Faint. Steady outside the event, this star entered a ~270-day dip, and inside that dip alone every pair of snapshots jumped by 1.0% to 4.2% in just 1.8 to 4.2 hours. Open What could this be to compare competing explanations.",
-      "spoken": "[documentary] The Dimming That Flickers Only While Faint. Steady outside the event, this star entered a about 270-day dip, and inside that dip alone every pair of snapshots jumped by 1.0% to 4.2% in just 1.8 to 4.2 hours. Open What could this be to compare competing explanations."
+      "spoken": "[documentary] The Dimming That Flickers Only While Faint. Steady outside the event, this star entered a roughly 270-day dip, and inside that dip alone every pair of snapshots jumped by 1.0% to 4.2% in just 1.8 to 4.2 hours. Open What could this be to compare competing explanations."
     },
     "419404144874927104": {
       "id": "case_419404144874927104",
@@ -621,7 +621,7 @@
       "id": "case_374971196360866816",
       "audio": "case_374971196360866816.mp3",
       "subtitle": "The Known Blue Star Benchmark (SIMBAD HS*). Previously featured as a mystery, this luminous blue star (G = 12.75, BP-RP = -0.13) is already listed in SIMBAD as HS* (hot subdwarf, 9 references), though Gaia's measured brightness strongly points to a much larger, normal luminous B star instead.",
-      "spoken": "[warmly] The Known Blue Star Benchmark (SIMBAD hot subdwarf). Previously featured as a mystery, this luminous blue star (G = 12.75, blue-band-red-band = -0.13) is already listed in SIMBAD as hot subdwarf (hot subdwarf, 9 references), though Gaia's measured brightness strongly points to a much larger, normal luminous B star instead."
+      "spoken": "[warmly] The Known Blue Star Benchmark (SIMBAD hot subdwarf). Previously featured as a mystery, this luminous blue star (G = 12.75, B-P minus R-P = -0.13) is already listed in SIMBAD as a hot subdwarf (9 references), though Gaia's measured brightness strongly points to a much larger, normal luminous B star instead."
     },
     "5901702883442562432": {
       "id": "case_5901702883442562432",
@@ -633,7 +633,7 @@
       "id": "case_6427641282587712128",
       "audio": "case_6427641282587712128.mp3",
       "subtitle": "The Impossible Colour Split. Once ranked #10 on an early shortlist, this star tripped our sharpest physics check: broad (white) G light dropped to 0.61 (with blue BP at 0.60) while red RP stayed at 0.96 - physically inconsistent for a single unblended star because Gaia's G band covers both BP and RP. This star stays in the gallery as an instrumental artefact lesson, not a real dimming.",
-      "spoken": "[intrigued] The Impossible Colour Split. Once ranked #10 on an early shortlist, this star tripped our sharpest physics check: broad (white) G light dropped to 0.61 (with blue blue-band at 0.60) while red red-band stayed at 0.96, physically inconsistent for a single unblended star because Gaia's G band covers both blue-band and red-band. This star stays in the gallery as an instrumental artefact lesson, not a real dimming."
+      "spoken": "[intrigued] The Impossible Colour Split. Once ranked #10 on an early shortlist, this star tripped our sharpest physics check: broad (white) G light dropped to 0.61 (with the blue band at 0.60) while the red band stayed at 0.96, physically inconsistent for a single unblended star because Gaia's G band covers both blue-band and red-band. This star stays in the gallery as an instrumental artefact lesson, not a real dimming."
     },
     "5655718492786070912": {
       "id": "case_5655718492786070912",
@@ -680,14 +680,14 @@
   },
   "cuesStory": [
     {
-      "id": "c01_01",
+      "id": "s01_01",
       "act": "act1",
-      "start": 0.9,
+      "start": 2.5,
       "end": 11.8,
-      "subtitle": "Our observable universe. Ninety-three billion light-years across, ringed by the oldest light we can ever see. Inside, galaxies weave across the cosmic web, gathering into vast clusters like frost in the dark. Each faint point holds billions of suns, burning in silence. We drift inward, through our local group, past Andromeda, toward home.",
-      "spoken": "[hushed, reverent, unhurried documentary] Our observable universe. [long pause] Ninety-three billion light-years across, ringed by the oldest light we can ever see. [pause] Inside, galaxies weave across the cosmic web, gathering into vast clusters like frost in the dark. [pause] Each faint point holds billions of suns, burning in silence. [pause] We drift inward, through our local group, past Andromeda, toward home.",
+      "subtitle": "The observable universe. Ninety-three billion light-years across, ringed by the oldest light that has had time to reach Earth. It is a sphere because light has a finite speed: like a horizon at sea, not a wall, with every observer at the centre of their own. Vastly more may lie beyond that edge, yet without light arriving, it remains impossible to see or measure. Inside, galaxies weave across the cosmic web, gathering into vast clusters like frost in the dark. Each faint point holds billions of suns, burning in silence. Drifting inward, through the local group, past Andromeda, towards home.",
+      "spoken": "[hushed, reverent, unhurried documentary] The observable universe. [pause] Ninety-three billion light-years across, ringed by the oldest light that has had time to reach Earth. [pause] It is a sphere because light has a finite speed: like a horizon at sea, not a wall, with every observer at the centre of their own. [pause] Vastly more may lie beyond that edge, [0.4s] yet without light arriving, it remains impossible to see or measure. [long pause] Inside, galaxies weave across the cosmic web, gathering into vast clusters like frost in the dark. [pause] Each faint point holds billions of suns, burning in silence. [pause] Drifting inward, through the local group, past Andromeda, towards home.",
       "voiceHint": "hushed, reverent, unhurried documentary wonder",
-      "audio": "c01_01.mp3"
+      "audio": "s01_01_story.mp3"
     },
     {
       "id": "c01_02",
@@ -720,41 +720,40 @@
       "audio": "c02_01.mp3"
     },
     {
-      "id": "c02_02",
+      "id": "s02_02",
       "act": "act2",
       "start": 45,
       "end": 55.4,
-      "subtitle": "This project is a tribute to Europe's Gaia teams: 23 ESA nations, roughly 450 to 500 DPAC specialists, their remarkable data processing, and 1,500 names carried in Gaia's memory.",
-      "spoken": "This project is a tribute to Europe's Gaia teams: [0.3s] twenty-three ESA nations, roughly 450 to 500 D-P-A-C specialists, their remarkable data processing, [0.3s] and 1,500 names carried in Gaia's memory.",
-      "voiceHint": "warm, grateful, inspiring, measured reverence",
-      "audio": "c02_02.mp3"
+      "subtitle": "This project is a tribute to Europe's Gaia teams: 23 ESA nations, roughly 450 to 500 scientists and engineers across more than a hundred institutes who turned its raw signals into usable data, and 1,500 names carried in Gaia's memory.",
+      "spoken": "[calm, warm documentary] This project is a tribute to Europe's Gaia teams: [0.3s] twenty-three ESA nations, roughly 450 to 500 scientists and engineers across more than a hundred institutes who turned its raw signals into usable data, [0.3s] and 1,500 names carried in Gaia's memory.",
+      "voiceHint": "calm, warm documentary",
+      "audio": "s02_02_story.mp3"
     },
     {
-      "id": "c02_03",
+      "id": "s02_03",
       "act": "act2",
       "start": 56.2,
-      "end": 63,
-      "subtitle": "1.5 million kilometres past Earth, Gaia traced a 180-day Lissajous orbit around Sun-Earth L2, steering clear of Earth's shadow.",
-      "spoken": "One point five million kilometres past Earth, [0.2s] Gaia traced a one-hundred-eighty-day Lissajous orbit around Sun-Earth L-two, steering clear of Earth's shadow.",
-      "voiceHint": "crisp, clear, quiet weight on precision",
-      "audio": "c02_03.mp3"
+      "end": 62.9,
+      "subtitle": "Space telescopes like Hubble and James Webb zoom deep into tiny patches of sky. Gaia was built to map the local cosmic neighbourhood instead, sweeping the whole sky for about two billion stars. Not a portrait. A census. It worked from L2, a gravitational balance point 1.5 million kilometres beyond Earth.",
+      "spoken": "[calm, clear documentary] Space telescopes like Hubble and James Webb zoom deep into tiny patches of sky. [0.3s] Gaia was built to map the local cosmic neighbourhood instead, sweeping the whole sky for about two billion stars. [0.3s] Not a portrait. A census. [0.3s] It worked from L-two, a gravitational balance point one point five million kilometres beyond Earth.",
+      "voiceHint": "calm, clear documentary",
+      "audio": "s02_03_story.mp3"
     },
     {
-      "id": "c02_04",
+      "id": "s02_04",
       "act": "act2",
-      "start": 63.3,
+      "start": 63.2,
       "end": 69.6,
-      "subtitle": "From July 2014 to January 2020, Gaia spun once every six hours with twin fields of view 106.5 minutes apart, measuring G, BP, and RP light before retiring to a solar orbit in 2025.",
-      "spoken": "From July 2014 to January 2020, Gaia spun once every six hours with twin fields of view 106.5 minutes apart, measuring G, BP, and RP light before retiring to a solar orbit in 2025.",
-      "voiceHint": "clear, rhythmic, explanatory yet lyrical",
-      "audio": "c02_04_pk1895.mp3",
-      "text": "From July 2014 to January 2020, Gaia spun once every six hours with twin fields of view 106.5 minutes apart, measuring G, BP, and RP light before retiring to a solar orbit in 2025."
+      "subtitle": "From July 2014 to January 2020, Gaia's two telescopes spun once every six hours, catching each star a second time 106.5 minutes later to separate real dips from spacecraft quirks. Rather than photographs, it built brightness curves in white, blue, and red light: flat means steady, and a dip means a star briefly grew darker. Gaia retired in March 2025.",
+      "spoken": "[calm, clear documentary] From July 2014 to January 2020, Gaia's two telescopes spun once every six hours, catching each star a second time 106.5 minutes later to separate real dips from spacecraft quirks. [0.3s] Rather than photographs, it built brightness curves in white, blue, and red light: flat means steady, and a dip means a star briefly grew darker. [0.3s] Gaia retired in March 2025.",
+      "voiceHint": "calm, clear documentary",
+      "audio": "s02_04_story.mp3"
     },
     {
       "id": "s03_01",
       "act": "act3",
       "start": 70.3,
-      "end": 81.6,
+      "end": 76.5,
       "subtitle": "Gaia was built by thousands across Europe. Its full archive, covering about two billion stars, runs to hundreds of terabytes across all data products, far beyond any private setup.",
       "spoken": "[calm, clear documentary] Gaia was built by thousands across Europe. Its full archive, covering about two billion stars, runs to hundreds of terabytes across all data products, far beyond any private setup.",
       "voiceHint": "calm, clear documentary",
@@ -763,20 +762,21 @@
     {
       "id": "s03_02",
       "act": "act3",
-      "start": 82,
-      "end": 93.8,
-      "subtitle": "So what comes next focused strictly on the published brightness files: just over seven terabytes, every single one checksum-verified, engineered independently by one person combining IT, critical-infrastructure experience, and AI agents so anyone can explore them.",
-      "spoken": "[warm, grounded documentary] So what comes next focused strictly on the published brightness files: just over seven terabytes, every single one checksum-verified, engineered independently by one person combining IT, critical-infrastructure experience, and AI agents so anyone can explore them.",
+      "start": 77,
+      "end": 89.8,
+      "subtitle": "What comes next narrowed the scale in two steps. First, it kept only Gaia's published brightness files: just over seven terabytes, covering the whole sky in 1,788 tiles. The processing pipeline was engineered independently by one person, combining IT, critical-infrastructure experience, and AI agents so anyone can explore those stars.",
+      "spoken": "[warm, grounded documentary] What comes next narrowed the scale in two steps. [0.3s] First, it kept only Gaia's published brightness files: just over seven terabytes, covering the whole sky in one thousand seven hundred and eighty-eight tiles. [0.3s] The processing pipeline was engineered independently by one person, combining IT, critical-infrastructure experience, and AI agents so anyone can explore those stars.",
       "voiceHint": "warm, grounded documentary",
       "audio": "s03_02_story.mp3"
     },
     {
       "id": "s03_03",
       "act": "act3",
-      "start": 94.2,
+      "start": 90.2,
       "end": 107.6,
-      "subtitle": "Even that stretches a single laptop. Up to twenty cloud machines ran in parallel beside three control machines, near the practical limit of a private project. AI agents helped build the workflow, not replace the engineering. A small, custom-trained neural network paired with decision trees scanned roughly sixty-seven million stars, an earlier upstream count not recounted here, helping build a run list of about forty-six thousand candidates.",
-      "spoken": "[warm, grounded documentary] Even that stretches a single laptop. Up to twenty cloud machines ran in parallel beside three control machines, near the practical limit of a private project. AI agents helped build the workflow, not replace the engineering. A small, custom-trained neural network paired with decision trees scanned roughly sixty-seven million stars, an earlier upstream count not recounted here, helping build a run list of about forty-six thousand candidates.",
+      "subtitle": "Up to twenty cloud machines processed them in parallel. Second, inside those files, the search focused on roughly sixty-seven million brighter, cleanly measured stars. Two pattern-finders examined their curves: yes-or-no decision trees, and a small neural network tracing each shape like a heartbeat on a monitor, building a run list of about forty-six thousand candidates.",
+      "spoken": "[warm, grounded documentary] Up to twenty cloud machines processed them in parallel. [0.3s] Second, inside those files, the search focused on roughly sixty-seven million brighter, cleanly measured stars. [0.3s] Two pattern-finders examined their curves: yes-or-no decision trees, and a small neural network tracing each shape like a heartbeat on a monitor, [0.2s] building a run list of about forty-six thousand candidates.",
+      "voiceHint": "warm, grounded documentary",
       "audio": "s03_03_story.mp3"
     },
     {
@@ -784,20 +784,31 @@
       "act": "act4",
       "start": 108.5,
       "end": 156.8,
-      "fillSlot": true,
-      "subtitle": "Finding a dip is easy. Not fooling yourself is the hard part. Over ten thousand automated tests guard the frozen core code, and six strict checks hunt for known double stars, spacecraft quirks, crowded neighbours, and even passing asteroids. Over a third were known eclipsing pairs. Just twenty-seven cleared the strictest repeat bar without a match in the compared catalogues.",
-      "spoken": "[candid, poised documentary] Finding a dip is easy. Not fooling yourself is the hard part. Over ten thousand automated tests guard the frozen core code, and six strict checks hunt for known double stars, spacecraft quirks, crowded neighbours, and even passing asteroids. Over a third were known eclipsing pairs. Just twenty-seven cleared the strictest repeat bar without a match in the compared catalogues.",
-      "audio": "s04_01_story.mp3"
+      "subtitle": "Finding a dip is easy. Not fooling yourself is the hard part. Over ten thousand automated tests guard the frozen core code, and six strict checks hunt for known double stars, spacecraft quirks, crowded neighbours, and even passing asteroids. Over a third were already known eclipsing pairs: two stars taking turns to hide each other. Far from being a failure, that is a built-in check: catching thousands of known systems shows the detector actually works. Just twenty-seven cleared the strictest repeat bar without a match in the compared catalogues.",
+      "spoken": "[candid, poised documentary] Finding a dip is easy. Not fooling yourself is the hard part. [0.3s] Over ten thousand automated tests guard the frozen core code, and six strict checks hunt for known double stars, spacecraft quirks, crowded neighbours, and even passing asteroids. [0.4s] Over a third were already known eclipsing pairs: two stars taking turns to hide each other. Far from being a failure, that is a built-in check: catching thousands of known systems shows the detector actually works. [0.4s] Just twenty-seven cleared the strictest repeat bar without a match in the compared catalogues.",
+      "voiceHint": "candid, poised documentary",
+      "audio": "s04_01_story.mp3",
+      "fillSlot": true
     },
     {
       "id": "s05_01",
       "act": "act5",
       "start": 158.4,
-      "end": 193.5,
-      "fillSlot": true,
-      "subtitle": "Next, to sort a wider set of promising charts for human eyes, two separate AI model families read the exact same images: strictly as a sorting filter, never an independent measurement or proof. Over two hundred were checked down to the chart pixels, leaving fifty featured stars. Some also appear on other teams' lists, a reassuring sign. Want every exact rule and number? Switch to Deep Dive or open Methods any time. First, let us look closely at three very different stars.",
-      "spoken": "[transparent, engaging documentary] Next, to sort a wider set of promising charts for human eyes, two separate AI model families read the exact same images: strictly as a sorting filter, never an independent measurement or proof. Over two hundred were checked down to the chart pixels, leaving fifty featured stars. Some also appear on other teams' lists, a reassuring sign. Want every exact rule and number? Switch to Deep Dive or open Methods any time. First, let us look closely at three very different stars.",
+      "end": 184.6,
+      "subtitle": "Twenty-seven is what rigid rules leave behind. Yet tens of thousands of other stars fell short of that top tier: many dipped just once, some brightened instead of dimming, and others hit data gaps or strict technical limits. Today, AI-assisted systems already help build formal proofs for problems like the Riemann hypothesis. Reading brightness charts is well within reach, though with noisy starlight an AI verdict is only a pointer, never a proof. Two separate AI model families sorted 1,914 charts for human eyes, every single one visitable on this map. 217 were checked down to the pixels, leaving fifty featured stars: forty-seven in the Milky Way, and three towards the Large Magellanic Cloud, a neighbouring galaxy. None is confirmed yet.",
+      "spoken": "[transparent, engaging documentary] Twenty-seven is what rigid rules leave behind. [0.3s] Yet tens of thousands of other stars fell short of that top tier: many dipped just once, some brightened instead of dimming, and others hit data gaps or strict technical limits. [0.4s] Today, AI-assisted systems already help build formal proofs for problems like the Riemann hypothesis. Reading brightness charts is well within reach, though with noisy starlight an AI verdict is only a pointer, never a proof. [0.4s] Two separate AI model families sorted one thousand nine hundred and fourteen charts for human eyes, every single one visitable on this map. [0.3s] Two hundred and seventeen were checked down to the pixels, leaving fifty featured stars: forty-seven in the Milky Way, and three towards the Large Magellanic Cloud, a neighbouring galaxy. [0.3s] None is confirmed yet.",
+      "voiceHint": "transparent, engaging documentary",
       "audio": "s05_01_story.mp3"
+    },
+    {
+      "id": "s05_02",
+      "act": "act5",
+      "start": 185.1,
+      "end": 193.5,
+      "subtitle": "For the next release, AI agents are enriching thousands more stars with extra catalogues and independent telescopes, tested against blind controls. It is worth checking back in a few days. Now, three very different stars, up close.",
+      "spoken": "[warm, curious documentary] For the next release, AI agents are enriching thousands more stars with extra catalogues and independent telescopes, tested against blind controls. [0.3s] It is worth checking back in a few days. [0.3s] Now, three very different stars, up close.",
+      "voiceHint": "warm, curious documentary",
+      "audio": "s05_02_story.mp3"
     },
     {
       "id": "s06_01",
@@ -831,8 +842,9 @@
       "act": "act7",
       "start": 242.4,
       "end": 253.8,
-      "subtitle": "Those are just three of fifty featured stars, each with its own narrated story, from a three-hundred-day dust veil to brightening stars, set among nearly two thousand more you can fly straight to. Beyond the catalogue, you can return to our own Solar System, switch on landmarks for black holes and nebulae, or fly out across the entire observable universe.",
-      "spoken": "[warm, inviting documentary] Those are just three of fifty featured stars, each with its own narrated story, from a three-hundred-day dust veil to brightening stars, set among nearly two thousand more you can fly straight to. Beyond the catalogue, you can return to our own Solar System, switch on landmarks for black holes and nebulae, or fly out across the entire observable universe.",
+      "subtitle": "Those are just three of fifty featured stars, each with its own narrated story, from a three-hundred-day dust veil to brightening stars, set among 1,865 more waiting to be visited, none of them narrated yet. Beyond the catalogue, you can return to the Solar System, switch on landmarks for black holes and nebulae, or fly out across the entire observable universe.",
+      "spoken": "[warm, inviting documentary] Those are just three of fifty featured stars, each with its own narrated story, from a three-hundred-day dust veil to brightening stars, [0.2s] set among one thousand eight hundred and sixty-five more waiting to be visited, none of them narrated yet. [0.3s] Beyond the catalogue, you can return to the Solar System, switch on landmarks for black holes and nebulae, or fly out across the entire observable universe.",
+      "voiceHint": "warm, inviting documentary",
       "audio": "s07_01_story.mp3"
     },
     {

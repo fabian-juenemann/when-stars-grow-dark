@@ -402,13 +402,14 @@ export function createInfographics(container) {
         refs.spin.setAttribute('transform', `rotate(${(time * 24) % 360} 40 40)`);
       } else if (key === 'machine' && refs.lanes) {
         const setHtml = (n, h) => { if (n && n._h !== h) { n._h = h; n.innerHTML = h; } };
-        const scan = isStory ? clamp((u - 0.67) / 0.27, 0, 1) : clamp((u - 0.22) / 0.36, 0, 1);
+        const scan = isStory ? clamp((u - 0.54) / 0.36, 0, 1) : clamp((u - 0.22) / 0.36, 0, 1);
         const bigH = isStory
-          ? (u < 0.17 ? '~2.0B<span>Gaia DR4 sources</span>'
-            : u < 0.39 ? '100s TB<span>full Gaia DR4 archive</span>'
-            : u < 0.67 ? '7.075 TB<span>33,470 brightness files</span>'
-            : u < 0.82 ? '20<span>parallel cloud shards</span>'
-            : u < 0.94 ? '~67M<span>1D net + trees (41,722 flagged)</span>'
+          ? (u < 0.09 ? '~2.0B<span>Gaia DR4 sources</span>'
+            : u < 0.29 ? '100s TB<span>full Gaia DR4 archive</span>'
+            : u < 0.33 ? '7.075 TB<span>33,470 brightness files</span>'
+            : u < 0.54 ? '1,788<span>HEALPix sky tiles</span>'
+            : u < 0.67 ? '20<span>parallel cloud shards</span>'
+            : u < 0.95 ? '~67M<span>brighter stars · net + trees</span>'
             : `${fmtInt(STATS.runlist)}<span>stars on run list</span>`)
           : (u < 0.24 ? '7.075 TB<span>33,470 brightness files</span>'
             : u < 0.48 ? '1,788<span>HEALPix sky regions</span>'
@@ -424,33 +425,33 @@ export function createInfographics(container) {
         // True log10 widths (labelled in the panel), animated on Story vs Deep Dive narration cues:
         // log10(n) / log10(2,000,033,276) -> 41,722: 49.7%, 3,437 + 1,162 + 16 = 4,615: 39.4%, 46,337: 50.2%
         refs.bars[0].style.width = `${(smooth(isStory ? 0.12 : 0.04, isStory ? 0.42 : 0.24, u) * 100).toFixed(1)}%`;
-        refs.bars[1].style.width = `${(smooth(isStory ? 0.80 : 0.46, isStory ? 0.91 : 0.68, u) * LOG_W.det).toFixed(1)}%`;
-        refs.bars[2].style.width = `${(smooth(isStory ? 0.88 : 0.70, isStory ? 0.95 : 0.84, u) * LOG_W.delta).toFixed(1)}%`;
+        refs.bars[1].style.width = `${(smooth(isStory ? 0.67 : 0.46, isStory ? 0.86 : 0.68, u) * LOG_W.det).toFixed(1)}%`;
+        refs.bars[2].style.width = `${(smooth(isStory ? 0.84 : 0.70, isStory ? 0.93 : 0.84, u) * LOG_W.delta).toFixed(1)}%`;
         refs.bars[3].style.width = `${(smooth(isStory ? 0.91 : 0.80, isStory ? 0.98 : 0.96, u) * LOG_W.run).toFixed(1)}%`;
       } else if (key === 'sieve' && refs.bars) {
         // True log10 widths relative to the 46,337 run list (13,628: 88.6%, 714: 61.2%, 27: 30.7%)
-        const bW = smooth(isStory ? 0.62 : 0.40, isStory ? 0.74 : 0.62, u) * LOG_W.tierB;
-        const aW = smooth(isStory ? 0.72 : 0.64, isStory ? 0.79 : 0.76, u) * LOG_W.tierA;
-        const uW = smooth(isStory ? 0.78 : 0.80, isStory ? 0.90 : 0.93, u) * LOG_W.notListed;
+        const bW = smooth(isStory ? 0.50 : 0.40, isStory ? 0.66 : 0.62, u) * LOG_W.tierB;
+        const aW = smooth(isStory ? 0.76 : 0.64, isStory ? 0.83 : 0.76, u) * LOG_W.tierA;
+        const uW = smooth(isStory ? 0.84 : 0.80, isStory ? 0.92 : 0.93, u) * LOG_W.notListed;
         refs.bars.b.style.width = `${bW.toFixed(1)}%`;
         refs.bars.a.style.width = `${aW.toFixed(1)}%`;
         refs.bars.u.style.width = `${uW.toFixed(1)}%`;
-        const chkStart = isStory ? 0.38 : 0.23;
-        const chkStep = isStory ? 0.068 : 0.058;
+        const chkStart = isStory ? 0.29 : 0.23;
+        const chkStep = isStory ? 0.042 : 0.058;
         for (let i = 0; i < 4; i++) {
           const t0 = chkStart + i * chkStep;
           const el = refs.checks[i];
           el.classList.toggle('is-active', u >= t0 && u < t0 + chkStep);
           el.classList.toggle('is-pass', u >= t0 + chkStep);
         }
-        refs.donut.style.opacity = u > (isStory ? 0.74 : 0.64) ? '1' : '0.28';
+        refs.donut.style.opacity = u > (isStory ? 0.80 : 0.64) ? '1' : '0.28';
         if (refs.sieveBig) {
           const h = isStory
-            ? (u < 0.20 ? '46,337<span>run list</span>'
-              : u < 0.36 ? '10,790<span>automated core tests</span>'
-              : u < 0.67 ? '6<span>strict artefact checks</span>'
-              : u < 0.78 ? '18,322<span>known eclipsing pairs (&gt; 1/3)</span>'
-              : '<b style="color:#e8c47a;font-weight:400">27</b><span>not in compared lists</span>')
+            ? (u < 0.15 ? '46,337<span>run list</span>'
+              : u < 0.27 ? '10,790<span>automated core tests</span>'
+              : u < 0.47 ? '6<span>strict artefact checks</span>'
+              : u < 0.84 ? '18,322<span>known eclipsing pairs (&gt; 1/3)</span>'
+              : '<b style="color:#f5c451;font-weight:400">27</b><span>not in compared lists</span>')
             : (u < 0.46 ? '46,337<span>run list</span>'
               : u < 0.67 ? '13,628<span>Tier B (1+ miss)</span>'
               : u < 0.82 ? '714<span>Tier A</span>'
@@ -462,17 +463,38 @@ export function createInfographics(container) {
         let stepIdx = 0;
         let numH = '';
         if (isStory) {
-          if (u < 0.14) {
-            numH = `${fmtInt(STATS.twoModelScreened)}<span>promising charts to sort</span>`;
+          if (u < 0.062) {
+            numH = `<b style="color:#f5c451;font-weight:400">27</b><span>after rigid rules</span>`;
             stepIdx = 0;
-          } else if (u < 0.41) {
-            numH = `2<span>AI families · same 1,914 PNGs</span>`;
+          } else if (u < 0.124) {
+            numH = `${fmtInt(STATS.runlist)}<span>full run list</span>`;
+            stepIdx = 0;
+          } else if (u < 0.147) {
+            numH = `<b style="color:#9edbff;font-weight:400">${fmtInt(STATS.singleEvent)}</b><span>single-event stars</span>`;
+            stepIdx = 0;
+          } else if (u < 0.178) {
+            numH = `<b style="color:#ffc76b;font-weight:400">${fmtInt(STATS.notADip)}</b><span>not a dip</span>`;
+            stepIdx = 0;
+          } else if (u < 0.229) {
+            numH = `<b style="color:#a3e6cc;font-weight:400">${fmtInt(STATS.tierB + STATS.unclassified)}</b><span>Tier B &amp; unclassified</span>`;
+            stepIdx = 0;
+          } else if (u < 0.455) {
+            numH = `${fmtInt(STATS.runlist)}<span>wider pool</span>`;
+            stepIdx = 0;
+          } else if (u < 0.555) {
+            numH = `${fmtInt(STATS.twoModelScreened)}<span>charts sorted · visitable</span>`;
             stepIdx = 1;
-          } else if (u < 0.51) {
-            numH = `<b style="color:#7ec4a8;font-weight:400">${fmtInt(STATS.pixelAudited)}</b><span>checked down to the pixels</span>`;
+          } else if (u < 0.605) {
+            numH = `<b style="color:#7ec4a8;font-weight:400">${fmtInt(STATS.pixelAudited)}</b><span>pixel-audited</span>`;
             stepIdx = 3;
+          } else if (u < 0.755) {
+            numH = `<b style="color:#fbe399;font-weight:400">${fmtInt(STATS.showcase50)}</b><span>47 Milky Way · 3 LMC</span>`;
+            stepIdx = 4;
+          } else if (u < 0.930) {
+            numH = `<b style="color:#fbe399;font-weight:400">${fmtInt(STATS.showcase50)}</b><span>more in next release</span>`;
+            stepIdx = 4;
           } else {
-            numH = `<b style="color:#ffe28a;font-weight:400">${fmtInt(STATS.showcase50)}</b><span>featured (47 Milky Way · 3 LMC)</span>`;
+            numH = `<b style="color:#fbe399;font-weight:400">${fmtInt(STATS.showcase50)}</b><span>featured stars</span>`;
             stepIdx = 4;
           }
         } else {
