@@ -3,6 +3,7 @@
 // Every 64-bit Gaia DR4 source_id is strictly handled as a string (never Number()).
 
 import { bpRpToRgb } from './config.js';
+import { isActiveNucleus } from './stellar-surface.js';
 
 export const OBSERVATIONAL_STAGES = new Set([
   'single-dip',
@@ -155,20 +156,22 @@ export function resolveStarDistance(raw) {
     return {
       distLy: 163000,
       distPc: 50000,
-      distUncertain: false,
-      distLabel: '~163,000 ly (~50 kpc, LMC footprint)',
-      distShort: '~163k ly · LMC',
-      distNote: 'Extragalactic footprint from sky position and negative parallax (Pietrzynski et al. 2019); proper motions and radial velocities are not yet matched.'
+      distUncertain: true,
+      distField: 'LMC',
+      distLabel: 'Distance uncertain (LMC field)',
+      distShort: 'LMC field · distance uncertain',
+      distNote: 'In the direction of the Large Magellanic Cloud. The map uses the mean distance of the Cloud, about 163,000 light years. Membership is unconfirmed.'
     };
   }
   if (reg === 'SMC') {
     return {
       distLy: 200000,
       distPc: 62000,
-      distUncertain: false,
-      distLabel: '~200,000 ly (~62 kpc, SMC footprint)',
-      distShort: '~200k ly · SMC',
-      distNote: 'Extragalactic footprint from sky position and negative parallax (Graczyk et al. 2020); proper motions and radial velocities are not yet matched.'
+      distUncertain: true,
+      distField: 'SMC',
+      distLabel: 'Distance uncertain (SMC field)',
+      distShort: 'SMC field · distance uncertain',
+      distNote: 'In the direction of the Small Magellanic Cloud. The map uses the mean distance of the Cloud, about 200,000 light years. Membership is unconfirmed.'
     };
   }
   const plx = raw.parallax;
@@ -203,10 +206,10 @@ export function resolveStarDistance(raw) {
   return {
     distLy,
     distPc,
-    distUncertain: false,
-    distLabel: `${lyStr} (${pcStr})`,
-    distShort: lyStr,
-    distNote: ''
+    distUncertain: !!raw.has_acc,
+    distLabel: raw.has_acc ? `About ${lyStr} (uncertain)` : `${lyStr} (${pcStr})`,
+    distShort: raw.has_acc ? 'Distance uncertain' : lyStr,
+    distNote: raw.has_acc ? 'The map uses the inverse parallax. An acceleration or orbital solution makes this estimate less secure.' : ''
   };
 }
 
@@ -288,6 +291,13 @@ export function normalizeWalkableStars(walkableJson, showcase50Arr, showcaseLcMa
     const meta = metaBySid.get(sid) || null;
     const isShowcase = !!(meta || r.is_showcase);
     const dist = resolveStarDistance(r);
+    const possiblyExtragalactic=isActiveNucleus(r);
+    if(possiblyExtragalactic){
+      dist.distUncertain=true;
+      dist.distLabel='Direction only';
+      dist.distShort='Distance unknown';
+      dist.distNote='The map depth is illustrative. This source may be outside the Milky Way.';
+    }
 
     const stageType = meta?.stage_type
       || (r.stage_type && r.stage_type.length ? r.stage_type : null)
@@ -316,7 +326,9 @@ export function normalizeWalkableStars(walkableJson, showcase50Arr, showcaseLcMa
 
     const bpRp = Number.isFinite(r.bp_rp) ? r.bp_rp : 1.05;
     const starHex = rgbToHex(bpRpToRgb(bpRp));
-    const title = meta?.title_en || r.showcase_title || buildWalkableFallbackTitle(r, stageType);
+    const title = possiblyExtragalactic ?
+      (isBright?'Brightening in a possible galaxy nucleus':'Dimming in a possible galaxy nucleus'):
+      meta?.title_en || r.showcase_title || buildWalkableFallbackTitle(r, stageType);
 
     all[i] = {
       ...r,
@@ -516,7 +528,7 @@ export function gaiaDayToUtc(tDay) {
 // Curated 10-stop Guided Highlights Tour spanning all 4 showcase groups for first-time visitors.
 export const GUIDED_TOUR_10 = [
   { sid: '2202637663822785792', tag: 'Stop 1 · ZTF Match', hint: 'A 300-day reddened dip with a flat 150-day floor, backed up by a ground telescope.' },
-  { sid: '2036041311249996160', tag: 'Stop 2 · Open Mystery', hint: 'Two flat-bottomed ~3% dips whose 455-day repeat was ruled out by 1,360 flat ZTF points (2019 to 2025).' },
+  { sid: '2036041311249996160', tag: 'Stop 2 · Open Mystery', hint: 'Gaia saw two dips of about 3%. ZTF saw the second too, but 1,360 later observations ruled out a steady repeat every 455 days.' },
   { sid: '6069294328383249408', tag: 'Stop 3 · Classic Fade', hint: 'A smooth, textbook eight-month reddened dimming with an unknown blocker.' },
   { sid: '2055081210519927552', tag: 'Stop 4 · Clockwork EB', hint: 'Solved by ZTF: periodic eclipses every 189.55 days with 2027 next windows.' },
   { sid: '1990958723158994176', tag: 'Stop 5 · Twin Basins', hint: 'Two wide flat-bottomed drops separated by hundreds of quiet days.' },

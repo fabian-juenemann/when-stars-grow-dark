@@ -1,7 +1,18 @@
 // HUD, Interactive Retina Light-Curve Canvas, Star Map Dock, Case Inspector Drawer,
 // Projected 3D Star Pins, Methods Dialog, and Transport Controls.
 
+import { SOLAR_LINE, OUTWARD_LINE, OUTWARD_START, OUTWARD_RATE, solarElapsed, solarCaption, outwardCaption } from './solar-clock.js';
+import { STORY_END, storySeconds, filmSeconds } from './story-score.js';
 import { SITE, FEATURES, KM_PER_SEC_C, formatClock, formatDistance, formatSpeed, formatGaiaDate, fmtInt } from './config.js';
+import { createCurveTools } from './curve-tools.js';
+import { closestVisit } from './observations.js';
+import { isActiveNucleus } from './stellar-surface.js';
+import { createStarIndex } from './star-index.js';
+import { createDestinations } from './destinations.js';
+import { openGalaxyCatalogue } from './chart-controls.js';
+import { createEvidence } from './evidence.js';
+import { createExplorePins } from './explore-pins.js';
+import { createMapLabels } from './map-labels.js';
 import { createInfographics } from './infographics.js';
 import { bindDisplayMode } from './display-mode.js';
 import { createHrDiagram } from './hr-diagram.js';
@@ -9,6 +20,9 @@ import { buildMethodsChartsHtml } from './methods-charts.js';
 import { ESA_CONTEXT, SUN_LANDMARK, ALPHA_CEN_LANDMARK } from './esa-context.js';
 import { ESA_MEMBERS } from './esa-tribute.js';
 import { DEEP_SKY_NEBULAE } from './scene-nebulae.js';
+import { GALAXY_FIELDS } from './galaxy-observation.js';
+import { LENS_FIELDS } from './lens-observation.js';
+import { PLANCK_FIELD } from './planck-field.js';
 import { SOLAR_INFO, SOLAR_PLANET_ORDER, COSMIC_CARD_ORDER, COSMIC_CARD_SET } from './solar-info.js';
 import { SCALE_GIANTS_LIST, SCALE_GIANTS_LANDMARK } from './stage-scale-giants.js';
 import {
@@ -19,6 +33,105 @@ import { estimateStarPhysics, setGlobalStarFilter, getGlobalStarFilter } from '.
 
 function escHtml(s) {
   return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+// Keep the archive wording intact wherever an image is shown. These links
+// use the fixed release records in telescope-fields.js and the maps below.
+function imageLink(url, text, purpose, className = '') {
+  const title = purpose + ' (opens in a new tab)';
+  return `<a class="${className}" href="${escHtml(url)}" target="_blank" rel="noopener noreferrer" title="${escHtml(title)}" aria-label="${escHtml(text + ', ' + title)}">${escHtml(text)}</a>`;
+}
+
+function telescopeCredit(field, view) {
+  const name = field.publicId;
+  const source = imageLink(field.source, field.credit, 'Image source for ' + name, 'credit-source');
+  const licence = imageLink(field.licenceUrl, field.licence, 'Image licence for ' + name);
+  const links = [];
+  if (field.rightsUrl !== field.licenceUrl) links.push(imageLink(field.rightsUrl, 'Usage terms', name));
+  if (field.bandSource !== field.source) links.push(imageLink(field.bandSource, 'Filters', name));
+  if (view === 'methods') links.push(imageLink(field.archiveSource, 'NASA record', name));
+  const terms = links.length ? `<div class="credit-links">${links.join('')}</div>` : '';
+  const byline = `<div class="credit-line">${source} <span aria-hidden="true">·</span> ${licence}</div>`;
+  const filters = `<p>${escHtml(field.bands)}</p>` + (field.bandNote ? `<p>${escHtml(field.bandNote)}</p>` : '');
+  if (view === 'methods') return `<li><strong>${escHtml(name)}</strong>${byline}${filters}${terms}</li>`;
+  const notes = `${filters}<p>${escHtml(field.changes)}</p>${terms}`;
+  if (view === 'card') return `${byline}<details><summary>Image notes</summary>${notes}</details>`;
+  return `<strong>${escHtml(name)}</strong>${byline}${notes}`;
+}
+
+function mapCredits() {
+  const nasa = imageLink('https://science.nasa.gov/svs/deep-star-maps-2020/',
+    'NASA Goddard Scientific Visualization Studio, Ernie Wright (USRA)', 'Deep Star Maps 2020', 'credit-source');
+  const nasaUse = imageLink('https://www.nasa.gov/nasa-brand-center/images-and-media/', 'NASA media guidelines', 'Deep Star Maps 2020');
+  const planck = imageLink('https://www.esa.int/media/planck-s-view-of-the-cosmic-microwave-background',
+    '© ESA/Planck Collaboration', 'Planck temperature map', 'credit-source');
+  const esaUse = imageLink('https://www.esa.int/terms-and-conditions/terms-and-conditions-for-images-and-videos',
+    'ESA Standard Licence', 'Planck temperature map');
+  const opal = imageLink('https://esahubble.org/images/heic1914b/',
+    'NASA, ESA, A. Simon (Goddard Space Flight Center), and M.H. Wong (University of California, Berkeley)',
+    'Hubble map of Jupiter', 'credit-source');
+  const poles = imageLink('https://www.solarsystemscope.com/textures/', 'Solar System Scope', 'Source of the polar detail');
+  const cc = imageLink('https://creativecommons.org/licenses/by/4.0/', 'CC BY 4.0', 'Jupiter map and polar detail');
+  const hubbleUse = imageLink('https://esahubble.org/copyright/', 'Hubble usage terms', 'Jupiter map');
+  return `<ul class="credit-images">
+    <li><strong>Deep Star Maps 2020</strong>
+      ${nasa} · ${nasaUse}
+      <p>The Galactic sky uses a spherical map and six cube faces converted to WebP. The source catalogues include Hipparcos 2, Tycho 2 and Gaia DR2 (Gaia team/ESA).</p>
+    </li>
+    <li><strong>Planck · Cosmic microwave background, 2018</strong>
+      ${planck} · ${esaUse}
+      <p>The display softens and recolours the temperature map on a sphere at a compressed distance. Commercial reuse requires separate authorisation from ESA.</p>
+    </li>
+    <li><strong>Jupiter · Hubble OPAL, 2019</strong>
+      ${opal} · ${cc}
+      <p>The resized maps blend polar detail from ${poles} and Cassini into the Hubble view. Cloud motion is illustrative.</p>
+      ${hubbleUse}
+    </li>
+  </ul>`;
+}
+
+function buildCredits(credits) {
+  const section = document.createElement('section');
+  section.id = 'm-credits';
+  section.className = 'm-credits';
+  section.tabIndex = -1;
+  section.setAttribute('aria-labelledby', 'credit-heading');
+  // Replace the two older plain-text image notes with the linked map records.
+  const project = (credits || []).filter(line => !/^(All-sky Milky Way backdrop|Observable-universe horizon shell):/.test(line));
+  section.innerHTML = `
+    <h3 id="credit-heading">Image credits and licences</h3>
+    ${mapCredits()}
+    <h4>Music</h4>
+    <p>The original piano and strings return throughout the film.
+      ${imageLink('./SCORE.md','About the music','Music credits')}</p>
+    <h4>Galaxies and last scattering</h4>
+    <ul class="credit-images">
+      <li><strong>DESI Data Release 1</strong>
+        ${imageLink('https://data.desi.lbl.gov/doc/releases/dr1/#large-scale-structure-catalogs','Bright Galaxy Survey','DESI DR1','credit-source')} · ${imageLink('https://creativecommons.org/licenses/by/4.0/','CC BY 4.0','DESI terms')}
+        <p>300,017 redshifts from two survey regions. Positions use compressed distances. ${imageLink('./DESI.md','Selection and full acknowledgements','DESI acknowledgements')}</p></li>
+      <li><strong>Nearby galaxies</strong>
+        ${imageLink('https://heasarc.gsfc.nasa.gov/W3Browse/catalog/twomassrsc.html','2MASS Redshift Survey','2MRS catalogue','credit-source')}
+        <p>The outlines of resolved galaxies use near-infrared measurements where available. Their depth and visible colours are modelled. ${imageLink('./2MRS-SHAPES.md','How the shapes were chosen','Measured galaxy shapes')}</p></li>
+      <li><strong>Planck SMICA</strong>
+        ${imageLink(PLANCK_FIELD.sourcePage,PLANCK_FIELD.credit,'Planck SMICA map','credit-source')} · ${imageLink(PLANCK_FIELD.licence,'CC BY-NC 3.0 IGO','Planck measurements')}
+        <p>The measured patch contains 16,384 temperature samples. Its colours use a fixed temperature scale. ${imageLink('./PLANCK-FIELD.md','Read about this field','Planck patch')}</p></li>
+    </ul>
+    <h4>Comparing nearby galaxies</h4>
+    <ul class="credit-images">${GALAXY_FIELDS.map(f => `<li><strong>${escHtml(f.publicId)}</strong>
+      ${imageLink(f.source, f.credit, f.publicId, 'credit-source')} · ${imageLink(f.licenceUrl, f.licence, f.publicId)}
+      <p>${escHtml(f.changes)}</p></li>`).join('')}</ul>
+    <p>${imageLink('./GALAXY-OBSERVATION.md', 'Image alignment', 'Galaxy comparisons')} ·
+      ${imageLink('./LIGHT-TRAVEL.md', 'Light travel time', 'Distances')} ·
+      ${imageLink('./Solar-Passage.md', 'The route past the planets', 'Solar System')}</p>
+    <h4>Gravitational lenses</h4>
+    <ul class="credit-images">${LENS_FIELDS.map(f=>`<li><strong>${escHtml(f.publicId)}</strong>
+      ${imageLink(f.source,f.credit,f.publicId,'credit-source')} · ${imageLink(f.licenceUrl,f.licence,f.publicId)}
+      <p>${escHtml(f.changes)} ${imageLink(f.studyUrl,f.study,f.publicId)}</p></li>`).join('')}</ul>
+    <h4>Telescope images</h4>
+    <p>${escHtml(DEEP_SKY_NEBULAE[0].changes)}</p>
+    <ul class="credit-images">${DEEP_SKY_NEBULAE.map(field => telescopeCredit(field, 'methods')).join('')}</ul>
+    ${project.length ? `<h4>Project and data</h4><ul class="credit-project">${project.map(line => `<li>${escHtml(line)}</li>`).join('')}</ul>` : ''}`;
+  return section;
 }
 
 export function createHud({
@@ -37,6 +150,23 @@ export function createHud({
   const allStars = [...cases, ...shortlist];
   const $ = id => document.getElementById(id);
 
+  const filmSlot=star=>star?.source_id?narration.storyAct6?.find(row=>String(row.source_id)===String(star.source_id)):null;
+  const evidence=createEvidence({
+    resolveLc,
+    renderModel:(...args)=>callbacks.onGalaxyObservation(...args),
+    caseInfo:()=>({
+      model:activeModelOverride,
+      giant:currentCase?.isScaleGiants?SCALE_GIANTS_LIST.find(g=>g.id===activeGiantId):null,
+      alpha:{key:activeAcMode,name:currentCase?.worlds?.find(w=>w.id===activeAcMode)?.name}
+    }),
+    openStars:()=>starIndex.open(),
+    look:row=>callbacks.onSkyDirection?.(row)
+  });
+  const markers = createExplorePins($('explorePins'), {...callbacks,resolveLc,onReadPin:evidence.pin,starIntro:evidence.starIntro,onDetails:id=>{
+    const neb=DEEP_SKY_NEBULAE.find(n=>n.id===id);
+    if(neb)showNebulaCard(neb);
+    else showSolarCard(id,{isOrbit:false});
+  }});
   const el = {
     loader: $('loader'),
     loaderFill: $('loaderFill'),
@@ -89,6 +219,8 @@ export function createHud({
     ctxStrip: $('ctxStrip'),
     ctxBhAll: $('ctxBhAll'),
     mapListHint: $('mapListHint'),
+    btnMapResults: $('btnMapResults'),
+    mapFooter: $('mapFooter'),
     hrPanel: $('hrPanel'),
     hrCanvas: $('hrCanvas'),
     hrTip: $('hrTip'),
@@ -119,7 +251,6 @@ export function createHud({
     starFilterBar: $('starFilterBar'),
     solStarFilter: $('solStarFilter'),
     btnFreeAlphaCen: $('btnFreeAlphaCen'),
-    btnFreeMilkyWay: $('btnFreeMilkyWay'),
     caseTestsWrap: $('caseTestsWrap'),
     caseStatsAcc: $('caseStatsAcc'),
     caseTechAcc: $('caseTechAcc'),
@@ -174,12 +305,11 @@ export function createHud({
     morphDock: $('morphDock'),
     morphDockBtns: $('morphDockBtns'),
     scaleRibbon: $('scaleRibbon'),
+    skySight: $('skySight'),
     mwBeacon: $('mwBeacon'),
     shotFlash: $('shotFlash'),
     shotToast: $('shotToast'),
-    mapGuideToast: $('mapGuideToast'),
-    btnToastTour: $('btnToastTour'),
-    btnToastClose: $('btnToastClose'),
+
     btnStartTour: $('btnStartTour'),
     chkCtx3d: $('chkCtx3d'),
     tourBar: $('tourBar'),
@@ -206,6 +336,7 @@ export function createHud({
     solBadge: $('solBadge'),
     btnSolParent: $('btnSolParent'),
     solTitle: $('solTitle'),
+    solEclipse:$('solEclipse'),solShadow:$('solShadow'),solDaylight:$('solDaylight'),
     solTagline: $('solTagline'),
     solStats: $('solStats'),
     solSummary: $('solSummary'),
@@ -256,6 +387,7 @@ export function createHud({
     methodsDoi: $('methodsDoi'),
     btnCloseMethods: $('btnCloseMethods'),
     pngDialog: $('pngDialog'),
+    pngOverlay: $('pngOverlay'),
     pngImg: $('pngImg'),
     pngNote: $('pngNote'),
     btnClosePng: $('btnClosePng')
@@ -264,17 +396,14 @@ export function createHud({
   const infographics = createInfographics(el.infoStage);
   const availableFigs = new Set(manifest?.availableFigs || []);
   let currentCase = null;
+  let studySequence=null,steppingTo=null;
   let currentCaseIdx = -1;
   let activeActId = null;
   let activeCueId = null;
-  let pinNodes = new Map();
-  let ctxPinNodes = new Map();
   let earthPinNodes = new Map();
   let earthLeaderSvg = null;
   let earthLeaderLines = new Map();
   let earthLeaderDots = new Map();
-  let sunPin = null;
-  let alphaCenPin = null;
   let lastSpeed = 0;
   let activeLayerFilter = 'default426';
   let activeThemeFilter = 'all';
@@ -285,7 +414,7 @@ export function createHud({
   let activeDrawerTab = 'story';
   let activeModelOverride = null;
   let activeTourIdx = -1; // -1 = not in guided tour; 0..GUIDED_TOUR_10.length-1
-  let mapToastDismissed = false;
+
   let activeNebula = null;
   let lastLcPlotGeom = null;
   let lastLcPhase = 0.5;
@@ -316,105 +445,38 @@ export function createHud({
   }
   if (el.hlCountPill) el.hlCountPill.textContent = String(cases.length);
 
-  // Timeline setup
-  const duration = narration.duration || 270;
-  el.seek.max = String(duration);
-  el.clockEnd.textContent = formatClock(duration);
-  el.railTicks.innerHTML = '';
-  el.actNav.innerHTML = '';
-  for (const act of narration.acts) {
-    if (act.start > 0) {
-      const tick = document.createElement('span');
-      tick.className = 'rail-tick';
-      tick.style.left = `${(act.start / duration) * 100}%`;
-      el.railTicks.appendChild(tick);
-    }
-    const chip = document.createElement('button');
-    chip.className = 'act-chip';
-    chip.dataset.act = act.id;
-    chip.innerHTML = `<b>${act.num}</b>${act.short}`;
-    chip.addEventListener('click', () => callbacks.onSeek(act.start + 0.05));
-    el.actNav.appendChild(chip);
-  }
+  const storyRail = createStoryTransport(el, narration, t => callbacks.onSeek(t));
 
-  // Populate Free-Flight quick stops with a dedicated Cosmos | Solar System domain switch
-  const FREE_DOMAINS = {
-    cosmic: [
-      { key: 'observable', label: 'Universe' },
-      { key: 'web', label: 'Cosmic Web' },
-      { key: 'virgo', label: 'Virgo Cluster' },
-      { key: 'local_group', label: 'Local Group' },
-      { key: 'lmc', label: 'LMC & SMC' },
-      { key: 'galaxy', label: 'Milky Way' },
-      { key: 'sun_gal', label: 'Sun (Galaxy)' },
-      { key: 'alpha_cen', label: 'α Cen ↗' },
-      { key: 'giants', label: 'Giants 20 ↗' },
-      { key: 'sgr_a', label: 'Sgr A*' }
-    ],
-    solar: [
-      { key: 'solar', label: 'Overview' },
-      { key: 'sun', label: 'Sun' },
-      { key: 'mercury', label: 'Mercury' },
-      { key: 'venus', label: 'Venus' },
-      { key: 'earth_solar', label: 'Earth' },
-      { key: 'mars', label: 'Mars' },
-      { key: 'jupiter', label: 'Jupiter' },
-      { key: 'saturn', label: 'Saturn' },
-      { key: 'uranus', label: 'Uranus' },
-      { key: 'neptune', label: 'Neptune' },
-      { key: 'pluto', label: 'Pluto' },
-      { key: 'earth', label: 'ESA Europe' },
-      { key: 'gaia', label: 'Gaia L2' }
-    ]
-  };
+  // Three views share two scenes. Keep the chosen scale in sync with all navigation paths.
   let activeFreeDomain = 'cosmic';
   let activeFreeStopKey = 'galaxy';
   const domWrap = document.createElement('div');
   domWrap.className = 'free-domain';
   domWrap.setAttribute('role', 'group');
-  domWrap.setAttribute('aria-label', 'Free-flight realm');
-  const domBtns = {};
-  for (const [dk, dl] of [['cosmic', 'Cosmos'], ['solar', 'Solar System']]) {
-    const db = document.createElement('button');
-    db.type = 'button';
-    db.className = 'free-dom-btn' + (dk === activeFreeDomain ? ' is-active' : '');
-    db.dataset.domain = dk;
-    db.textContent = dl;
-    db.setAttribute('aria-pressed', String(dk === activeFreeDomain));
-    db.addEventListener('click', () => {
-      callbacks.onUiSfx?.('filter');
-      const target = dk === 'solar' ? 'solar' : 'galaxy';
-      setFreeDomain(dk);
-      setActiveFreeStop(target);
-      callbacks.onFreeStop(target);
-    });
-    domWrap.appendChild(db);
-    domBtns[dk] = db;
-  }
-  const domSep = document.createElement('span');
-  domSep.className = 'free-sep';
-  domSep.setAttribute('aria-hidden', 'true');
-  const stopBtnWrap = document.createElement('div');
-  stopBtnWrap.style.display = 'contents';
-  el.freeStops.append(domWrap, domSep, stopBtnWrap);
-
-  const renderFreeStopBtns = () => {
-    stopBtnWrap.innerHTML = '';
-    const list = FREE_DOMAINS[activeFreeDomain] || FREE_DOMAINS.cosmic;
-    for (const s of list) {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'pill-btn' + (s.key === activeFreeStopKey ? ' is-active' : '');
-      b.dataset.stop = s.key;
-      b.textContent = s.label;
-      b.addEventListener('click', () => {
-        setActiveFreeStop(s.key);
-        callbacks.onUiSfx?.('filter');
-        callbacks.onFreeStop(s.key);
-      });
-      stopBtnWrap.appendChild(b);
-    }
+  domWrap.setAttribute('aria-label', 'Explore by scale');
+  const chooseFreeStop = key => {
+    callbacks.onUiSfx?.('filter');
+    markers.dismiss();
+    if (key === 'notes') void evidence.notes($('chooseStop'));
+    else if (key === 'star_index') starIndex.open();
+    else if (key.startsWith('catalogue:')) openGalaxyCatalogue(key.slice(10), $('chooseStop'));
+    else if (key.startsWith('case:')) callbacks.onWarpToCase(key.slice(5));
+    else callbacks.onFreeStop(key);
   };
+  const domBtns = new Map();
+  for (const [key, title] of [['web', 'Cosmic Web'], ['discover', 'Milky Way'], ['solar', 'Solar System']]) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'free-dom-btn';
+    button.dataset.domain = key;
+    const label = document.createElement('span');
+    label.textContent = title;
+    button.appendChild(label);
+    button.addEventListener('click', () => chooseFreeStop(key));
+    domWrap.appendChild(button);
+    domBtns.set(key, button);
+  }
+  el.freeStops.append(domWrap);
   const MISSIONS_LIST = [
     { id: 'parker',  label: 'Parker',    title: 'Parker Solar Probe (Sun · 2018-present)' },
     { id: 'iss',     label: 'ISS',       title: 'International Space Station (LEO · 420 km)' },
@@ -430,6 +492,18 @@ export function createHud({
     { id: 'halley',  label: 'Halley',    title: 'Comet 1P/Halley (75-79 yr retrograde · next perihelion 2061)' },
     { id: 'voyager', label: 'Voyager 1', title: 'Voyager 1 (Interstellar · >165 AU)' }
   ];
+  const destinations = createDestinations(el.freeStops, MISSIONS_LIST, chooseFreeStop, ESA_CONTEXT, SOLAR_INFO);
+  const webStops = new Set(['observable', 'cmb', 'web', 'virgo', 'virgo_core', 'local_group']);
+  function syncDestination() {
+    const key = activeFreeStopKey;
+    const wide = webStops.has(key) || key.startsWith('view:') || key.startsWith('CL_');
+    const scale = activeFreeDomain === 'solar' ? 'solar' : wide ? 'web' : 'discover';
+    for (const [id, button] of domBtns) {
+      button.classList.toggle('is-active', id === scale);
+      button.setAttribute('aria-pressed', String(id === scale));
+    }
+    destinations.set(key, activeFreeDomain);
+  }
   const MISSION_IDS = new Set(MISSIONS_LIST.map(m => m.id));
   const visitedMissions = new Set();
   const missionBtns = new Map();
@@ -462,7 +536,7 @@ export function createHud({
       missionBtns.set(m.id, mb);
     }
   }
-  let showAllMissions = typeof window !== 'undefined' ? window.innerWidth >= 1024 : false;
+  let showAllMissions = false;
   const syncMissionTray = () => {
     if (el.btnFreeMissions) {
       el.btnFreeMissions.hidden = activeFreeDomain !== 'solar';
@@ -470,7 +544,6 @@ export function createHud({
       el.btnFreeMissions.setAttribute('aria-pressed', String(showAllMissions));
     }
     if (el.btnFreeAlphaCen) el.btnFreeAlphaCen.hidden = activeFreeDomain !== 'solar';
-    if (el.btnFreeMilkyWay) el.btnFreeMilkyWay.hidden = activeFreeDomain !== 'solar';
     const bSurv = $('btnFreeSurvey');
     if (bSurv) bSurv.hidden = activeFreeDomain !== 'cosmic';
     const sLeg = $('surveyLegend');
@@ -486,7 +559,6 @@ export function createHud({
       el.btnFreeMissions.setAttribute('aria-pressed', String(showAllMissions));
     }
     if (el.btnFreeAlphaCen) el.btnFreeAlphaCen.hidden = next !== 'solar';
-    if (el.btnFreeMilkyWay) el.btnFreeMilkyWay.hidden = next !== 'solar';
     const bSurv = $('btnFreeSurvey');
     if (bSurv) bSurv.hidden = next !== 'cosmic';
     const sLeg = $('surveyLegend');
@@ -497,24 +569,17 @@ export function createHud({
     if (next === 'solar' && activeSolarKey && (COSMIC_CARD_SET.has(activeSolarKey) || activeSolarKey.startsWith('GIANT_POS_'))) hideSolarCard();
     if (next === activeFreeDomain) return;
     activeFreeDomain = next;
-    for (const [dk, db] of Object.entries(domBtns)) {
-      const on = dk === activeFreeDomain;
-      db.classList.toggle('is-active', on);
-      db.setAttribute('aria-pressed', String(on));
-    }
-    renderFreeStopBtns();
+    syncDestination();
   };
   const setActiveFreeStop = (key) => {
     activeFreeStopKey = key;
     markMissionVisited(key);
-    for (const btn of stopBtnWrap.querySelectorAll('.pill-btn[data-stop]')) {
-      btn.classList.toggle('is-active', btn.dataset.stop === key);
-    }
+    syncDestination();
     for (const [id, mb] of missionBtns.entries()) {
       mb.classList.toggle('is-active', id === key);
     }
   };
-  renderFreeStopBtns();
+  syncDestination();
   syncMissionTray();
 
   function matchesTheme(c, tf) {
@@ -529,7 +594,7 @@ export function createHud({
 
   // Populate Case List in Star Map dock (supports all 1,915 walkable stars with fast batched DOM)
   const SEARCH_LANDMARKS = [
-    { c: ALPHA_CEN_LANDMARK, tag: 'TRIPLE', col: '#ffd980', hay: 'alpha centauri proxima centauri a b c rigil kentaurus toliman triple star nearest exoplanet s1 c1 jwst 4.24 4.37 ly' },
+    { c: ALPHA_CEN_LANDMARK, tag: 'TRIPLE', col: '#ffd980', hay: 'alpha centauri proxima centauri a b c rigil kentaurus toliman triple star nearest exoplanet s1 c1 jwst 4.34 ly 4.246 ly proxima 4.246 ly' },
     { c: SUN_LANDMARK, tag: 'HOME', col: '#ffe28a', hay: 'sun sol solar system sonne sonnensystem earth erde planets monde moons ceres comet halley 67p rosetta gaia l2' },
     ...ESA_CONTEXT.filter(l => !l.nonClickable).map(l => ({
       c: l,
@@ -550,8 +615,8 @@ export function createHud({
       hay: 'top 20 cosmic giants largest objects scale comparator groesste objekte universum vergleich'.toLowerCase()
     },
     ...SCALE_GIANTS_LIST.map(g => ({
-      c: { id: `GIANT:${g.id}`, publicId: g.name, shortId: g.short, shortName: g.tagline, headlineMetric: g.diamLabel, distLabel: `1:1 · ${g.tierLabel}` },
-      tag: '1:1 GIANT',
+      c: { id: `GIANT:${g.id}`, publicId: g.name, shortId: g.short, shortName: g.tagline, headlineMetric: g.diamLabel, distLabel: g.tierLabel },
+      tag: 'SCALE',
       col: g.tier === 'bh' ? '#d492ee' : g.tier === 'star' ? '#ffb870' : '#78daf2',
       hay: `giant scale ${g.rank} ${g.id} ${g.name} ${g.short} ${g.tierLabel} ${g.tagline} ${g.diamLabel}`.toLowerCase()
     }))
@@ -582,9 +647,13 @@ export function createHud({
     }
     visibleList = filtered;
     const totalShown = filtered.length + matchedLandmarks.length;
-    const countTxt = totalShown.toLocaleString('en-US');
-    if (el.mapListHint) el.mapListHint.textContent = `${countTxt} shown`;
-    if (el.dockExpandLabel) el.dockExpandLabel.textContent = `Stars · ${countTxt}`;
+    const countTxt = totalShown.toLocaleString('en-GB');
+    const label = q ? (totalShown === 1 ? 'match' : 'matches') : (totalShown === 1 ? 'star' : 'stars');
+    el.mapCount.textContent = q ? countTxt + ' ' + label : countTxt + ' of ' + allStars.length.toLocaleString('en-GB');
+    el.mapListHint.textContent = 'Show ' + countTxt + ' ' + label;
+    el.dockExpandLabel.textContent = q ? countTxt + ' ' + label : 'Stars · ' + countTxt;
+    el.btnDockFilters.classList.toggle('is-filtered', activeLayerFilter !== 'default426' || activeThemeFilter !== 'all');
+    if (!keepLimit) el.caseList.scrollTop = 0;
     const frag = document.createDocumentFragment();
     for (const item of matchedLandmarks) {
       const c = item.c;
@@ -602,6 +671,7 @@ export function createHud({
         </div>
       `;
       btn.addEventListener('click', () => callbacks.onWarpToCase(c.id));
+      btn.tabIndex = frag.childElementCount ? -1 : 0;
       frag.appendChild(btn);
     }
     const limit = Math.min(filtered.length, listRenderLimit);
@@ -618,6 +688,9 @@ export function createHud({
         : c.in_417_clean ? '#e8c47a'
         : '#b8c4da';
       const idLbl = c.shortId || c.id;
+      const action = isActiveNucleus(c) ? 'Visit source' : 'Fly to star';
+      btn.setAttribute('aria-label', [c.shortName || idLbl, action, idLbl, c.headlineMetric,
+        c.distShort || c.distLabel].filter(Boolean).join(' · '));
       const tags = [];
       if (c.isShowcase) tags.push('<span class="top-tag">★</span>');
       if (c.ztf_eb_badge) tags.push('<span class="top-tag">ZTF EB</span>');
@@ -627,28 +700,59 @@ export function createHud({
         <span class="case-swatch" style="background:${swatchCol}"></span>
         <div class="case-row-main">
           <div class="case-row-top">
-            <span class="case-row-title" title="${escHtml(c.shortName)}">${escHtml(c.shortName)}</span>
+            <span class="case-row-title">${escHtml(c.shortName)}</span>
             <span class="case-row-met">${escHtml(c.headlineMetric)}</span>
           </div>
-          <div class="case-row-sub" title="${escHtml(c.publicId || c.id)}">${escHtml(idLbl)}${tags.join('')} · ${escHtml(c.distShort || c.distLabel)}</div>
+          <div class="case-row-sub">${escHtml(idLbl)}${tags.join('')} · ${escHtml(c.distShort || c.distLabel)}</div>
+          <div class="map-action" aria-hidden="true">${action} ›</div>
         </div>
       `;
       btn.addEventListener('click', () => callbacks.onWarpToCase(c.id));
+      btn.tabIndex = frag.childElementCount ? -1 : 0;
       frag.appendChild(btn);
     }
     if (filtered.length > limit) {
       const more = document.createElement('button');
       more.type = 'button';
+      more.tabIndex = -1;
       more.className = 'case-load-more';
       more.textContent = `Show all ${countTxt} stars (+${(filtered.length - limit).toLocaleString('en-US')})`;
       more.addEventListener('click', () => {
+        const next = el.caseList.childElementCount - 1;
         listRenderLimit = filtered.length;
         renderCaseList(el.caseSearch.value, true);
+        el.caseList.children[next]?.focus();
       });
       frag.appendChild(more);
     }
+    if (!totalShown) {
+      const reset = document.createElement('button');
+      reset.type = 'button';
+      reset.tabIndex = 0;
+      reset.className = 'case-load-more';
+      reset.textContent = q ? 'No matches. Clear search' : 'No stars in this group. Show full layer';
+      reset.addEventListener('click', () => {
+        if (q) {
+          el.caseSearch.value = '';
+          renderCaseList();
+          el.caseSearch.focus();
+        } else {
+          el.themePills.querySelector('[data-theme="all"]').click();
+          el.caseList.querySelector('button')?.focus();
+        }
+      });
+      frag.appendChild(reset);
+    }
     el.caseList.appendChild(frag);
   }
+  function markMapFilters() {
+    for (const pill of el.mapDock.querySelectorAll('[data-filter], [data-theme]')) {
+      const active = pill.dataset.filter === activeLayerFilter || pill.dataset.theme === activeThemeFilter;
+      pill.classList.toggle('is-active', active);
+      pill.setAttribute('aria-pressed', String(active));
+    }
+  }
+  markMapFilters();
   renderCaseList();
 
   // Split long factual paragraphs on sentence boundaries into readable ~420-char chunks (never drops characters)
@@ -680,12 +784,18 @@ export function createHud({
     shortBox.id = 'm-short';
     shortBox.className = 'm-short';
     shortBox.innerHTML = `
-      <div class="m-short-kicker">In Short</div>
+      <div class="m-short-kicker">In short</div>
       <ul>
-        <li><b>What this is:</b> A private screening of 46,337 ESA Gaia DR4 light curves (2014 to 2020) yielding 714 Tier A stars (27 unlisted; 500 of 714 enter via Test 4 outside calibrated Bin 3) plus 1,914 AI-screened stars (+ 1 known binary benchmark = 1,915 walkable, all with full light curves), a 575-star exploratory shortlist, 410 default cleaner picks (426 union with the 50 featured stories), and 217 pixel-audited curves.</li>
-        <li><b>What it is not:</b> Every candidate stays a candidate, not an established astrophysical object. Default 3D views show only the observed shape (with a translucent "unknown" silhouette sized from depth); two AI readers inspecting the same PNG act as a visual screening filter, not independent measurements. Independent human verification is welcome.</li>
-        <li><b>How to inspect &amp; reuse:</b> Public Zenodo package ${escHtml(SITE.version)} (11 public files, 1.04 GiB, incl. frozen calibrated weights and SHA256SUMS; reserved version DOI <a href="${escHtml(SITE.doiUrl)}" target="_blank" rel="noopener"><code>${escHtml(SITE.doi)}</code></a>, concept DOI <a href="${escHtml(SITE.conceptDoiUrl)}" target="_blank" rel="noopener"><code>${escHtml(SITE.conceptDoi)}</code></a>; pipeline repo <a href="${escHtml(SITE.pipelineRepo)}" target="_blank" rel="noopener">gaia-dr4-dip-candidates</a>, Apache-2.0), data/docs/weights CC BY-NC 4.0 (ESA Gaia DR4: CC BY-NC 3.0 IGO, Credit: ESA/Gaia/DPAC). Read 64-bit Gaia DR4 <code>source_id</code> values strictly as text; the separate ESA Context layer (Sgr A*, 26 solid Gaia DR4 black holes BH1 to BH26 from arXiv:2612.04279, 10 nebulae, LMC, SMC, M31, M33) is published reference context, not part of this dataset (on by default in Star Map, toggleable via Landmarks).</li>
+        <li><b>Oddities</b> ${imageLink('./ODDITIES.md','Check the three light curves','Gaia and ground observations')} and see what each telescope measured.</li>
+        <li><b>What can cast a shadow?</b> A dip tells us how much light went missing. Its depth alone cannot identify the cause. The translucent silhouette and the scenes in the film show possible explanations.</li>
+        <li><b>Reading the map</b> Select a study star for its catalogue direction. The Data tab explains uncertain distances. The background models a population from sky and distance bins. Seeing a star towards a Magellanic Cloud does not prove it belongs to that Cloud.</li>
       </ul>
+      <details class="m-sample">
+        <summary>Study sample and data access</summary>
+        <p>A private search examined 46,337 ESA Gaia DR4 light curves from 2014 to 2020. Of 714 Tier A stars, 27 were unlisted and 500 entered via Test 4 outside calibrated Bin 3. Two AI readers inspected the same plot as a screening step. Their opinions are not independent measurements. Human verification is welcome.</p>
+        <p>All 1,914 stars screened by AI and one known binary benchmark have full light curves. The exploratory shortlist contains 575 stars. The standard map combines 410 cleaner picks with the 50 featured stories, giving 426 distinct stars. Pixel checks covered 217 curves.</p>
+        <p>The Zenodo v1.0.1 release of ${escHtml(SITE.version)} includes 11 public files (1.04 GiB), frozen calibrated weights and SHA256SUMS. The <a href="${escHtml(SITE.doiUrl)}" target="_blank" rel="noopener">version DOI ${escHtml(SITE.doi)}</a> identifies this release. The <a href="${escHtml(SITE.conceptDoiUrl)}" target="_blank" rel="noopener">concept DOI ${escHtml(SITE.conceptDoi)}</a> covers the series. The <a href="${escHtml(SITE.pipelineRepo)}" target="_blank" rel="noopener">gaia-dr4-dip-candidates pipeline</a> uses Apache-2.0. The data, documentation and weights use CC BY-NC 4.0. ESA Gaia DR4 uses CC BY-NC 3.0 IGO with credit to ESA/Gaia/DPAC. Read each 64-bit Gaia DR4 <code>source_id</code> as text. The separate ESA Context layer includes Sgr A*, 26 Gaia DR4 black hole systems (BH1 to BH26, arXiv:2612.04279), 10 nebulae, the Magellanic Clouds, M31 and M33. These reference objects sit outside the study sample.</p>
+      </details>
     `;
     el.methodsBody.appendChild(shortBox);
     addToc('m-short', 'In short');
@@ -723,12 +833,12 @@ export function createHud({
       <p class="proj-intro">Built independently with one guiding idea: AI should leave people more capable, not more dependent. If something in this documentary sparked your curiosity, here is where to explore next.</p>
       <a class="proj-card is-hero" href="https://github.com/fabian-juenemann/salt-engine" target="_blank" rel="noopener">
         <div class="proj-top">
-          <span class="proj-name">Salt Engine <small>(saltkit-webgl v2.0.1)</small></span>
+          <span class="proj-name">Salt Engine <small>(saltkit-webgl v2.2.0)</small></span>
           <span class="proj-tag is-gold">Powers this 3D demo</span>
         </div>
-        <p class="proj-desc">Because everything tastes a little better with a pinch of salt - and when collaborating with AI agents, Salt simply brings out more. A custom, super-small WebGL2 engine (62.8 KB gzipped core, built on Three.js r187) engineered to squeeze the best visuals out of everyday integrated laptop GPUs. Ships with Code Mode (2 default MCP tools, 50 <code>salt.*</code> methods in one call) and headless browser checks so agents can build, render, and verify 3D scenes without guessing.</p>
-        <p class="proj-why"><b>Great for you if:</b> you want smooth, browser-based 3D apps or visualisations that run on normal laptops without Unity, Godot, or a gaming GPU.</p>
-        <div class="proj-meta">JavaScript · Apache-2.0 · 448 subpath exports · github.com/fabian-juenemann/salt-engine &#8599;</div>
+        <p class="proj-desc">Salt draws the stars, gas and dust in this film. Its WebGL2 renderer uses Three.js r187. On a still view, the engine can reuse the last view of the galaxy while the controls stay responsive.</p>
+        <p class="proj-why">Open the source for the rendering tools, examples and browser checks.</p>
+        <div class="proj-meta">JavaScript · Apache-2.0 · github.com/fabian-juenemann/salt-engine &#8599;</div>
       </a>
       <div class="proj-grid">
         <a class="proj-card" href="https://github.com/fabian-juenemann/gaia-dr4-dip-candidates" target="_blank" rel="noopener">
@@ -782,30 +892,34 @@ export function createHud({
     el.methodsBody.appendChild(projSec);
     addToc('m-projects', 'Projects');
 
-    if (methods.credits?.length) {
-      const ul = document.createElement('ul');
-      ul.id = 'm-credits';
-      ul.className = 'm-credits';
-      for (const cr of methods.credits) {
-        const li = document.createElement('li');
-        li.textContent = cr;
-        ul.appendChild(li);
-      }
-      el.methodsBody.appendChild(ul);
-      addToc('m-credits', 'Credits');
-    }
+    el.methodsBody.appendChild(buildCredits(methods.credits));
+    addToc('m-credits', 'Credits');
 
     const scrollMethodsTo = (id, smooth = true) => {
       const body = el.methodsBody;
       const target = body?.querySelector(`#${id}`);
       if (!body || !target) return;
       const top = Math.max(0, body.scrollTop + target.getBoundingClientRect().top - body.getBoundingClientRect().top - 14);
-      body.scrollTo({ top, behavior: smooth ? 'smooth' : 'instant' });
+      const motion = smooth && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+      body.scrollTo({ top, behavior: motion ? 'smooth' : 'instant' });
+      target.tabIndex = -1;
+      target.focus({preventScroll: true});
     };
 
     if (el.methodsToc) {
       el.methodsToc.innerHTML = '';
+      const jump = document.createElement('select');
+      jump.className = 'toc-jump';
+      jump.setAttribute('aria-label', 'Jump to a section');
+      jump.setAttribute('aria-controls', 'methodsBody');
+      jump.add(new Option('Jump to a section', ''));
+      jump.addEventListener('change', () => {
+        if (jump.value) scrollMethodsTo(jump.value, false);
+        jump.value = '';
+      });
+      el.methodsToc.appendChild(jump);
       for (const item of tocItems) {
+        jump.add(new Option(item.label, item.id));
         const b = document.createElement('button');
         b.className = 'toc-pill';
         b.textContent = item.label;
@@ -815,7 +929,7 @@ export function createHud({
     }
 
     el.methodsAuthor.textContent = `${SITE.author} · ${SITE.authorYear}`;
-    el.methodsDoi.textContent = `${SITE.licence} · ${SITE.doiPlaceholder}`;
+    el.methodsDoi.textContent = `${SITE.licence} · DOI ${SITE.doi}`;
   }
   buildMethodsDialog();
 
@@ -844,7 +958,116 @@ export function createHud({
     return null;
   }
 
+  // Story only. The days are actual Gaia G visits in the published showcase.
+  // Stop times are fractions of the narration before each model appears.
+  const oddityViews = {
+    '2198108637988867072': {
+      label: 'One Gaia dip. Ground observations reveal repeats.',
+      model: 'Eclipsing stars',
+      marks: [1929.377, 1929.553],
+      stops: [[0,1858.573],[.16,1885.894],[.24,1929.377],[.37,1929.377],
+        [.45,1929.553],[.57,1929.553],[.82,2051.017],[1,2108.219]]
+    },
+    '2036041311249996160': {
+      label: 'Two dips, with gaps in the observations.',
+      model: 'Ringed companion',
+      marks: [2625.825, 3103.053],
+      stops: [[0,2459.487],[.18,2563.950],[.27,2625.825],[.34,2625.825],
+        [.41,2682.061],[.55,3002.374],[.65,3103.053],[.74,3103.053],
+        [.88,3157.993],[1,3175.494]]
+    },
+    '5300890113229345280': {
+      label: 'A slow fade and recovery, sampled at intervals.',
+      model: 'Gas disc around the star',
+      marks: [2745.133],
+      stops: [[0,2488.128],[.23,2550.657],[.45,2745.133],[.56,2745.133],
+        [.9,3094.437],[1,3122.604]]
+    }
+  };
+
+  function makeOddity(star, real) {
+    const view = oddityViews[star.source_id];
+    if (!view || !real?.t_day || real.markedOnly) return null;
+    const {stops, marks} = view;
+    const start = stops[0][1], end = stops[stops.length - 1][1];
+    // Fail back to the ordinary view if this version of the curve is unavailable.
+    if (!stops.every(([,day]) => Number.isFinite(real.flux_g?.[real.t_day.indexOf(day)]))) return null;
+    const indices = marks.map(day => real.t_day.indexOf(day));
+    return {
+      ...view, real, start, end, indices, window: [start, end], index: real.t_day.indexOf(start),
+      // Only the illustrated shadow moves continuously. The gold cursor and
+      // brightness always refer to the same original, discrete observation.
+      advance(progress) {
+        let i = 1;
+        while (i < stops.length - 1 && progress > stops[i][0]) i++;
+        const [u0, t0] = stops[i - 1], [u1, t1] = stops[i];
+        const day = t0 + (t1 - t0) * Math.max(0, Math.min(1, (progress - u0) / (u1 - u0)));
+        this.index = closestVisit(real, day, start, end);
+        return day;
+      }
+    };
+  }
+
+  let oddity = null;
+  const filmDots = document.createElement('canvas');
+  filmDots.id = 'filmDots';
+  filmDots.width = 216;
+  filmDots.height = 56;
+  filmDots.setAttribute('role','img');
+  el.caseMetric.parentElement.append(filmDots);
+  const lcTitle = el.caseDrawer.querySelector('.lc-title');
+  const normalTitle = lcTitle.textContent;
+  const normalChartLabel = el.lcCanvas.getAttribute('aria-label');
+  function setOddity(view) {
+    if (!view && !oddity) return;
+    oddity = view;
+    el.caseDrawer.classList.toggle('is-oddity', !!view);
+    lcTitle.textContent = view ? 'Gaia G · Gaps have no readings' : normalTitle;
+    const label = view ? view.label + ' Each dot is a Gaia brightness measurement.' : normalChartLabel;
+    el.lcCanvas.setAttribute('aria-label', label);
+    if (view) filmDots.setAttribute('aria-label', label);
+  }
+
+  // Compact film caption. No lines between visits, no model flux, no new
+  // requests. Repaint only when a different visit is highlighted.
+  function drawFilmDots(view, model) {
+    const selected = model ? -1 : view.index;
+    if (selected === view.drawn) return;
+    const ctx = filmDots.getContext('2d');
+    if (!ctx) return;
+    const {real, start, end, indices} = view;
+    const t = real.t_day, g = real.flux_g;
+    const first = t.indexOf(start), last = t.indexOf(end);
+    let lo = 1, hi = 1;
+    for (let i = first; i <= last; i++) {
+      if (!Number.isFinite(g[i])) continue;
+      lo = Math.min(lo, g[i]);
+      hi = Math.max(hi, g[i]);
+    }
+    const w = filmDots.width, h = filmDots.height;
+    const x = i => 7 + (t[i] - start) / (end - start) * (w - 14);
+    const y = i => 7 + (hi - g[i]) / Math.max(0.001, hi - lo) * (h - 14);
+    ctx.clearRect(0, 0, w, h);
+    for (let i = first; i <= last; i++) {
+      if (!Number.isFinite(g[i])) continue;
+      const focus = indices.includes(i);
+      ctx.beginPath();
+      ctx.arc(x(i), y(i), focus ? 3.8 : 2.7, 0, Math.PI * 2);
+      ctx.fillStyle = focus ? '#ffda91' : '#dfeeff';
+      ctx.fill();
+    }
+    if (selected >= 0) {
+      ctx.beginPath();
+      ctx.arc(x(selected), y(selected), 6, 0, Math.PI * 2);
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = '#ffdc9b';
+      ctx.stroke();
+    }
+    view.drawn = selected;
+  }
+
   function getLcWindow(caseObj, real) {
+    if (lcZoomed && oddity && real === oddity.real) return oddity.window;
     if (!real?.t_day?.length) return [1660, 3675];
     const tAll0 = Math.min(...real.t_day);
     const tAll1 = Math.max(...real.t_day);
@@ -870,10 +1093,24 @@ export function createHud({
     return [Math.max(tAll0 - 15, center - half), Math.min(tAll1 + 15, center + half)];
   }
 
+  const curveTools=createCurveTools({
+    $, callbacks, full:()=>{if(lcZoomed)setLcZoom(false)},
+    choose:id=>{
+      const button=Array.from(el.caseHypBtns?.querySelectorAll('button[data-model]')||[])
+        .find(node=>node.dataset.model===id);
+      if(button)button.click();
+    },
+    getWindow:()=>getLcWindow(currentCase,resolveLc(currentCase)),
+    getPhase:()=>lastLcPhase
+  });
   function drawLightCurve(caseObj, phase, getFluxAt) {
     if (!caseObj || !lcCtx) return;
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     const rect = el.lcCanvas.getBoundingClientRect();
+    if (rect.width < 1 || rect.height < 1) {
+      if (oddity) drawFilmDots(oddity, activeModelOverride);
+      return;
+    }
     const W = Math.max(240, Math.round(rect.width || 340));
     const H = Math.max(104, Math.round(rect.height || 138));
     if (el.lcCanvas.width !== Math.round(W * dpr) || el.lcCanvas.height !== Math.round(H * dpr)) {
@@ -922,8 +1159,17 @@ export function createHud({
           if (v > hi) hi = v;
         }
       };
-      scanColor(real.flux_bp); scanColor(real.flux_rp);
-      const padY = Math.max(0.025, (hi - lo) * 0.14);
+      if (!oddity) { scanColor(real.flux_bp); scanColor(real.flux_rp); }
+      // On explicit ground follow-up, include every visible square in the
+      // vertical scale as well as extending the calendar to the later dates.
+      if (oddity && ztf?.points) {
+        for (const point of ztf.points) {
+          if (point.t < t0 || point.t > t1 || !Number.isFinite(point.flux)) continue;
+          lo = Math.min(lo, point.flux);
+          hi = Math.max(hi, point.flux);
+        }
+      }
+      const padY = Math.max(oddity ? 0.004 : 0.025, (hi - lo) * 0.14);
       yMin = Math.max(0, lo - padY);
       yMax = hi + padY;
     } else {
@@ -956,7 +1202,7 @@ export function createHud({
     if (hasReal) {
       const span = Math.max(0.05, t1 - t0);
       // Faint G trendline connecting sorted visible epochs (only for full epoch arrays, not sparse marked-only transits)
-      if (!real.markedOnly) {
+      if (!real.markedOnly && !oddity) {
         lcCtx.strokeStyle = 'rgba(242,240,234,0.14)';
         lcCtx.lineWidth = 0.9;
         lcCtx.beginPath();
@@ -1014,8 +1260,8 @@ export function createHud({
           lcCtx.fill();
         }
       };
-      plotDots(real.flux_rp, 'rgba(217,123,115,0.80)', 1.9, 'diamond');
-      plotDots(real.flux_bp, 'rgba(142,200,246,0.84)', 1.9);
+      if (!oddity) plotDots(real.flux_rp, 'rgba(217,123,115,0.80)', 1.9, 'diamond');
+      if (!oddity) plotDots(real.flux_bp, 'rgba(142,200,246,0.84)', 1.9);
 
       // Subtle vertical error bars for G
       if (real.flux_g_err) {
@@ -1030,8 +1276,17 @@ export function createHud({
       }
       plotDots(real.flux_g, 'rgba(242,240,234,0.95)', 2.4);
 
-      // Detector-marked halo rings (coral-amber)
-      if (real.marked) {
+      // Gold Story rings identify the narrated visits, independently of
+      // the detector flags shown in coral in the full interactive study.
+      if (oddity) {
+        lcCtx.strokeStyle = '#ffda91';
+        lcCtx.lineWidth = 1.4;
+        for (const i of oddity.indices) {
+          const t = real.t_day[i];
+          if (t < t0 || t > t1) continue;
+          lcCtx.beginPath(); lcCtx.arc(xOf((t - t0) / span), yOf(real.flux_g[i]), 5.2, 0, Math.PI * 2); lcCtx.stroke();
+        }
+      } else if (real.marked) {
         lcCtx.strokeStyle = '#e88b5a';
         lcCtx.lineWidth = 1.25;
         for (let i = 0; i < real.t_day.length; i++) {
@@ -1067,44 +1322,81 @@ export function createHud({
       // Active cursor & nearest real epoch readout (strictly anchored to Gaia window even when ZTF stretches t1 to 2025!)
       const gaiaSpan = Math.max(0.05, tGaia1 - tGaia0);
       const tCur = tGaia0 + phase * gaiaSpan;
-      const cx = xOf((tCur - t0) / span);
-      lcCtx.strokeStyle = 'rgba(232,196,122,0.72)';
-      lcCtx.lineWidth = 1.05;
-      lcCtx.beginPath(); lcCtx.moveTo(cx, padT); lcCtx.lineTo(cx, H - padB); lcCtx.stroke();
-
-      let bestI = -1, bestD = Infinity;
-      for (let i = 0; i < real.t_day.length; i++) {
-        const t = real.t_day[i];
-        if (t < t0 || t > t1 || !Number.isFinite(real.flux_g?.[i])) continue;
-        const d = Math.abs(t - tCur);
-        if (d < bestD) { bestD = d; bestI = i; }
+      curveTools.update(phase,tGaia0,tGaia1);
+      const chosen = curveTools.visitIndex;
+      const bestI = oddity ? oddity.index : chosen >= 0 ? chosen : closestVisit(real,tCur,tGaia0,tGaia1);
+      if (oddity && activeModelOverride) {
+        if (oddity.readout !== -1) {
+          el.lcFluxReadout.textContent = 'Measured Gaia visits';
+          oddity.readout = -1;
+        }
+      } else {
+        const cx = xOf(((oddity ? real.t_day[bestI] : tCur) - t0) / span);
+        lcCtx.strokeStyle = 'rgba(232,196,122,0.72)';
+        lcCtx.lineWidth = 1.05;
+        lcCtx.beginPath(); lcCtx.moveTo(cx, padT); lcCtx.lineTo(cx, H - padB); lcCtx.stroke();
       }
-      if (bestI >= 0) {
+      if (bestI >= 0 && !(oddity && activeModelOverride)) {
         const bt = real.t_day[bestI];
         const bg = real.flux_g[bestI];
         const bbp = real.flux_bp?.[bestI];
         const brp = real.flux_rp?.[bestI];
         lcCtx.fillStyle = '#e8c47a';
         lcCtx.beginPath(); lcCtx.arc(xOf((bt - t0) / span), yOf(bg), 4.0, 0, Math.PI * 2); lcCtx.fill();
-        const deltaPct = (bg - 1.0) * 100;
-        const dStr = Math.abs(deltaPct) < 0.4 ? 'normal' : `${deltaPct >= 0 ? '+' : ''}${deltaPct.toFixed(0)}%`;
-        const parts = [formatGaiaDate(bt), dStr];
-        if (Number.isFinite(bbp)) parts.push(`Blue ${bbp.toFixed(2)}`);
-        if (Number.isFinite(brp)) parts.push(`Red ${brp.toFixed(2)}`);
-        el.lcFluxReadout.textContent = parts.join(' · ');
-      } else {
+        // A hollow point belongs to the illustration. The measured visit remains solid.
+        const example=curveTools.example;
+        if(Number.isFinite(example)&&example>=yMin&&example<=yMax){
+          const x=xOf((bt-t0)/span);
+          lcCtx.strokeStyle='#f8c679';
+          lcCtx.lineWidth=1.5;
+          lcCtx.beginPath();lcCtx.arc(x,yOf(example),5.7,0,Math.PI*2);lcCtx.stroke();
+        }
+        if (oddity) {
+          if (oddity.readout !== bestI) {
+            el.lcFluxReadout.textContent = formatGaiaDate(bt) + ' · G ' + bg.toFixed(3);
+            oddity.readout = bestI;
+          }
+        } else {
+          const deltaPct = (bg - 1.0) * 100;
+          const dStr = Math.abs(deltaPct) < 0.4 ? 'normal' : `${deltaPct >= 0 ? '+' : ''}${deltaPct.toFixed(0)}%`;
+          const parts = [formatGaiaDate(bt), dStr];
+          if (Number.isFinite(bbp)) parts.push(`Blue ${bbp.toFixed(2)}`);
+          if (Number.isFinite(brp)) parts.push(`Red ${brp.toFixed(2)}`);
+          el.lcFluxReadout.textContent = parts.join(' · ');
+        }
+      } else if (!oddity) {
         el.lcFluxReadout.textContent = `d${Math.round(tCur)}`;
+      }
+
+      // The reference stays on the exact measured row as the cursor moves.
+      // Its brackets distinguish it from both detector and model rings.
+      const sample=curveTools.markerFor(real);
+      if(sample){
+        const x=xOf((sample.day-t0)/span),y=yOf(sample.flux);
+        lcCtx.save();
+        lcCtx.beginPath();
+        for(let side=-1;side<=1;side+=2){
+          lcCtx.moveTo(x+side*4,y-6);
+          lcCtx.lineTo(x+side*7.5,y-6);
+          lcCtx.lineTo(x+side*7.5,y+6);
+          lcCtx.lineTo(x+side*4,y+6);
+        }
+        lcCtx.lineJoin='round';
+        lcCtx.lineWidth=3.5;lcCtx.strokeStyle='#050910';lcCtx.stroke();
+        lcCtx.lineWidth=1.5;lcCtx.strokeStyle='#ffe1a3';lcCtx.stroke();
+        lcCtx.restore();
+        curveTools.revealMarker(y/H);
       }
 
       // Calendar / day axis
       lcCtx.fillStyle = 'rgba(242,240,234,0.44)';
       lcCtx.textAlign = 'left';
-      lcCtx.fillText(lcZoomed ? `d${Math.round(t0)}` : formatGaiaDate(t0), padL, H - 6);
+      lcCtx.fillText(lcZoomed && !oddity ? `d${Math.round(t0)}` : formatGaiaDate(t0), padL, H - 6);
       lcCtx.textAlign = 'center';
       lcCtx.fillText(formatGaiaDate((t0 + t1) * 0.5), padL + pw * 0.5, H - 6);
       lcCtx.textAlign = 'right';
-      lcCtx.fillText(lcZoomed ? `d${Math.round(t1)}` : formatGaiaDate(t1), W - padR, H - 6);
-      lastLcPlotGeom = { padL, padR, padT, padB, pw, ph, t0, t1, tGaia0, tGaia1, yMin, yMax, real };
+      lcCtx.fillText(lcZoomed && !oddity ? `d${Math.round(t1)}` : formatGaiaDate(t1), W - padR, H - 6);
+      lastLcPlotGeom = { W, H, padL, padR, padT, padB, pw, ph, t0, t1, tGaia0, tGaia1, yMin, yMax, real };
     } else if (getFluxAt) {
       // Fallback schematic profile when no epoch array is present
       const steps = 110;
@@ -1142,6 +1434,8 @@ export function createHud({
     callbacks.onScrubPhase(u);
   };
   el.lcCanvas.addEventListener('pointerdown', ev => {
+    if (oddity) return;
+    curveTools.stop();
     lcScrubbing = true;
     callbacks.onScrubState?.(true);
     el.lcCanvas.setPointerCapture(ev.pointerId);
@@ -1156,16 +1450,26 @@ export function createHud({
     if (!el.lcHoverTip || !lastLcPlotGeom?.real) return;
     const g = lastLcPlotGeom;
     const rect = el.lcCanvas.getBoundingClientRect();
-    const mx = ev.clientX - rect.left;
-    if (mx < g.padL || mx > rect.width - g.padR) { el.lcHoverTip.hidden = true; return; }
+    const mx = (ev.clientX - rect.left)*g.W/rect.width;
+    if (mx < g.padL || mx > g.W - g.padR) { el.lcHoverTip.hidden = true; return; }
     const tHover = g.t0 + ((mx - g.padL) / Math.max(1, g.pw)) * (g.t1 - g.t0);
     let bestI = -1, bestD = Infinity;
     const arr = g.real.t_day;
     for (let i = 0; i < arr.length; i++) {
       const t = arr[i];
       if (t < g.t0 || t > g.t1 || !Number.isFinite(g.real.flux_g?.[i])) continue;
-      const d = Math.abs(t - tHover);
-      if (d < bestD) { bestD = d; bestI = i; }
+      // Two visits on one day can share an x pixel but differ in brightness.
+      const d = oddity ? Math.hypot((t - tHover) * g.pw / (g.t1 - g.t0),
+        g.padT + (g.yMax - g.real.flux_g[i]) * g.ph / (g.yMax - g.yMin) - (ev.clientY - rect.top) * g.H / rect.height)
+        : Math.abs(t - tHover);
+      if (d < bestD || (d === bestD && i === curveTools.visitIndex)) { bestD = d; bestI = i; }
+    }
+    const sample=curveTools.markerFor(g.real);
+    if(sample){
+      const my=(ev.clientY-rect.top)*g.H/rect.height;
+      const px=g.padL+(sample.day-g.t0)*g.pw/(g.t1-g.t0);
+      const py=g.padT+(g.yMax-sample.flux)*g.ph/(g.yMax-g.yMin);
+      if(Math.abs(px-mx)<=7&&Math.abs(py-my)<=7)bestI=sample.index;
     }
     if (bestI >= 0) {
       const px = g.padL + ((arr[bestI] - g.t0) / Math.max(0.05, g.t1 - g.t0)) * g.pw;
@@ -1203,10 +1507,10 @@ export function createHud({
   };
   el.lcCanvas.addEventListener('pointerup', endLcScrub);
   el.lcCanvas.addEventListener('pointercancel', endLcScrub);
-  el.phaseSlider.addEventListener('pointerdown', () => callbacks.onScrubState?.(true));
+  el.phaseSlider.addEventListener('pointerdown', () => {curveTools.stop();callbacks.onScrubState?.(true)});
   el.phaseSlider.addEventListener('pointerup', () => callbacks.onScrubState?.(false));
   el.phaseSlider.addEventListener('pointercancel', () => callbacks.onScrubState?.(false));
-  el.phaseSlider.addEventListener('input', () => callbacks.onScrubPhase(parseFloat(el.phaseSlider.value)));
+  el.phaseSlider.addEventListener('input', () => {curveTools.stop();callbacks.onScrubPhase(parseFloat(el.phaseSlider.value))});
 
   function formatRadiusShort(rSun) {
     if (!Number.isFinite(rSun)) return '';
@@ -1227,7 +1531,7 @@ export function createHud({
       badge.setAttribute('aria-hidden', 'true');
       document.getElementById('app')?.appendChild(badge);
     }
-    const skip = fromFilm || !caseObj || caseObj.isContext || caseObj.kind === 'black-hole'
+    const skip = fromFilm || !caseObj || caseObj.isContext || isActiveNucleus(caseObj) || caseObj.kind === 'black-hole'
       || caseObj.stageType === 'solar-home' || caseObj.stageType === 'black-hole'
       || caseObj.stageType === 'artefact-epsl' || caseObj.stageType === 'instrument-artefact'
       || caseObj.stageType === 'microlensing';
@@ -1236,8 +1540,12 @@ export function createHud({
       return;
     }
     const phys = estimateStarPhysics(caseObj);
+    if (!Number.isFinite(phys.teff)) {
+      badge.hidden = true;
+      return;
+    }
     const tint = phys.swatchHex;
-    const teffStr = phys.teff.toLocaleString('en-US');
+    const teffStr = phys.teff.toLocaleString('en-GB');
     const gradId = 'srbStarGrad';
     let svgInner = '';
     let line2 = '';
@@ -1313,7 +1621,7 @@ export function createHud({
   let userTriedMorph = false;
   function updateOcculterOverlay(caseObj, fromFilm = false) {
     if (!el.occulterBadge || !el.hypOverrideBanner) return;
-    if (!caseObj || caseObj.isContext) {
+    if (!caseObj || caseObj.isContext || isActiveNucleus(caseObj)) {
       el.occulterBadge.hidden = true;
       el.hypOverrideBanner.hidden = true;
       return;
@@ -1322,11 +1630,11 @@ export function createHud({
       el.occulterBadge.hidden = true;
       if (activeModelOverride) {
         el.hypOverrideBanner.classList.remove('is-observed');
-        el.hypOverrideBanner.textContent = `STEP 2 · ONE POSSIBLE EXPLANATION: ${(MODEL_LABELS[activeModelOverride] || activeModelOverride).toUpperCase()} · NOT PROVEN`;
+        el.hypOverrideBanner.textContent = oddity ? 'Possible model · ' + oddity.model : `Possible model · ${MODEL_LABELS[activeModelOverride] || activeModelOverride} · Unconfirmed`;
         el.hypOverrideBanner.hidden = false;
       } else if (OBSERVATIONAL_DIP_STAGES.has(caseObj.stageType) && !caseObj.is_artefact) {
         el.hypOverrideBanner.classList.add('is-observed');
-        el.hypOverrideBanner.textContent = 'STEP 1 · WHAT GAIA SAW · OBSERVED ONLY (NOT A GUESS)';
+        el.hypOverrideBanner.textContent = oddity ? 'Gaia points · Illustrated shadow' : 'Gaia observation · Light curve';
         el.hypOverrideBanner.hidden = false;
       } else {
         el.hypOverrideBanner.hidden = true;
@@ -1376,32 +1684,43 @@ export function createHud({
     el.btnLcHelp.setAttribute('aria-expanded', String(open));
   });
 
-  // Nebula Original-Image Postcard Card
+  // Telescope cutouts share the viewer with the Gaia diagnostic plots.
   function lookbackText(distLy) {
-    if (distLy >= 7500) return 'This light began its journey when early farmers first settled Mesopotamia and Anatolia.';
-    if (distLy >= 6000) return 'This light left roughly two thousand years before Egypt built the Great Pyramid.';
-    if (distLy >= 5000) return 'This light set out around the time the first Sumerian writing and Stonehenge appeared.';
-    if (distLy >= 3000) return 'This light departed around the late Bronze Age, over three millennia ago.';
-    if (distLy >= 2000) return 'This light left Earth\'s cosmic neighbourhood around the era of ancient Greece and Rome.';
-    if (distLy >= 1000) return 'This light left during the early Middle Ages, long before telescopes existed.';
-    return 'This light departed around the fourteenth century, during the late Middle Ages.';
+    if (!Number.isFinite(distLy) || distLy <= 0) return '';
+    const years = Math.round(distLy / 10) * 10;
+    return `This light has travelled for about ${years.toLocaleString('en-GB')} years.`;
+  }
+
+  function telescopeAlt(field) {
+    return `${field.publicId}. ${field.wavelength} from ${field.telescope}.`;
+  }
+
+  function showImage(src, alt, label, telescope) {
+    el.pngDialog.setAttribute('aria-label', label);
+    el.pngDialog.classList.toggle('is-telescope', telescope);
+    el.pngImg.alt = alt;
+    el.pngImg.src = src;
+    el.pngDialog.showModal();
+    el.pngOverlay.scrollTop = 0;
   }
 
   function showNebulaCard(neb) {
     if (!el.nebulaCard || !neb) return;
     activeNebula = neb;
+    evidence.setNebula(neb);
     const src = `${SITE.assetRoot}nebulae/${neb.file}`;
-    if (el.nebImg) { el.nebImg.src = src; el.nebImg.alt = `${neb.publicId} (${neb.telescope})`; }
+    if (el.nebImg) { el.nebImg.alt = telescopeAlt(neb); el.nebImg.src = src; }
+    el.btnNebZoomImg?.setAttribute('aria-label', 'Enlarge image of ' + neb.publicId);
     if (el.nebTitle) el.nebTitle.textContent = neb.publicId;
     if (el.nebMeta) {
       const parts = [neb.telescope, neb.wavelength, neb.distLabel, neb.realSizeLy, `l ${neb.gal_l.toFixed(1)}°, b ${neb.gal_b >= 0 ? '+' : ''}${neb.gal_b.toFixed(1)}°`].filter(Boolean);
       el.nebMeta.textContent = parts.join(' · ');
     }
-    if (el.nebLookback) el.nebLookback.textContent = lookbackText(neb.distLy || 1000);
+    if (el.nebLookback) el.nebLookback.textContent = lookbackText(neb.distLy);
     if (el.nebDesc) el.nebDesc.textContent = neb.summary || neb.shortName || '';
-    if (el.nebCredit) el.nebCredit.textContent = neb.credit || neb.telescope || '';
+    if (el.nebCredit) el.nebCredit.innerHTML = telescopeCredit(neb, 'card');
     el.nebulaCard.hidden = false;
-    if (el.mapGuideToast) el.mapGuideToast.hidden = true;
+    el.nebulaCard.scrollTop = 0;
   }
   function hideNebulaCard() {
     activeNebula = null;
@@ -1410,9 +1729,9 @@ export function createHud({
   el.btnNebClose?.addEventListener('click', hideNebulaCard);
   el.btnNebZoomImg?.addEventListener('click', () => {
     if (!activeNebula || !el.pngDialog) return;
-    el.pngImg.src = `${SITE.assetRoot}nebulae/${activeNebula.file}`;
-    el.pngNote.textContent = `${activeNebula.publicId} · ${activeNebula.credit} · ${activeNebula.distLabel} (Context image, not part of Gaia DR4 dip dataset)`;
-    el.pngDialog.showModal();
+    el.pngNote.innerHTML = telescopeCredit(activeNebula, 'viewer');
+    showImage(`${SITE.assetRoot}nebulae/${activeNebula.file}`, telescopeAlt(activeNebula),
+      activeNebula.publicId + ' telescope image', true);
   });
   const stepNebula = (dir) => {
     if (!activeNebula) return;
@@ -1432,7 +1751,37 @@ export function createHud({
     el.btnSolOrbit.classList.toggle('is-paused', p);
     el.btnSolOrbit.setAttribute('aria-pressed', String(p));
   }
+  let daylightNotice=0;
+  function resetEclipse(){
+    if(daylightNotice)clearTimeout(daylightNotice);
+    daylightNotice=0;
+    if(el.solEclipse)el.solEclipse.hidden=true;
+  }
+  function updateMoonLight(key,light){
+    if(!el.solEclipse)return;
+    if(!light||key!==activeSolarKey||light.visibility>=.95){
+      if(!daylightNotice&&!el.solEclipse.hidden)el.solEclipse.hidden=true;
+      return;
+    }
+    const label=light.visibility>0?'Partial eclipse by '+light.parentName:'In '+light.parentName+'’s shadow';
+    const timing=light.paused?'Orbits paused':light.secondsToLight>0?
+      'First light in '+Math.ceil(light.secondsToLight)+' s':'Sun partly visible';
+    const text=label+' · '+timing;
+    if(el.solShadow.textContent!==text)el.solShadow.textContent=text;
+    if(el.solEclipse.hidden)el.solEclipse.hidden=false;
+    if(el.solDaylight.hidden)el.solDaylight.hidden=false;
+  }
+  el.solDaylight?.addEventListener('click',()=>{
+    const advanced=callbacks.onDaylight?.(activeSolarKey);
+    if(!(advanced>0))return;
+    if(document.activeElement===el.solDaylight)el.btnSolOrbit?.focus({preventScroll:true});
+    el.solDaylight.hidden=true;
+    el.solShadow.textContent='Daylight · Orbital model advanced by '+Math.ceil(advanced)+' s';
+    if(daylightNotice)clearTimeout(daylightNotice);
+    daylightNotice=setTimeout(resetEclipse,3000);
+  });
   function hideSolarCard() {
+    resetEclipse();
     activeSolarKey = null;
     if (el.solarCard) el.solarCard.hidden = true;
     if (el.solStarFilter) el.solStarFilter.hidden = true;
@@ -1447,7 +1796,7 @@ export function createHud({
       if (!g) return null;
       return {
         name: g.name,
-        badge: `TOP 20 GIANT #${g.rank} · ${g.status}`,
+        badge: `COSMIC SCALE #${g.rank} · ${g.status}`,
         tagline: `${g.locLabel} · ${g.distLabel}`,
         stats: g.stats,
         summary: g.note,
@@ -1462,18 +1811,20 @@ export function createHud({
     if (!el.solarCard) return;
     const info = resolveSolarInfo(key);
     if (!info) { hideSolarCard(); return; }
+    resetEclipse();
     activeSolarKey = key;
+    evidence.setSolar(key,info.name);
     hideNebulaCard();
     const isGiantPos = typeof key === 'string' && key.startsWith('GIANT_POS_');
     const isCos = COSMIC_CARD_SET.has(key) || isGiantPos;
     const chLbl = el.solChildrenWrap?.querySelector('.sol-children-lbl');
-    if (chLbl) chLbl.textContent = isGiantPos ? '1:1 SCALE STUDIO' : isCos ? 'NEARBY IN SPACE' : 'IN THIS SYSTEM';
+    if (chLbl) chLbl.textContent = isGiantPos ? 'SIZE COMPARISON' : isCos ? (LENS_FIELDS.some(f=>f.id===key)?'EXPLORE FURTHER':'NEARBY IN SPACE') : 'IN THIS SYSTEM';
     document.body.classList.toggle('has-solar-focus', !!isOrbit);
     markMissionVisited(key);
     if (el.solBadge) el.solBadge.textContent = info.badge || 'SOLAR SYSTEM';
     if (el.btnSolParent) {
       if (info.giantId) {
-        el.btnSolParent.textContent = '★ Compare 1:1 ↗';
+        el.btnSolParent.textContent = 'Compare sizes ↗';
         el.btnSolParent.dataset.stop = `GIANT:${info.giantId}`;
         el.btnSolParent.hidden = false;
       } else if (info.parent && info.parentLabel) {
@@ -1570,7 +1921,6 @@ export function createHud({
     if (typeof p === 'boolean') setSolarOrbitPaused(p);
   });
   el.btnFreeAlphaCen?.addEventListener('click', () => { callbacks.onUiSfx?.('filter'); callbacks.onVisitAlphaCen?.(); });
-  el.btnFreeMilkyWay?.addEventListener('click', () => { callbacks.onUiSfx?.('filter'); callbacks.onReturnMilkyWay?.(); });
   el.btnVisitAlphaCen?.addEventListener('click', () => { callbacks.onUiSfx?.('filter'); callbacks.onVisitAlphaCen?.(); });
   const AC_TOUR_ORDER = ['full', 'a', 's1', 'b', 'proxima', 'pd', 'pb', 'pc'];
   let activeAcMode = 'full';
@@ -1706,13 +2056,13 @@ export function createHud({
       const refNote = rb.magnified ? ' (bar magnified)' : '';
       ratioHtml = `
         <div class="g-ratio">
-          <div class="g-ratio-head"><span>1:1 DIAMETER RATIO</span><b>${escHtml(rb.ratioText)}</b></div>
+          <div class="g-ratio-head"><span>RELATIVE SIZE</span><b>${escHtml(rb.ratioText)}</b></div>
           <div class="g-ratio-row"><span>${escHtml(g.short)}</span><div class="g-bar"><i style="width:${heroW}%;background:#f0cf88;"></i></div></div>
           <div class="g-ratio-row"><span>${escHtml(rb.ref)}${refNote}</span><div class="g-bar"><i style="width:${refW}%;background:${escHtml(rb.color || '#7ec8ff')};"></i></div></div>
         </div>`;
     }
     const flyBtn = g.flyKey
-      ? `<button type="button" class="g-fly-btn" data-giant-fly="${escHtml(g.flyKey)}">Visit real spot in 3D space ↗</button>`
+      ? `<button type="button" class="g-fly-btn" data-giant-fly="${escHtml(g.flyKey)}">Visit map reference ↗</button>`
       : '';
     el.giantsCard.innerHTML = `
       <div class="ac-card g-card">
@@ -1790,7 +2140,7 @@ export function createHud({
       return;
     }
     const stageStr = String(activeModelOverride || currentCase.stageType || currentCase.kind || '');
-    const nonStar = !!(currentCase.isBlackHole || currentCase.isNebula || /black-hole|\bbh\b|nebula|artefact|microlensing/i.test(stageStr));
+    const nonStar = !!(isActiveNucleus(currentCase) || currentCase.isBlackHole || currentCase.isNebula || /black-hole|\bbh\b|nebula|artefact|microlensing/i.test(stageStr));
     el.starFilterBar.hidden = nonStar;
   }
   function syncStarFilterUi() {
@@ -1865,8 +2215,6 @@ export function createHud({
   }
   function startGuidedTour(idx = 0) {
     activeTourIdx = Math.max(0, Math.min(GUIDED_TOUR_10.length - 1, idx));
-    mapToastDismissed = true;
-    if (el.mapGuideToast) el.mapGuideToast.hidden = true;
     hideNebulaCard();
     updateTourBar();
     callbacks.onWarpToCase(GUIDED_TOUR_10[activeTourIdx].sid);
@@ -1876,39 +2224,10 @@ export function createHud({
     updateTourBar();
   }
   el.btnStartTour?.addEventListener('click', () => { callbacks.onUiSfx?.('filter'); startGuidedTour(0); });
-  el.btnToastTour?.addEventListener('click', () => { callbacks.onUiSfx?.('filter'); startGuidedTour(0); });
-  $('btnToastFeatured')?.addEventListener('click', () => {
+  $('btnMapDeep').addEventListener('click', () => {
     callbacks.onUiSfx?.('filter');
-    mapToastDismissed = true;
-    if (el.mapGuideToast) el.mapGuideToast.hidden = true;
-    if (dockCollapsed) setDockCollapsed(false);
-    document.querySelector('#filterPills [data-filter="showcase50"]')?.click();
-  });
-  $('btnToastSolar')?.addEventListener('click', () => {
-    callbacks.onUiSfx?.('filter');
-    mapToastDismissed = true;
-    if (el.mapGuideToast) el.mapGuideToast.hidden = true;
-    callbacks.onFreeStop?.('solar');
-  });
-  $('btnToastAlphaCen')?.addEventListener('click', () => {
-    callbacks.onUiSfx?.('filter');
-    mapToastDismissed = true;
-    if (el.mapGuideToast) el.mapGuideToast.hidden = true;
-    callbacks.onWarpToCase?.('ALPHA_CEN');
-  });
-  $('btnToastUniverse')?.addEventListener('click', () => {
-    callbacks.onUiSfx?.('filter');
-    mapToastDismissed = true;
-    if (el.mapGuideToast) el.mapGuideToast.hidden = true;
-    callbacks.onFreeStop?.('observable');
-  });
-  $('btnToastDeep')?.addEventListener('click', () => {
-    callbacks.onUiSfx?.('filter');
-    mapToastDismissed = true;
-    if (el.mapGuideToast) el.mapGuideToast.hidden = true;
     callbacks.onPlayDeepDive?.();
   });
-  el.btnToastClose?.addEventListener('click', () => { mapToastDismissed = true; if (el.mapGuideToast) el.mapGuideToast.hidden = true; });
   el.btnTourNext?.addEventListener('click', () => {
     callbacks.onUiSfx?.('filter');
     if (activeTourIdx >= GUIDED_TOUR_10.length - 1) {
@@ -1976,7 +2295,7 @@ export function createHud({
     else if (pv === 'CAVEAT' && topBadge !== 'PIXEL CAVEAT') add('Pixel: CAVEAT', 'amber', 'Direct pixel-level inspection passed with caveat; inspect notes in Data view.');
     else if (pv === 'ARTEFACT' && topBadge !== 'ARTEFACT') add('Pixel: ARTEFACT', 'warn', 'Direct pixel-level inspection flagged this event as an instrumental artefact.');
     else if (!pv) add('Not pixel-audited', '', 'Not part of the 217-star direct pixel-audit sample.');
-    if (caseObj.ztf_eb_badge) add('Period matched in ZTF (spectroscopy pending)', 'ztf', 'Periodic eclipses matched in ZTF DR24 (66-tile pilot); spectroscopy pending.');
+
     if (caseObj.artefact_mechanism) add(ARTEFACT_MECH_LABELS[caseObj.artefact_mechanism] || caseObj.artefact_mechanism, 'warn');
     if (caseObj.is_benchmark_only) add('Benchmark only (not in 1,914)', 'blue');
     if (caseObj.lmc_smc_region) add(`${caseObj.lmc_smc_region} footprint`, 'blue', 'Extragalactic footprint from sky position and negative parallax.');
@@ -2051,7 +2370,7 @@ export function createHud({
   function renderWhatCouldThisBe(caseObj, fromFilm = false) {
     if (!el.caseHypAcc || !el.caseHypBtns || !el.caseHypCard) return;
     const models = Array.isArray(caseObj.competing_models) ? caseObj.competing_models : [];
-    const hide = !caseObj.isShowcase || String(caseObj.stageType || '').startsWith('known-') || caseObj.isContext || !models.length;
+    const hide = !caseObj.isShowcase || isActiveNucleus(caseObj) || String(caseObj.stageType || '').startsWith('known-') || caseObj.isContext || !models.length;
     el.caseHypAcc.hidden = hide;
     el.caseHypAcc.open = false;
     el.caseHypCard.hidden = true;
@@ -2198,7 +2517,7 @@ export function createHud({
       }
     }
     const rows = [
-      ['Distance', caseObj.distLabel],
+      ['Distance', isActiveNucleus(caseObj)?'Unknown · direction only':caseObj.distLabel],
       ['Parallax (raw)', plxStr],
       [`RA / Dec (J${caseObj.ref_epoch || 2017.5})`, `${fmt(caseObj.ra_deg, 5)}°, ${(Number.isFinite(caseObj.dec_deg) && caseObj.dec_deg >= 0) ? '+' : ''}${fmt(caseObj.dec_deg, 5)}°`],
       ['Galactic (l, b)', `l ${fmt(caseObj.gal_l, 2)}°, b ${(Number.isFinite(caseObj.gal_b) && caseObj.gal_b >= 0) ? '+' : ''}${fmt(caseObj.gal_b, 2)}°`],
@@ -2206,10 +2525,12 @@ export function createHud({
       ['G / BP-RP (obs.)', `${fmt(caseObj.g_mag, 2)} / ${fmt(caseObj.bp_rp, 2)}`],
       ['M_G (obs.)', caseObj.distUncertain ? 'suppressed' : fmt(caseObj.abs_g, 2)],
       ...(() => {
+        if (isActiveNucleus(caseObj)) return [['Possible source','Active galactic nucleus']];
         if (!Number.isFinite(caseObj.bp_rp)) return [];
         const p = estimateStarPhysics(caseObj);
+        if (!Number.isFinite(p.teff)) return [['Colour estimate', p.sizeNote]];
         return [
-          ['Apparent class', `${p.fullCategory} · ~${p.teff.toLocaleString('en-US')} K`],
+          ['Apparent class', `${p.fullCategory} · ~${p.teff.toLocaleString('en-GB')} K`],
           ['Approx. radius', p.sizeKnown ? `${formatRadiusShort(p.rSun).replace('×', '')} R☉ (not dust-corr.)` : 'suppressed (uncertain dist.)']
         ];
       })(),
@@ -2354,6 +2675,9 @@ export function createHud({
   el.btnLcZtf?.addEventListener('click', async () => {
     if (!currentCase?.hasZtfOverlay) return;
     ztfOverlayOn = !ztfOverlayOn;
+    // Ground follow-up is later than the Story interval. Show its dates
+    // on explicit request, without moving the Gaia playback cursor.
+    if (ztfOverlayOn && oddity && lcZoomed) setLcZoom(false);
     el.btnLcZtf.classList.toggle('is-on', ztfOverlayOn);
     el.btnLcZtf.setAttribute('aria-pressed', String(ztfOverlayOn));
     if (el.lcLegZtf) el.lcLegZtf.hidden = !ztfOverlayOn;
@@ -2369,7 +2693,14 @@ export function createHud({
 
   function showCase(caseObj, { fromFilm = false, returnLabel = 'Star Map' } = {}) {
     hideNebulaCard();
+    if(!uiRehearsal){
+      if(fromFilm||caseObj.isContext||caseObj.id!==steppingTo)studySequence=null;
+      steppingTo=null;
+      if(!fromFilm&&!caseObj.isContext)starIndex.remember?.(caseObj.id);
+    }
     currentCase = caseObj;
+    setOddity(fromFilm && currentEdition === 'story' ? makeOddity(caseObj, resolveLc(caseObj)) : null);
+    invalidateFilm();
     activeModelOverride = null;
     // Sync guided tour step if user navigated directly into another star
     if (activeTourIdx >= 0 && GUIDED_TOUR_10[activeTourIdx]?.sid !== String(caseObj.source_id || caseObj.id)) {
@@ -2392,10 +2723,13 @@ export function createHud({
     if (el.caseTechAcc) el.caseTechAcc.open = false;
     updateScaleRefBadge(caseObj, fromFilm);
     updateOcculterOverlay(caseObj, fromFilm);
-    const navList = visibleList.some(c => c.id === caseObj.id) ? visibleList : allStars;
+    const navList=studySequence|| (visibleList.some(c=>c.id===caseObj.id)?visibleList:allStars);
+    el.caseCounter.disabled=!studySequence;
+    el.caseCounter.title=studySequence?'Return to these results':'';
+    el.btnPrevCase.disabled=el.btnNextCase.disabled=!!studySequence&&navList.length<2;
     currentCaseIdx = navList.findIndex(c => c.id === caseObj.id);
     caseRateNote = '';
-    const defaultZoom = !fromFilm && !caseObj.isContext && !caseObj.is_artefact && caseObj.stageType !== 'instrument-artefact';
+    const defaultZoom = !!oddity || !fromFilm && !caseObj.isContext && !caseObj.is_artefact && caseObj.stageType !== 'instrument-artefact';
     lcZoomed = defaultZoom;
     if (el.btnLcZoom) {
       el.btnLcZoom.classList.toggle('is-on', lcZoomed);
@@ -2403,7 +2737,7 @@ export function createHud({
     }
     el.caseDrawer.hidden = false;
     el.btnCloseCaseLabel.textContent = fromFilm ? 'Explore' : returnLabel;
-    el.btnCloseCase.title = fromFilm ? 'Explore Star Map' : `Back to ${returnLabel} (Esc)`;
+    el.btnCloseCase.title = fromFilm ? 'Explore around this star' : `Back to ${returnLabel} (Esc)`;
     if (!fromFilm) {
       const fromFree = returnLabel === 'Free Flight';
       lastModeState = { mode: 'case', inCase: true, fromFilm: false, fromFree };
@@ -2431,9 +2765,12 @@ export function createHud({
     }
     hrDiagram.setActive(caseObj.id);
 
+    evidence.setCase(caseObj,fromFilm,filmSlot(caseObj));
+    curveTools.setCase(fromFilm||uiRehearsal?null:caseObj,resolveLc(caseObj));
     const isCtx = !!caseObj.isContext;
     const pill = el.caseStatusPill;
     pill.classList.remove('is-art', 'is-exo', 'is-ctx', 'is-home');
+    pill.hidden=!!caseObj.ztf_eb_badge&&!fromFilm;
     pill.textContent = caseObj.statusBadge || 'CANDIDATE';
     if (caseObj.isHome) pill.classList.add('is-home');
     else if (isCtx) pill.classList.add('is-ctx');
@@ -2446,11 +2783,11 @@ export function createHud({
       el.btnCopyId.hidden = !caseObj.source_id;
       el.btnCopyId.textContent = 'Copy ID';
     }
-    el.caseClass.textContent = caseObj.classLabel || '';
+    el.caseClass.textContent = isActiveNucleus(caseObj)?'Possible active galactic nucleus':caseObj.classLabel || '';
     el.caseName.textContent = caseObj.shortName;
-    el.caseStageLabel.textContent = STAGE_LABELS[caseObj.stageType] || caseObj.stageLabel || '';
+    el.caseStageLabel.textContent = oddity?.label || STAGE_LABELS[caseObj.stageType] || caseObj.stageLabel || '';
     el.caseMetric.textContent = caseObj.headlineMetric;
-    el.caseMetricUnit.textContent = caseObj.headlineUnit;
+    el.caseMetricUnit.textContent = oddity ? 'Deepest Gaia dip' : caseObj.headlineUnit;
     renderCaseBadges(caseObj);
 
     if (el.caseExtLinks) {
@@ -2495,11 +2832,11 @@ export function createHud({
       el.caseStats.innerHTML = stats.map(([k, v]) => `<div class="sg-item"><span class="sg-lbl">${k}</span><span class="sg-val">${v}</span></div>`).join('');
       if (el.caseTests) { el.caseTests.innerHTML = ''; el.caseTests.hidden = true; }
       if (el.caseTestsWrap) el.caseTestsWrap.hidden = true;
-      if (el.caseStatsAcc) el.caseStatsAcc.open = true;
+      if (el.caseStatsAcc) el.caseStatsAcc.open = false;
       if (el.btnReplayCase) el.btnReplayCase.hidden = true;
       if (el.caseModelsBlock) el.caseModelsBlock.hidden = true;
       if (el.caseSummaryHead) el.caseSummaryHead.textContent = isHome ? 'Our Home Star' : caseObj.isAlphaCen ? 'The Triple System' : 'Published Reference';
-      if (el.caseHypHead) el.caseHypHead.textContent = isHome ? 'Physical Profile' : caseObj.isAlphaCen ? 'Reading the Orbits' : 'Visualized Hypothesis';
+      if (el.caseHypHead) el.caseHypHead.textContent = isHome ? 'Physical Profile' : caseObj.isAlphaCen ? 'Reading the Orbits' : 'How to read this model';
       el.caseSummary.textContent = caseObj.summary;
       el.caseHypothesis.textContent = caseObj.hypothesis;
       el.caseCaveat.textContent = caseObj.caveat;
@@ -2520,7 +2857,7 @@ export function createHud({
 
     renderEvidenceStrip(caseObj);
     if (el.caseSummaryHead) el.caseSummaryHead.textContent = caseObj.isShowcase ? 'Why It Stands Out' : 'What Gaia Measured';
-    const storyText = caseObj.lay_hook_en || caseObj.summary || 'Full Gaia DR4 light curve available above; see two-model notes and diagnostics in the Data tab.';
+    const storyText = isActiveNucleus(caseObj)?'The light may come from the active centre of a distant galaxy. The map shows a measured direction with an illustrative depth.':caseObj.lay_hook_en || caseObj.summary || 'Open Data for the measurements and their limitations.';
     el.caseSummary.textContent = storyText;
     if (el.caseSummaryBlock) el.caseSummaryBlock.hidden = false;
 
@@ -2535,7 +2872,7 @@ export function createHud({
 
     const isAllFallback = navList === allStars && visibleList.length > 0 && visibleList.length < allStars.length;
     el.caseCounter.textContent = currentCaseIdx >= 0
-      ? `${(currentCaseIdx + 1).toLocaleString('en-US')} / ${navList.length.toLocaleString('en-US')}${isAllFallback ? ' (all)' : ''}`
+      ? `${studySequence?'Results · ':''}${(currentCaseIdx + 1).toLocaleString('en-GB')} / ${navList.length.toLocaleString('en-US')}${isAllFallback ? ' (all)' : ''}`
       : 'Outside filter';
     el.caseDrawer.querySelector('.drawer-scroll').scrollTop = 0;
 
@@ -2545,6 +2882,9 @@ export function createHud({
   }
 
   function hideCase() {
+    if (oddity) setOddity(null);
+    curveTools.setCase(null,null);
+    if(el.caseDrawer.classList.contains('shows-curve'))setFilmCurve(false);
     currentCase = null;
     activeModelOverride = null;
     el.caseDrawer.hidden = true;
@@ -2558,270 +2898,57 @@ export function createHud({
   }
 
   let freeLabelsVisible = true;
-  let previousPins = new Set();
-  let visiblePins = new Set();
-  const contextOrder = [];
-  const starGroups = [[], [], [], [], []];
-  const byDepth = (a, b) => (a.depth || 9) - (b.depth || 9);
-  const _placedPins = [];
+  const starIndex=createStarIndex(allStars,narration,{
+    lightcurves,getLightcurve,getStarView:callbacks.getStarView,
+    inspect:(id,sequence)=>{
+      studySequence=sequence?.length&&sequence.some(s=>s.id===id)?sequence:null;
+      steppingTo=id;
+      if(!freeLabelsVisible)el.btnFreeLabels.click();
+      callbacks.onWarpToCase(id);
+    },
+    locate:id=>{
+      if(!freeLabelsVisible)el.btnFreeLabels.click();
+      callbacks.onFreeStop('find:'+id);
+    },
+    map:()=>callbacks.onSetMode('map')
+  });
   const _activeSolarSet = new Set();
   const _placedSolar = [];
   const _activeEarthSet = new Set();
   syncMissionTray();
   let dockCollapsed = false;
 
-  function contextPriority(cp) {
-    if (cp.id === 'SGR_A') return 0;
-    if (cp.lm.kind === 'giant') return 0.8;
-    if (cp.lm.kind === 'cluster') return 1;
-    if (cp.lm.kind === 'black-hole' && cp.lm.featuredBh) return 1;
-    if (cp.lm.kind === 'nebula' && cp.depth < (cp.lm.viewDist || 0.05) * 3.0) return 0;
-    if (cp.id === 'LMC' || cp.id === 'SMC') return 1.5;
-    if (cp.lm.kind === 'galaxy') return 2;
-    if (cp.lm.kind === 'black-hole') return 3;
-    return 4;
-  }
-  const byContext = (a, b) => contextPriority(a) - contextPriority(b) || byDepth(a, b);
-  const shortPinTitle = (c) => {
-    if (c.isShowcase && c.shortName) {
-      const clean = c.shortName.replace(/^The\s+/i, '');
-      return clean.length > 22 ? clean.slice(0, 21).replace(/[\s'"]+$/, '') + '…' : clean;
-    }
-    return c.shortId || c.id;
-  };
-  const signedMetric = (c) => {
-    const m = String(c.headlineMetric || '');
-    if (!m || m.startsWith('+') || m.startsWith('-') || c.event_sign === 'brightening' || m === 'See curve') return m;
-    return '-' + m;
-  };
+  const mapLabels = createMapLabels({
+    host: el.starPins, tip: el.starHoverTip, canvas: $('view'), sun: SUN_LANDMARK,
+    blockers: [el.mapDock, el.btnExpandDock, el.hrPanel, document.querySelector('.topbar'),
+      el.nebulaCard, el.solarCard, el.scaleRibbon],
+    visit: id => callbacks.onWarpToCase(id),
+    accepts: item => activeThemeFilter === 'all' || matchesTheme(item, activeThemeFilter),
+    isNucleus: isActiveNucleus
+  });
 
-  // Projected 3D star callout pins (+ separate ESA Context landmark pins) with panel safe areas
-  function updatePins(projected, sunProj, { visible = false, activeId = null, mode = 'map', contextPins = [], mapDist = 1.8 } = {}) {
-    const show = visible && (mode !== 'free' || freeLabelsVisible);
-    el.starPins.style.display = show ? 'block' : 'none';
-    if (!show) return;
-    const vw = window.innerWidth, vh = window.innerHeight;
-    const blocked = [];
-    if (mode === 'map' && !dockCollapsed && el.mapDock && !el.mapDock.hidden) {
-      blocked.push(el.mapDock.getBoundingClientRect());
+  function updatePins(projected, sunProj, { visible = false, activeId = null, mode = 'map', contextPins = [], mapDist = 1.8, nearSun = false, studyOnly = false, discovering=false } = {}) {
+    const show = visible && mode === 'map' && !document.body.classList.contains('hud-hidden');
+    if (!show) mapLabels.hide();
+    if (mode === 'free' && visible && freeLabelsVisible) {
+      markers.cosmos(projected, sunProj, contextPins, mapDist, nearSun, studyOnly, discovering);
+      return;
     }
-    if (mode === 'map' && el.hrPanel && !el.hrPanel.hidden) {
-      blocked.push(el.hrPanel.getBoundingClientRect());
-    }
-    if (mode === 'map' && el.nebulaCard && !el.nebulaCard.hidden) {
-      blocked.push(el.nebulaCard.getBoundingClientRect());
-    }
-    if (mode === 'free' && isExploreIntroOpen()) {
-      blocked.push(eiEl.getBoundingClientRect());
-    }
-    if (el.solarCard && !el.solarCard.hidden) {
-      blocked.push(el.solarCard.getBoundingClientRect());
-    }
-    const isBlocked = (x, y, estW = 148) => {
-      if (x < 16 || x + estW > vw - 16 || y < 68 || y > vh - (mode === 'free' ? 112 : 44)) return true;
-      const rx0 = x + 6, rx1 = x + estW, ry0 = y - 12, ry1 = y + 12;
-      for (const b of blocked) {
-        if (rx1 > b.left - 10 && rx0 < b.right + 10 && ry1 > b.top - 8 && ry0 < b.bottom + 8) return true;
-      }
-      return false;
-    };
-
-    if (!sunPin) {
-      sunPin = document.createElement('button');
-      sunPin.type = 'button';
-      sunPin.className = 'star-pin is-sun';
-      sunPin.innerHTML = 'SUN <span>Solar System · 26.5 kly</span>';
-      sunPin.title = 'The Sun (Sol) · Click or scroll in to jump into our Solar System';
-      sunPin.addEventListener('click', ev => { ev.stopPropagation(); callbacks.onWarpToCase('SUN'); });
-      el.starPins.appendChild(sunPin);
-    }
-    const placed = _placedPins;
-    placed.length = 0;
-    if (sunProj?.visible && !isBlocked(sunProj.x, sunProj.y, 146)) {
-      sunPin.style.display = 'inline-flex';
-      sunPin.style.left = `${sunProj.x.toFixed(1)}px`;
-      sunPin.style.top = `${sunProj.y.toFixed(1)}px`;
-      placed.push({ x: sunProj.x, y: sunProj.y, w: 146 });
-      if (!alphaCenPin) {
-        alphaCenPin = document.createElement('button');
-        alphaCenPin.type = 'button';
-        alphaCenPin.className = 'star-pin is-sun is-ac';
-        alphaCenPin.innerHTML = 'α Cen <span>Proxima · 4.37 ly</span>';
-        alphaCenPin.title = 'Alpha Centauri A, B & Proxima Centauri (4.37 ly, closest star system)';
-        alphaCenPin.addEventListener('click', ev => { ev.stopPropagation(); callbacks.onWarpToCase('ALPHA_CEN'); });
-        el.starPins.appendChild(alphaCenPin);
-      }
-      if (mapDist < 2.15 && !isBlocked(sunProj.x, sunProj.y + 23, 142)) {
-        alphaCenPin.style.display = 'inline-flex';
-        alphaCenPin.style.left = `${sunProj.x.toFixed(1)}px`;
-        alphaCenPin.style.top = `${(sunProj.y + 23).toFixed(1)}px`;
-        placed.push({ x: sunProj.x, y: sunProj.y + 23, w: 142 });
-      } else {
-        alphaCenPin.style.display = 'none';
-      }
-    } else {
-      sunPin.style.display = 'none';
-      if (alphaCenPin) alphaCenPin.style.display = 'none';
-    }
-
-    const overlapsPlaced = (x, y, w = 146) => {
-      for (const q of placed) {
-        const minDx = (x >= q.x ? q.w : w) + 10;
-        if (Math.abs(x - q.x) < minDx && Math.abs(y - q.y) < 26) return true;
-      }
-      return false;
-    };
-
-    // Separate ESA/NASA Context landmark pins (Sgr A*, Gaia BH1-BH26, galaxies, 10 nebulae).
-    // Prioritize Sgr A*, headline BHs & close objects so 27 BHs never bury the Milky Way in text labels
-    // (all 27 glowing Einstein-ring markers remain visible, hoverable, and clickable in 3D).
-    visiblePins.clear();
-    contextOrder.length = 0;
-    for (const cp of contextPins) if (cp.visible) contextOrder.push(cp);
-    contextOrder.sort(byContext);
-    const maxBhPins = mapDist < 0.45 ? 16 : mapDist < 1.1 ? 10 : 7;
-    const maxNebPins = mapDist < 0.55 ? 8 : 5;
-    let bhShown = 0;
-    let nebShown = 0;
-    for (const cp of contextOrder) {
-      const isBh = cp.lm.kind === 'black-hole';
-      const isNeb = cp.lm.kind === 'nebula';
-      const isGal = cp.lm.kind === 'galaxy';
-      const isCluster = cp.lm.kind === 'cluster';
-      const isSat = cp.id === 'LMC' || cp.id === 'SMC';
-      const isCloseNeb = isNeb && cp.depth < (cp.lm.viewDist || 0.05) * 2.15;
-      if (isBh && bhShown >= maxBhPins && cp.id !== activeId) continue;
-      if (isNeb && !isCloseNeb && nebShown >= maxNebPins && cp.id !== activeId) continue;
-      const labelMain = isSat
-        ? cp.lm.publicId
-        : cp.id === 'M31'
-          ? 'Andromeda (M31)'
-          : cp.lm.shortId;
-      const labelSub = (isSat || cp.id === 'M31')
-        ? `~${cp.lm.headlineMetric}`
-        : cp.lm.headlineMetric;
-      let node = ctxPinNodes.get(cp.id);
-      if (!node) {
-        node = document.createElement(cp.lm.nonClickable ? 'span' : 'button');
-        node.className = isCluster
-          ? 'star-pin is-ctx is-cluster'
-          : cp.lm.kind === 'giant'
-            ? 'star-pin is-giant'
-            : isNeb
-              ? 'star-pin is-ctx is-neb'
-              : isGal
-                ? 'star-pin is-ctx is-gal'
-                : 'star-pin is-ctx';
-        if (cp.lm.nonClickable) {
-          node.classList.add('is-label-only');
-        } else {
-          node.addEventListener('click', ev => {
-            if (node.classList.contains('is-label-only')) return;
-            ev.stopPropagation();
-            const targetId = node.dataset.pinId;
-            if (targetId) callbacks.onWarpToCase(targetId);
-          });
-        }
-        node.dataset.pinId = cp.id;
-        node.style.display = 'none';
-        node.innerHTML = `${labelMain} <span>${labelSub}</span>`;
-        node.title = isCluster
-          ? `${cp.lm.publicId} · ${cp.lm.shortName || ''} (illustrative cosmic-web scale)`
-          : isNeb
-            ? `${cp.lm.publicId} (${cp.lm.credit} · not in dataset)`
-            : `${cp.lm.publicId} · ${cp.lm.shortName || ''} (ESA context, not in dataset)`;
-        el.starPins.appendChild(node);
-        ctxPinNodes.set(cp.id, node);
-      }
-      const nebScale = Math.max(0.7, Math.min(1.35, vh / 720));
-      const px = isCloseNeb ? Math.min(vw - 156, cp.x + 88 * nebScale) : cp.x;
-      const py = isCloseNeb ? Math.min(vh - 48, cp.y + 112 * nebScale) : cp.y;
-      const estW = isBh
-        ? 124
-        : (isCluster || cp.lm.kind === 'giant')
-          ? Math.min(280, 68 + labelMain.length * 7.2 + labelSub.length * 5.2)
-          : (isSat || cp.id === 'M31')
-            ? Math.min(260, 64 + labelMain.length * 6.8 + labelSub.length * 5.2)
-            : 136;
-      if (!isBlocked(px, py, estW) && !overlapsPlaced(px, py, estW)) {
-        node.style.display = 'inline-flex';
-        node.style.left = `${px.toFixed(1)}px`;
-        node.style.top = `${py.toFixed(1)}px`;
-        placed.push({ x: px, y: py, w: estW });
-        visiblePins.add(node);
-        if (isBh) bhShown++;
-        else if (isNeb) nebShown++;
-      }
-    }
-
-    // The same stable order as a full sort, but distant groups need no depth
-    // sort once the selected, featured and clean stars fill the available slots.
-    const maxPins = mode === 'free' ? 7 : 10;
-    let shownCount = 0;
-    for (const group of starGroups) group.length = 0;
-    for (const p of projected) {
-      if (!p.visible) continue;
-      const c = p.caseObj;
-      const group = p.id === activeId ? 0 : (c.isShowcase ? 1 : 3) + (c.in_417_clean ? 0 : 1);
-      starGroups[group].push(p);
-    }
-    for (const group of starGroups) {
-      if (shownCount >= maxPins) break;
-      if (group.length > 1) group.sort(byDepth);
-      for (const p of group) {
-        if (shownCount >= maxPins && p.id !== activeId) break;
-        if (mode === 'map' && activeThemeFilter !== 'all' && !matchesTheme(p.caseObj, activeThemeFilter)) continue;
-        // Keep artefact callout text off the Default 426 map so +37.5%/-6.2% lessons aren't mistaken for real events
-        // (their 3D marker dots remain clickable, and callouts appear tagged ARTEFACT in Featured / Artefacts / All).
-        const isArt = !!(p.caseObj.is_artefact || p.caseObj.showcase_group === 'artefact_lesson');
-        if (mode === 'map' && activeLayerFilter === 'default426' && isArt && p.id !== activeId) continue;
-        const lbl = shortPinTitle(p.caseObj);
-        const met = signedMetric(p.caseObj);
-        const estW = Math.min(248, Math.max(122, lbl.length * 6.6 + met.length * 6.5 + (isArt ? 90 : 34)));
-        if (isBlocked(p.x, p.y, estW)) continue;
-        if (p.id !== activeId && overlapsPlaced(p.x, p.y, estW)) continue;
-        let node = pinNodes.get(p.id);
-        if (!node) {
-          node = document.createElement('button');
-          node.className = 'star-pin'
-            + (isArt ? ' is-art' : '')
-            + ((p.caseObj.is_known_633 || p.caseObj.showcase_group === 'known_ref') ? ' is-exo' : '');
-          const artTag = isArt ? '<em class="pin-art-tag">ARTEFACT</em> ' : '';
-          node.innerHTML = `${artTag}${escHtml(lbl)} <span>${escHtml(met)}</span>`;
-          node.title = `${p.caseObj.shortName || ''} · ${p.caseObj.publicId || p.id}`;
-          node.addEventListener('click', ev => {
-            ev.stopPropagation();
-            const targetId = node.dataset.pinId;
-            if (targetId) callbacks.onWarpToCase(targetId);
-          });
-          node.dataset.pinId = p.id;
-          el.starPins.appendChild(node);
-          pinNodes.set(p.id, node);
-        }
-        node.style.display = 'inline-flex';
-        node.style.left = `${p.x.toFixed(1)}px`;
-        node.style.top = `${p.y.toFixed(1)}px`;
-        node.classList.toggle('is-active', p.id === activeId);
-        placed.push({ x: p.x, y: p.y, w: estW });
-        visiblePins.add(node);
-        shownCount++;
-      }
-    }
-    // A long flight can visit the entire catalogue. Only the previous frame
-    // can still have labels to hide.
-    for (const node of previousPins) {
-      if (!visiblePins.has(node)) node.style.display = 'none';
-    }
-    const spare = previousPins;
-    previousPins = visiblePins;
-    visiblePins = spare;
+    markers.hide('cosmic');
+    if (show) mapLabels.update(projected, sunProj, contextPins, activeId, activeLayerFilter === 'default426', mapDist, activeThemeFilter);
   }
 
   // Projected 3D Solar System planet & moon callout pins (clickable smooth glide in Free Flight)
   const solarPinNodes = new Map();
   function updateSolarPins(labels, { visible = false, force = false } = {}) {
     if (!el.solarPins) return;
-    const show = visible && (force || freeLabelsVisible) && Array.isArray(labels) && labels.length > 0;
+    if (!force && visible && freeLabelsVisible && labels?.length) {
+      el.solarPins.style.display = 'none';
+      markers.solar(labels);
+      return;
+    }
+    markers.hide('solar');
+    const show = force && visible && labels?.length;
     el.solarPins.style.display = show ? 'block' : 'none';
     if (!show) return;
     const vw = window.innerWidth, vh = window.innerHeight;
@@ -3027,16 +3154,7 @@ export function createHud({
   // Event wiring
   el.btnPlay.addEventListener('click', () => callbacks.onTogglePlay());
   el.btnRestart.addEventListener('click', () => callbacks.onSeek(0, true));
-  el.seek.addEventListener('input', () => callbacks.onSeek(parseFloat(el.seek.value)));
-  // The rail value moves in 0.25 s steps; keyboard focus syncs it to the exact time so arrow keys step
-  // from there. A pointer press sets the value itself, so its focus must not move the thumb back.
-  let seekByPointer = false;
-  el.seek.addEventListener('pointerdown', () => { seekByPointer = true; setTimeout(() => { seekByPointer = false; }, 0); }, { passive: true });
-  el.seek.addEventListener('focus', () => {
-    if (seekByPointer) return;
-    lastSeekV = lastTimelineTime.toFixed(2);
-    el.seek.value = lastSeekV;
-  });
+  const cancelSeek = storyRail.cancel;
   const rates = [1, 1.5, 2];
   let rateIdx = 0;
   el.btnRate.addEventListener('click', () => {
@@ -3066,8 +3184,7 @@ export function createHud({
   // Deep Dive entry points ship hidden in index.html and only appear when the feature is on.
   if (FEATURES.deepDive) {
     if (el.modeDeep) el.modeDeep.hidden = false;
-    const toastDeep = $('btnToastDeep');
-    if (toastDeep) toastDeep.hidden = false;
+    $('btnMapDeep').hidden = false;
   }
   const selectFilmEdition = (ed) => {
     const next = ed === 'deep' && FEATURES.deepDive ? 'deep' : 'story';
@@ -3091,6 +3208,7 @@ export function createHud({
   const setCaptionsEnabled = (flag) => {
     const on = !!flag;
     document.body.classList.toggle('cc-off', !on);
+    if(currentCase)invalidateFilm();
     if (el.btnCc) {
       el.btnCc.classList.toggle('is-on', on);
       el.btnCc.setAttribute('aria-pressed', String(on));
@@ -3202,8 +3320,8 @@ export function createHud({
     el.btnSound.classList.toggle('is-on', on);
     if (apMaster) apMaster.checked = on;
     if (audioPopover) audioPopover.classList.toggle('is-muted', !on);
-    const vp = Math.round((mix.voice ?? 1) * 100);
-    const mp = Math.round((mix.music ?? 0.78) * 100);
+    const vp = Math.round((mix.voice ?? 0.84) * 100);
+    const mp = Math.round((mix.music ?? 0.90) * 100);
     const sp = Math.round((mix.sfx ?? 0.65) * 100);
     if (apVoiceVol) apVoiceVol.value = String(vp);
     if (apVoiceVal) apVoiceVal.textContent = `${vp}%`;
@@ -3216,15 +3334,6 @@ export function createHud({
     if (apSfxMute) { apSfxMute.classList.toggle('is-on', mix.sfxEnabled !== false); apSfxMute.setAttribute('aria-pressed', String(mix.sfxEnabled !== false)); }
     if (apStemLabel) {
       apStemLabel.textContent = on ? 'Settings saved automatically' : 'Sound muted · Press M to listen';
-    }
-    if (el.clockEnd) {
-      el.clockEnd.dataset.voiceOn = (on && mix.voiceEnabled !== false) ? '1' : '0';
-      el.clockEnd.textContent = (on && mix.voiceEnabled !== false)
-        ? (currentEdition === 'deep' ? '~7:35' : '~8:10')
-        : formatClock(duration);
-      el.clockEnd.title = (on && mix.voiceEnabled !== false)
-        ? 'Approx. narrated runtime (timeline coordinates stay 0:00 to 4:30)'
-        : 'Timeline duration';
     }
   };
   const setAudioPopover = (open) => {
@@ -3262,9 +3371,7 @@ export function createHud({
     if (activeAct && el.chapterLead) {
       el.chapterLead.textContent = (currentEdition === 'story' && activeAct.leadStory) ? activeAct.leadStory : activeAct.lead;
     }
-    if (el.clockEnd && el.clockEnd.dataset.voiceOn === '1') {
-      el.clockEnd.textContent = currentEdition === 'deep' ? '~7:35' : '~8:10';
-    }
+    storyRail.edition(currentEdition);
   };
 
   // Start Gate (two modes: Story & Explore, plus Explore start point, Sound/Captions/Fullscreen pills & preload bar)
@@ -3310,30 +3417,85 @@ export function createHud({
   const startExploreFromGate = async () => {
     if (startGate?.classList.contains('is-preparing')) return;
     closeStartGate();
-    await callbacks.onStartExplore?.('observable', gateSoundOn);
+    await callbacks.onStartExplore?.('discover', gateSoundOn);
     syncAudioUi(callbacks.onGetAudioMix?.());
   };
   $('btnStartStory')?.addEventListener('click', () => { void startStoryFromGate(); });
   $('btnStartExplore')?.addEventListener('click', () => { void startExploreFromGate(); });
 
-  // Star Map dock collapse / expand
-  const setDockCollapsed = (flag) => {
+  // The list, filters and destinations share one scroll area. Only one
+  // occupies the map at a time, including on short landscape screens.
+  function showMapPane(pane = el.caseList) {
+    for (const [view, control] of [[el.dockMore, el.btnDockFilters], [el.ctxStrip, el.btnContextToggle]]) {
+      view.hidden = view !== pane;
+      control.setAttribute('aria-expanded', String(view === pane));
+    }
+    el.caseList.hidden = pane !== el.caseList;
+    el.btnMapResults.hidden = !el.caseList.hidden;
+    el.mapFooter.hidden = el.caseList.hidden;
+  }
+  const compactChart = matchMedia('(max-width: 760px), (max-height: 460px)');
+  const setDockCollapsed = flag => {
     dockCollapsed = !!flag;
     document.body.classList.toggle('dock-collapsed', dockCollapsed);
-    if (document.body.classList.contains('in-map')) {
-      el.mapDock.hidden = dockCollapsed;
-      if (el.btnExpandDock) el.btnExpandDock.hidden = !dockCollapsed;
-    }
+    if (!document.body.classList.contains('in-map')) return;
+    if (!el.hrPanel.hidden && compactChart.matches) hideMapChart(false);
+    el.mapDock.hidden = dockCollapsed;
+    el.btnExpandDock.hidden = !dockCollapsed;
+    (dockCollapsed ? el.btnExpandDock : el.btnCollapseDock).focus({preventScroll: true});
   };
-  el.btnCollapseDock?.addEventListener('click', () => { callbacks.onUiSfx?.('filter'); setDockCollapsed(true); });
-  el.btnExpandDock?.addEventListener('click', () => { callbacks.onUiSfx?.('filter'); setDockCollapsed(false); });
-  el.btnDockFilters?.addEventListener('click', () => {
-    if (!el.dockMore) return;
-    const open = el.dockMore.hidden;
-    el.dockMore.hidden = !open;
-    el.btnDockFilters.classList.toggle('is-active', open);
-    el.btnDockFilters.setAttribute('aria-expanded', String(open));
-    callbacks.onUiSfx?.('filter');
+  el.btnCollapseDock.addEventListener('click', () => { callbacks.onUiSfx?.('filter'); setDockCollapsed(true); });
+  el.btnExpandDock.addEventListener('click', () => { callbacks.onUiSfx?.('filter'); setDockCollapsed(false); });
+  for (const [control, pane] of [[el.btnDockFilters, el.dockMore], [el.btnContextToggle, el.ctxStrip]]) {
+    control.addEventListener('click', () => {
+      callbacks.onUiSfx?.('filter');
+      showMapPane(pane.hidden ? pane : el.caseList);
+    });
+  }
+  el.btnMapResults.addEventListener('click', () => {
+    showMapPane();
+    (el.caseList.querySelector('button[tabindex="0"]') || el.caseSearch).focus();
+  });
+  // Keep the entire result set to one Tab stop. Arrow keys move between
+  // native buttons, including the control that reveals the remaining stars.
+  el.caseList.addEventListener('focusin', ev => {
+    const current = ev.target.closest('button');
+    if (!current || current.tabIndex === 0) return;
+    const previous = el.caseList.querySelector('button[tabindex="0"]');
+    if (previous) previous.tabIndex = -1;
+    current.tabIndex = 0;
+  });
+  el.caseList.addEventListener('keydown', ev => {
+    if (ev.ctrlKey || ev.metaKey || ev.altKey || ev.shiftKey) return;
+    const row = ev.target.closest('button');
+    if (!row) return;
+    const target = { ArrowDown: row.nextElementSibling, ArrowUp: row.previousElementSibling,
+      Home: el.caseList.firstElementChild, End: el.caseList.lastElementChild }[ev.key];
+    if (target) { ev.preventDefault(); target.focus(); }
+  });
+  el.mapDock.addEventListener('keydown', ev => {
+    if (ev.isComposing || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+    if (ev.key === ' ' && ev.target.tagName === 'SUMMARY') ev.stopPropagation();
+    if (ev.target === el.caseSearch && (ev.key === 'ArrowDown' || ev.key === 'Enter')) {
+      ev.preventDefault();
+      showMapPane();
+      el.caseList.querySelector('button')?.focus();
+    }
+    if (ev.key !== 'Escape') return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    const disclosure = ev.target.closest('details[open]');
+    if (disclosure) {
+      disclosure.open = false;
+      disclosure.querySelector('summary').focus();
+    } else if (el.caseList.hidden) {
+      const opener = el.dockMore.hidden ? el.btnContextToggle : el.btnDockFilters;
+      showMapPane();
+      opener.focus();
+    } else if (ev.target === el.caseSearch && el.caseSearch.value) {
+      el.caseSearch.value = '';
+      renderCaseList();
+    } else setDockCollapsed(true);
   });
 
   const openMethodsDialog = (sectionId = null) => {
@@ -3357,7 +3519,11 @@ export function createHud({
   el.btnMethods.addEventListener('click', () => openMethodsDialog());
   el.dataBadge.addEventListener('click', () => openMethodsDialog());
   document.addEventListener('click', ev => {
-    if (ev.target?.closest?.('[data-open-projects]')) {
+    if (ev.target?.closest?.('[data-open-credits]')) {
+      ev.preventDefault();
+      openMethodsDialog('m-credits');
+      el.methodsBody.querySelector('#m-credits')?.focus({ preventScroll: true });
+    } else if (ev.target?.closest?.('[data-open-projects]')) {
       ev.preventDefault();
       openMethodsDialog('m-projects');
     }
@@ -3375,9 +3541,8 @@ export function createHud({
     if (!fObj) return;
     activeLayerFilter = key;
     activeThemeFilter = 'all';
-    for (const p of el.mapDock.querySelectorAll('.f-pill[data-filter]')) p.classList.toggle('is-active', p === btn);
-    for (const p of el.themePills.querySelectorAll('.t-pill')) p.classList.toggle('is-active', p.dataset.theme === 'all');
-    if (el.mapCount) el.mapCount.textContent = `${fObj.short} ${fObj.label.toLowerCase()} · 1,915 in 3D`;
+    markMapFilters();
+    el.caseSearch.value = '';
     if (el.mapFilterNote) el.mapFilterNote.textContent = fObj.note;
     renderCaseList(el.caseSearch.value);
     callbacks.onUiSfx?.('filter');
@@ -3386,17 +3551,8 @@ export function createHud({
   el.filterPills.addEventListener('click', onLayerPillClick);
   el.filterPillsExtra?.addEventListener('click', onLayerPillClick);
 
-  el.btnContextToggle?.addEventListener('click', () => {
-    if (!el.ctxStrip) return;
-    const open = el.ctxStrip.hidden;
-    el.ctxStrip.hidden = !open;
-    el.btnContextToggle.setAttribute('aria-expanded', String(open));
-    callbacks.onUiSfx?.('filter');
-  });
-  el.chkCtx3d?.addEventListener('change', () => {
-    const on = !!el.chkCtx3d.checked;
-    el.btnContextToggle?.classList.toggle('is-active', on);
-    el.btnContextToggle?.setAttribute('aria-pressed', String(on));
+  el.chkCtx3d.addEventListener('change', () => {
+    const on = el.chkCtx3d.checked;
     callbacks.onUiSfx?.('filter');
     callbacks.onToggleContext?.(on);
   });
@@ -3412,48 +3568,41 @@ export function createHud({
       `<button class="ctx-btn is-bh" data-ctx="${b.id}" title="${b.publicId} · ${b.headlineMetric} · ${b.distLabel} · ${b.shortName}">BH${b.bhNum}</button>`
     ).join('');
   }
-  $('dockQuick')?.addEventListener('click', ev => {
-    const btn = ev.target.closest('button');
+  el.ctxStrip.addEventListener('click', ev => {
+    const btn = ev.target.closest('[data-ctx], [data-map-stop]');
     if (!btn) return;
     callbacks.onUiSfx?.('filter');
-    if (btn.id === 'btnQuickBhs') {
-      if (el.ctxStrip) {
-        const opening = el.ctxStrip.hidden;
-        el.ctxStrip.hidden = false;
-        el.btnContextToggle?.setAttribute('aria-expanded', 'true');
-        const det = el.ctxBhAll?.closest('details');
-        if (det) det.open = opening ? true : !det.open;
-      }
-      return;
-    }
-    if (btn.dataset.ctx) callbacks.onWarpToCase(btn.dataset.ctx);
-  });
-  el.ctxStrip?.addEventListener('click', ev => {
-    const btn = ev.target.closest('.ctx-btn');
-    if (btn?.dataset.ctx) callbacks.onWarpToCase(btn.dataset.ctx);
+    if (btn.dataset.mapStop) callbacks.onFreeStop?.(btn.dataset.mapStop);
+    else callbacks.onWarpToCase(btn.dataset.ctx);
   });
   el.themePills?.addEventListener('click', ev => {
     const btn = ev.target.closest('.t-pill');
     if (!btn) return;
     activeThemeFilter = btn.dataset.theme || 'showcase';
-    for (const p of el.themePills.querySelectorAll('.t-pill')) p.classList.toggle('is-active', p === btn);
+    markMapFilters();
+    el.caseSearch.value = '';
     callbacks.onUiSfx?.('filter');
     renderCaseList(el.caseSearch.value);
   });
-  el.btnHrToggle?.addEventListener('click', () => {
-    const open = el.hrPanel.hidden;
-    el.hrPanel.hidden = !open;
-    el.btnHrToggle.classList.toggle('is-active', open);
-    el.btnHrToggle.setAttribute('aria-pressed', String(open));
-    if (open) {
-      if (el.mapGuideToast) el.mapGuideToast.hidden = true;
-      requestAnimationFrame(() => hrDiagram.draw());
-    }
-  });
-  el.btnCloseHr?.addEventListener('click', () => {
+  function hideMapChart(restoreFocus = true) {
     el.hrPanel.hidden = true;
-    el.btnHrToggle?.classList.remove('is-active');
-    el.btnHrToggle?.setAttribute('aria-pressed', 'false');
+    el.btnHrToggle.classList.remove('is-active');
+    el.btnHrToggle.setAttribute('aria-pressed', 'false');
+    if (restoreFocus) (dockCollapsed ? el.btnExpandDock : el.btnHrToggle).focus({preventScroll: true});
+  }
+  el.btnHrToggle.addEventListener('click', () => {
+    if (!el.hrPanel.hidden) return hideMapChart();
+    el.hrPanel.hidden = false;
+    el.btnHrToggle.classList.add('is-active');
+    el.btnHrToggle.setAttribute('aria-pressed', 'true');
+    el.btnCloseHr.focus({preventScroll: true});
+    requestAnimationFrame(() => hrDiagram.draw());
+  });
+  el.btnCloseHr.addEventListener('click', () => hideMapChart());
+  el.hrPanel.addEventListener('keydown', ev => {
+    if (ev.key !== 'Escape') return;
+    ev.stopPropagation();
+    hideMapChart();
   });
   el.btnCopyId?.addEventListener('click', async () => {
     if (!currentCase?.source_id) return;
@@ -3462,6 +3611,7 @@ export function createHud({
     setTimeout(() => { if (el.btnCopyId) el.btnCopyId.textContent = 'Copy ID'; }, 1400);
   });
   const setLcZoom = (next) => {
+    curveTools.stop();
     const real = resolveLc(currentCase);
     const hasReal = !!(real && Array.isArray(real.t_day) && real.t_day.length > 0);
     const oldWin = hasReal ? getLcWindow(currentCase, real) : [1660, 3675];
@@ -3475,21 +3625,105 @@ export function createHud({
     callbacks.onToggleLcZoom?.(oldWin, newWin);
   };
   el.btnLcZoom?.addEventListener('click', () => setLcZoom(!lcZoomed));
-  el.caseSearch.addEventListener('input', () => renderCaseList(el.caseSearch.value));
+  el.caseSearch.addEventListener('input', () => {
+    showMapPane();
+    renderCaseList(el.caseSearch.value);
+  });
   el.btnResetMap.addEventListener('click', () => callbacks.onMapCamera('overview'));
   el.btnTopMap?.addEventListener('click', () => callbacks.onMapCamera('top'));
   el.btnEdgeMap?.addEventListener('click', () => callbacks.onMapCamera('edge'));
   el.btnFocusSun.addEventListener('click', () => callbacks.onMapCamera('sun'));
 
   el.btnCloseCase.addEventListener('click', () => callbacks.onCloseCase());
+  const filmCurve=$('btnFilmCurve');
+  const filmOrigin={x:.5,y:.5,scale:1};
+  const smallFilm=window.matchMedia('(max-width: 1050px), (max-aspect-ratio: 6/5), (max-height: 610px)');
+  let measureFilm=true,measureStudy=true;
+  const invalidateFilm=()=>{measureFilm=measureStudy=true};
+  const studyOrigin={x:.5,y:.5,scale:1};
+  let useStudyOrigin=false;
+  function studyLayout(){
+    if(!smallFilm.matches||el.caseDrawer.hidden||
+        document.body.classList.contains('hud-hidden')||document.body.classList.contains('cinema-view'))return null;
+    if(measureStudy){
+      const w=innerWidth,h=innerHeight,rect=el.caseDrawer.getBoundingClientRect();
+      const stacked=rect.width>w*.70&&rect.top>h*.25;
+      useStudyOrigin=rect.width>1&&rect.height>1&&(stacked||rect.left>w*.34);
+      const cc=!document.body.classList.contains('cc-off')&&!!narration.caseCues?.[currentCase?.id];
+      const top=Math.max(42,document.querySelector('.topbar')?.getBoundingClientRect().bottom||0)+(stacked&&cc&&w<=640?71:6);
+      const available=stacked?rect.top-top:h-top-(cc&&w<=640?74:0);
+      studyOrigin.x=stacked?.5:Math.max(.22,rect.left/(2*w));
+      studyOrigin.y=Math.max(.2,Math.min(.5,(top+available*.5)/h));
+      studyOrigin.scale=stacked?Math.min(1.35,Math.max(.66,available/Math.min(h*.4,w*.63))):.93;
+      studyOrigin.height=stacked?Math.max(0,2*Math.min(studyOrigin.y-top/h,rect.top/h-studyOrigin.y)):null;
+      measureStudy=false;
+    }
+    return useStudyOrigin?studyOrigin:null;
+  }
+  const filmObserver=new ResizeObserver(invalidateFilm);
+  filmObserver.observe(el.caseDrawer);
+  filmObserver.observe(el.transport);
+  window.addEventListener('resize',invalidateFilm,{passive:true});
+  // Reserve stable caption space so the camera never bobs as a line changes.
+  function filmLayout(){
+    if(!smallFilm.matches||el.caseDrawer.hidden)return null;
+    if(measureFilm){
+      const w=innerWidth,h=innerHeight,rect=el.caseDrawer.getBoundingClientRect();
+      if(w<=h){
+        const ceiling=Math.min(h*.29,155);
+        const space=Math.max(1,rect.top-ceiling);
+        filmOrigin.x=.5;
+        filmOrigin.y=(ceiling+space*.5)/h;
+        filmOrigin.scale=Math.min(1.20,space/Math.min(h*.56,w*.70));
+      }else if(h<=460){
+        // The label sits above the right-hand card. Reserve a fixed caption
+        // band on the left, even while the narration is between sentences.
+        const ceiling=Math.ceil(document.querySelector('.topbar').getBoundingClientRect().bottom);
+        const text=getComputedStyle(el.subtitleText);
+        const lines=rect.left<308?3:2;
+        const captions=Math.ceil(lines*parseFloat(text.lineHeight)+parseFloat(text.paddingBlockStart)+
+          parseFloat(text.paddingBlockEnd)+parseFloat(text.borderTopWidth)+parseFloat(text.borderBottomWidth));
+        const floor=h-parseFloat(getComputedStyle(el.subtitleWrap).bottom)-captions;
+        const space=Math.max(1,floor-ceiling);
+        // The largest Act 6 photosphere spans just under 59% of the
+        // unscaled frame height. Leave ten CSS pixels clear on either side.
+        filmOrigin.x=rect.left*.5/w;
+        filmOrigin.y=(ceiling+space*.5)/h;
+        filmOrigin.scale=Math.min(1,Math.max(.25,(Math.min(space,rect.left)-20)/(h*.59)));
+      }else{
+        const ceiling=Math.min(h*.24,84);
+        const floor=h-Math.max(138,h*.18);
+        filmOrigin.x=rect.left*.5/w;
+        filmOrigin.y=Math.min(.48,(floor+ceiling)*.5/h);
+        filmOrigin.scale=Math.min(1,Math.max(.60,(floor-ceiling)/(h*.465)));
+      }
+      measureFilm=false;
+    }
+    return filmOrigin;
+  }
+  const setFilmCurve=open=>{
+    filmCurve.setAttribute('aria-expanded',String(open));
+    filmCurve.textContent=open?'Hide curve':'Light curve';
+    el.caseDrawer.classList.toggle('shows-curve',open);
+  };
+  filmCurve.addEventListener('click',()=>{
+    setFilmCurve(!el.caseDrawer.classList.contains('shows-curve'));
+    callbacks.onUiSfx?.('filter');
+  });
   el.btnToggleDrawer?.addEventListener('click', () => {
     const compact = el.caseDrawer.classList.toggle('is-compact');
+    if(compact)curveTools.stop();
     el.btnToggleDrawer.textContent = compact ? '+' : '−';
     el.btnToggleDrawer.setAttribute('aria-expanded', String(!compact));
     callbacks.onUiSfx?.('filter');
   });
   el.btnReplayCase?.addEventListener('click', () => {
+    curveTools.stop();
     if (currentCase) callbacks.onReplayCaseVoice?.(currentCase.id);
+  });
+  $('watchCase').addEventListener('click',()=>{
+    const slot=filmSlot(currentCase);
+    if(slot&&!uiRehearsal)callbacks.onFilmScene?.(slot.start);
   });
   el.btnInspectFull?.addEventListener('click', () => {
     if (currentCase) callbacks.onInspectFullCase?.(currentCase.id);
@@ -3500,6 +3734,7 @@ export function createHud({
   });
   el.btnFreeLabels?.addEventListener('click', () => {
     freeLabelsVisible = !freeLabelsVisible;
+    if (!freeLabelsVisible) markers.hide();
     el.btnFreeLabels.classList.toggle('is-on', freeLabelsVisible);
     el.btnFreeLabels.setAttribute('aria-pressed', String(freeLabelsVisible));
     callbacks.onUiSfx?.('filter');
@@ -3516,22 +3751,30 @@ export function createHud({
     syncMissionTray();
     callbacks.onUiSfx?.('filter');
   });
-  const getStepList = () => (visibleList.some(c => c.id === currentCase?.id) ? visibleList : allStars);
+  el.caseCounter.addEventListener('click',()=>{
+    if(!studySequence)return;
+    callbacks.onCloseCase();
+    starIndex.open({resume:true,fromResults:true});
+  });
+  const getStepList = () => studySequence||(visibleList.some(c => c.id === currentCase?.id) ? visibleList : allStars);
   el.btnPrevCase.addEventListener('click', () => {
     const list = getStepList();
     const cur = list.findIndex(c => c.id === currentCase?.id);
     const next = (cur >= 0 ? cur - 1 + list.length : list.length - 1) % list.length;
+    if(studySequence)steppingTo=list[next].id;
     callbacks.onWarpToCase(list[next].id, true);
   });
   el.btnNextCase.addEventListener('click', () => {
     const list = getStepList();
     const cur = list.findIndex(c => c.id === currentCase?.id);
     const next = (cur >= 0 ? cur + 1 : 0) % list.length;
+    if(studySequence)steppingTo=list[next].id;
     callbacks.onWarpToCase(list[next].id, true);
   });
   const setPhasePlayLabel = (playing) => {
     if (!el.btnPhasePlay) return;
     const on = !!playing;
+    if(on)curveTools.stop();
     el.btnPhasePlay.textContent = on ? '❚❚ Pause' : '▶ Play';
     el.btnPhasePlay.classList.toggle('is-on', on);
     el.btnPhasePlay.setAttribute('aria-pressed', String(on));
@@ -3550,9 +3793,10 @@ export function createHud({
   });
   el.btnRawPng.addEventListener('click', () => {
     if (!currentCase) return;
-    el.pngImg.src = `${SITE.assetRoot}fig/${currentCase.id}.png`;
-    el.pngNote.textContent = `${currentCase.publicId || currentCase.id} · Original Gaia DR4 diagnostic plot (BJD minus 2455197.5; plot file key ${currentCase.id}).`;
-    el.pngDialog.showModal();
+    const title = currentCase.publicId || currentCase.id;
+    el.pngNote.textContent = `${title} · Gaia DR4 diagnostic plot. Times are BJD minus 2455197.5.`;
+    showImage(`${SITE.assetRoot}fig/${currentCase.id}.png`, `Gaia DR4 light curve for ${title}`,
+      `${title} diagnostic light curve`, false);
   });
   el.btnClosePng.addEventListener('click', () => el.pngDialog.close());
   el.pngDialog.addEventListener('click', ev => { if (ev.target === el.pngDialog) el.pngDialog.close(); });
@@ -3586,7 +3830,7 @@ export function createHud({
       callbacks.onUiSfx?.('filter');
       callbacks.onClearSolarFocus();
     } else {
-      callbacks.onSetMode('map');
+      callbacks.onLeaveExplore?.();
     }
   });
 
@@ -3605,20 +3849,69 @@ export function createHud({
   let eiIdx = 0;
   let eiSeen = false;
   try { eiSeen = localStorage.getItem(EI_KEY) === '1'; } catch {}
+  // Only an explicit Explore request may offer this first visit hint.
+  // It lives in the dock so the normal pin layout keeps the stars accessible.
+  const eiHint = $('exploreHint');
+  let hintEvents;
+  const rememberIntro = () => {
+    if (eiSeen) return;
+    eiSeen = true;
+    try { localStorage.setItem(EI_KEY, '1'); } catch {}
+  };
+  const hideExploreHint = () => {
+    if (!eiHint || eiHint.hidden) return;
+    eiHint.hidden = true;
+    hintEvents?.abort();
+    hintEvents = null;
+  };
+  const dismissHint = () => {
+    if (!eiHint || eiHint.hidden) return false;
+    const restore = eiHint.contains(document.activeElement);
+    hideExploreHint();
+    if (restore) $('btnFreeGuide')?.focus({ preventScroll: true });
+    return true;
+  };
+  const showExploreHint = () => {
+    if (!eiHint || eiSeen || uiRehearsal || lastModeState.mode !== 'free' ||
+        !freeLabelsVisible || app.inert || !eiEl.hidden || document.querySelector('dialog[open]') ||
+        document.body.matches('.cinema-view, .hud-hidden, .has-gate')) return;
+    rememberIntro();
+    eiHint.hidden = false;
+    $('exploreHintMessage').textContent = 'Select a gold ring to visit a star.';
+    hintEvents = new AbortController();
+    const { signal } = hintEvents;
+    // Leave the hint up for slow readers. The first action passes through.
+    document.addEventListener('click', event => {
+      if (!eiHint.contains(event.target)) hideExploreHint();
+    }, { capture: true, signal });
+    for (const type of ['pointerdown', 'wheel']) {
+      $('view')?.addEventListener(type, hideExploreHint, { passive: true, signal });
+    }
+    document.addEventListener('keydown', event => {
+      if (!event.altKey && !event.ctrlKey && !event.metaKey &&
+          /^(?:[wasdqegh?]|Arrow(?:Left|Right|Up|Down))$/i.test(event.key)) hideExploreHint();
+    }, { signal });
+  };
+  $('btnDismissExploreHint')?.addEventListener('click', dismissHint);
+  $('btnExploreHint')?.addEventListener('click', () => {
+    callbacks.onUiSfx?.('filter');
+    showExploreIntro({ force: true, controls: true });
+    eiEl.focus({ preventScroll: true });
+  });
   const EI_SLIDES = [
     {
-      title: 'The cosmos is yours',
-      html: '<p>Fly freely from the edge of the observable universe down to Earth and individual stars.</p>'
+      title: 'Choose a star',
+      html: '<p>Select a <strong>gold ring</strong> to visit a star and see its light curve. Open <strong>Stars</strong> for the full study and the three stars from the film.</p><p class="ei-hint ei-pointer">Hover or use Tab to preview a star. Press Enter to visit.</p>'
     },
     {
-      title: 'Controls',
+      title: 'How to fly',
       html: `<div class="ft-grid ft-desktop">
         <div class="ft-step" data-step="move">
           <div class="ft-vis ft-wasd" aria-hidden="true">
             <div class="ft-row"><kbd class="is-pulse">W</kbd></div>
             <div class="ft-row"><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></div>
           </div>
-          <div class="ft-label"><b>Fly</b><span>WASD or Arrows</span></div>
+          <div class="ft-label"><b>Fly</b><span>Hold WASD or the arrow keys</span></div>
         </div>
         <div class="ft-step" data-step="look">
           <div class="ft-vis" aria-hidden="true">
@@ -3628,14 +3921,14 @@ export function createHud({
               <path class="ft-arr" d="M11 15H4m0 0 3-3m-3 3 3 3M33 15h7m0 0-3-3m3 3-3 3" stroke-linecap="round" stroke-linejoin="round"/>
             </svg>
           </div>
-          <div class="ft-label"><b>Look around</b><span>Click &amp; drag</span></div>
+          <div class="ft-label"><b>Look around</b><span>Drag the view</span></div>
         </div>
         <div class="ft-step" data-step="alt">
           <div class="ft-vis ft-alt" aria-hidden="true">
             <div class="ft-row"><kbd>Space &#8593;</kbd><kbd>Q &#8595;</kbd></div>
-            <div class="ft-row"><kbd class="is-wide">Shift · 3&#215;</kbd></div>
+            <div class="ft-row"><kbd class="is-wide">Shift · boost</kbd></div>
           </div>
-          <div class="ft-label"><b>Height &amp; boost</b><span>Up, down, faster</span></div>
+          <div class="ft-label"><b>Height</b><span>Space up · Q down</span></div>
         </div>
         <div class="ft-step" data-step="speed">
           <div class="ft-vis" aria-hidden="true">
@@ -3646,9 +3939,10 @@ export function createHud({
               <circle cx="31" cy="15" r="6" stroke-dasharray="2.2 2.2"/>
             </svg>
           </div>
-          <div class="ft-label"><b>Speed &amp; stars</b><span>Auto · Click any pin</span></div>
+          <div class="ft-label"><b>Speed</b><span>Scroll over empty sky</span></div>
         </div>
       </div>
+      <p class="ei-hint ei-pointer">Hold Shift to fly faster.<span class="ei-reset"> Select Speed to return to Auto.</span></p>
       <div class="ft-grid ft-touch">
         <div class="ft-step" data-step="look">
           <div class="ft-vis" aria-hidden="true">
@@ -3668,20 +3962,20 @@ export function createHud({
               <path class="ft-arr" d="M11 22l-4 3m0 0h3.2M7 25v-3.2M33 8l4-3m0 0h-3.2M37 5v3.2" stroke-linecap="round" stroke-linejoin="round"/>
             </svg>
           </div>
-          <div class="ft-label"><b>Fly &amp; inspect</b><span>Pinch to fly · Tap any pin</span></div>
+          <div class="ft-label"><b>Fly</b><span>Spread two fingers to go forwards. Pinch to go back.</span></div>
         </div>
       </div>`
     },
     {
-      title: 'Inside the map',
-      html: '<ul class="ei-list"><li><b>1,915 Gaia stars</b><span>50 narrated</span></li><li><b>97k real galaxies</b><span>Survey Only button</span></li><li><b>Solar System · Alpha Centauri · Top 20 Giants</b><span></span></li></ul><p class="ei-hint"><span class="hint-ptr">P screenshot · H hide UI · F fullscreen · </span><span class="hint-touch">Tap </span>Guide to reopen</p>'
+      title: 'Change scale',
+      html: '<p>Choose <strong>Cosmic Web</strong>, <strong>Milky Way</strong> or <strong>Solar System</strong> at the bottom left. Select the name between the arrows for more places.</p><p class="ei-hint">Select a point in the Cosmic Web to fly in. Select its name for details or <strong>Previous view</strong> to return.</p><p class="ei-hint ei-pointer">For manual flight, point at a galaxy. Hold W to approach and S to reverse, or scroll with two fingers on a trackpad. Shift and click for details first.</p>'
     }
   ];
   const renderExploreIntro = () => {
     const s = EI_SLIDES[eiIdx] || EI_SLIDES[0];
     if (eiKicker) eiKicker.textContent = `Explore · ${eiIdx + 1} / ${EI_SLIDES.length}`;
     if (eiTitle) eiTitle.textContent = s.title;
-    if (eiBody) eiBody.innerHTML = s.html;
+    if (eiBody) { eiBody.innerHTML = s.html; eiBody.scrollTop = 0; }
     if (eiBody && eiIdx === 1) {
       freeTutDone.forEach(step => {
         eiBody.querySelectorAll(`.ft-step[data-step="${step}"]`).forEach(el => el.classList.add('is-done'));
@@ -3689,25 +3983,23 @@ export function createHud({
     }
     if (eiDots) Array.from(eiDots.children).forEach((d, i) => d.classList.toggle('is-on', i === eiIdx));
     if (btnEiBack) btnEiBack.hidden = eiIdx === 0;
-    if (btnEiNext) btnEiNext.textContent = eiIdx >= EI_SLIDES.length - 1 ? 'Start' : 'Next →';
+    if (btnEiNext) btnEiNext.textContent = eiIdx >= EI_SLIDES.length - 1 ? 'Done' : 'Next →';
   };
   const hideExploreIntro = (markSeen = true) => {
-    if (markSeen) {
-      eiSeen = true;
-      try { localStorage.setItem(EI_KEY, '1'); } catch {}
-    }
     if (!eiEl || eiEl.hidden) return;
+    if (markSeen) rememberIntro();
     eiEl.classList.remove('is-visible');
     eiEl.hidden = true;
   };
-  const showExploreIntro = ({ force = false } = {}) => {
-    if (!eiEl) return;
-    if (!force && eiSeen) return;
+  const showExploreIntro = ({ force = false, controls = false } = {}) => {
+    if (!eiEl || (!force && eiSeen)) return;
+    hideExploreHint();
+    rememberIntro();
     if (force) freeTutDone.clear();
-    eiIdx = 0;
+    eiIdx = controls ? 1 : 0;
     renderExploreIntro();
     eiEl.hidden = false;
-    requestAnimationFrame(() => eiEl.classList.add('is-visible'));
+    requestAnimationFrame(() => { if (!eiEl.hidden) eiEl.classList.add('is-visible'); });
   };
   const isExploreIntroOpen = () => !!(eiEl && !eiEl.hidden);
   $('btnEiClose')?.addEventListener('click', () => { callbacks.onUiSfx?.('filter'); hideExploreIntro(true); });
@@ -3735,18 +4027,20 @@ export function createHud({
     else showExploreIntro({ force: true });
   });
   window.addEventListener('keydown', ev => {
-    if (!isControlsGuideOpen()) return;
+    if (!isControlsGuideOpen() || ev.ctrlKey || ev.metaKey || ev.altKey ||
+        document.querySelector('dialog[open]') || ev.target?.matches?.('input, textarea, select, [contenteditable=true]') ||
+        (ev.key === ' ' && ev.target?.tagName === 'BUTTON')) return;
     const k = ev.key.toLowerCase();
     if (k === 'w' || k === 'a' || k === 's' || k === 'd' || k.startsWith('arrow')) markFreeTutStep('move');
     else if (k === ' ' || k === 'q' || ev.key === 'Shift') markFreeTutStep('alt');
   }, { passive: true });
-  let ftDragStart = null;
+  let ftDragStart = null, ftPinch = null;
   const viewCanvas = document.getElementById('view');
   viewCanvas?.addEventListener('pointerdown', ev => {
-    if (isControlsGuideOpen()) ftDragStart = [ev.clientX, ev.clientY];
+    if (isControlsGuideOpen()) ftDragStart = ev.isPrimary === false ? null : [ev.clientX, ev.clientY, ev.pointerId];
   }, { passive: true });
   window.addEventListener('pointermove', ev => {
-    if (!ftDragStart || !isControlsGuideOpen()) return;
+    if (!ftDragStart || ev.pointerId !== ftDragStart[2] || !isControlsGuideOpen()) return;
     if (Math.hypot(ev.clientX - ftDragStart[0], ev.clientY - ftDragStart[1]) > 14) {
       ftDragStart = null;
       markFreeTutStep('look');
@@ -3756,8 +4050,16 @@ export function createHud({
   viewCanvas?.addEventListener('wheel', () => {
     if (isControlsGuideOpen()) markFreeTutStep('speed');
   }, { passive: true });
+  const fingerGap = ([a, b]) => Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
   viewCanvas?.addEventListener('touchstart', ev => {
-    if (isControlsGuideOpen() && ev.touches.length >= 2) markFreeTutStep('move');
+    ftPinch = isControlsGuideOpen() && ev.touches.length === 2 ? fingerGap(ev.touches) : null;
+  }, { passive: true });
+  viewCanvas?.addEventListener('touchmove', ev => {
+    if (ftPinch === null || ev.touches.length !== 2 || !isControlsGuideOpen()) return;
+    if (Math.abs(fingerGap(ev.touches) - ftPinch) > 4) {
+      ftPinch = null;
+      markFreeTutStep('move');
+    }
   }, { passive: true });
 
   const resetFreeIdle = () => {
@@ -3780,20 +4082,69 @@ export function createHud({
   const setText = (node, text) => {
     if (node && node.textContent !== text) node.textContent = text;
   };
-  let lastRailS = '';
-  let lastTimelineTime = 0;
-  let uiRehearsal = false;
+  let uiRehearsal = false, rehearsalState = 'idle';
   const RAIL_REHEARSAL_SCALES = ['0.0004', '0.0015', '0.0062', '0.0241', '0.3817'];
   const GATE_PREP_REHEARSAL_WIDTHS = ['8%', '38.4%', '58%', '74.6%', '88%', '100%'];
   const CASE_VEIL_REHEARSAL = [0.96, 0.81, 0.62, 0.43, 0.24, 0.09, 0];
   // Stand-ins for the size badge forms: a giant (radius over 2.2 Suns), a Sun-sized star, a dwarf, a tiny
   // remnant (radius under 0.08 Suns) and a star without a usable distance.
   const SCALE_BADGE_REHEARSAL = [
-    { bp_rp: 1.6, raw: { abs_g: -1.5 } }, { bp_rp: 0.8, raw: { abs_g: 3.8 } }, { bp_rp: 1.9, raw: { abs_g: 9.5 } },
-    { bp_rp: 0.1, raw: { abs_g: 12.5 } }, { bp_rp: 1.0, raw: { distUncertain: true } }
-  ];
-  let lastSeekV = '';
+    { bp_rp: 1.6, abs_g: -1.5 }, { bp_rp: .8, abs_g: 3.8 }, { bp_rp: 1.9, abs_g: 9.5 },
+    { bp_rp: .1, abs_g: 12.5 }, { bp_rp: 1, distUncertain: true }
+  ].map(raw => ({ bp_rp: raw.bp_rp, raw }));
   let lastRibbonKey = null;
+  let beaconDistance = null;
+  // ResizeObserver runs before paint, including after the button first
+  // appears. Moving its transform never invalidates these measurements.
+  let homeLayout, homeTarget, homeX, homeY, homeAngle;
+  function measureHome() {
+    const button = el.mwBeacon;
+    if (button.hidden) return;
+    const box = button.getBoundingClientRect();
+    const cx = innerWidth / 2, cy = innerHeight / 2;
+    const px = box.width / 2 + 9, py = box.height / 2 + 9;
+    const roof = document.querySelector('.topbar').getBoundingClientRect();
+    const floor = el.freeBar.getBoundingClientRect();
+    const tag = el.scaleRibbon.getBoundingClientRect();
+    homeLayout = {
+      cx, cy, side: cx - px, top: roof.bottom + py, bottom: (floor.height ? floor.top : innerHeight) - py,
+      tagLeft: tag.left - px, tagRight: tag.right + px, tagBottom: tag.height ? tag.bottom + py : 0
+    };
+    positionHome();
+  }
+  function positionHome() {
+    if (!homeLayout || !homeTarget) return;
+    const b = el.mwBeacon;
+    const {cx, cy, side, top, bottom, tagLeft, tagRight, tagBottom} = homeLayout;
+    const dx = homeTarget.x - cx, dy = homeTarget.y - cy;
+    // Travel inwards on the projected bearing, leaving an untouched point
+    // exactly where the camera placed it. The ribbon only blocks its own span.
+    let f = Math.max(0, Math.min(1, side / Math.max(1, Math.abs(dx)),
+      dy < 0 ? (top - cy) / dy : dy > 0 ? (bottom - cy) / dy : 1));
+    const x = cx + dx * f;
+    if (x > tagLeft && x < tagRight && cy + dy * f < tagBottom) {
+      const alongSide = dx ? ((dx > 0 ? tagLeft : tagRight) - cx) / dx : 0;
+      f = Math.max(0, alongSide, dy < 0 ? (tagBottom - cy) / dy : 0);
+    }
+    const bx = cx + dx * f;
+    const minY = bx > tagLeft && bx < tagRight ? Math.max(top, tagBottom) : top;
+    const by = Math.min(bottom, Math.max(minY, cy + dy * f));
+    const edge = !homeTarget.onScreen || f < 1;
+    const icon = edge ? 'mw-arr' : 'mw-dot';
+    if (b.firstElementChild.className !== icon) b.firstElementChild.className = icon;
+    const x10 = Math.round(bx * 10), y10 = Math.round(by * 10);
+    if (homeX !== x10 || homeY !== y10) {
+      homeX = x10; homeY = y10;
+      b.style.transform = `translate3d(${x10 / 10}px, ${y10 / 10}px, 0) translate(-50%, -50%)`;
+    }
+    if (edge) {
+      const angle = Math.round(homeTarget.angle * 1800 / Math.PI);
+      if (homeAngle !== angle) {
+        homeAngle = angle;
+        b.style.setProperty('--mw-ang', angle / 10 + 'deg');
+      }
+    }
+  }
   const setWarpVeilImpl = (alpha, tint = 'dark') => {
       const a = Math.max(0, Math.min(1, alpha));
       const key = `${tint}:${Math.round(a * 250)}`;
@@ -3853,6 +4204,7 @@ export function createHud({
     async rehearseUi(caseObj, frame) {
       if (uiRehearsal || typeof frame !== 'function') return;
       uiRehearsal = true;
+      rehearsalState = 'running';
       document.body.classList.add('ui-rehearsal');
       const railScale = el.railFill.style.transform;
       // Earth pins: every member state, packed tightly enough that the repulsion pass draws leader lines.
@@ -4034,7 +4386,12 @@ export function createHud({
             startGate.hidden = true;
           }
         }
-      } catch { /* rehearsal is best effort */ }
+        rehearsalState = 'complete';
+      } catch {
+        // Keep the film usable if a browser refuses a warm-up step. The
+        // end-to-end checks explicitly verify completion on supported devices.
+        rehearsalState = 'incomplete';
+      }
       // A rehearsal step that threw leaves nothing behind the gate.
       el.telSpeed?.classList.remove('is-warp');
       updateGiantsRuler(null);
@@ -4048,6 +4405,7 @@ export function createHud({
       document.body.classList.remove('has-ig', 'ui-rehearsal');
       uiRehearsal = false;
     },
+    get rehearsalState() { return rehearsalState; },
     showStartGate() {
       if (!startGate) return;
       app.setAttribute('inert', '');
@@ -4066,23 +4424,24 @@ export function createHud({
     setContextVisibleUi(on) {
       const v = !!on;
       if (el.chkCtx3d) el.chkCtx3d.checked = v;
-      el.btnContextToggle?.classList.toggle('is-active', v);
-      el.btnContextToggle?.setAttribute('aria-pressed', String(v));
     },
     setFreeDomain,
     setActiveFreeStop,
     setWarpToggleState(on) {
       if (!el.btnWarpToggle) return;
       el.btnWarpToggle.classList.toggle('is-active', !!on);
-      el.btnWarpToggle.setAttribute('aria-pressed', String(!!on));
+      const pressed = String(!!on);
+      if (el.btnWarpToggle.getAttribute('aria-pressed') !== pressed) el.btnWarpToggle.setAttribute('aria-pressed', pressed);
     },
     setWarpLegendVisible(visible) {
       // Called every frame: writing the same hidden value still restyles the legend.
       if (el.warpLegend && el.warpLegend.hidden !== !visible) el.warpLegend.hidden = !visible;
     },
     setDocEdition: applyEditionUi,
+    shiftTimeline: storyRail.shift,
     setWarpVeil: setWarpVeilImpl,
     setMode(mode, { inCase = false, fromFilm = false, fromFree = false } = {}) {
+      evidence.close();
       document.body.classList.toggle('in-map', mode === 'map');
       document.body.classList.toggle('in-case', inCase);
       document.body.classList.toggle('from-film', !!(inCase && fromFilm));
@@ -4095,6 +4454,7 @@ export function createHud({
         document.body.classList.add('dock-collapsed');
       }
       el.mapDock.hidden = mode !== 'map' || dockCollapsed;
+      if (mode !== 'free') { markers.hide(); destinations.close(); starIndex.close(); }
       if (mode === 'free') resetFreeIdle();
       else {
         document.body.classList.remove('free-idle');
@@ -4106,42 +4466,35 @@ export function createHud({
         el.btnHrToggle?.classList.remove('is-active');
         el.btnHrToggle?.setAttribute('aria-pressed', 'false');
       }
-      if (mode !== 'map' && el.starHoverTip) el.starHoverTip.hidden = true;
+      if (mode !== 'map') mapLabels.hide();
       if (mode !== 'map') hideNebulaCard();
       if (mode !== 'free' && !(mode === 'map' && activeSolarKey && (COSMIC_CARD_SET.has(activeSolarKey) || activeSolarKey.startsWith('GIANT_POS_')))) hideSolarCard();
       if (mode !== 'free') document.body.classList.remove('has-mission-tray');
-      if (el.mapGuideToast) el.mapGuideToast.hidden = !(mode === 'map' && !mapToastDismissed && !inCase);
-      if (mode === 'film') hideExploreIntro(false);
+
+      if (mode !== 'free') { hideExploreHint(); hideExploreIntro(false); }
       el.freeBar.hidden = mode !== 'free';
       document.body.classList.toggle('has-mission-tray', !!(mode === 'free' && el.missionTray && !el.missionTray.hidden));
       el.transport.hidden = mode === 'map' || mode === 'free' || (inCase && !fromFilm);
+      if (el.transport.hidden) cancelSeek();
       if (mode !== 'film' && !inCase) {
         infographics.hide();
         document.body.classList.remove('has-ig');
         el.chapterCard.classList.remove('is-visible');
       }
     },
+    showExploreHint, dismissHint,
     showExploreIntro,
     hideExploreIntro,
     isExploreIntroOpen,
     setFreeMul(mul) {
-      el.freeMul.textContent = Math.abs(mul - 1.0) < 0.035 ? 'Auto' : `${mul.toFixed(1)}×`;
+      setText(el.freeMul, mul === 1 ? 'Auto' : `${Number(mul.toFixed(2))}×`);
     },
     updateTimeline({ time, paused, act, cue, cueProgress = 0, infographic, edition }) {
       if (edition && edition !== currentEdition) applyEditionUi(edition);
       el.btnPlay.classList.toggle('is-paused', paused);
-      setText(el.clockNow, formatClock(time));
-      lastTimelineTime = time;
-      // The fill is a full-width layer the compositor scales: the playhead moves without repainting or
-      // re-rasterizing the transport bar every frame (same 0.01 % steps as the old width update).
-      const railS = Math.min(1, Math.max(0, time / duration)).toFixed(4);
-      if (railS !== lastRailS && !uiRehearsal) { lastRailS = railS; el.railFill.style.transform = `scaleX(${railS})`; }
-      // The seek input is transparent: a quarter-second value is plenty for assistive technology, and
-      // focus syncs it exactly. Writing it every frame repainted the invisible slider 20 times a second.
-      if (document.activeElement !== el.seek) {
-        const seekV = (Math.round(time * 4) / 4).toFixed(2);
-        if (seekV !== lastSeekV) { lastSeekV = seekV; el.seek.value = seekV; }
-      }
+      const action = paused ? 'Play' : 'Pause';
+      if (el.btnPlay.getAttribute('aria-label') !== action) el.btnPlay.setAttribute('aria-label', action);
+      if (!uiRehearsal) storyRail.update(time);
 
       if (act && act.id !== activeActId) {
         activeActId = act.id;
@@ -4150,6 +4503,8 @@ export function createHud({
         el.chapterLead.textContent = (currentEdition === 'story' && act.leadStory) ? act.leadStory : act.lead;
         for (const ch of el.actNav.querySelectorAll('.act-chip')) {
           const on = ch.dataset.act === act.id;
+          if (on) ch.setAttribute('aria-current', 'step');
+          else ch.removeAttribute('aria-current');
           ch.classList.toggle('is-active', on);
           if (on && window.innerWidth <= 900 && el.actNav) {
             const left = Math.max(0, ch.offsetLeft - (el.actNav.clientWidth - ch.offsetWidth) * 0.5);
@@ -4164,7 +4519,9 @@ export function createHud({
         // rehearseUi owns the caption while the loader is up
       } else if (cue) {
         activeCueId = cue.id;
-        showCaptionSlice(cue.subtitle || cue.text || '', cueProgress);
+        if (cue.id === SOLAR_LINE) showCaptionSlice(solarCaption(solarElapsed(time)));
+        else if (cue.id === OUTWARD_LINE) showCaptionSlice(outwardCaption((time - OUTWARD_START) / OUTWARD_RATE));
+        else showCaptionSlice(cue.subtitle || cue.text || '', cueProgress);
       } else {
         activeCueId = null;
         showCaptionSlice('', 0);
@@ -4186,7 +4543,8 @@ export function createHud({
         }
       }
     },
-    updateTelemetry({ speedKmS, distKm, distLabel, starLabel, snap = false }) {
+    updateTelemetry({ speedKmS, distKm, distLabel, starLabel, snap = false, hideSpeed=false }) {
+      if(el.telSpeed.parentElement.hidden!==hideSpeed)el.telSpeed.parentElement.hidden=hideSpeed;
       if (typeof speedKmS === 'number') {
         if (snap || speedKmS < 1e-3 || lastSpeed > speedKmS * 500 + 1e9) lastSpeed = speedKmS;
         else lastSpeed += (speedKmS - lastSpeed) * 0.22;
@@ -4212,19 +4570,23 @@ export function createHud({
     hideNebulaCard,
     showSolarCard,
     hideSolarCard,
+    updateMoonLight,
     isSolarCardOpen: () => !!(el.solarCard && !el.solarCard.hidden),
     setSolarOrbitPaused,
     setAlphaCenFocus,
     markMissionVisited,
     setScaleRibbon(info) {
       if (!el.scaleRibbon) return;
+      const hideSight = !info?.row;
+      if (el.skySight.hidden !== hideSight) el.skySight.hidden = hideSight;
       if (!info) {
         if (!el.scaleRibbon.hidden) el.scaleRibbon.hidden = true;
         return;
       }
-      const key = `${info.scale}|${info.note || ''}`;
+      const key = `${info.id}|${info.scale}|${info.note || ''}`;
       if (key !== lastRibbonKey) {
         lastRibbonKey = key;
+        evidence.setScale(info.id||activeFreeStopKey,info.scale,info.row);
         el.scaleRibbon.innerHTML = `<b>${escHtml(info.scale)}</b><span>${escHtml(info.note || '')}</span>`;
       }
       if (el.scaleRibbon.hidden) el.scaleRibbon.hidden = false;
@@ -4232,38 +4594,22 @@ export function createHud({
     updateMwBeacon(info) {
       const b = el.mwBeacon;
       if (!b) return;
-      if (!info) { if (!b.hidden) b.hidden = true; return; }
-      const d = info.distUnits || 0;
-      let distStr = info.distText || '';
-      if (!distStr) {
-        if (d > 560) distStr = '~46.5+ Gly';
-        else if (d > 58) {
-          const startGly = (58 * 50000) / 1e9;
-          const gly = d <= 60
-            ? startGly * Math.pow(0.054 / startGly, (d - 58) / 2)
-            : 0.054 * Math.pow(46.5 / 0.054, Math.min(1, (d - 60) / 500));
-          distStr = gly >= 1
-            ? `~${gly.toFixed(gly >= 10 ? 0 : 1)} Gly`
-            : gly >= 0.01 ? `~${Math.round(gly * 1000)} Mly` : `~${(gly * 1000).toFixed(2)} Mly`;
-        } else {
-          const ly = d * 50000;
-          distStr = ly >= 1e6 ? `${(ly / 1e6).toFixed(2)} Mly` : `${Math.round(ly / 1000)} kly`;
+      if (!info) { if (!b.hidden) b.hidden = true; homeTarget = null; return; }
+      // Keep the icon and label mounted as the distance changes in flight.
+      if (!beaconDistance) {
+        b.innerHTML = '<i aria-hidden="true"></i><span>Milky Way</span><small><span class="mw-ret">&#8617;</span></small>';
+        beaconDistance = document.createTextNode('');
+        b.lastElementChild.prepend(beaconDistance);
+        const sizes = new ResizeObserver(measureHome);
+        for (const node of [document.documentElement, document.querySelector('.topbar'), el.scaleRibbon, el.freeBar, b]) {
+          sizes.observe(node);
         }
       }
-      b.style.transform = `translate3d(${info.x.toFixed(1)}px, ${info.y.toFixed(1)}px, 0) translate(-50%, -50%)`;
+      homeTarget = info;
+      setText(beaconDistance, (info.distText || '') + ' ');
       b.classList.toggle('is-edge', !info.onScreen);
-      if (!info.onScreen) {
-        const deg = (info.angle * 180 / Math.PI).toFixed(1);
-        b.style.setProperty('--mw-ang', `${deg}deg`);
-      }
-      const key = `${info.onScreen ? '1' : '0'}|${distStr}`;
-      if (b.dataset.k !== key) {
-        b.dataset.k = key;
-        b.innerHTML = info.onScreen
-          ? `<i class="mw-dot" aria-hidden="true"></i><span>Milky Way</span><small>${escHtml(distStr)} <span class="mw-ret">↩</span></small>`
-          : `<i class="mw-arr" aria-hidden="true"></i><span>Milky Way</span><small>${escHtml(distStr)} <span class="mw-ret">↩</span></small>`;
-      }
       if (b.hidden) b.hidden = false;
+      positionHome();
     },
     flashScreenshot(filename) {
       if (el.shotFlash) {
@@ -4284,6 +4630,7 @@ export function createHud({
     },
     setModelOverrideState(modelId, opts = {}) {
       activeModelOverride = modelId || null;
+      curveTools.setModel(activeModelOverride);
       const isFilm = opts.fromFilm !== undefined ? !!opts.fromFilm : document.body.classList.contains('from-film');
       if (el.caseHypBtns) {
         for (const b of el.caseHypBtns.querySelectorAll('.hyp-btn')) {
@@ -4300,7 +4647,7 @@ export function createHud({
         });
       }
       if (currentCase) {
-        el.caseStageLabel.textContent = activeModelOverride
+        el.caseStageLabel.textContent = oddity ? oddity.label : activeModelOverride
           ? `Illustrative hypothesis · ${MODEL_LABELS[activeModelOverride] || activeModelOverride}`
           : (STAGE_LABELS[currentCase.stageType] || currentCase.stageLabel);
         updateOcculterOverlay(currentCase, isFilm);
@@ -4308,10 +4655,16 @@ export function createHud({
       }
     },
     refreshActiveCaseLc() {
+      starIndex.refresh?.();
+      markers.refreshCurve?.();
       if (!currentCase || currentCase.isContext) return;
       const real = resolveLc(currentCase);
+      if(!uiRehearsal&&!document.body.classList.contains('from-film')){
+        curveTools.setCase(currentCase,real,{refresh:true});
+        curveTools.setModel(activeModelOverride);
+      }
       if (el.caseMetric && currentCase.headlineMetric) el.caseMetric.textContent = currentCase.headlineMetric;
-      if (el.caseMetricUnit && currentCase.headlineUnit) el.caseMetricUnit.textContent = currentCase.headlineUnit;
+      if (!oddity && el.caseMetricUnit && currentCase.headlineUnit) el.caseMetricUnit.textContent = currentCase.headlineUnit;
       renderCaseBadges(currentCase);
       renderDataPane(currentCase, real);
       updateOcculterOverlay(currentCase, document.body.classList.contains('from-film'));
@@ -4321,8 +4674,9 @@ export function createHud({
       }
       drawLightCurve(currentCase, lastLcPhase, lastGetFluxAt);
     },
+    get oddity() { return oddity; },
     updateLightCurve(caseObj, phase, getFluxAt) {
-      if (!lcScrubbing) el.phaseSlider.value = String(phase);
+      if (!lcScrubbing && !oddity) el.phaseSlider.value = String(phase);
       drawLightCurve(caseObj, phase, getFluxAt);
     },
     setCaseRateNote(note) {
@@ -4332,39 +4686,286 @@ export function createHud({
       if (currentCase) updateLcCaption(currentCase, resolveLc(currentCase));
     },
     updatePins,
+    pointAtStar:markers.pointAtStar,
+    coversCaption:markers.coversCaption,
+    openFilmStars:()=>starIndex.open('story'),
+    setSurveyState(on) {
+      const button=$('btnFreeSurvey');
+      button.classList.toggle('is-on',on);
+      button.setAttribute('aria-pressed',String(on));
+      $('surveyLegend').hidden=!on||activeFreeDomain!=='cosmic';
+    },
+    get exploreLabels() {
+      return freeLabelsVisible &&
+        !document.body.classList.contains('hud-hidden') && !document.body.classList.contains('cinema-view');
+    },
+    dismissMarker: () => mapLabels.dismiss() || markers.dismiss(true),
+    filmLayout,studyLayout,
     updateEarthPins(pins, fade, opts) {
       if (uiRehearsal) return; // rehearseUi owns the Earth pins while the loader is up
       updateEarthPins(pins, fade, opts);
     },
     updateSolarPins,
     updateGiantsRuler,
-    setHoverTip(info) {
-      if (!el.starHoverTip) return;
-      if (!info || !info.item) { el.starHoverTip.hidden = true; return; }
-      const it = info.item;
-      el.starHoverTip.classList.toggle('is-ctx', !!it.isContext && !it.isHome);
-      const tag = it.isHome ? 'OUR STAR · G2V REFERENCE'
-        : it.isContext ? 'ESA CONTEXT · NOT IN DATASET'
-        : it.shape_group_id ? `${it.headlineMetric} · ${it.shape_group_id} · ${it.distLabel}`
-        : `${it.headlineMetric} · ${it.distLabel}`;
-      const hint = it.isHome ? 'Click or scroll in to enter Solar System'
-        : it.kind === 'galaxy' ? 'Click to frame galaxy'
-        : it.kind === 'nebula' ? 'Click to frame nebula'
-        : 'Click or scroll in to enter';
-      el.starHoverTip.innerHTML = `<b>${escHtml(it.publicId || it.id)}</b> · ${escHtml(tag)}<span>${escHtml(it.shortName || '')}</span><em class="tip-hint">${escHtml(hint)}</em>`;
-      const x = Math.min(window.innerWidth - 292, info.x + 14);
-      const y = Math.min(window.innerHeight - 62, info.y + 14);
-      el.starHoverTip.style.left = `${x}px`;
-      el.starHoverTip.style.top = `${y}px`;
-      el.starHoverTip.hidden = false;
-    },
+    setHoverTip: mapLabels.hover,
     getLcWindow(caseObj) {
       const real = resolveLc(caseObj);
       if (real && Array.isArray(real.t_day) && real.t_day.length > 0) return getLcWindow(caseObj, real);
       return [1660, 3675];
     },
+    get isRehearsing(){return uiRehearsal},
     get isLcZoomed() { return lcZoomed; },
+    get isComparing(){return curveTools.isComparing},
+    pinnedVisit:curveTools.pinnedVisit,
+    get isSonifying(){return curveTools.isPlaying},
+    sonificationPhase:curveTools.readPhase,
+    stopSonification:curveTools.stop,
     get showAllMissions() { return showAllMissions; },
     get currentCase() { return currentCase; }
   };
+}
+
+// The engine uses film coordinates for scene selection in both editions.
+// Keep the visible ruler, touch gestures and keyboard on the same clock.
+export function createStoryTransport(el, narration, onSeek) {
+  const { seek, clockNow, clockEnd, railFill, railTicks, actNav } = el;
+  const doc = seek.ownerDocument;
+  let story, end, marks, position = 0, film = 0;
+  let lastFill = '', lastQuarter = -1, lastLabel = '';
+  const shown = time => story ? storySeconds(time) : time;
+  const bounded = seconds => Math.max(0, Math.min(end, seconds));
+  const internal = seconds => story ? filmSeconds(bounded(seconds)) : bounded(seconds);
+  const stamp = seconds => formatClock(seconds >= end ? Math.round(end) : seconds + 1e-8);
+  const title = seconds => marks.findLast(mark => mark.start <= seconds)?.title || '';
+  const hint = seconds => stamp(seconds) + ' · ' + title(seconds);
+
+  let sliding = false;
+  function paint(seconds, exact = false) {
+    const now = stamp(seconds);
+    if (clockNow.textContent !== now) clockNow.textContent = now;
+    const fill = (seconds / end).toFixed(4);
+    if (fill !== lastFill) {
+      lastFill = fill;
+      railFill.style.transform = 'scaleX(' + fill + ')';
+      railTicks.style.setProperty('--at', Number(fill) * 100 + '%');
+    }
+    // A focused slider follows playback too. Limit numeric writes to four
+    // per second, except at chapter changes or on deliberate input. Only
+    // a change in the displayed second or chapter updates the spoken label.
+    const quarter = Math.floor(seconds * 4);
+    const label = now + ' of ' + clockEnd.textContent + ' · ' + title(seconds);
+    if (exact || quarter !== lastQuarter || label !== lastLabel) {
+      lastQuarter = quarter;
+      seek.value = String(seconds);
+    }
+    if (lastLabel !== label) {
+      lastLabel = label;
+      seek.setAttribute('aria-valuetext', label);
+    }
+  }
+
+  function commit(seconds) {
+    if (!Number.isFinite(seconds)) return;
+    const target = bounded(seconds);
+    film = internal(target);
+    position = target;
+    paint(target, true);
+    onSeek(film);
+  }
+  const cancel = bindStorySeek(el, narration.acts, () => position, commit, {
+    title,
+    preview(seconds) { sliding = true; paint(seconds, true); },
+    restore() { sliding = false; paint(position, true); }
+  });
+
+  function edition(name) {
+    if (story === (name !== 'deep')) return;
+    cancel();
+    story = name !== 'deep';
+    end = story ? STORY_END : (narration.duration || 270);
+    seek.max = String(end);
+    seek.step = 'any';
+    clockEnd.textContent = stamp(end);
+    clockEnd.title = story ? 'Story length at normal speed' : 'Deep Dive timeline';
+    marks = narration.acts.map(act => ({
+      start: shown(act.start), title: act.num + ' ' + act.short
+    }));
+    if (story) marks.push({ start: shown(OUTWARD_START), title: 'Outer planets' });
+    marks.sort((a, b) => a.start - b.start);
+    railTicks.replaceChildren();
+    for (const mark of marks) {
+      if (!mark.start) continue;
+      const tick = doc.createElement('span');
+      tick.className = 'rail-tick';
+      tick.style.left = (mark.start / end) * 100 + '%';
+      tick.title = hint(mark.start);
+      railTicks.appendChild(tick);
+    }
+    for (const chip of actNav.children) {
+      const act = narration.acts.find(item => item.id === chip.dataset.act);
+      chip.title = hint(shown(act.start));
+    }
+    position = shown(film);
+    paint(position, true);
+    clockEnd.hidden = true;
+    clockNow.title = 'Drag to seek';
+    seek.disabled = false;
+  }
+
+  actNav.replaceChildren();
+  for (const act of narration.acts) {
+    const chip = doc.createElement('button');
+    chip.type = 'button';
+    chip.className = 'act-chip';
+    chip.dataset.act = act.id;
+    const number = doc.createElement('b');
+    number.textContent = act.num;
+    chip.append(number, act.short);
+    chip.addEventListener('click', () => onSeek(act.start));
+    actNav.appendChild(chip);
+  }
+  edition('story');
+  seek.addEventListener('keydown', event => {
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    let target;
+    switch (event.key) {
+      case 'ArrowLeft': case 'ArrowDown': target = position - 0.05; break;
+      case 'ArrowRight': case 'ArrowUp': target = position + 0.05; break;
+      case 'PageDown': target = position - 5; break;
+      case 'PageUp': target = position + 5; break;
+      case 'Home': target = 0; break;
+      case 'End': target = end; break;
+      default: return;
+    }
+    event.preventDefault();
+    cancel();
+    commit(target);
+  });
+  // A focus change from a pointer must not pull the native thumb back.
+  let pointer = false;
+  seek.addEventListener('pointerdown', () => {
+    pointer = true;
+    setTimeout(() => { pointer = false; }, 0);
+  }, { passive: true });
+  seek.addEventListener('focus', () => { if (!pointer) paint(position, true); });
+  return {
+    cancel, edition,
+    update(time) {
+      film = time;
+      position = bounded(shown(time));
+      if (!sliding) paint(position);
+    },
+    shift(time, delta) { return internal(shown(time) + delta); }
+  };
+}
+
+// Pointer, keyboard and assistive input share one clock and one track.
+// Only a release seeks. During a drag the running film keeps its own time.
+export function bindStorySeek({ seek, clockNow, railFill, railTicks, actNav, transport }, acts, getTime, onSeek, readout) {
+  const doc = seek.ownerDocument, view = doc.defaultView;
+  let drag, chapter;
+  const bound = x => Math.min(1, Math.max(0, x));
+
+  function preview(time) {
+    const act = readout ? null : acts.findLast(item => time >= item.start);
+    const title = readout ? readout.title(time) : act ? act.num + ' ' + act.short : '';
+    if (!chapter) {
+      chapter = doc.createElement('span');
+      chapter.className = 'seek-chapter';
+      chapter.setAttribute('aria-hidden', 'true');
+      transport.append(chapter);
+    }
+    if (chapter.textContent !== title) chapter.textContent = title;
+    transport.classList.add('seeking');
+    if (readout) readout.preview(time);
+    else {
+      clockNow.textContent = formatClock(time);
+      railFill.style.transform = 'scaleX(' + time / drag.duration + ')';
+      railTicks.style.setProperty('--at', time / drag.duration * 100 + '%');
+    }
+    seek.value = String(time);
+  }
+
+  function cancel() {
+    if (!drag) return;
+    const { id, listeners, owner } = drag;
+    drag = null;
+    listeners.abort();
+    transport.classList.remove('seeking');
+    if (owner.hasPointerCapture(id)) owner.releasePointerCapture(id);
+    const now = getTime();
+    if (readout) readout.restore();
+    else {
+      clockNow.textContent = formatClock(now);
+      railFill.style.transform = 'scaleX(' + now / Number(seek.max) + ')';
+      railTicks.style.setProperty('--at', now / Number(seek.max) * 100 + '%');
+    }
+    seek.value = String(now);
+  }
+
+  function move(event) {
+    if (!drag || event.pointerId !== drag.id) return;
+    const dx = event.clientX - drag.x;
+    if (!drag.moved && Math.abs(dx) < drag.threshold) return;
+    drag.moved = true;
+    if (drag.relative) {
+      // Dragging the clock or grabbing the playhead preserves its time
+      // beneath a broad fingertip. Both ends are still reachable.
+      const right = dx > 0;
+      const span = right ? drag.right - drag.x : drag.x - drag.left;
+      const fraction = bound(Math.abs(dx) / Math.max(1, span));
+      const distance = right ? drag.duration - drag.origin : -drag.origin;
+      drag.target = drag.origin + fraction * distance;
+    } else {
+      drag.target = bound((event.clientX - drag.left) / drag.width) * drag.duration;
+    }
+    preview(drag.target);
+  }
+
+  seek.addEventListener('input', () => { if (!drag) onSeek(Number(seek.value)); });
+  function begin(event) {
+    if (!event.isPrimary || drag || seek.disabled || event.button > 0) return;
+    const owner = event.currentTarget;
+    const clock = owner === clockNow;
+    const rail = seek.getBoundingClientRect();
+    if (!rail.width) return;
+    const duration = Number(seek.max), now = getTime(), x = event.clientX;
+    const tap = bound((x - rail.left) / rail.width) * duration;
+    const touch = event.pointerType === 'touch';
+    const nearThumb = Math.abs(tap - now) * rail.width / duration <= (touch ? 9 : 3);
+    const limits = clock ? actNav.getBoundingClientRect() : rail;
+    const listeners = new AbortController();
+    const options = { signal: listeners.signal };
+    event.preventDefault();
+    if (!touch) seek.focus?.({ preventScroll: true });
+    owner.setPointerCapture(event.pointerId);
+    drag = { id: event.pointerId, owner, listeners, duration, x, clock,
+      left: limits.left, right: limits.right, width: rail.width,
+      relative: clock || nearThumb, threshold: touch ? 4 : 1,
+      origin: now, target: clock ? now : tap };
+    owner.addEventListener('pointermove', move, options);
+    owner.addEventListener('pointerup', end => {
+      if (!drag || end.pointerId !== drag.id) return;
+      move(end);
+      const { target, moved } = drag;
+      cancel();
+      if (clock && !moved) { seek.focus?.({ preventScroll: true }); return; }
+      seek.value = String(target);
+      onSeek(target);
+    }, options);
+    const interrupted = e => { if (drag && e.pointerId === drag.id) cancel(); };
+    owner.addEventListener('pointercancel', interrupted, options);
+    owner.addEventListener('lostpointercapture', interrupted, options);
+    view.addEventListener('resize', cancel, options);
+    view.addEventListener('blur', cancel, options);
+    doc.addEventListener('visibilitychange', cancel, options);
+    doc.addEventListener('keydown', cancel, options);
+  }
+  for (const control of [clockNow, seek]) {
+    control.addEventListener('pointerdown', begin);
+    control.addEventListener('touchstart', event => {
+      if (drag && event.cancelable) event.preventDefault();
+    }, { passive: false });
+  }
+  return cancel;
 }

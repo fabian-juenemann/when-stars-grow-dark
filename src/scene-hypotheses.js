@@ -3,8 +3,9 @@
 // zero cheap neon, deep obsidian space sharing the engine's external Panorama sky.
 
 import * as T from 'three';
+import { fitVerticalFov } from '/saltkit/engine/viewport.js';
 import { bpRpToRgb, PALETTE } from './config.js';
-import { buildBlackHoleStage } from './black-hole-stage.js';
+import { buildBlackHoleStage, prebakeBlackHoleTransfer } from './black-hole-stage.js';
 import { buildAlphaCentauriStage, prebakeAlphaCentauriStage } from './stage-alpha-cen.js';
 import { buildScaleGiantsStage, prebakeScaleGiantsStage } from './stage-scale-giants.js';
 import {
@@ -389,7 +390,11 @@ function computeFluxAt(phase, caseObj) {
 // Shared GLSL procedural noise (3D Simplex + fBM) - WebGL2 / Three.js r187 safe
 // ---------------------------------------------------------------------------
 
+// Signed distances are valid on both sides of every glow or shadow.
+// Multiplication keeps their square defined even for negative inputs.
+const GLSL_GAUSSIAN = 'float gaussian(float x) { return exp(-x * x); }';
 const GLSL_NOISE = /* glsl */ `
+${GLSL_GAUSSIAN}
 vec4 _mod289(vec4 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
 vec3 _mod289(vec3 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
 vec4 _perm(vec4 x) { return _mod289(((x * 34.0) + 1.0) * x); }
@@ -469,6 +474,56 @@ float fbm5(vec3 p) {
 // Shared Resource Tracker & Visual Helpers
 // ---------------------------------------------------------------------------
 
+// Align a crossing with the original sightline, including the offset for the
+// reading panel. Dragging the camera must leave the orbit fixed in space.
+const localSightline = new T.Vector3();
+function orientCrossing(frame, orbit, roll = 0, inclination = 0) {
+  if (!orbit?.canonDir) return;
+  frame.parent.getWorldQuaternion(TMP_QUAT).invert();
+  const d = localSightline.copy(orbit.canonDir).applyQuaternion(TMP_QUAT);
+  frame.rotation.set(-Math.asin(clamp(d.y, -1, 1)), Math.atan2(d.x, d.z), roll, 'YXZ');
+  if (inclination) frame.rotateX(inclination);
+}
+
+// Project two spherical bounds from the current eye. Depth testing resolves
+// the solid surfaces. Angular contacts give a smooth weight for diffuse light
+// and guides only. These display quantities never enter the photometry.
+function makeDiscPair() {
+  const a = new T.Vector3(), b = new T.Vector3(), eye = new T.Vector3();
+  const rayA = new T.Vector3(), rayB = new T.Vector3();
+  return {
+    a, b, eye, da: 0, db: 0, front: true, overlap: 0,
+    sample(camera, host, companion, radiusA, radiusB) {
+      host.getWorldPosition(a);
+      companion.getWorldPosition(b);
+      if (camera) eye.setFromMatrixPosition(camera.matrixWorld);
+      else eye.set(0, 0, 10);
+      this.da = Math.max(1e-6, rayA.subVectors(a, eye).length());
+      this.db = Math.max(1e-6, rayB.subVectors(b, eye).length());
+      this.front = this.db < this.da;
+      const ra = Math.asin(Math.min(1, radiusA / this.da));
+      const rb = Math.asin(Math.min(1, radiusB / this.db));
+      const gap = rayA.angleTo(rayB);
+      this.overlap = 1 - smoothstep(Math.abs(ra - rb), ra + rb, gap);
+    }
+  };
+}
+
+// Dust can redden the star only along a sightline through the cloud. Use
+// neutral attenuation if either colour channel was missing at this epoch.
+function transmitDust(star, flux, coverage, mode) {
+  const be = mode === 'be-star-envelope';
+  const cloud = mode === 'dust-cloud';
+  const colour = Number.isFinite(flux.rp) && Number.isFinite(flux.bp);
+  const g = Math.pow(clamp(flux.g, be ? 0.60 : cloud ? 0.42 : 0.30, 1), be ? 0.26 : 0.28);
+  const r = colour ? Math.pow(clamp(flux.rp, be ? 0.65 : cloud ? 0.45 : 0.35, 1), be ? 0.22 : 0.24) : g;
+  const b = colour ? Math.pow(clamp(flux.bp, be ? 0.50 : cloud ? 0.38 : 0.28, 1), be ? 0.34 : 0.38) : g;
+  star.bodyMat.uniforms.uTransmitTint.value.setRGB(
+    lerp(1, r, coverage), lerp(1, g, coverage), lerp(1, b, coverage));
+  if (!be) star.coronaMat.uniforms.uTransmitTint.value.setRGB(
+    lerp(1, r, coverage), lerp(1, colour ? g * 0.94 : g, coverage), lerp(1, colour ? b * 0.88 : b, coverage));
+}
+
 function makeSpotArray(seed, count = 6, custom = null) {
   const arr = [];
   const rnd = mulberry32(seed);
@@ -501,12 +556,14 @@ function makeOrbitRing(rx, rz, {
   dashDuty = 0.45,
   renderOrder = 2,
   isReticle = false,
+  allowArc = false,
   name = 'Orbit Ring',
   track
 } = {}) {
-  const pos = new Float32Array(segments * 3);
-  const arc = new Float32Array(segments);
-  for (let i = 0; i < segments; i++) {
+  const count = allowArc ? segments + 1 : segments;
+  const pos = new Float32Array(count * 3);
+  const arc = new Float32Array(count);
+  for (let i = 0; i < count; i++) {
     const f = i / segments;
     const a = f * TAU;
     pos[i * 3] = Math.cos(a) * rx;
@@ -557,7 +614,7 @@ function makeOrbitRing(rx, rz, {
       }
     `
   }));
-  const line = new T.LineLoop(geo, mat);
+  const line = allowArc ? new T.Line(geo, mat) : new T.LineLoop(geo, mat);
   line.name = name;
   line.renderOrder = renderOrder;
   if (!isReticle) {
@@ -830,10 +887,14 @@ function buildDustDiskStage(lean, track) {
   group.add(star.root);
 
   // Nearly edge-on, strongly slanted diagonal sweeping dust curtain assembly.
+  const crossing = new T.Group();
+  group.add(crossing);
+  const centre = { value: new T.Vector3() };
+  const eyeLocal = new T.Vector3();
   const diskGroup = new T.Group();
   diskGroup.name = 'Slanted Dust Curtain Assembly';
   diskGroup.rotation.set(0.032, 0.0, -0.25);
-  group.add(diskGroup);
+  crossing.add(diskGroup);
 
   const ringGeo = makeAnnulusXZ(1.85, 7.6, lean ? 96 : 168, lean ? 10 : 18, 0.22, track);
 
@@ -847,7 +908,7 @@ function buildDustDiskStage(lean, track) {
       uTime: { value: 0 },
       uHalf: { value: halfSign },
       uArcAngle: { value: Math.PI * 0.5 },
-      uCenter: { value: new T.Vector3(0, 0, 0) },
+      uCenter: centre,
       uStarCol: { value: bpRpToLinear(0.45) },
       uRIn: { value: 1.85 },
       uROut: { value: 7.6 },
@@ -885,7 +946,7 @@ function buildDustDiskStage(lean, track) {
       void main() {
         vec3 toCam = normalize(cameraPosition - uCenter);
         float side = dot(vWorldPos - uCenter, toCam);
-        float splitW = (uHalf < -0.5) ? smoothstep(0.32, -0.32, side) : smoothstep(-0.32, 0.32, side);
+        float splitW = smoothstep(-0.32, 0.32, side * uHalf);
         if (splitW < 0.004) discard;
 
         float rFrac = vUv.y;
@@ -902,9 +963,9 @@ function buildDustDiskStage(lean, track) {
         float radEnv = smoothstep(0.0, 0.14, rFrac) * (1.0 - smoothstep(0.46, 1.0, rFrac));
         float streaks = clamp(0.45 + 0.38 * f1 + 0.28 * f2 + 0.12 * sin(r * 7.5 + f1 * 4.8), 0.05, 1.25);
 
-        float sweepMask = exp(-pow((dAng - f1 * 0.18) / 1.08, 2.0)) * 0.94
-                        + exp(-pow((dAng + 1.25) / 1.15, 2.0)) * 0.24;
-        float arcCore = exp(-pow(dAng / 0.54, 2.0)) * smoothstep(0.04, 0.28, rFrac) * (1.0 - smoothstep(0.54, 0.86, rFrac));
+        float sweepMask = gaussian((dAng - f1 * 0.18) / 1.08) * 0.94
+                        + gaussian((dAng + 1.25) / 1.15) * 0.24;
+        float arcCore = gaussian(dAng / 0.54) * smoothstep(0.04, 0.28, rFrac) * (1.0 - smoothstep(0.54, 0.86, rFrac));
 
         // Optical depth follows the measured dip (an 8% dip must not read as an opaque curtain).
         float tau = (radEnv * sweepMask * streaks * 0.92 + arcCore * streaks * 1.55) * mix(0.32, 1.25, smoothstep(0.02, 0.30, uDip));
@@ -960,7 +1021,7 @@ function buildDustDiskStage(lean, track) {
       uTime: { value: 0 },
       uHalf: { value: halfSign },
       uArcAngle: { value: Math.PI * 0.5 },
-      uCenter: { value: new T.Vector3(0, 0, 0) },
+      uCenter: centre,
       uDip: { value: 0.2 },
       uDensity: { value: densityScale },
       uWidthAng: { value: widthAng },
@@ -1001,7 +1062,7 @@ function buildDustDiskStage(lean, track) {
       void main() {
         vec3 toCam = normalize(cameraPosition - uCenter);
         float side = dot(vWorldPos - uCenter, toCam);
-        float splitW = (uHalf < -0.5) ? smoothstep(0.30, -0.30, side) : smoothstep(-0.30, 0.30, side);
+        float splitW = smoothstep(-0.30, 0.30, side * uHalf);
         if (splitW < 0.004) discard;
 
         float ang = atan(vLocalPos.z, vLocalPos.x);
@@ -1014,11 +1075,11 @@ function buildDustDiskStage(lean, track) {
         float n1 = fbm4(baseP + vec3(warp * 0.65, warp * 0.35, -warp * 0.45));
         float n2 = snoise(baseP * 2.9 + vec3(4.2, -3.1, 1.9));
 
-        float azEnv = exp(-pow(dAng / uWidthAng, 2.0))
-                    + 0.48 * exp(-pow((dAng - 0.38) / (uWidthAng * 0.62), 2.0))
-                    + 0.34 * exp(-pow((dAng + 0.52) / (uWidthAng * 0.72), 2.0));
+        float azEnv = gaussian(dAng / uWidthAng)
+                    + 0.48 * gaussian((dAng - 0.38) / (uWidthAng * 0.62))
+                    + 0.34 * gaussian((dAng + 0.52) / (uWidthAng * 0.72));
         // Slight asymmetric vertical veil: denser slightly below the centreline so the upper star rim peeks through softly.
-        float vEnv = exp(-pow((vy + 0.10 - n1 * 0.32) / 0.50, 2.0)) * (1.0 - smoothstep(0.70, 1.0, abs(vy)));
+        float vEnv = gaussian((vy + 0.10 - n1 * 0.32) / 0.50) * (1.0 - smoothstep(0.70, 1.0, abs(vy)));
         float wisps = clamp(0.42 + 0.64 * n1 + 0.28 * n2, 0.0, 1.35);
         // Beer-Lambert calibration: mean veil opacity ~2x the measured dip (legible, not a sandstorm);
         // the previous gain gave tau ~5 (alpha 0.92) even for an 8% dip.
@@ -1102,7 +1163,7 @@ function buildDustDiskStage(lean, track) {
         float a = atan(position.z, position.x) + uTime * (0.032 / sqrt(max(0.8, r)));
         vec3 p = vec3(cos(a) * r, position.y, sin(a) * r);
         vColor = aColor;
-        vFade = smoothstep(7.2, 2.3, r);
+        vFade = (1.0 - smoothstep(2.3, 7.2, r));
         vec4 mv = modelViewMatrix * vec4(p, 1.0);
         gl_PointSize = clamp(aSize * uH / max(1.0, -mv.z), 1.0, 2.8);
         gl_Position = projectionMatrix * mv;
@@ -1130,13 +1191,92 @@ function buildDustDiskStage(lean, track) {
   // Optional dark tilted multi-gap ringed companion (J1407b-like) for 'ringed-companion' mode.
   const ringed = makeRingedCompanion({ bodyRadius: 0.24, ringInner: 0.38, ringOuter: 2.05, lean, track });
   ringed.group.visible = false;
-  group.add(ringed.group);
+  crossing.add(ringed.group);
   const litColTmp = new T.Color();
   let isRingedMode = false;
-  let rotSpeed = 0.11;
   let caseDepth = 0.12;
 
   const cam = { dist: 9.2, fov: 38, elev: 0.034, az: 0.025, shiftX: 0.25, shiftY: 0.0, driftAz: 0.036, driftEl: 0.010 };
+  const forward = new T.Vector3(), right = new T.Vector3(), up = new T.Vector3();
+  const axis = new T.Vector3(), aim = new T.Vector3(), toHost = new T.Vector3();
+  const companionCentre = new T.Vector3();
+  const hostCentre = ringed.ringMat.uniforms.uStarPos.value;
+  const ringPole = new T.Vector3(), edgeNormal = new T.Vector3();
+
+  // Fit both objects at the reference zoom. Keep the eye on its original
+  // ray through the star so that a change of framing never creates a transit.
+  function fitRings(camera, zoom, studyLayout) {
+    ringed.rings.getWorldPosition(companionCentre);
+    toHost.subVectors(hostCentre, camera.position);
+    const distance = toHost.length();
+    toHost.normalize();
+    camera.matrixWorld.extractBasis(right, up, forward);
+    forward.negate();
+    const ax = toHost.dot(right), ay = toHost.dot(up), az = toHost.dot(forward);
+    axis.subVectors(companionCentre, hostCentre);
+    const hostRadius = star.body.scale.x * 1.08;
+    const ringRadius = ringed.group.scale.x * ringed.rings.geometry.parameters.outerRadius;
+    // Fit at the closest automatic camera setting. Manual zoom remains
+    // proportional on both sides of that setting, including close studies.
+    const pull = zoom / 0.88;
+    let d = distance / pull;
+    if (studyLayout?.height > 0 && studyLayout.x === 0.5 && camera.aspect < 1) {
+      // The engine widens the field of view, then centres the host in the
+      // free space above the study panel. Account for both operations here.
+      const tangent = Math.tan(fitVerticalFov(camera.fov, camera.aspect) * DEG * 0.5);
+      const field = 0.94 * tangent / studyLayout.scale;
+      const halfX = field * camera.aspect, halfY = field * studyLayout.height;
+      const pole = ringPole.set(0, 0, 1).transformDirection(ringed.rings.matrixWorld);
+      const bodyRadius = ringed.group.scale.x * ringed.body.geometry.parameters.radius;
+      // Each edge of the usable view defines a plane. The support of the
+      // ring along its normal n is R times the length of n in the ring plane.
+      // This remains valid as the observer crosses to the other face.
+      for (let i = 0; i < 4; i++) {
+        const horizontal = i < 2;
+        const slope = (i % 2 ? 1 : -1) / (horizontal ? halfX : halfY);
+        const n = edgeNormal.copy(horizontal ? right : up).multiplyScalar(slope)
+          .addScaledVector(forward, -1 - slope * (horizontal ? ax : ay) / az);
+        const nn = n.lengthSq(), np = n.dot(pole), length = Math.sqrt(nn);
+        const reach = Math.max(bodyRadius * length, ringRadius * Math.sqrt(Math.max(0, nn - np * np)));
+        d = Math.max(d, (axis.dot(n) + reach) / az, hostRadius * length / az);
+      }
+      const far = camera.far - axis.length() - ringRadius;
+      camera.position.copy(hostCentre).addScaledVector(toHost, -Math.min(d * pull, far));
+      camera.updateMatrixWorld(false);
+      return;
+    }
+
+    const hostX = Math.atan2(ax, az), hostY = Math.atan2(ay, az);
+    const x = axis.dot(right), y = axis.dot(up), z = axis.dot(forward);
+    const portrait = clamp((0.88 - camera.aspect) / 0.42, 0, 1);
+    const half = camera.fov * DEG * 0.5;
+    const width = 0.90 * Math.atan(Math.tan(half) * camera.aspect);
+    const height = half * (0.90 - portrait * 0.22);
+    const offset = half * portrait * 0.22;
+    // Bound the apparent angular intervals independently on the two axes.
+    // Leave space below the system for the reading panel in portrait.
+    let minX, maxX, minY, maxY;
+    for (let i = 0; i < 4; i++) {
+      const near = d * az + z;
+      const a = Math.asin(Math.min(1, hostRadius / (d * az)));
+      const b = Math.asin(Math.min(1, ringRadius / near));
+      const dx = Math.atan2(d * ax + x, near), dy = Math.atan2(d * ay + y, near);
+      minX = Math.max(hostX + a, dx + b) - width;
+      maxX = Math.min(hostX - a, dx - b) + width;
+      minY = Math.max(hostY + a, dy + b) - height - offset;
+      maxY = Math.min(hostY - a, dy - b) + height - offset;
+      if (minX <= maxX && minY <= maxY) break;
+      d += Math.min(near, d) * Math.max((minX - maxX) / (2 * width), (minY - maxY) / (2 * height));
+    }
+    camera.position.copy(hostCentre).addScaledVector(toHost, -d * pull);
+    aim.copy(forward)
+      .addScaledVector(right, Math.tan(clamp(0, minX, maxX)))
+      .addScaledVector(up, Math.tan(clamp(0, minY, maxY))).normalize();
+    // Keep the existing roll even at high latitude.
+    camera.quaternion.premultiply(TMP_QUAT.setFromUnitVectors(forward, aim));
+    camera.updateMatrixWorld(false);
+  }
+
   const stage = {
     group,
     // Nearly edge-on sightline matching an occulting dust curtain crossing directly across the star.
@@ -1149,7 +1289,6 @@ function buildDustDiskStage(lean, track) {
       const p = star.applyCase(rc, { diffraction: 0 });
       star.setRenderOrder(2, 3);
       star.setRadius((isRingedMode ? 1.24 : 1.16) * p.radiusMul);
-      rotSpeed = p.rotSpeed;
       // Pull camera back for ringed-companion so the wide tilted ring system fits cleanly without cropping.
       cam.dist = isRingedMode ? 13.4 : 9.2;
       cam.elev = isRingedMode ? 0.075 : 0.034;
@@ -1171,18 +1310,27 @@ function buildDustDiskStage(lean, track) {
       if (isRingedMode) {
         ringed.group.scale.setScalar(0.84);
         ringed.group.rotation.set(0.42 + ((h % 5) - 2) * 0.06, 0.0, -0.34 + (((h >> 3) % 5) - 2) * 0.09);
-        ringed.ringMat.uniforms.uStarCol.value.copy(litColTmp);
+        // Most reflected light inherits the stellar spectrum. Retain a
+        // smaller warm or cool component for the illustrative ring dust.
+        ringed.ringMat.uniforms.uStarCol.value.copy(p.cMid).lerp(litColTmp, 0.24);
         ringed.ringMat.uniforms.uSeed.value = (h % 97) * 0.37;
       }
     },
-    update(phase, time, flux, camera, height) {
-      star.body.rotation.y = time * rotSpeed;
-      star.update(time, camera, height);
+    update(phase, time, flux, camera, height, _w, _ws, orbit) {
+      star.body.rotation.y = time * star.profile.rotSpeed;
+      orientCrossing(crossing, orbit);
+      const corOcc = getGlobalStarFilter() === 'coronagraph';
 
       if (isRingedMode) {
         const ang = (phase - 0.5) * 1.12;
         const rOrb = Math.max(3.85, (star.body.scale.x || 1.24) + 2.55);
         ringed.group.position.set(Math.sin(ang) * rOrb, Math.sin((phase - 0.5) * 1.8) * 0.16, Math.cos(ang) * rOrb);
+        ringed.setLight(star.body);
+        if (camera) fitRings(camera, orbit?.zoom ?? 1, orbit?.studyLayout);
+        star.update(time, camera, height);
+        const front = !camera || camera.position.distanceToSquared(companionCentre) < camera.position.distanceToSquared(hostCentre);
+        ringed.body.renderOrder = front ? 6 : 0;
+        ringed.rings.renderOrder = front ? (corOcc ? 4 : 6) : 1;
         star.bodyMat.uniforms.uTransmitTint.value.setRGB(1, 1, 1);
         star.coronaMat.uniforms.uTransmitTint?.value.setRGB(1, 1, 1);
         star.coronaMat.uniforms.uIntensity.value = 0.96;
@@ -1190,7 +1338,16 @@ function buildDustDiskStage(lean, track) {
       }
 
       // Sweep dark dust curtain right across the +Z front sightline at phase = 0.5.
+      star.update(time, camera, height);
       const arcAngle = Math.PI * 0.5 - (phase - 0.5) * 2.45;
+      star.body.getWorldPosition(centre.value);
+      let coverage = 1;
+      if (camera) {
+        diskGroup.getWorldQuaternion(TMP_QUAT).invert();
+        eyeLocal.setFromMatrixPosition(camera.matrixWorld).sub(centre.value).applyQuaternion(TMP_QUAT).normalize();
+        const alignment = eyeLocal.x * Math.cos(arcAngle) + eyeLocal.z * Math.sin(arcAngle);
+        coverage = smoothstep(0, 0.83, alignment) * (1 - smoothstep(0.20, 0.80, Math.abs(eyeLocal.y)));
+      }
       const dip = clamp(1 - flux.g, 0, 0.9);
       // Dust column is a property of the curtain (case depth), not only of the instantaneous flux:
       // it stays visible while sweeping on/off the disc instead of fading with the light curve.
@@ -1209,18 +1366,12 @@ function buildDustDiskStage(lean, track) {
       moteMat.uniforms.uTime.value = time;
       moteMat.uniforms.uH.value = height;
       // Coronagraph: keep foreground curtain layers under the focal-plane occulter (order 5).
-      const corOcc = getGlobalStarFilter() === 'coronagraph';
       ringFront.renderOrder = corOcc ? 4 : 5;
       wallFront.renderOrder = corOcc ? 4 : 6;
       wallOuter.renderOrder = corOcc ? 4 : 7;
 
-      // Gentle Rayleigh reddening & dimming while preserving vivid intrinsic star colour behind the curtain.
-      const tr = Math.pow(clamp(flux.rp, 0.35, 1.0), 0.24);
-      const tg = Math.pow(clamp(flux.g, 0.30, 1.0), 0.28);
-      const tb = Math.pow(clamp(flux.bp, 0.28, 1.0), 0.38);
-      star.bodyMat.uniforms.uTransmitTint.value.setRGB(tr, tg, tb);
-      star.coronaMat.uniforms.uTransmitTint.value.setRGB(tr, tg * 0.94, tb * 0.88);
-      star.coronaMat.uniforms.uIntensity.value = lerp(1.0, 0.68, clamp(dip / 0.40, 0, 1));
+      transmitDust(star, flux, coverage, 'dust-disk');
+      star.coronaMat.uniforms.uIntensity.value = lerp(1.0, 0.68, coverage * clamp(dip / 0.40, 0, 1));
     }
   };
   return stage;
@@ -1256,9 +1407,13 @@ function buildDustCloudStage(lean, track) {
   });
   group.add(star.root);
 
+  const crossing = new T.Group();
+  group.add(crossing);
+  const centre = { value: new T.Vector3() };
+  const sightline = new T.Vector3(), offset = new T.Vector3();
   const cloudCluster = new T.Group();
   cloudCluster.name = 'Irregular Dust Cloud Cluster';
-  group.add(cloudCluster);
+  crossing.add(cloudCluster);
 
   const puffGeo = track(new T.PlaneGeometry(1, 1, 1, 1));
   const puffSpecs = [
@@ -1285,7 +1440,7 @@ function buildDustCloudStage(lean, track) {
         uDensity: { value: density },
         uOpacity: { value: 0.9 },
         uClump: { value: 0.0 }, // 0=plume, 1=shredded clumps, 2=soft veil
-        uStarPos: { value: new T.Vector3(0, 0, 0) },
+        uStarPos: centre,
         uStarCol: { value: new T.Color('#FFD096') },
         uLitCol: { value: new T.Color(1.18, 0.46, 0.14) }
       },
@@ -1340,7 +1495,7 @@ function buildDustCloudStage(lean, track) {
           // Heavily noise-distorted radial mask so zero circular or oval border ever shows.
           float n = cloudField(q, uTime);
           float dist = r + n * 0.34;
-          float radial = smoothstep(0.98, 0.14, dist) * smoothstep(1.0, 0.78, r);
+          float radial = (1.0 - smoothstep(0.14, 0.98, dist)) * (1.0 - smoothstep(0.78, 1.0, r));
           if (radial < 0.005) discard;
 
           float shred = smoothstep(0.5, 1.5, uClump); // 1 for soft veil? handled below
@@ -1419,7 +1574,7 @@ function buildDustCloudStage(lean, track) {
       void main() {
         float drift = fract(aSeed + uTime * 0.012) - 0.5;
         vec3 p = position + vec3(drift * 1.4, sin(uTime * 0.18 + aSeed * 12.0) * 0.18, 0.0);
-        vFade = smoothstep(3.6, 0.8, length(p.xy)) * (0.4 + 0.6 * sin(aSeed * 19.0 + uTime * 0.4));
+        vFade = (1.0 - smoothstep(0.8, 3.6, length(p.xy))) * (0.4 + 0.6 * sin(aSeed * 19.0 + uTime * 0.4));
         vec4 mv = modelViewMatrix * vec4(p, 1.0);
         gl_PointSize = clamp(aSize * uH / max(1.0, -mv.z), 1.0, 2.6);
         gl_Position = projectionMatrix * mv;
@@ -1447,7 +1602,6 @@ function buildDustCloudStage(lean, track) {
   const litColTmp = new T.Color();
   let cloudMode = 0; // 0 = plume ejection, 1 = shredded clumps, 2 = broad smooth veil
   let baseTiltZ = -0.10;
-  let rotSpeed = 0.08;
   let depthGain = 1.0;
 
   return {
@@ -1469,7 +1623,6 @@ function buildDustCloudStage(lean, track) {
       const baseR = (cloudMode === 0 ? 1.56 : (cloudMode === 1 ? 1.44 : 1.40)) * pal.radiusMul;
       star.setRadius(baseR);
       star.root.scale.setScalar(1.0);
-      rotSpeed = pal.rotSpeed;
       depthGain = lerp(0.98, 1.34, clamp((rc.gDepth || 0.15) / 0.55, 0, 1));
 
       dustScatterColor(rc, litColTmp);
@@ -1498,27 +1651,43 @@ function buildDustCloudStage(lean, track) {
         pf.mesh.scale.set(pf.size * szMul * (isCometary ? 1.35 : 1.0), pf.size * szMul * aspectY, 1);
       }
     },
-    update(phase, time, flux, camera, height) {
-      star.body.rotation.y = time * rotSpeed;
+    update(phase, time, flux, camera, height, _w, _ws, orbit) {
+      star.body.rotation.y = time * star.profile.rotSpeed;
       star.update(time, camera, height);
 
       const dip = clamp(1 - flux.g, 0, 0.55);
+      orientCrossing(crossing, orbit);
+      star.body.getWorldPosition(centre.value);
+      if (camera) sightline.setFromMatrixPosition(camera.matrixWorld).sub(centre.value).normalize();
+      else sightline.set(0, 0, 1);
       // Drift irregular cloud plume right across the star's face at phase = 0.50.
       const driftX = (phase - 0.5) * 6.8;
       const driftY = Math.sin((phase - 0.5) * 2.1) * 0.36;
       cloudCluster.position.set(driftX, driftY, 0);
       cloudCluster.rotation.z = baseTiltZ + Math.sin(time * 0.06) * 0.025;
-      cloudCluster.updateMatrixWorld(false);
+      cloudCluster.updateWorldMatrix(true, true);
 
       const win = smootherstep(0.02, 0.18, phase) * smootherstep(0.98, 0.82, phase);
       const baseOp = (cloudMode === 2 ? 0.68 : (cloudMode === 1 ? 0.86 : 0.88)) * depthGain;
       const op = clamp(win * baseOp * lerp(0.82, 1.04, clamp(dip / 0.14, 0, 1)), 0, 0.94);
 
       if (camera) cloudCluster.getWorldQuaternion(qInv).invert();
+      let coverage = 0;
+      const corOcc = getGlobalStarFilter() === 'coronagraph';
       for (let i = 0; i < puffs.length; i++) {
         const pf = puffs[i];
         pf.mat.uniforms.uTime.value = time;
-        pf.mat.uniforms.uOpacity.value = pf.isBack ? op * 0.30 : op;
+        const weight = pf.isBack ? 0.30 : 1;
+        pf.mat.uniforms.uOpacity.value = weight * op;
+        offset.setFromMatrixPosition(pf.mesh.matrixWorld).sub(centre.value);
+        const z = offset.dot(sightline);
+        pf.mesh.renderOrder = z > 0 ? (corOcc ? 4 : 5) : 1;
+        if (z > 0) {
+          const span = star.body.scale.x + 0.44 * Math.min(pf.mesh.scale.x, pf.mesh.scale.y);
+          const radial2 = Math.max(0, offset.lengthSq() - z * z);
+          const mask = 1 - smoothstep(0.08, 1, radial2 / (span * span));
+          coverage = Math.max(coverage, weight * mask * smoothstep(0, star.body.scale.x, z));
+        }
         if (camera) {
           pf.mesh.quaternion.copy(qInv).multiply(camera.quaternion);
         }
@@ -1527,13 +1696,8 @@ function buildDustCloudStage(lean, track) {
       moteMat.uniforms.uH.value = height;
       moteMat.uniforms.uAlpha.value = 0.18 * win;
 
-      // Gentle dust reddening while preserving rich intrinsic stellar hue (blue stars stay vibrant blue!).
-      const tr = Math.pow(clamp(flux.rp, 0.45, 1.0), 0.24);
-      const tg = Math.pow(clamp(flux.g, 0.42, 1.0), 0.28);
-      const tb = Math.pow(clamp(flux.bp, 0.38, 1.0), 0.38);
-      star.bodyMat.uniforms.uTransmitTint.value.setRGB(tr, tg, tb);
-      star.coronaMat.uniforms.uTransmitTint.value.setRGB(tr, tg * 0.94, tb * 0.88);
-      star.coronaMat.uniforms.uIntensity.value = lerp(1.0, 0.68, clamp(dip / 0.22, 0, 1));
+      transmitDust(star, flux, coverage, 'dust-cloud');
+      star.coronaMat.uniforms.uIntensity.value = lerp(1.0, 0.68, coverage * clamp(dip / 0.22, 0, 1));
     }
   };
 }
@@ -1610,7 +1774,7 @@ function buildPlateauEclipseStage(lean, track) {
         float rim = pow(ndv, 4.4);
         float wisp = 0.78 + 0.22 * sin(vLP.y * 16.0 + uTime * 0.45) * cos(vLP.x * 12.0 - vLP.z * 11.0);
         // Backlit cool-blue scatter where the hot companion slips behind the giant's limb.
-        float align = pow(max(dot(normalize(vLP), normalize(uCompDir)), 0.0), 4.5);
+        float align = pow(max(dot(normalize(vWorldNormal), normalize(uCompDir)), 0.0), 4.5);
         vec3 warmAtmo = vec3(0.95, 0.56, 0.20) * rim * 0.22 * wisp;
         vec3 blueBacklit = vec3(0.68, 0.86, 1.24) * pow(ndv, 2.8) * align * uIngress * 1.15;
         vec3 col = min(warmAtmo + blueBacklit, vec3(2.2));
@@ -1705,7 +1869,7 @@ function buildPlateauEclipseStage(lean, track) {
       void main() {
         vec3 toCam = normalize(cameraPosition - uCenter);
         float side = dot(vWorldPos - uCenter, toCam);
-        float splitW = (uHalf < -0.5) ? smoothstep(0.28, -0.28, side) : smoothstep(-0.28, 0.28, side);
+        float splitW = smoothstep(-0.28, 0.28, side * uHalf);
         if (splitW < 0.004) discard;
         float ang = atan(vLocalPos.z, vLocalPos.x) - uTime * 0.035;
         float band = smoothstep(0.0, 0.3, vUv.y) * (1.0 - smoothstep(0.45, 1.0, vUv.y));
@@ -1727,8 +1891,9 @@ function buildPlateauEclipseStage(lean, track) {
   dhFront.renderOrder = 5;
   orbitGroup.add(dhBack, dhFront);
 
-  const compWorld = new T.Vector3();
+  const pair = makeDiscPair();
   const compDir = new T.Vector3();
+  const giantTint = new T.Color();
 
   return {
     group,
@@ -1738,7 +1903,8 @@ function buildPlateauEclipseStage(lean, track) {
     configure(rc) {
       const phys = estimateStarPhysics(rc);
       const isEvolved = phys.sizeKnown ? (phys.rSun >= 4.0) : (rc.bp_rp >= 1.25);
-      giant.applyCase(rc, { bulgeAmp: isEvolved && rc.bp_rp >= 0.85 ? 0.028 : 0.004 });
+      const profile = giant.applyCase(rc, { bulgeAmp: isEvolved && rc.bp_rp >= 0.85 ? 0.028 : 0.004 });
+      giantTint.copy(profile.cHigh);
       giant.setRenderOrder(4, 5);
       companion.setRadius(0.44);
       companion.applyCase(rc, { isCompanion: true, bpRpOverride: 0.18, forceArchetype: 'blue-rapid', diffraction: 0 });
@@ -1747,47 +1913,49 @@ function buildPlateauEclipseStage(lean, track) {
       companion.setRenderOrder(1, 2);
       orbitGroup.rotation.set(0.06, 0.0, -0.06);
     },
-    update(phase, time, _flux, camera, height) {
-      giant.body.rotation.y = time * 0.05;
-      companion.body.rotation.y = time * 0.25;
+    update(phase, time, _flux, camera, height, _w, _ws, orbit) {
+      giant.body.rotation.y = time * giant.profile.rotSpeed;
+      companion.body.rotation.y = time * companion.profile.rotSpeed;
 
-      // Orbit the hot blue-white companion behind the giant (-Z half of the ellipse):
-      // 0.00..0.25 clearly visible beside the giant's right limb (x: 3.18 -> 2.28)
-      // 0.25..0.55 glides smoothly behind the giant's limb (ingress: 2.28 -> 1.32)
-      // 0.55..1.00 fully occulted behind the swollen giant -> flat ~84.5% plateau (1.32 -> -1.05)
+      // The visible ingress ends at phase 0.55 in the reference view.
+      // Keep the entire hot companion behind the giant during the plateau.
+      orientCrossing(orbitGroup, orbit, -0.06, -0.08);
       let x;
       if (phase < 0.25) {
         x = lerp(3.18, 2.28, phase / 0.25);
       } else if (phase < 0.55) {
-        x = lerp(2.28, 1.32, smootherstep(0.25, 0.55, phase));
+        x = lerp(2.28, 1.0, smootherstep(0.25, 0.55, phase));
       } else {
-        x = lerp(1.32, -1.05, (phase - 0.55) / 0.45);
+        x = lerp(1.0, -1.0, (phase - 0.55) / 0.45);
       }
       const xNorm = clamp(x / RX, -0.98, 0.98);
       const z = -Math.sqrt(Math.max(0.01, 1 - xNorm * xNorm)) * RZ;
-      companion.root.position.set(x, -0.26, z);
+      companion.root.position.set(x, 0, z);
+      pair.sample(camera, giant.body, companion.body, giant.body.scale.x, companion.body.scale.x);
+      companion.setRenderOrder(pair.front ? 6 : 1, pair.front ? 7 : 2);
 
-      orbitGroup.updateMatrixWorld(false);
-      companion.root.getWorldPosition(compWorld);
-      compDir.copy(compWorld).normalize();
-
-      // Subtle cool-blue illumination on the giant's facing limb.
+      // Both stars emit light. Only their facing hemispheres receive the
+      // extra contribution, which varies with inverse squared separation.
+      compDir.subVectors(pair.b, pair.a);
+      const irradiation = RZ * RZ / compDir.lengthSq();
+      compDir.normalize();
       giant.bodyMat.uniforms.uSecondaryDir.value.copy(compDir);
-      giant.bodyMat.uniforms.uSecondaryTint.value.setRGB(0.26, 0.36, 0.56);
+      giant.bodyMat.uniforms.uSecondaryTint.value.setRGB(0.26, 0.36, 0.56).multiplyScalar(irradiation);
+      companion.bodyMat.uniforms.uSecondaryDir.value.copy(compDir).negate();
+      companion.bodyMat.uniforms.uSecondaryTint.value.copy(giantTint).multiplyScalar(0.25 * irradiation);
 
-      const env = plateauEnvelope(phase);
-      // Ingress glow peaks right as the hot companion slips through the giant's limb atmosphere.
-      const ingressGlow = Math.exp(-Math.pow((phase - 0.44) / 0.13, 2));
+      const hidden = pair.front ? 0 : pair.overlap;
       envMat.uniforms.uTime.value = time;
       envMat.uniforms.uCompDir.value.copy(compDir);
-      envMat.uniforms.uIngress.value = ingressGlow;
+      envMat.uniforms.uIngress.value = 4 * hidden * (1 - hidden);
       dhBackMat.uniforms.uTime.value = time;
       dhFrontMat.uniforms.uTime.value = time;
+      dhBackMat.uniforms.uCenter.value.copy(pair.a);
+      dhFrontMat.uniforms.uCenter.value.copy(pair.a);
 
-      // Attenuate companion corona smoothly during occultation so no halo leaks across the giant's disc.
-      companion.coronaMat.uniforms.uIntensity.value = lerp(1.05, 0.0, smoothstep(0.28, 0.56, phase));
-      companion.coronaMat.uniforms.uDiffraction.value = lerp(0.36, 0.0, smoothstep(0.25, 0.48, phase));
-      giant.coronaMat.uniforms.uIntensity.value = lerp(1.0, 0.88, env * 0.4);
+      companion.coronaMat.uniforms.uIntensity.value = 1.05 * (1 - hidden);
+      companion.coronaMat.uniforms.uDiffraction.value = 0.36 * (1 - hidden);
+      giant.coronaMat.uniforms.uIntensity.value = pair.front ? 1 - 0.05 * pair.overlap : 1;
 
       giant.update(time, camera, height);
       companion.update(time, camera, height);
@@ -1830,6 +1998,8 @@ function buildWhiteDwarfDebrisStage(lean, track) {
 
   const RX = 3.05;
   const RZ = 2.25;
+  const pair = makeDiscPair();
+  const starPosition = { value: pair.a };
   const orbitGroup = new T.Group();
   orbitGroup.name = 'WD Roche Orbit';
   orbitGroup.rotation.set(0.11, 0.0, -0.14);
@@ -1859,7 +2029,8 @@ function buildWhiteDwarfDebrisStage(lean, track) {
   const rockMat = track(new T.ShaderMaterial({
     name: 'WD Planetesimal Fragment',
     uniforms: {
-      uStarPos: { value: new T.Vector3(0, 0, 0) },
+      uStarPos: starPosition,
+      uStarRadius: { value: wd.body.scale.x },
       uTime: { value: 0 }
     },
     vertexShader: /* glsl */ `
@@ -1876,17 +2047,20 @@ function buildWhiteDwarfDebrisStage(lean, track) {
     `,
     fragmentShader: /* glsl */ `
       uniform vec3 uStarPos;
+      uniform float uStarRadius;
       uniform float uTime;
       varying vec3 vWorldPos;
       varying vec3 vWorldNormal;
       varying vec3 vLocalPos;
       void main() {
         vec3 wn = normalize(vWorldNormal);
-        vec3 toStar = normalize(uStarPos - vWorldPos);
+        vec3 source = uStarPos - vWorldPos;
+        float distance2 = max(dot(source, source), 0.0001);
+        vec3 toStar = source * inversesqrt(distance2);
         vec3 toCam = normalize(cameraPosition - vWorldPos);
-        float ndl = max(dot(wn, toStar), 0.0);
-        float rim = pow(1.0 - max(dot(wn, toCam), 0.0), 3.4);
-        float backRim = rim * smoothstep(-0.35, 0.75, dot(wn, toStar) + 0.35);
+        float ndl = clamp(dot(wn, toStar), 0.0, 1.0);
+        float rim = pow(1.0 - clamp(dot(wn, toCam), 0.0, 1.0), 3.4);
+        float backRim = rim * smoothstep(-uStarRadius, uStarRadius, dot(wn, source));
 
         float grit = 0.8 + 0.2 * sin(vLocalPos.x * 28.0) * cos(vLocalPos.y * 24.0 + vLocalPos.z * 21.0);
         vec3 rock = vec3(0.045, 0.042, 0.046) * grit;
@@ -1894,7 +2068,8 @@ function buildWhiteDwarfDebrisStage(lean, track) {
         // Subtle warm silicate sublimation rim illuminated by the ~6,150 K cool white dwarf.
         vec3 glow = mix(vec3(1.05, 0.54, 0.22), vec3(1.18, 1.06, 0.82), ndl) * backRim * 1.25;
         float hot = pow(ndl, 4.0) * (0.45 + 0.1 * sin(uTime * 3.0 + vLocalPos.x * 12.0));
-        gl_FragColor = vec4(min(lit + glow + vec3(1.0, 0.55, 0.28) * hot * 0.45, vec3(2.4)), 1.0);
+        vec3 col = (lit + glow + vec3(1.0, 0.55, 0.28) * hot * 0.45) * (${RZ * RZ} / distance2);
+        gl_FragColor = vec4(min(col, vec3(2.4)), 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }
@@ -2105,7 +2280,7 @@ function buildWhiteDwarfDebrisStage(lean, track) {
       uRx: { value: RX },
       uRz: { value: RZ },
       uH: { value: 914 },
-      uStarPos: { value: new T.Vector3(0, 0, 0) }
+      uStarPos: starPosition
     },
     vertexShader: /* glsl */ `
       attribute vec4 aOff;
@@ -2170,15 +2345,18 @@ function buildWhiteDwarfDebrisStage(lean, track) {
       wd.applyCase(rc, { forceArchetype: 'white-dwarf', diffraction: 0.48 });
       wd.setRenderOrder(2, 3);
     },
-    update(phase, time, flux, camera, height) {
-      wd.body.rotation.y = time * 0.22;
+    update(phase, time, flux, camera, height, _w, _ws, orbit) {
+      wd.body.rotation.y = time * wd.profile.rotSpeed;
       wd.update(time, camera, height);
 
+      orientCrossing(orbitGroup, orbit, -0.14, 0.035);
       // Move planetesimal left-to-right across the +Z front face (decreasing angle goes -X -> +X).
       // Peak graze right at phase = 0.49; trailing debris sits at larger angle (to the left/behind).
       const headAngle = Math.PI * 0.5 - (phase - 0.49) * 1.42;
       rock.position.set(Math.cos(headAngle) * RX, 0, Math.sin(headAngle) * RZ);
       rock.rotation.set(time * 0.42, time * 0.68, time * 0.27);
+      pair.sample(camera, wd.body, rock, wd.body.scale.x, rock.scale.x);
+      rock.renderOrder = pair.front ? 5 : 1;
       rockMat.uniforms.uTime.value = time;
 
       for (let i = 0; i < tailMats.length; i++) {
@@ -2189,9 +2367,9 @@ function buildWhiteDwarfDebrisStage(lean, track) {
       debrisMat.uniforms.uTime.value = time;
       debrisMat.uniforms.uH.value = height;
 
-      const dip = clamp(1 - flux.g, 0, 0.12);
-      wd.coronaMat.uniforms.uIntensity.value = lerp(1.05, 0.82, dip / 0.06);
-      wd.coronaMat.uniforms.uDiffraction.value = lerp(0.48, 0.34, dip / 0.06);
+      const dim = pair.front ? pair.overlap * clamp((1 - flux.g) / 0.06, 0, 1) : 0;
+      wd.coronaMat.uniforms.uIntensity.value = lerp(1.05, 0.82, dim);
+      wd.coronaMat.uniforms.uDiffraction.value = lerp(0.48, 0.34, dim);
     }
   };
 }
@@ -2231,6 +2409,8 @@ function buildBeStarEnvelopeStage(lean, track) {
   // Nearly edge-on spin axis tilt so the erupting equatorial dust band crosses right in front of the star.
   const sysGroup = new T.Group();
   sysGroup.name = 'Be-Star Decretion System';
+  const centre = { value: new T.Vector3() };
+  const eyeLocal = new T.Vector3();
   sysGroup.rotation.set(0.105, 0.0, -0.16);
   group.add(sysGroup);
   star.root.rotation.set(0.105, 0.0, -0.16);
@@ -2246,7 +2426,7 @@ function buildBeStarEnvelopeStage(lean, track) {
     uniforms: {
       uTime: { value: 0 },
       uHalf: { value: halfSign },
-      uCenter: { value: new T.Vector3(0, 0, 0) },
+      uCenter: centre,
       uDiskColA: { value: new T.Color(PALETTE.ice) },
       uDiskColB: { value: new T.Color(PALETTE.amber) },
       uRingR: { value: 1.48 },
@@ -2281,7 +2461,7 @@ function buildBeStarEnvelopeStage(lean, track) {
       void main() {
         vec3 toCam = normalize(cameraPosition - uCenter);
         float side = dot(vWorldPos - uCenter, toCam);
-        float splitW = (uHalf < -0.5) ? smoothstep(0.28, -0.28, side) : smoothstep(-0.28, 0.28, side);
+        float splitW = smoothstep(-0.28, 0.28, side * uHalf);
         if (splitW < 0.004) discard;
 
         float rFrac = vUv.y;
@@ -2296,7 +2476,7 @@ function buildBeStarEnvelopeStage(lean, track) {
 
         float radEnv = smoothstep(0.0, 0.10, rFrac) * exp(-rFrac * 2.35) * (1.0 - smoothstep(0.72, 1.0, rFrac));
         // Subtle luminous shock crest traveling right ahead of the expanding dust ring.
-        float shock = exp(-pow((r - (uRingR + 0.16)) / 0.26, 2.0)) * uErupt * 0.65;
+        float shock = gaussian((r - (uRingR + 0.16)) / 0.26) * uErupt * 0.65;
 
         float alpha = (radEnv * (0.34 + 0.42 * ripples + 0.18 * f) + shock * (0.45 + 0.55 * ripples)) * 0.62 * splitW;
         if (alpha < 0.004) discard;
@@ -2328,7 +2508,7 @@ function buildBeStarEnvelopeStage(lean, track) {
     uniforms: {
       uTime: { value: 0 },
       uHalf: { value: halfSign },
-      uCenter: { value: new T.Vector3(0, 0, 0) },
+      uCenter: centre,
       uRingR: { value: 1.5 },
       uRingW: { value: 0.36 },
       uErupt: { value: 0 },
@@ -2363,7 +2543,7 @@ function buildBeStarEnvelopeStage(lean, track) {
       void main() {
         vec3 toCam = normalize(cameraPosition - uCenter);
         float side = dot(vWorldPos - uCenter, toCam);
-        float splitW = (uHalf < -0.5) ? smoothstep(0.24, -0.24, side) : smoothstep(-0.24, 0.24, side);
+        float splitW = smoothstep(-0.24, 0.24, side * uHalf);
         if (splitW < 0.004) discard;
         if (uErupt < 0.01) discard;
 
@@ -2374,9 +2554,9 @@ function buildBeStarEnvelopeStage(lean, track) {
         vec3 np = vec3(cos(swirl) * r * 1.4, r * 3.1, sin(swirl) * r * 1.4);
         float f = fbm4(np);
 
-        float ringBand = exp(-pow((r - uRingR - f * 0.24 * (0.4 + uShear)) / uRingW, 2.0));
+        float ringBand = gaussian((r - uRingR - f * 0.24 * (0.4 + uShear)) / uRingW);
         // Secondary sheared wispy tendril trailing inward.
-        float tendril = 0.42 * exp(-pow((r - (uRingR - 0.55 * uShear)) / (uRingW * 1.45), 2.0)) * uShear;
+        float tendril = 0.42 * gaussian((r - (uRingR - 0.55 * uShear)) / (uRingW * 1.45)) * uShear;
         float clump = clamp(0.62 + 0.55 * f, 0.0, 1.35);
 
         float tau = (ringBand + tendril) * clump * uErupt * 2.15;
@@ -2422,7 +2602,7 @@ function buildBeStarEnvelopeStage(lean, track) {
     uniforms: {
       uTime: { value: 0 },
       uHalf: { value: halfSign },
-      uCenter: { value: new T.Vector3(0, 0, 0) },
+      uCenter: centre,
       uErupt: { value: 0 },
       uShear: { value: 0 }
     },
@@ -2456,7 +2636,7 @@ function buildBeStarEnvelopeStage(lean, track) {
       void main() {
         vec3 toCam = normalize(cameraPosition - uCenter);
         float side = dot(vWorldPos - uCenter, toCam);
-        float splitW = (uHalf < -0.5) ? smoothstep(0.24, -0.24, side) : smoothstep(-0.24, 0.24, side);
+        float splitW = smoothstep(-0.24, 0.24, side * uHalf);
         if (splitW < 0.004) discard;
         if (uErupt < 0.01) discard;
 
@@ -2527,7 +2707,7 @@ function buildBeStarEnvelopeStage(lean, track) {
         float a = atan(position.z, position.x) + uTime * (0.24 / sqrt(r));
         vec3 p = vec3(cos(a) * r, position.y, sin(a) * r);
         vColor = aColor;
-        vFade = smoothstep(5.4, 1.6, r);
+        vFade = (1.0 - smoothstep(1.6, 5.4, r));
         vec4 mv = modelViewMatrix * vec4(p, 1.0);
         gl_PointSize = clamp(aSize * uH / max(1.0, -mv.z), 1.0, 3.0);
         gl_Position = projectionMatrix * mv;
@@ -2617,9 +2797,15 @@ function buildBeStarEnvelopeStage(lean, track) {
       veilFront.visible = true;
     },
     update(phase, time, flux, camera, height) {
-      // Rapid oblate stellar spin around its tilted local Y axis (calm planetarium scale: ~26 s/rev, still clearly fastest).
-      star.body.rotation.y = time * 0.24;
+      star.body.rotation.y = time * star.profile.rotSpeed;
       star.update(time, camera, height);
+      star.body.getWorldPosition(centre.value);
+      let coverage = 1;
+      if (camera) {
+        sysGroup.getWorldQuaternion(TMP_QUAT).invert();
+        eyeLocal.setFromMatrixPosition(camera.matrixWorld).sub(centre.value).applyQuaternion(TMP_QUAT).normalize();
+        coverage = 1 - smoothstep(0.30, 0.85, Math.abs(eyeLocal.y));
+      }
 
       const env = beStarEnvelope(phase);
       const erupt = Math.max(0.04, env);
@@ -2664,11 +2850,8 @@ function buildBeStarEnvelopeStage(lean, track) {
       if (fMode !== beFilter) applyBeFilter(fMode);
 
       const dip = clamp(1 - flux.g, 0, 0.35);
-      const tr = Math.pow(clamp(flux.rp, 0.65, 1.0), 0.22);
-      const tg = Math.pow(clamp(flux.g, 0.60, 1.0), 0.26);
-      const tb = Math.pow(clamp(flux.bp, 0.50, 1.0), 0.34);
-      star.bodyMat.uniforms.uTransmitTint.value.setRGB(tr, tg, tb);
-      star.coronaMat.uniforms.uIntensity.value = lerp(1.0, 0.72, clamp(dip / 0.16, 0, 1));
+      transmitDust(star, flux, coverage, 'be-star-envelope');
+      star.coronaMat.uniforms.uIntensity.value = lerp(1.0, 0.72, coverage * clamp(dip / 0.16, 0, 1));
     }
   };
 }
@@ -2851,7 +3034,7 @@ function buildBrighteningOutburstStage(lean, track) {
           vec3 p = vec3(q * uFreq, uTime * 0.045 + uSeed);
           vec2 w = vec2(snoise(p * 1.2 + vec3(3.1, 7.4, 0.0)), snoise(p * 1.2 + vec3(6.8, -2.9, 5.2)));
           float n = fbm3(p + vec3(w * 0.72, 0.0));
-          float radial = smoothstep(0.98, 0.12, r + n * 0.34) * smoothstep(1.0, 0.78, r);
+          float radial = (1.0 - smoothstep(0.12, 0.98, r + n * 0.34)) * (1.0 - smoothstep(0.78, 1.0, r));
           float wisp = clamp((n + 0.16) * 1.24, 0.0, 1.3);
           float alpha = clamp(radial * radial * pow(wisp, 2.1) * uGain * mix(0.14, 1.0, uBurst), 0.0, 0.68);
           if (alpha < 0.004) discard;
@@ -2946,7 +3129,7 @@ function buildBrighteningOutburstStage(lean, track) {
   let isSurge = false;
   let isFlareMode = false;
   let isBluerBurst = false;
-  let rotSpeed = 1.1;
+  let envelopeYaw = 0;
 
   return {
     group,
@@ -2970,7 +3153,6 @@ function buildBrighteningOutburstStage(lean, track) {
         : star.applyCase(rc);
       star.setRenderOrder(2, 3);
       star.setRadius((isFlareMode ? 1.38 : 1.16) * prof.radiusMul);
-      rotSpeed = isFlareMode ? Math.min(0.12, prof.rotSpeed * 0.75) : Math.max(0.14, Math.min(0.22, prof.rotSpeed * 1.35));
 
       const h = hashString(rc.raw?.source_id || rc.id);
       flareDir.set(0.32 + ((h % 7) / 6 - 0.5) * 0.45, 0.18 + (((h >> 3) % 7) / 6 - 0.5) * 0.42, 0.84).normalize();
@@ -2982,6 +3164,7 @@ function buildBrighteningOutburstStage(lean, track) {
         isSurge ? 0.55 : isBluerBurst ? -0.42 : -0.12,
         isSurge ? 0.26 : isBluerBurst ? 0.18 : -0.14
       );
+      envelopeYaw = envGroup.rotation.y;
       const outerHex = isFlareMode ? '#4A9BFF' : isBluerBurst ? '#5B9BE0' : (isSurge ? '#C9442E' : '#CF5638');
       const innerHex = isFlareMode ? '#DCEBFF' : isBluerBurst ? '#CFE3FF' : '#9CC4FF';
       const accentHex = isFlareMode ? '#9ECAF8' : isBluerBurst ? '#9ECAF8' : '#F59B62';
@@ -2997,14 +3180,17 @@ function buildBrighteningOutburstStage(lean, track) {
       }
     },
     update(phase, time, flux, camera, height) {
-      star.body.rotation.y = isFlareMode ? Math.sin(time * 0.08) * 0.22 : time * rotSpeed;
+      const flareAngle = (phase - 0.5) * 0.44;
+      star.body.rotation.y = isFlareMode ? flareAngle : time * star.profile.rotSpeed;
       star.update(time, camera, height);
 
       // Drive outburst brightness directly from measured normalized flux (0 = quiet baseline, 1 = peak flare).
       const rawGain = clamp((flux.g - 1.0) / peakScale, 0, 1.35);
       const burst = clamp(Math.pow(rawGain, 0.74), 0, 1.25);
 
-      envGroup.rotation.y += isFlareMode ? 0.0002 : 0.0005;
+      // Replaying the same instant must place the ejected gas on the same
+      // side of the star independently of the number of frames drawn.
+      envGroup.rotation.y = envelopeYaw + (isFlareMode ? flareAngle : time * 0.03);
       envGroup.updateMatrixWorld(false);
       if (camera) envGroup.getWorldQuaternion(qInv).invert();
 
@@ -3294,11 +3480,11 @@ function buildMicrolensingStage(lean, track) {
         vec2 imgPlus = lensPos - uDir * yPlus;
         vec2 imgMinus = lensPos + uDir * yMinus;
         float glowP = exp(-dot(theta - imgPlus, theta - imgPlus) / (0.042 * 0.042)) * 0.16;
-        float glowM = exp(-dot(theta - imgMinus, theta - imgMinus) / (0.032 * 0.032)) * 0.09 * smoothstep(2.0, 0.35, uSep);
+        float glowM = exp(-dot(theta - imgMinus, theta - imgMinus) / (0.032 * 0.032)) * 0.09 * (1.0 - smoothstep(0.35, 2.0, uSep));
         // Subtle diffraction cross on the brightest unlensed/major image.
         vec2 dp = theta - imgPlus;
-        float spike = (exp(-abs(dp.y) / (px * 1.5)) * exp(-abs(dp.x) / (0.042 + 0.022 * smoothstep(2.0, 0.3, uSep)))
-                     + exp(-abs(dp.x) / (px * 1.5)) * exp(-abs(dp.y) / (0.042 + 0.022 * smoothstep(2.0, 0.3, uSep)))) * 0.26;
+        float spike = (exp(-abs(dp.y) / (px * 1.5)) * exp(-abs(dp.x) / (0.042 + 0.022 * (1.0 - smoothstep(0.3, 2.0, uSep))))
+                     + exp(-abs(dp.x) / (px * 1.5)) * exp(-abs(dp.y) / (0.042 + 0.022 * (1.0 - smoothstep(0.3, 2.0, uSep))))) * 0.26;
         // Fade the straight diffraction cross slightly as the image stretches strongly into an arc.
         spike *= mix(0.28, 1.0, smoothstep(0.32, 1.15, uSep));
 
@@ -3325,7 +3511,7 @@ function buildMicrolensingStage(lean, track) {
                        * dashTraj * (1.0 - smoothstep(0.28, 0.48, abs(theta.x)));
 
         // Subtle vertical impact-parameter tick u0 between (0,0) and (0, trajY) near closest approach.
-        float u0Vis = smoothstep(0.24, 0.06, abs(uPhase - 0.5));
+        float u0Vis = (1.0 - smoothstep(0.06, 0.24, abs(uPhase - 0.5)));
         float u0Line = (1.0 - smoothstep(lineW * 0.4, lineW * 1.4, abs(theta.x)))
                      * step(0.0, theta.y) * step(theta.y, trajY) * u0Vis;
 
@@ -3485,13 +3671,11 @@ function buildEclipsingBinaryStage(lean, track) {
   stream.mesh.visible = false;
   orbitPlane.add(stream.mesh);
 
-  const wp1 = new T.Vector3();
-  const wp2 = new T.Vector3();
+  const pair = makeDiscPair();
+  const wp1 = pair.a, wp2 = pair.b;
   const dir12 = new T.Vector3();
   const dir21 = new T.Vector3();
   const impactWorld = new T.Vector3();
-  const palP = { mid: new T.Color(), high: new T.Color() };
-  const palC = { mid: new T.Color(), high: new T.Color() };
   let binaryMode = 'detached'; // 'detached' | 'semi-detached' | 'contact'
   let curSep = SEP;
   let basePitch = 0.055;
@@ -3591,8 +3775,12 @@ function buildEclipsingBinaryStage(lean, track) {
 
       const p1 = primary.applyCase(rc, { forceArchetype: primForce });
       const p2 = companion.applyCase(rc, { isCompanion: true, bpRpOverride: compBp, forceArchetype: compForce });
-      palP.mid.copy(p1.mid); palP.high.copy(p1.cHigh);
-      palC.mid.copy(p2.mid); palC.high.copy(p2.cHigh);
+      // Weight each facing hemisphere by the other star's apparent area
+      // at the near surface. Cap the illustrative gain for contact pairs.
+      primary.bodyMat.uniforms.uSecondaryTint.value.copy(p2.cHigh)
+        .multiplyScalar(Math.min(0.36, 4 * (rComp / (curSep - rPrim)) ** 2));
+      companion.bodyMat.uniforms.uSecondaryTint.value.copy(p1.cHigh)
+        .multiplyScalar(Math.min(0.55, 4 * (rPrim / (curSep - rComp)) ** 2));
       primary.bodyMat.uniforms.uIntensity.value = 1.0;
       companion.bodyMat.uniforms.uIntensity.value = deeper ? 0.98 : 0.92;
 
@@ -3607,7 +3795,7 @@ function buildEclipsingBinaryStage(lean, track) {
         stream.mat.uniforms.uOpacity.value = 1.25;
       }
     },
-    update(phase, time, flux, camera, height, _w, _ws, orbit) {
+    update(phase, time, _flux, camera, height, _w, _ws, orbit) {
       const pitchOff = (orbit && Number.isFinite(orbit.precessOff)) ? orbit.precessOff * 0.30 : 0;
 
       // Phase-lock the orbit to the light curve: engine phase 0.50 is the measured dip epoch t0
@@ -3637,19 +3825,18 @@ function buildEclipsingBinaryStage(lean, track) {
       // The Roche teardrop and L1 stream read best at quadrature (phase 0.25 / 0.75) during playback.
       const theta = (phase - 0.50) * Math.PI * 2.0 + thetaCam;
       const st = Math.sin(theta);
-      const ct = Math.cos(theta - thetaCam);
 
       // Companion passes in front (towards the camera) at conjunction; primary sits on the opposite side.
       companion.root.position.set(st * a2, 0, Math.cos(theta) * a2);
       primary.root.position.set(-st * a1, 0, -Math.cos(theta) * a1);
 
-      // Synchronous tidal lock rotation for contact/semi-detached; calm planetarium spin (~63 s/rev) for detached.
-      const spin = binaryMode === 'detached' ? time * 0.10 : -theta;
-      primary.body.rotation.y = spin;
-      companion.body.rotation.y = spin;
+      // A positive rotation about Y carries +Z towards +X just as the
+      // companion moves. Locked stars keep the same face towards each other.
+      primary.body.rotation.y = binaryMode === 'detached' ? time * primary.profile.rotSpeed : theta;
+      companion.body.rotation.y = binaryMode === 'detached' ? time * companion.profile.rotSpeed : theta;
 
-      // Dynamic depth-sorted renderOrder so whichever star is in front cleanly eclipses the rear star's corona!
-      if (ct >= 0) {
+      pair.sample(camera, primary.body, companion.body, rPrim, rComp);
+      if (pair.front) {
         primary.setRenderOrder(2, 3);
         companion.setRenderOrder(5, 6);
       } else {
@@ -3658,15 +3845,10 @@ function buildEclipsingBinaryStage(lean, track) {
       }
 
       // Mutual-illumination reflection effect + Roche-lobe tidal elongation.
-      orbitPlane.updateMatrixWorld(false);
-      primary.root.getWorldPosition(wp1);
-      companion.root.getWorldPosition(wp2);
       dir12.subVectors(wp2, wp1).normalize();
       dir21.copy(dir12).negate();
       primary.bodyMat.uniforms.uSecondaryDir.value.copy(dir12);
-      primary.bodyMat.uniforms.uSecondaryTint.value.copy(palC.high).multiplyScalar(0.28);
       companion.bodyMat.uniforms.uSecondaryDir.value.copy(dir21);
-      companion.bodyMat.uniforms.uSecondaryTint.value.copy(palP.high).multiplyScalar(0.55);
 
       if (binaryMode === 'semi-detached') {
         companion.setTidalWorldDir(0.36, dir21);
@@ -3688,10 +3870,10 @@ function buildEclipsingBinaryStage(lean, track) {
       primary.update(time, camera, height);
       companion.update(time, camera, height);
 
-      // Soften rear corona gently during eclipse overlap so no harsh additive blowup occurs.
-      const dip = clamp(1 - flux.g, 0, 0.45);
-      primary.coronaMat.uniforms.uIntensity.value = lerp(1.0, 0.72, clamp(dip / 0.25, 0, 1));
-      companion.coronaMat.uniforms.uIntensity.value = binaryMode === 'contact' ? 0.90 : 0.96;
+      // Only attenuate the more distant corona during apparent overlap.
+      primary.coronaMat.uniforms.uIntensity.value = pair.front ? 1 - 0.28 * pair.overlap : 1;
+      const strength = binaryMode === 'contact' ? 0.90 : 0.96;
+      companion.coronaMat.uniforms.uIntensity.value = strength * (pair.front ? 1 : 1 - 0.28 * pair.overlap);
     }
   };
 }
@@ -3703,16 +3885,6 @@ function buildEclipsingBinaryStage(lean, track) {
 function buildExoplanetTransitStage(lean, track) {
   const group = new T.Group();
   group.name = 'Stage: exoplanet-transit';
-
-  // 3 realistic bipolar sunspot groups positioned in active latitudes facing the camera.
-  const sunspots = [
-    [ 16, -24, 0.088],
-    [ 14, -14, 0.052],
-    [-19,  16, 0.098],
-    [-16,  27, 0.056],
-    [ 11,  34, 0.062],
-    [  9,  41, 0.036]
-  ];
 
   const star = makeStarMesh({
     radius: 1.78,
@@ -3730,7 +3902,6 @@ function buildExoplanetTransitStage(lean, track) {
     limbStrength: 1.08,
     spotActivity: 0.82,
     spotCount: 6,
-    customSpots: sunspots,
     seed: 101,
     track
   });
@@ -3740,21 +3911,29 @@ function buildExoplanetTransitStage(lean, track) {
   // Base mesh radius; the live scale is solved per frame from the measured depth (see update()).
   const PLANET_R = 0.205;
   let caseDepth = 0.024;
-  const stageOrigin = new T.Vector3();
+  const pair = makeDiscPair();
+  const lighting = {
+    uStarPos: { value: pair.a },
+    uStarRadius: { value: 1.78 },
+    uTransit: { value: 0 }
+  };
 
   const orbitGroup = new T.Group();
   orbitGroup.name = 'Transit Transit Plane';
   orbitGroup.rotation.set(0.0, 0.0, -0.095);
   group.add(orbitGroup);
 
+  const segments = 220;
+  const arcSpan = 1.48;
+  const arcHalf = Math.ceil(0.5 * arcSpan * segments / TAU);
   const orbitArc = makeOrbitRing(ORBIT_R, ORBIT_R, {
-    segments: 220,
+    segments,
+    allowArc: true,
     color: PALETTE.ivory,
     opacity: 0.11,
     name: 'Transit Exoplanet Orbit',
     track
   });
-  orbitArc.position.y = 0.14;
   orbitGroup.add(orbitArc);
 
   const planetGroup = new T.Group();
@@ -3765,10 +3944,7 @@ function buildExoplanetTransitStage(lean, track) {
   const pGeo = track(new T.SphereGeometry(PLANET_R, lean ? 40 : 68, lean ? 28 : 48));
   const pMat = track(new T.ShaderMaterial({
     name: 'Transit Exoplanet Body',
-    uniforms: {
-      uStarPos: { value: new T.Vector3(0, 0, 0) },
-      uTransit: { value: 0 }
-    },
+    uniforms: lighting,
     vertexShader: /* glsl */ `
       varying vec3 vWorldPos;
       varying vec3 vWorldNormal;
@@ -3781,26 +3957,32 @@ function buildExoplanetTransitStage(lean, track) {
     `,
     fragmentShader: /* glsl */ `
       uniform vec3 uStarPos;
+      uniform float uStarRadius;
       uniform float uTransit;
       varying vec3 vWorldPos;
       varying vec3 vWorldNormal;
       void main() {
         vec3 wn = normalize(vWorldNormal);
-        vec3 toStar = normalize(uStarPos - vWorldPos);
+        vec3 source = uStarPos - vWorldPos;
+        float invDist = inversesqrt(max(0.0001, dot(source, source)));
+        float angularSize = uStarRadius * invDist;
+        vec3 toStar = source * invDist;
         vec3 toCam = normalize(cameraPosition - vWorldPos);
         float ndv = clamp(dot(wn, toCam), 0.0, 1.0);
         float ndl = dot(wn, toStar);
 
         // Pitch-black nightside silhouette against the bright photosphere.
         vec3 col = vec3(0.002, 0.002, 0.003);
-        // Thin sunlit crescent when well outside transit.
-        float crescent = smoothstep(-0.08, 0.35, ndl) * 0.14;
-        col += vec3(0.62, 0.56, 0.48) * crescent;
+        // Average a clipped cosine over the width of the extended star.
+        // The entire disc has set once ndl drops below -angularSize.
+        float penumbra = max(angularSize - abs(ndl), 0.0);
+        float irradiance = max(ndl, 0.0) + 0.25 * penumbra * penumbra / angularSize;
+        col += vec3(0.62, 0.56, 0.48) * irradiance * 0.22;
 
         // Wafer-thin backlit Rayleigh atmospheric refraction rim (pale-cyan outer, warm-amber inner).
         float rimInner = pow(1.0 - ndv, 9.5);
         float rimOuter = pow(1.0 - ndv, 18.0);
-        float backBias = smoothstep(-0.25, 0.65, ndl + 0.35 * uTransit + 0.18);
+        float backBias = smoothstep(-angularSize, angularSize, ndl);
         vec3 amberSunset = vec3(1.18, 0.56, 0.20) * rimInner * 0.72;
         vec3 cyanRayleigh = vec3(0.62, 0.90, 1.24) * rimOuter * 1.45;
         col += (amberSunset + cyanRayleigh) * backBias * (0.55 + 0.65 * uTransit);
@@ -3823,26 +4005,28 @@ function buildExoplanetTransitStage(lean, track) {
     transparent: true,
     depthWrite: false,
     blending: T.AdditiveBlending,
-    uniforms: {
-      uTransit: { value: 0 }
-    },
+    uniforms: lighting,
     vertexShader: /* glsl */ `
-      varying vec3 vVN;
-      varying vec3 vVD;
+      varying vec3 vWorldNormal;
+      varying vec3 vWorldPos;
       void main() {
-        vec4 mv = modelViewMatrix * vec4(position, 1.0);
-        vVN = normalize(normalMatrix * normal);
-        vVD = normalize(-mv.xyz);
-        gl_Position = projectionMatrix * mv;
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        vWorldPos = wp.xyz;
+        vWorldNormal = mat3(modelMatrix) * normal;
+        gl_Position = projectionMatrix * viewMatrix * wp;
       }
     `,
     fragmentShader: /* glsl */ `
       uniform float uTransit;
-      varying vec3 vVN;
-      varying vec3 vVD;
+      uniform vec3 uStarPos;
+      uniform float uStarRadius;
+      varying vec3 vWorldNormal;
+      varying vec3 vWorldPos;
       void main() {
-        float ndv = clamp(dot(-normalize(vVN), normalize(vVD)), 0.0, 1.0);
-        float halo = pow(ndv, 6.2);
+        vec3 n = normalize(vWorldNormal);
+        float ndv = clamp(dot(-n, normalize(cameraPosition - vWorldPos)), 0.0, 1.0);
+        float lit = smoothstep(-uStarRadius, uStarRadius, dot(n, uStarPos - vWorldPos));
+        float halo = smoothstep(0.0, 0.4, ndv) * lit * 0.23;
         vec3 col = mix(vec3(0.55, 0.84, 1.22), vec3(1.15, 0.68, 0.30), pow(ndv, 1.8) * 0.52);
         float alpha = halo * (0.28 + 0.58 * uTransit);
         gl_FragColor = vec4(min(col * 1.25, vec3(2.0)), clamp(alpha, 0.0, 1.0));
@@ -3857,28 +4041,30 @@ function buildExoplanetTransitStage(lean, track) {
 
   return {
     group,
-    // Star diameter 3.56 at dist 10.2, fov 38 -> rich NASA-SDO hero close-up with crisp bipolar sunspots & backlit planet.
+    // Keep the host prominent through the transit, including at the limb.
     cam: { dist: 10.0, fov: 38, elev: 0.015, az: 0.0, shiftX: 0.25, shiftY: 0.0, driftAz: 0.024, driftEl: 0.008 },
     minScaleZoom: 0.82, maxScaleZoom: 1.45,
     lens: { bloom: 0.26, exposure: 0.98, knee: 0.78, sky: 0.44 },
     configure(rc) {
-      star.applyCase(rc, { customSpots: sunspots, spotActivity: 0.78 });
+      star.applyCase(rc);
       star.setRenderOrder(2, 3);
       caseDepth = clamp(rc.gDepth || 0.024, 0.003, 0.25);
     },
-    update(phase, time, flux, camera, height, _w, _ws, orbit) {
-      // Very gentle slow solar rotation keeping the 3 bipolar sunspot groups crisply visible.
-      star.body.rotation.y = Math.sin(time * 0.04) * 0.14;
+    update(phase, time, _flux, camera, height, _w, _ws, orbit) {
+      star.body.rotation.y = time * star.profile.rotSpeed;
       star.update(time, camera, height);
 
-      // Mid-transit on the authored line of sight (the off-axis framing shift otherwise parallaxes the
-      // planet ~0.6 R* sideways at phase 0.5).
-      if (orbit && orbit.canonDir) orbitGroup.rotation.y = Math.atan2(orbit.canonDir.x, orbit.canonDir.z);
+      // Incline the orbit through the stellar centre to retain the slight
+      // impact offset at conjunction. The guide and planet share this plane.
+      orientCrossing(orbitGroup, orbit, -0.095, Math.asin(0.14 / ORBIT_R));
       const isArc = !!(orbit && orbit.isArc);
+      // A single passage has no measured return path. Use an open guide
+      // centred on +Z so that no chord closes across the illustrated arc.
+      orbitArc.geometry.setDrawRange(isArc ? segments / 4 - arcHalf : 0, isArc ? 2 * arcHalf + 1 : segments + 1);
       let ang, sa, ca, arcFade = 1.0;
       if (isArc) {
         // Wide-orbit front transit arc (no invented 360-deg orbit when orbital period is unknown).
-        ang = (phase - 0.5) * 1.48;
+        ang = (phase - 0.5) * arcSpan;
         sa = Math.sin(ang);
         ca = Math.cos(ang);
         arcFade = smootherstep(0.0, 0.15, phase) * smootherstep(1.0, 0.85, phase);
@@ -3892,32 +4078,20 @@ function buildExoplanetTransitStage(lean, track) {
       // (u1 ~ 0.40, u2 ~ 0.26 for a Sun-like star in G) the centre-to-mean ratio is ~1.2. Solve the
       // planet scale so its projected size at mid-transit reproduces the measured depth, with perspective
       // (planet sits ORBIT_R nearer the camera than the star). Previously a fixed 2.4%-depth radius.
-      let depthScale = 1.0;
-      if (camera) {
-        stageOrigin.setFromMatrixPosition(group.matrixWorld);
-        const D = Math.max(camera.position.distanceTo(stageOrigin), ORBIT_R + 1.0);
-        const starR = star.body.scale.x || 1.78;
-        const k = Math.sqrt(caseDepth / 1.2);
-        depthScale = clamp((k * starR * (D - ORBIT_R) / D) / PLANET_R, 0.35, 2.4);
-      }
+      const starR = star.body.scale.x;
+      star.body.getWorldPosition(pair.a);
+      const D = camera ? Math.max(pair.eye.setFromMatrixPosition(camera.matrixWorld).distanceTo(pair.a), ORBIT_R + 1.0) : 10;
+      const k = Math.sqrt(caseDepth / 1.2);
+      const depthScale = clamp((k * starR * (D - ORBIT_R) / D) / PLANET_R, 0.35, 2.4);
       planetGroup.visible = arcFade > 0.01;
       planetGroup.scale.setScalar((isArc ? (0.35 + 0.65 * arcFade) : 1.0) * depthScale);
-      planetGroup.position.set(sa * ORBIT_R, 0.14, ca * ORBIT_R);
+      planetGroup.position.set(sa * ORBIT_R, 0, ca * ORBIT_R);
 
-      // Depth-sort planet & Rayleigh atmosphere behind the star when on the far half of the orbit.
-      if (ca >= 0) {
-        star.setRenderOrder(2, 3);
-        planet.renderOrder = 4;
-        atmo.renderOrder = 5;
-      } else {
-        planet.renderOrder = 0;
-        atmo.renderOrder = 1;
-        star.setRenderOrder(2, 3);
-      }
-
-      const transit = clamp((1 - flux.g) / Math.max(caseDepth, 0.004), 0, 1) * clamp(ca, 0, 1);
-      pMat.uniforms.uTransit.value = transit;
-      atmoMat.uniforms.uTransit.value = transit;
+      pair.sample(camera, star.body, planet, starR, PLANET_R * planetGroup.scale.x);
+      planet.renderOrder = pair.front ? 4 : 0;
+      atmo.renderOrder = pair.front ? 5 : 1;
+      lighting.uStarRadius.value = starR;
+      lighting.uTransit.value = pair.front && planetGroup.visible ? pair.overlap : 0;
     }
   };
 }
@@ -4096,6 +4270,7 @@ function buildArtefactEpslStage(lean, track) {
       }
     `,
     fragmentShader: /* glsl */ `
+      ${GLSL_GAUSSIAN}
       uniform float uSweep;
       uniform float uStrength;
       uniform float uTime;
@@ -4109,15 +4284,15 @@ function buildArtefactEpslStage(lean, track) {
         float x = q.x;
 
         // Primary razor-thin BP diffraction spike + delicate parallel optical ghost fringes.
-        float primary = exp(-pow(y / 0.055, 2.0));
-        float softBand = exp(-pow(y / 0.34, 2.0)) * 0.28;
-        float ghostA = exp(-pow((y - 0.24) / 0.032, 2.0)) * 0.38;
-        float ghostB = exp(-pow((y + 0.28) / 0.038, 2.0)) * 0.30;
-        float ghostC = exp(-pow((y - 0.56) / 0.06, 2.0)) * 0.12;
+        float primary = gaussian(y / 0.055);
+        float softBand = gaussian(y / 0.34) * 0.28;
+        float ghostA = gaussian((y - 0.24) / 0.032) * 0.38;
+        float ghostB = gaussian((y + 0.28) / 0.038) * 0.30;
+        float ghostC = gaussian((y - 0.56) / 0.06) * 0.12;
         float shimmer = 0.88 + 0.12 * sin(x * 3.4 - uTime * 2.2);
 
         // Soft finite length traveling along the scan diagonal.
-        float along = exp(-pow((x - uSweep * 1.4) / 4.2, 2.0)) * (1.0 - smoothstep(5.2, 7.4, abs(x)));
+        float along = gaussian((x - uSweep * 1.4) / 4.2) * (1.0 - smoothstep(5.2, 7.4, abs(x)));
         float intensity = (primary + softBand + ghostA + ghostB + ghostC) * along * shimmer * uStrength;
         if (intensity < 0.003) discard;
 
@@ -4163,7 +4338,7 @@ function buildArtefactEpslStage(lean, track) {
     },
     update(phase, time, flux, camera, height) {
       // Star stays 100% calm and rock-steady across the entire window - it never blinked!
-      star.body.rotation.y = time * 0.08;
+      star.body.rotation.y = time * star.profile.rotSpeed;
       star.bodyMat.uniforms.uIntensity.value = 0.96;
       star.coronaMat.uniforms.uIntensity.value = 0.88;
       star.update(time, camera, height);
@@ -4261,8 +4436,8 @@ function buildStarspotRotationStage(lean, track) {
       star.setRadius(1.56 * prof.radiusMul);
     },
     update(phase, time, flux, camera, height) {
-      // Full rotation across phase 0..1 with the darkest mega-spot cluster facing dead-center at phase = 0.50!
-      star.body.rotation.y = (phase - 0.50) * TAU * 0.85;
+      // Match the endpoints of the illustrated rotation without a jump.
+      star.body.rotation.y = (phase - 0.50) * TAU;
       const dip = clamp(1 - flux.g, 0, 0.35);
       star.bodyMat.uniforms.uIntensity.value = lerp(1.02, 0.90, clamp(dip / 0.22, 0, 1));
       star.coronaMat.uniforms.uIntensity.value = lerp(1.02, 1.18, clamp(dip / 0.22, 0, 1));
@@ -4296,7 +4471,6 @@ function buildPulsatingStarStage(lean, track) {
   let pulseAmp = 0.12;
   let nonRad = 0.0;
   let isMira = false;
-  let rotSpeed = 0.08;
 
   return {
     group,
@@ -4311,11 +4485,10 @@ function buildPulsatingStarStage(lean, track) {
       star.setRadius((isMira ? 1.32 : 1.36) * phys.radiusMul);
       pulseAmp = isMira ? 0.15 : (isHotPulsator ? 0.07 : 0.11);
       nonRad = isHotPulsator ? 0.035 : (isMira ? 0.02 : 0.008);
-      rotSpeed = prof.rotSpeed;
       shock.mat.uniforms.uColor.value.copy(prof.cCoronaInner).multiplyScalar(1.15);
     },
     update(phase, time, flux, camera, height) {
-      star.body.rotation.y = time * rotSpeed;
+      star.body.rotation.y = time * star.profile.rotSpeed;
       const cyc = ((phase - 0.18) % 1 + 1) % 1;
       const pAngle = cyc * TAU;
       // Live temperature oscillation coupled to brightness (keep red/carbon giants richly crimson, never bleached!).
@@ -4399,9 +4572,8 @@ function buildObservedStage(lean, track) {
   });
   group.add(star.root);
 
-  // Sleek, cinematic backlit obsidian eclipse silhouette (zero flat hatching or clunky wireframe borders).
-  // Strictly honest: pure dark eclipse void showing minimum blocked area r = sqrt(depth) * R_star,
-  // with soft penumbral falloff, delicate colour-cued backlit Fresnel rim, and whisper-thin 1 px guide arc.
+  // The translucent guide illustrates the blocked area of a uniform disc.
+  // Its radius is bounded for legibility and does not identify a body.
   function makeSilhouetteMat(shapeMode) {
     return track(new T.ShaderMaterial({
       name: `Unknown occulter silhouette (${shapeMode})`,
@@ -4425,6 +4597,7 @@ function buildObservedStage(lean, track) {
       `,
       fragmentShader: `
         uniform float uOpacity;
+        ${GLSL_GAUSSIAN}
         uniform vec3 uRimColor;
         uniform float uBehind;
         uniform float uMode;
@@ -4434,13 +4607,13 @@ function buildObservedStage(lean, track) {
           vec2 p = vUv * 2.0 - 1.0;
           if (uMode > 0.5 && uMode < 1.5) {
             // Box-dip: tall silky eclipse shadow band smoothly feathering to zero before all 4 quad edges (zero hard rectangle!)
-            float wy = exp(-pow(p.y * 1.55, 2.0)) * (1.0 - smoothstep(0.62, 0.99, abs(p.y)));
+            float wy = gaussian(p.y * 1.55) * (1.0 - smoothstep(0.62, 0.99, abs(p.y)));
             float ax = abs(p.x);
             float wxEdge = 1.0 - smoothstep(0.68, 0.99, ax);
             float core = (1.0 - smoothstep(0.32, 0.56, ax)) * wxEdge;
             float penumbra = (1.0 - smoothstep(0.28, 0.86, ax)) * 0.45 * wxEdge;
-            float edgeGlow = exp(-pow((ax - 0.46) / 0.055, 2.0)) * wy * wxEdge * 0.48;
-            float hairline = exp(-pow((ax - 0.46) / 0.010, 2.0)) * wy * wxEdge * 0.26;
+            float edgeGlow = gaussian((ax - 0.46) / 0.055) * wy * wxEdge * 0.48;
+            float hairline = gaussian((ax - 0.46) / 0.010) * wy * wxEdge * 0.26;
             float mask = clamp((core * 0.84 + penumbra * 0.52) * wy, 0.0, 0.90);
             if (mask + edgeGlow <= 0.003) discard;
             vec3 voidCol = vec3(0.009, 0.012, 0.022);
@@ -4455,7 +4628,7 @@ function buildObservedStage(lean, track) {
             float wy = 1.0 - smoothstep(0.32, 0.98, abs(p.y));
             float mask = pow(wx * wy, 1.35);
             if (mask <= 0.002) discard;
-            float rim = exp(-pow((abs(p.x) - 0.56) / 0.08, 2.0)) * wy * 0.24;
+            float rim = gaussian((abs(p.x) - 0.56) / 0.08) * wy * 0.24;
             vec3 col = vec3(0.010, 0.013, 0.024) + uRimColor * rim;
             float a = mask * uOpacity * 0.72 * (1.0 - uBehind * 0.88);
             gl_FragColor = vec4(col, clamp(a, 0.0, 0.86));
@@ -4468,12 +4641,12 @@ function buildObservedStage(lean, track) {
           float rn = r / 0.82;
           float core = 1.0 - smoothstep(0.90, 1.02, rn);
           float penumbra = (1.0 - smoothstep(0.86, 1.24, rn)) * 0.36;
-          float rimSoft = exp(-pow((rn - 0.99) / 0.055, 2.0)) * 0.52;
-          float rimFine = exp(-pow((rn - 1.00) / 0.012, 2.0)) * 0.42;
+          float rimSoft = gaussian((rn - 0.99) / 0.055) * 0.52;
+          float rimFine = gaussian((rn - 1.00) / 0.012) * 0.42;
           float ang = atan(p.y, p.x);
           // Whisper-thin scientific crosshair/arc ticks just outside the silhouette rim
-          float tick = smoothstep(0.96, 0.995, abs(cos(ang * 2.0))) * exp(-pow((rn - 1.13) / 0.016, 2.0)) * 0.34;
-          float guide = exp(-pow((rn - 1.10) / 0.008, 2.0)) * (0.14 + 0.06 * sin(ang * 16.0 - uTime * 0.25));
+          float tick = smoothstep(0.96, 0.995, abs(cos(ang * 2.0))) * gaussian((rn - 1.13) / 0.016) * 0.34;
+          float guide = gaussian((rn - 1.10) / 0.008) * (0.14 + 0.06 * sin(ang * 16.0 - uTime * 0.25));
           vec3 voidCol = vec3(0.008, 0.010, 0.018);
           // Subtle inner limb shading so the silhouette feels softly volumetric rather than a flat cutout
           vec3 rimCol = uRimColor * (rimSoft + rimFine + tick + guide);
@@ -4486,9 +4659,12 @@ function buildObservedStage(lean, track) {
     }));
   }
 
+  const pair = makeDiscPair();
+  const crossing = new T.Group();
+  group.add(crossing);
   const occGroup = new T.Group();
   occGroup.name = 'Unknown occulter silhouette';
-  group.add(occGroup);
+  crossing.add(occGroup);
 
   // Core radius sits at 0.82 of half-width -> Plane(2.44, 2.44) makes rn = 1.0 correspond exactly to 1.0 unit radius!
   const discMat = makeSilhouetteMat(0);
@@ -4524,6 +4700,7 @@ function buildObservedStage(lean, track) {
       void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }
     `,
     fragmentShader: `
+      ${GLSL_GAUSSIAN}
       uniform vec3 uColor;
       uniform float uOpacity;
       varying vec2 vUv;
@@ -4531,7 +4708,7 @@ function buildObservedStage(lean, track) {
         float r = length(vUv * 2.0 - 1.0);
         if (r > 1.0) discard;
         // Soft limb-corona ring behind the photosphere so the star's granulation stays crisp even at +76% peak!
-        float ring = smoothstep(0.24, 0.44, r) * exp(-pow((r - 0.42) * 3.8, 2.0));
+        float ring = smoothstep(0.24, 0.44, r) * gaussian((r - 0.42) * 3.8);
         float tail = exp(-r * r * 4.2) * (1.0 - smoothstep(0.68, 1.0, r)) * 0.42;
         float g = (ring + tail) * (1.0 - smoothstep(0.76, 1.0, r));
         gl_FragColor = vec4(uColor * g * uOpacity, g * uOpacity);
@@ -4549,7 +4726,7 @@ function buildObservedStage(lean, track) {
   let occOrbitR = 2.25;
   let markedDepthCur = 0.08;
   let hasOcculter = true;
-  let rotSpeed = 0.06;
+  let activeNucleus = false;
   let brightTint = new T.Color(0.62, 0.84, 1.0);
   const _haloWhite = new T.Color(1, 1, 1);
   const _haloBlue = new T.Color(0.62, 0.84, 1.0);
@@ -4566,14 +4743,14 @@ function buildObservedStage(lean, track) {
       const uncertainRadius = !!raw.distUncertain || !Number.isFinite(raw.abs_g);
       const safeRc = uncertainRadius ? { ...rc, abs_g: null, raw: { ...raw, abs_g: null } } : rc;
       const prof = star.applyCase(safeRc);
+      activeNucleus = prof.isActiveNucleus;
       starR = 1.26 * prof.radiusMul;
       star.setRadius(starR);
-      rotSpeed = Math.min(0.12, prof.rotSpeed * 0.75);
 
       const isArt = !!raw.is_artefact || mode === 'instrument-artefact';
       const markedDepth = Number.isFinite(raw.markedDepth) ? raw.markedDepth : (Number.isFinite(raw.g_depth) ? Math.abs(raw.g_depth) : rc.gDepth || 0);
       markedDepthCur = clamp(markedDepth, 0, 1);
-      hasOcculter = mode !== 'brightening' && !isArt && markedDepth > 0.0005;
+      hasOcculter = !activeNucleus && mode !== 'brightening' && !isArt && markedDepth > 0.0005;
       occR = clamp(Math.sqrt(clamp(markedDepth, 0, 1)), 0.11, 0.94) * starR;
       // Always clear starR + occR with generous space so deep-dip discs (e.g. 47.2%) never embed inside the star at elongation.
       const occFrac = hasOcculter ? (occR / Math.max(0.5, starR)) : 0;
@@ -4601,23 +4778,23 @@ function buildObservedStage(lean, track) {
       boxMat.uniforms.uRimColor.value.setRGB(rim[0], rim[1], rim[2]);
       veilMat.uniforms.uRimColor.value.setRGB(rim[0], rim[1], rim[2]);
 
-      bHalo.visible = mode === 'brightening';
+      bHalo.visible = !activeNucleus && mode === 'brightening';
       if (cb === 'redder-when-brighter') brightTint.setRGB(1.0, 0.72, 0.44);
       else brightTint.copy(prof.cMid).lerp(_haloWhite, 0.35).lerp(_haloBlue, cb === 'bluer-when-brighter' ? 0.25 : 0.0);
       bHaloMat.uniforms.uColor.value.copy(brightTint);
     },
     update(phase, time, flux, camera, height, _w, _ws, orbit) {
-      star.body.rotation.y = time * rotSpeed;
+      star.body.rotation.y = time * star.profile.rotSpeed;
       // Filter harmony: H-alpha stays monochrome crimson-rose (no pale-blue guides or halos);
       // Coronagraph hides the additive swell halo so nothing glows over the occulting disc.
       const obsFilter = getGlobalStarFilter();
       const obsHa = obsFilter === 'halpha';
       if (mode === 'brightening') {
         const up = clamp((flux.g - 1.0) * 1.15, 0, 1.2);
-        star.setRadius(starR * (1.0 + up * 0.06));
+        star.setRadius(activeNucleus ? starR : starR * (1.0 + up * 0.06));
         star.bodyMat.uniforms.uIntensity.value = clamp(0.88 + up * 0.22, 0.84, 1.12);
         star.coronaMat.uniforms.uIntensity.value = clamp(0.92 + up * 0.48, 0.86, 1.48);
-        bHalo.visible = obsFilter !== 'coronagraph';
+        bHalo.visible = !activeNucleus && obsFilter !== 'coronagraph';
         bHalo.scale.setScalar(starR * (0.98 + up * 0.34));
         if (camera) bHalo.lookAt(camera.position);
         if (obsHa) bHaloMat.uniforms.uColor.value.setRGB(1.0, 0.38, 0.50);
@@ -4629,6 +4806,7 @@ function buildObservedStage(lean, track) {
         star.bodyMat.uniforms.uIntensity.value = lerp(1.0, 0.84, dip * 0.55);
         star.coronaMat.uniforms.uIntensity.value = lerp(1.0, 0.88, dip * 0.45);
         if (hasOcculter) {
+          orientCrossing(crossing, orbit);
           discMat.uniforms.uTime.value = time;
           boxMat.uniforms.uTime.value = time;
           veilMat.uniforms.uTime.value = time;
@@ -4638,12 +4816,10 @@ function buildObservedStage(lean, track) {
             const sx = lerp(-2.75, 2.75, phase) * starR;
             occGroup.position.set(sx, 0, starR * 1.35);
             occGroup.scale.setScalar(Math.max(starR * 0.85, occR * 1.25));
-            veilMat.uniforms.uBehind.value = 0.0;
-            veilMesh.renderOrder = 6;
           } else {
             const isArc = !!(orbit && orbit.isArc);
             const occFrac = occR / Math.max(0.5, starR);
-            let ca = 1.0, ox = 0, oy = 0, oz = occOrbitR, arcFade = 1.0;
+            let ox = 0, oy = 0, oz = occOrbitR, arcFade = 1.0;
             if (isArc) {
               // Wide-orbit front chord crossing: keeps the star prominent and avoids inventing an unobserved 360-deg orbit.
               const s = (phase - 0.5) * 2.0;
@@ -4654,19 +4830,18 @@ function buildObservedStage(lean, track) {
               arcFade = smootherstep(0.0, 0.16, phase) * smootherstep(1.0, 0.84, phase);
             } else {
               const ang = (phase - 0.5) * TAU;
-              ca = Math.cos(ang);
               ox = Math.sin(ang) * occOrbitR;
               oy = Math.sin(ang * 2.0) * 0.04 * starR;
-              oz = ca * occOrbitR;
+              oz = Math.cos(ang) * occOrbitR;
             }
             occGroup.visible = !isArc || arcFade > 0.004;
             discMat.uniforms.uOpacity.value = 0.94 * arcFade;
             boxMat.uniforms.uOpacity.value = 0.94 * arcFade;
             occGroup.position.set(ox, oy, oz);
-            // Perspective compensation so r = sqrt(depth) * R_star covers the true apparent fraction of the star disc!
-            const camD = camera ? Math.max(2.0, camera.position.length()) : 8.6;
-            const occD = camera ? Math.max(1.2, camera.position.distanceTo(occGroup.position)) : (camD - oz);
-            const persp = clamp(occD / camD, 0.42, 1.48);
+          }
+          pair.sample(camera, star.body, occGroup, starR, occR);
+          if (mode !== 'long-fade') {
+            const persp = clamp(pair.db / pair.da, 0.42, 1.48);
             if (mode === 'box-dip') {
               // Area-faithful vertical shadow band width: integrates ~markedDepth of the star disc (floor keeps shallow ~1-2% dips legible)
               const boxSx = clamp(markedDepthCur * 1.42, 0.04, 0.92) * starR * persp;
@@ -4674,15 +4849,18 @@ function buildObservedStage(lean, track) {
             } else {
               occGroup.scale.setScalar(occR * persp);
             }
-            const behind = isArc ? 0.0 : smoothstep(0.18, -0.24, ca);
-            discMat.uniforms.uBehind.value = behind;
-            boxMat.uniforms.uBehind.value = behind;
-            const ord = (isArc || ca >= -0.05) ? 6 : 0;
-            discMesh.renderOrder = ord;
-            boxMesh.renderOrder = ord;
-            cSub1.renderOrder = ord; cSub2.renderOrder = ord; cSub3.renderOrder = ord;
           }
-          if (camera) occGroup.lookAt(camera.position);
+          // A single passage can also lie behind the star when viewed from
+          // the opposite side. Compare actual distances in world space.
+          const rear = (pair.db - pair.da) / Math.max(0.001, pair.a.distanceTo(pair.b));
+          const behind = smoothstep(-0.18, 0.24, rear);
+          discMat.uniforms.uBehind.value = behind;
+          boxMat.uniforms.uBehind.value = behind;
+          veilMat.uniforms.uBehind.value = behind;
+          const order = pair.front ? (obsFilter === 'coronagraph' ? 4 : 6) : 0;
+          discMesh.renderOrder = boxMesh.renderOrder = veilMesh.renderOrder = order;
+          cSub1.renderOrder = cSub2.renderOrder = cSub3.renderOrder = order;
+          if (camera) occGroup.lookAt(pair.eye);
         }
       }
       star.update(time, camera, height);
@@ -4717,6 +4895,7 @@ export async function createHypothesisStage({ lean = false } = {}) {
   // LUTs, two galaxy references). Bake them first in ~5 ms background slices; the builders below
   // then only wrap the finished pixels, so no single task blocks a film frame.
   await prebakeAlphaCentauriStage();
+  await prebakeBlackHoleTransfer(lean, track);
   await prebakeScaleGiantsStage(lean);
 
   // Build the 17 hypothesis stages incrementally across macrotask ticks so background
@@ -4885,6 +5064,7 @@ export async function createHypothesisStage({ lean = false } = {}) {
     }
     camState.precessOff = Number.isFinite(precessOff) ? precessOff : 0;
     camState.isArc = Boolean(isArc);
+    camState.studyLayout = opts.studyLayout;
     for (let i = 0; i < orbitGuides.length; i++) {
       const g = orbitGuides[i];
       const op = (g.userData.baseOpacity ?? 0.12) * orbitHintSmooth;
@@ -4895,6 +5075,7 @@ export async function createHypothesisStage({ lean = false } = {}) {
     camState.lastTime = t;
     camState.wasActive = true;
 
+    activeStage.prepareCamera?.(t, width, height, widescreen, camState);
     const cfg = activeStage.cam;
     if (camera) {
       const az = (cfg.az ?? 0) + camState.yaw + Math.sin(t * 0.11) * (cfg.driftAz ?? 0);
@@ -4975,7 +5156,9 @@ export async function createHypothesisStage({ lean = false } = {}) {
     }
 
     if (sky?.set) {
-      const gain = clamp(lensOverride.sky ?? activeStage.lens.sky, 0.35, 0.55);
+      // The opaque lens already draws its own deflected sky.
+      const gain = activeStage === stages['black-hole'] ? 0
+        : clamp(lensOverride.sky ?? activeStage.lens.sky, 0.35, 0.55);
       sky.set(gain);
     }
   }

@@ -2,10 +2,20 @@
 // 46,337-Star Double-Single (RTE) 64-bit Precision GPU Filter Cascade, and Interactive 3D Star Map.
 
 import * as T from 'three';
-import { DeepField } from '/saltkit/engine/deep-field.js';
+import { LAST_SCATTER_RADIUS as R_CMB } from './cosmic-scale.js';
+import { CLUSTER_POSITIONS, NGC6505 } from './cluster-positions.js';
+import { discoveryPick } from './discovery.js';
 import { buildGalaxy, warpHeight } from './galaxy-warped.js';
 import { ESA_CONTEXT, SUN_LANDMARK, buildEsaContextGroup } from './esa-context.js';
-import { buildLocalGroup } from './local-group.js';
+import { filamentOptions } from './atlas-preload.js';
+import { createFilamentField } from '/saltkit/engine/filament-field.js';
+import { createVirgoField } from './virgo-field.js';
+import { renderPlate } from './plate-camera.js';
+import { createChartedGalaxies } from './charted-galaxies.js';
+import { setRelativeEye } from '/saltkit/engine/relative-eye.js';
+import { attachPointVisibility } from '/saltkit/engine/point-visibility.js';
+import { createSurveyField } from './survey-field.js';
+import { buildLocalGroup, DWARFS } from './local-group.js';
 import { buildNebulaeGroup } from './scene-nebulae.js';
 import { GIANT_WORLD_LANDMARKS } from './stage-scale-giants.js';
 import { clamp, lerp, smooth, random } from '/saltkit/engine/math.js';
@@ -19,6 +29,47 @@ function splitDS(v) {
   const hi = Math.fround(v);
   const lo = Math.fround(v - hi);
   return [hi, lo];
+}
+
+// Keep catalogue order for equal-distance pointer hits. A slot belongs to a
+// visible point for this frame only. Its index identifies the original star.
+export function projectVisibleStars(list, frame, pool, out, point) {
+  const { x: camX, y: camY, z: camZ, width, height, near, projection } = frame;
+  const e = frame.view.elements;
+  let count = 0;
+  for (let i = 0; i < list.length; i++) {
+    const h = list[i];
+    const rx = h.x - camX, ry = h.y - camY, rz = h.z - camZ;
+    // Rotate relative vector into camera view space using upper 3x3 of viewMatrix
+    const vz = e[2] * rx + e[6] * ry + e[10] * rz;
+    if (vz >= -near) continue;
+    const vx = e[0] * rx + e[4] * ry + e[8] * rz;
+    const vy = e[1] * rx + e[5] * ry + e[9] * rz;
+    point.set(vx, vy, vz).applyMatrix4(projection);
+    const sx = (point.x * 0.5 + 0.5) * width;
+    const sy = (-point.y * 0.5 + 0.5) * height;
+    if (!(sx >= -40 && sx <= width + 40 && sy >= -40 && sy <= height + 40 && point.z >= -1 && point.z <= 1)) continue;
+    let slot = pool[count];
+    if (!slot) {
+      slot = { id: '', visible: true, x: 0, y: 0, depth: 0, caseObj: null, index: 0, isFilm: 0,
+        isShowcase: false, in_417_clean: false };
+      pool[count] = slot;
+    }
+    // Older catalogue highlights only carry these fields on the source.
+    const flags = h.id == null ? h.caseObj : h;
+    slot.id = flags.id;
+    slot.caseObj = h.caseObj;
+    slot.isFilm = h.isFilm;
+    slot.isShowcase = !!flags.isShowcase;
+    slot.in_417_clean = !!flags.in_417_clean;
+    slot.index = h.index;
+    slot.x = sx;
+    slot.y = sy;
+    slot.depth = -vz;
+    out[count++] = slot;
+  }
+  out.length = count;
+  return out;
 }
 
 // Deterministic preview-mode star cloud generator matching EVERY exact verified catalogue count
@@ -357,7 +408,8 @@ function buildSkyTileMosaic(sphereR = 1.18) {
         float front = clamp(uProgress * 1.14, 0.0, 1.14);
         float delta = front - vOrder;
         float done = smoothstep(-0.02, 0.055, delta);
-        float waveHit = exp(-pow(delta * 16.0, 2.0)) * (1.0 - smoothstep(1.00, 1.12, front));
+        float waveOffset = delta * 16.0;
+        float waveHit = exp(-waveOffset * waveOffset) * (1.0 - smoothstep(1.00, 1.12, front));
         float pending = 1.0 - done;
 
         // Exact 3D twin-FoV (106.5 deg) beam footprint & trailing great-circle scan ribbon
@@ -367,12 +419,15 @@ function buildSkyTileMosaic(sphereR = 1.18) {
         float spot = pow(c1, 56.0) + pow(c2, 56.0);
         // Active precessing scan-plane great circle where Gaia sweeps this rotation
         float planeDist = abs(dot(sd, normalize(uSpinAxis)));
-        float band = exp(-pow(planeDist * 14.0, 2.0));
+        float bandOffset = planeDist * 14.0;
+        float band = exp(-bandOffset * bandOffset);
         // Soft directional trail behind beam1 & beam2 inside the scan plane
         vec3 t1 = normalize(cross(uSpinAxis, uBeam1));
         vec3 t2 = normalize(cross(uSpinAxis, uBeam2));
-        float tr1 = exp(-pow(planeDist * 12.0, 2.0)) * smoothstep(0.20, 0.98, c1) * (0.45 + 0.55 * smoothstep(0.15, -0.35, dot(sd, t1)));
-        float tr2 = exp(-pow(planeDist * 12.0, 2.0)) * smoothstep(0.20, 0.98, c2) * (0.45 + 0.55 * smoothstep(0.15, -0.35, dot(sd, t2)));
+        float trailOffset = planeDist * 12.0;
+        float trailWeight = exp(-trailOffset * trailOffset);
+        float tr1 = trailWeight * smoothstep(0.20, 0.98, c1) * (0.45 + 0.55 * smoothstep(-0.15, 0.35, -dot(sd, t1)));
+        float tr2 = trailWeight * smoothstep(0.20, 0.98, c2) * (0.45 + 0.55 * smoothstep(-0.15, 0.35, -dot(sd, t2)));
         float sweepOn = smoothstep(0.0, 0.06, uProgress) * (1.0 - smoothstep(0.92, 1.04, uProgress));
         float revisit = (spot * 1.35 + (tr1 + tr2) * 0.72 + band * 0.16) * sweepOn;
 
@@ -524,9 +579,11 @@ function buildSkyTileMosaic(sphereR = 1.18) {
         void main() {
           if (uOpacity <= 0.002) discard;
           float trail = exp(-vUv.x * 4.2);
-          float lead = exp(-pow(vUv.x * 26.0, 2.0));
+          float leadOffset = vUv.x * 26.0;
+          float lead = exp(-leadOffset * leadOffset);
           float rad = smoothstep(0.0, 0.06, vUv.y) * mix(1.0, 0.55, vUv.y);
-          float rimGlow = exp(-pow((1.0 - vUv.y) * 16.0, 2.0)) * 0.65;
+          float rimOffset = (1.0 - vUv.y) * 16.0;
+          float rimGlow = exp(-rimOffset * rimOffset) * 0.65;
           vec3 col = vec3(0.38, 0.84, 1.0) * (trail * 0.24 + rimGlow * trail) + vec3(0.92, 0.98, 1.0) * lead * 0.72;
           float a = (trail * 0.19 + lead * 0.52 + rimGlow * trail * 0.45) * rad * uOpacity;
           if (a <= 0.002) discard;
@@ -913,8 +970,9 @@ function buildWarpOverlay(discRadius = 1.04) {
         vec3 colDn = vec3(1.00, 0.52, 0.26);
         vec3 col = vElev >= 0.0 ? colUp : colDn;
         float wave = 0.75 + 0.25 * sin(vRad * 26.0 - uTime * 1.4);
-        float contour = exp(-pow(fract(abs(vElev) * 42.0) - 0.5, 2.0) * 60.0) * 0.35;
-        float rimFade = smoothstep(0.24, 0.38, vRad) * smoothstep(1.06, 0.94, vRad);
+        float contourOffset = fract(abs(vElev) * 42.0) - 0.5;
+        float contour = exp(-contourOffset * contourOffset * 60.0) * 0.35;
+        float rimFade = smoothstep(0.24, 0.38, vRad) * smoothstep(-1.06, -0.94, -vRad);
         float a = (pow(mag, 0.85) * 0.22 * wave + contour * mag) * rimFade * uOpacity;
         gl_FragColor = vec4(col * a, clamp(a, 0.0, 0.44));
         #include <tonemapping_fragment>
@@ -1183,12 +1241,17 @@ function buildGalacticGrid() {
   const sunDot = new T.Points(sunDotGeo, sunDotMat);
   sunDot.frustumCulled = false;
   sunDot.renderOrder = 15;
-  group.add(sunDot);
-
+  sunDot.visible = false;
   return {
-    group,
-    update(opacity, camDistToSun) {
+    group, sunDot,
+    update(opacity, camDistToSun, approach = 0, diameter = 0) {
       group.visible = opacity > 0.002;
+      sunDot.visible = group.visible || approach > .002;
+      sunDot.position.y = group.visible ? 0 : -.0014;
+      if (!group.visible && sunDot.visible) {
+        sunDotMat.uniforms.uOpacity.value = approach;
+        sunDotMat.uniforms.uSize.value = Math.max(9, diameter);
+      }
       if (!group.visible) return;
       mat.opacity = opacity * 0.068;
       spokeMat.opacity = opacity * 0.042;
@@ -1249,423 +1312,39 @@ function buildAsteroidSweep() {
   };
 }
 
-export function createCosmicScene({ lean = false, cases = [], deferCatalog = false } = {}) {
+export async function createCosmicScene({ lean = false, cases = [], deferCatalog = false, atlasPreload = null, maxTextureSize = 4096, invalidate = null } = {}) {
   const scene = new T.Scene();
   scene.background = new T.Color(0.0, 0.0, 0.0);
 
-  // Rich 3D Cosmic Web (filaments, voids & resolved disc galaxies; compressed outer scale for seamless zoom)
-  // Capping soft gas point radius cuts additive fill-rate overdraw ~10x on integrated laptop GPUs with identical look.
-  const deepField = new DeepField({ count: lean ? 30000 : 56000, span: 360 });
-  if (deepField.root?.material?.vertexShader) {
-    // Local Group clearing: the illustrative field must not put resolved Milky-Way-size spirals
-    // inside the Local Group (M31 = 50.8 units, zero-velocity radius ~1.5 Mly around the MW-M31
-    // barycentre). Resolved discs fade in only beyond ~3 Mly (r = 62), soft knots beyond ~0.7 Mly.
-    // Root rotation does not change |position|, so this is a true galactocentric radius.
-    const dfVert = deepField.root.material.vertexShader;
-    const dfRadFrom = 'float radius=clamp(s,1.3,188.);';
-    const dfLightFrom = 'light=vec4(colour.rgb*lens.y*nearFade*l*l,colour.a);';
-    if (!dfVert.includes(dfRadFrom) || !dfVert.includes(dfLightFrom)) {
-      console.warn('[deep-field] lgClear patch target missing in DeepField vertexShader');
-    }
-    deepField.root.material.vertexShader = dfVert
-      .replace(dfRadFrom, 'float radius=clamp(s,1.3,shape.w<0.?58.:110.);')
-      .replace(
-        dfLightFrom,
-        'float rg=length(position);float lgClear=shape.w<0.?smoothstep(5.,14.,rg):smoothstep(30.,62.,rg);'
-        + 'light=vec4(colour.rgb*lens.y*nearFade*l*l*lgClear,colour.a);'
-      );
-    deepField.root.material.needsUpdate = true;
-  }
-  deepField.root.rotation.set(-0.53, 0.74, 0, 'YXZ');
-  scene.add(deepField.root);
-
-  // 19 iconic cosmic structures anchored to TRUE Galactic (l, b) & exact MCXC / TRGB / SDSS distances
-  // on the compressed logarithmic outer scale (Virgo 54 Mly -> r=60, Planck CMB 46.5 Gly -> r=560;
-  // matching fetch-real-cosmos-v2.mjs so all 97,319 real galaxies & 1,743 MCXC X-ray clusters align!).
+  // Anchors for navigation. Only the recorded survey samples are drawn.
+  // Some markers denote a region or a flow model, not an individual galaxy.
   const COSMIC_LANDMARKS = [
-    { id: 'LOCAL_GRP',   label: 'Local Group',            sub: '~2.54 Mly MW-M31 · 80+ galaxies', x:   12.5, y:   -9.3, z:   20.2, size:  8, minD:  12, maxD: 120, col: [0.72, 0.88, 1.00], count: 100, rad: 28, shape: 'sparse',  axis: [0.50, -0.35, 0.79], lum: 0.30 },
-    { id: 'VIRGO',       label: 'Virgo Cluster',          sub: '~54 Mly · M87 core',              x:   -3.8, y:   56.7, z:  -15.3, size: 18, minD:  22, maxD: 240, col: [1.00, 0.86, 0.62], count: 420, rad: 14, shape: 'king',    axis: [0.30,  0.80, 0.50], lum: 0.75 },
-    { id: 'FORNAX',      label: 'Fornax Cluster',         sub: '~62 Mly · southern cluster',      x:   22.9, y:  -56.5, z:  -34.8, size: 14, minD:  26, maxD: 240, col: [0.84, 0.88, 1.00], count: 240, rad: 11, shape: 'king',    axis: [0.50, -0.60,-0.62], lum: 0.70 },
-    { id: 'CENTAURUS',   label: 'Centaurus Cluster',      sub: '~165 Mly · Abell 3526',           x:  -71.1, y:   52.4, z: -112.0, size: 16, minD:  55, maxD: 260, col: [1.00, 0.84, 0.62], count: 220, rad: 12, shape: 'king',    axis: [-0.4,  0.50,-0.75], lum: 0.68 },
-    { id: 'HYDRA',       label: 'Hydra Cluster',          sub: '~182 Mly · Abell 1060',           x:    0.9, y:   66.9, z: -134.2, size: 15, minD:  60, maxD: 260, col: [0.96, 0.86, 0.68], count: 200, rad: 11, shape: 'king',    axis: [0.10,  0.45,-0.88], lum: 0.65 },
-    { id: 'LANIAKEA',    label: 'Laniakea Basin',         sub: '~220 Mly · Great Attractor',      x: -114.0, y:   12.0, z: -112.0, size: 28, minD:  58, maxD: 360, col: [0.96, 0.78, 0.56], count: 360, rad: 26, shape: 'lobes',   axis: [-0.7,  0.20,-0.68], lum: 0.62 },
-    { id: 'NORMA',       label: 'Norma Cluster',          sub: '~227 Mly · Abell 3627 (GA core)', x: -135.5, y:  -20.6, z:  -94.0, size: 18, minD:  72, maxD: 290, col: [1.00, 0.76, 0.52], count: 240, rad: 12, shape: 'king',    axis: [-0.8, -0.12,-0.58], lum: 0.74 },
-    { id: 'PERSEUS',     label: 'Perseus-Pisces',         sub: '~259 Mly · Abell 426 wall',       x:  149.1, y:  -40.3, z:   84.1, size: 26, minD:  68, maxD: 380, col: [0.92, 0.82, 0.72], count: 360, rad: 26, shape: 'wall',    axis: [0.42,  0.28,-0.86], lum: 0.68 },
-    { id: 'LEO',         label: 'Leo Cluster',            sub: '~309 Mly · Abell 1367',           x:   31.6, y:  180.8, z:  -45.3, size: 16, minD:  88, maxD: 320, col: [0.94, 0.86, 0.70], count: 200, rad: 11, shape: 'king',    axis: [0.20,  0.90,-0.30], lum: 0.66 },
-    { id: 'COMA',        label: 'Coma Cluster',           sub: '~333 Mly · Abell 1656',           x:   -3.7, y:  194.5, z:    5.7, size: 24, minD:  72, maxD: 400, col: [1.00, 0.86, 0.60], count: 440, rad: 15, shape: 'king',    axis: [0.65,  0.25, 0.72], lum: 0.82 },
-    { id: 'HERCULES',    label: 'Hercules Supercluster',  sub: '~532 Mly · Abell 2151',           x: -139.1, y:  161.1, z:   85.2, size: 24, minD: 105, maxD: 420, col: [0.90, 0.84, 1.00], count: 280, rad: 18, shape: 'lobes',   axis: [-0.6,  0.65, 0.45], lum: 0.68 },
-    { id: 'SHAPLEY',     label: 'Shapley Supercluster',   sub: '~688 Mly · Abell 3558 core',      x: -142.8, y:  126.9, z: -158.7, size: 32, minD: 105, maxD: 500, col: [1.00, 0.78, 0.50], count: 400, rad: 26, shape: 'lobes',   axis: [-0.6,  0.55,-0.58], lum: 0.78 },
-    { id: 'BOOTES_VOID', label: 'Bootes Void',            sub: '~700 Mly · ~330 Mly cavity',      x:  -86.7, y:  179.5, z:  150.1, size:  0, minD: 110, maxD: 430, col: [0.46, 0.58, 0.90], count:   0, rad: 22, shape: 'void',    axis: [0.00,  1.00, 0.00], lum: 0.00 },
-    { id: 'HOROLOGIUM',  label: 'Horologium-Reticulum',   sub: '~842 Mly · Abell 3266 south',     x:   -7.5, y: -169.7, z: -201.1, size: 28, minD: 120, maxD: 480, col: [0.88, 0.82, 1.00], count: 320, rad: 22, shape: 'lobes',   axis: [-0.1, -0.65,-0.75], lum: 0.72 },
-    { id: 'SLOAN',       label: 'Sloan Great Wall',       sub: '~1.0 Gly · 1.38 Gly filament',    x: -105.7, y:  238.9, z:  -88.7, size: 36, minD: 125, maxD: 560, col: [0.96, 0.72, 0.52], count: 440, rad: 38, shape: 'arcwall', axis: [0.78, -0.18,-0.60], lum: 0.72 },
-    { id: 'CORONA_BOR',  label: 'Corona Borealis',        sub: '~1.03 Gly · Abell 2065',          x: -112.2, y:  232.3, z:  104.1, size: 22, minD: 135, maxD: 480, col: [1.00, 0.82, 0.58], count: 240, rad: 16, shape: 'lobes',   axis: [-0.4,  0.80, 0.44], lum: 0.70 },
-    { id: 'BULLET',      label: 'Bullet Cluster',         sub: '~3.99 Gly · 1E 0657-558',         x:   24.4, y: -137.1, z: -351.7, size: 26, minD: 190, maxD: 640, col: [1.00, 0.68, 0.78], count: 220, rad: 14, shape: 'lobes',   axis: [0.85,  0.20, 0.48], lum: 0.82 },
-    { id: 'PANDORA',     label: "Pandora's Cluster",      sub: '~4.11 Gly · Abell 2744 (JWST)',   x:  -57.3, y: -376.1, z:    9.0, size: 24, minD: 195, maxD: 640, col: [0.98, 0.80, 0.62], count: 200, rad: 14, shape: 'lobes',   axis: [0.40, -0.85, 0.30], lum: 0.78 },
-    { id: 'MACS0717',    label: 'MACS J0717.5+3745',      sub: '~6.86 Gly · 4-cluster merger',    x:  390.5, y:  150.3, z:   -1.7, size: 28, minD: 220, maxD: 680, col: [1.00, 0.74, 0.54], count: 240, rad: 16, shape: 'lobes',   axis: [0.88,  0.42,-0.18], lum: 0.84 }
+    { id: 'LOCAL_GRP',   label: 'Local Group',            ...CLUSTER_POSITIONS.LOCAL_GRP, minD:  12, maxD: 120, rad: 28 },
+    { id: 'VIRGO',       label: 'Virgo Cluster',          ...CLUSTER_POSITIONS.VIRGO, minD:  22, maxD: 240, rad: 14 },
+    { id: 'FORNAX',      label: 'Fornax Cluster',         ...CLUSTER_POSITIONS.FORNAX, minD:  26, maxD: 240, rad: 11 },
+    { id: 'CENTAURUS',   label: 'Centaurus Cluster',      ...CLUSTER_POSITIONS.CENTAURUS, minD:  55, maxD: 260, rad: 12 },
+    { id: 'HYDRA',       label: 'Hydra Cluster',          ...CLUSTER_POSITIONS.HYDRA, minD:  60, maxD: 260, rad: 11 },
+    { id: 'LANIAKEA',    label: 'Laniakea Basin',         ...CLUSTER_POSITIONS.LANIAKEA, minD:  58, maxD: 360, rad: 26 },
+    { id: 'NORMA',       label: 'Norma Cluster',          ...CLUSTER_POSITIONS.NORMA, minD:  72, maxD: 290, rad: 12 },
+    { id: 'PERSEUS',     label: 'Perseus-Pisces',         ...CLUSTER_POSITIONS.PERSEUS, minD:  68, maxD: 380, rad: 26 },
+    { id: 'LEO',         label: 'Leo Cluster',            ...CLUSTER_POSITIONS.LEO, minD:  88, maxD: 320, rad: 11 },
+    { id: 'COMA',        label: 'Coma Cluster',           ...CLUSTER_POSITIONS.COMA, minD:  72, maxD: 400, rad: 15 },
+    { id: 'HERCULES',    label: 'Hercules Supercluster',  ...CLUSTER_POSITIONS.HERCULES, minD: 105, maxD: 420, rad: 18 },
+    { id: 'SHAPLEY',     label: 'Shapley Supercluster',   ...CLUSTER_POSITIONS.SHAPLEY, minD: 105, maxD: 500, rad: 26 },
+    { id: 'BOOTES_VOID', label: 'Boötes Void',            ...CLUSTER_POSITIONS.BOOTES_VOID, minD: 110, maxD: 430, rad: 22 },
+    { id: 'HOROLOGIUM',  label: 'Horologium-Reticulum',   ...CLUSTER_POSITIONS.HOROLOGIUM, minD: 120, maxD: 480, rad: 22 },
+    { id: 'SLOAN',       label: 'Sloan Great Wall',       ...CLUSTER_POSITIONS.SLOAN, minD: 125, maxD: 560, rad: 38 },
+    { id: 'CORONA_BOR',  label: 'Corona Borealis',        ...CLUSTER_POSITIONS.CORONA_BOR, minD: 135, maxD: 480, rad: 16 },
+    { id: 'NGC6505',     label: 'NGC 6505',              ...NGC6505, minD:  96, maxD: 460, rad: 1.4 },
+    { id: 'BULLET',      label: 'Bullet Cluster',         ...CLUSTER_POSITIONS.BULLET, minD: 190, maxD: 640, rad: 14 },
+    { id: 'PANDORA',     label: "Pandora's Cluster",      ...CLUSTER_POSITIONS.PANDORA, minD: 195, maxD: 640, rad: 14 },
+    { id: 'MACS0717',    label: 'MACS J0717.5+3745',      ...CLUSTER_POSITIONS.MACS0717, minD: 220, maxD: 680, rad: 16 }
   ];
-  const webGroup = new T.Group();
-  webGroup.name = 'Cosmic web supercluster swarms (illustrative scale)';
-  webGroup.visible = false;
-  scene.add(webGroup);
-  // Restrained diffuse intracluster-light (ICL) core glow strictly in linear HDR (no colorspace_fragment)
-  const webGeo = new T.BufferGeometry();
-  const webPos = new Float32Array(COSMIC_LANDMARKS.length * 3);
-  const webCol = new Float32Array(COSMIC_LANDMARKS.length * 3);
-  const webSz = new Float32Array(COSMIC_LANDMARKS.length);
-  COSMIC_LANDMARKS.forEach((lm, i) => {
-    webPos[i * 3] = lm.x; webPos[i * 3 + 1] = lm.y; webPos[i * 3 + 2] = lm.z;
-    const dim = lm.id === 'LOCAL_GRP' ? 0.32 : 0.78;
-    webCol[i * 3] = lm.col[0] * dim; webCol[i * 3 + 1] = lm.col[1] * dim; webCol[i * 3 + 2] = lm.col[2] * dim;
-    webSz[i] = lm.size;
-  });
-  webGeo.setAttribute('position', new T.BufferAttribute(webPos, 3));
-  webGeo.setAttribute('aCol', new T.BufferAttribute(webCol, 3));
-  webGeo.setAttribute('aSz', new T.BufferAttribute(webSz, 1));
-  const webMat = new T.ShaderMaterial({
-    name: 'Supercluster diffuse ICL halo',
-    transparent: true, depthWrite: false, blending: T.AdditiveBlending,
-    uniforms: { uGain: { value: 0 }, uH: { value: 914 } },
-    vertexShader: `
-      attribute vec3 aCol;
-      attribute float aSz;
-      uniform float uGain;
-      uniform float uH;
-      varying vec3 vCol;
-      varying float vA;
-      void main() {
-        vec4 mv = modelViewMatrix * vec4(position, 1.0);
-        if (mv.z >= -0.5 || uGain <= 0.002) { vA = 0.0; gl_PointSize = 0.0; gl_Position = vec4(2.0,2.0,2.0,1.0); return; }
-        float d = -mv.z;
-        gl_PointSize = clamp((aSz * uH * 0.72) / d, 8.0, 290.0);
-        vCol = aCol;
-        vA = uGain * smoothstep(14.0, 56.0, d) * (1.0 - smoothstep(420.0, 680.0, d));
-        gl_Position = projectionMatrix * mv;
-      }
-    `,
-    fragmentShader: `
-      varying vec3 vCol;
-      varying float vA;
-      void main() {
-        if (vA <= 0.002) discard;
-        vec2 q = gl_PointCoord * 2.0 - 1.0;
-        float r2 = dot(q, q);
-        if (r2 > 1.0) discard;
-        float core = exp(-r2 * 10.5) * 0.14;
-        float halo = exp(-r2 * 2.6) * 0.08 * (1.0 - r2);
-        gl_FragColor = vec4(vCol * (core + halo) * vA, 1.0);
-      }
-    `
-  });
-  const webPts = new T.Points(webGeo, webMat);
-  webPts.frustumCulled = false;
-  webGroup.add(webPts);
-
-  // Dense 3D galaxy swarms (inclined miniature ellipticals & spirals) replacing single cluster glow-balls
-  const cRnd = random(2026054);
-  const cScale = lean ? 0.42 : 1.0;
-  const cTotal = COSMIC_LANDMARKS.reduce((s, lm) => s + (lm.count > 0 ? Math.max(24, Math.round(lm.count * cScale)) : 0), 0);
-  const cPos = new Float32Array(cTotal * 3);
-  const cCol = new Float32Array(cTotal * 3);
-  const cSz = new Float32Array(cTotal);
-  const cShape = new Float32Array(cTotal * 3); // x: orientation rad, y: axis ratio (0.28..0.95), z: spiral flag
-  let cCursor = 0;
-  const _cAx = new T.Vector3();
-  const _cU = new T.Vector3();
-  const _cV = new T.Vector3();
-  const _cRef = new T.Vector3();
-  const gauss = () => (cRnd() + cRnd() + cRnd() - 1.5) * 0.92;
-  for (const lm of COSMIC_LANDMARKS) {
-    if (lm.count <= 0) continue;
-    const n = Math.max(24, Math.round(lm.count * cScale));
-    _cAx.set(lm.axis[0], lm.axis[1], lm.axis[2]).normalize();
-    _cRef.set(Math.abs(_cAx.y) < 0.85 ? 0 : 1, Math.abs(_cAx.y) < 0.85 ? 1 : 0, 0);
-    _cU.crossVectors(_cAx, _cRef).normalize();
-    _cV.crossVectors(_cAx, _cU).normalize();
-    const lobes = lm.shape === 'lobes'
-      ? [[0, 0, 0, 1.0], [lm.rad * 0.56, lm.rad * 0.14, lm.rad * 0.18, 0.58], [-lm.rad * 0.52, -lm.rad * 0.16, -lm.rad * 0.14, 0.52]]
-      : null;
-    for (let i = 0; i < n; i++) {
-      let lx = 0, ly = 0, lz = 0;
-      let coreFrac = 0.5;
-      if (lm.shape === 'king') {
-        const u = cRnd() * 2 - 1, phi = cRnd() * Math.PI * 2;
-        const s = Math.sqrt(Math.max(0, 1 - u * u));
-        // Concentrated King-like radial profile: dense elliptical core + extended spiral outskirts
-        const rn = Math.pow(cRnd(), 1.95);
-        const rr = rn * lm.rad * (0.85 + 0.35 * cRnd());
-        lx = rr * s * Math.cos(phi) * 1.12;
-        ly = rr * u * 0.88;
-        lz = rr * s * Math.sin(phi);
-        coreFrac = 1 - rn;
-      } else if (lm.shape === 'lobes') {
-        const pick = cRnd();
-        const lb = pick < 0.52 ? lobes[0] : pick < 0.78 ? lobes[1] : lobes[2];
-        const rn = Math.pow(cRnd(), 1.65);
-        const rr = rn * lm.rad * 0.58 * lb[3];
-        const a = cRnd() * Math.PI * 2, u = cRnd() * 2 - 1, s = Math.sqrt(Math.max(0, 1 - u * u));
-        lx = lb[0] + rr * s * Math.cos(a) * 1.25;
-        ly = lb[1] + rr * u * 0.78;
-        lz = lb[2] + rr * s * Math.sin(a) * 1.10;
-        coreFrac = (1 - rn) * lb[3];
-      } else if (lm.shape === 'wall' || lm.shape === 'arcwall') {
-        const along = (cRnd() + cRnd() - 1) * lm.rad * (lm.shape === 'arcwall' ? 1.35 : 1.05);
-        const t = along / lm.rad;
-        const bend = lm.shape === 'arcwall' ? Math.sin(t * 1.65) * lm.rad * 0.24 : t * t * lm.rad * 0.08;
-        const perp = lm.rad * (0.20 + 0.14 * Math.abs(t));
-        lx = along;
-        ly = bend + gauss() * perp;
-        lz = gauss() * perp * 0.78;
-        coreFrac = clamp(1 - Math.abs(t) * 0.55 - Math.hypot(ly - bend, lz) / (perp * 2.2), 0, 1);
-      } else {
-        // Sparse faint Local Group dwarf halo (real MW/M31/M33/LMC/SMC meshes sit inside)
-        const u = cRnd() * 2 - 1, phi = cRnd() * Math.PI * 2;
-        const s = Math.sqrt(Math.max(0, 1 - u * u));
-        const rr = (0.35 + Math.pow(cRnd(), 0.72) * 0.85) * lm.rad;
-        lx = rr * s * Math.cos(phi) * 1.2;
-        ly = rr * u * 0.65;
-        lz = rr * s * Math.sin(phi);
-        coreFrac = 0.25;
-      }
-      const isDwarfHalo = lm.shape === 'sparse';
-      const wx = lm.x + _cAx.x * lx + _cU.x * ly + _cV.x * lz;
-      const wy = lm.y + _cAx.y * lx + _cU.y * ly + _cV.y * lz;
-      const wz = lm.z + _cAx.z * lx + _cU.z * ly + _cV.z * lz;
-      cPos[cCursor * 3] = wx;
-      cPos[cCursor * 3 + 1] = wy;
-      cPos[cCursor * 3 + 2] = wz;
-
-      // Morphology-density relation: golden ellipticals dominate dense cores, blue-white spirals populate outskirts
-      // Local Group halo = dwarf spheroidals/irregulars only (its three spirals MW, M31, M33 are real meshes).
-      const spiralRoll = cRnd(); // always consumed so every other swarm keeps its seeded layout
-      const isSpiral = !isDwarfHalo && spiralRoll < lerp(0.68, 0.24, coreFrac) ? 1.0 : 0.0;
-      const isBright = i < Math.max(4, n * 0.03) && !isDwarfHalo;
-      const lum = (isBright ? (0.72 + cRnd() * 0.34) : (0.14 + Math.pow(cRnd(), 2.15) * 0.58)) * lm.lum
-        * (isDwarfHalo ? 0.62 : 1.0);
-      if (isSpiral > 0.5) {
-        cCol[cCursor * 3]     = lerp(0.68, lm.col[0], 0.28) * lum;
-        cCol[cCursor * 3 + 1] = lerp(0.82, lm.col[1], 0.28) * lum;
-        cCol[cCursor * 3 + 2] = 1.00 * lum;
-      } else {
-        cCol[cCursor * 3]     = lerp(1.00, lm.col[0], 0.45) * lum;
-        cCol[cCursor * 3 + 1] = lerp(0.84, lm.col[1], 0.45) * lum;
-        cCol[cCursor * 3 + 2] = lerp(0.58, lm.col[2], 0.45) * lum;
-      }
-      cSz[cCursor] = isDwarfHalo
-        ? 0.22 + Math.pow(cRnd(), 2.0) * 0.46 // dwarfs: ~10-35 kly sprites (still exaggerated for legibility)
-        : isBright
-          ? (3.2 + cRnd() * 2.4) * (lm.rad / 18)
-          : (1.05 + Math.pow(cRnd(), 2.4) * 2.9) * Math.max(0.75, lm.rad / 20);
-      cShape[cCursor * 3]     = cRnd() * Math.PI * 2;
-      cShape[cCursor * 3 + 1] = isSpiral > 0.5 ? (0.26 + cRnd() * 0.58) : isDwarfHalo ? (0.62 + cRnd() * 0.33) : (0.56 + cRnd() * 0.38);
-      cShape[cCursor * 3 + 2] = isSpiral;
-      cCursor++;
-    }
-  }
-  const clusterGeo = new T.BufferGeometry();
-  clusterGeo.setAttribute('position', new T.BufferAttribute(cPos, 3));
-  clusterGeo.setAttribute('aCol', new T.BufferAttribute(cCol, 3));
-  clusterGeo.setAttribute('aSz', new T.BufferAttribute(cSz, 1));
-  clusterGeo.setAttribute('aShape', new T.BufferAttribute(cShape, 3));
-  const clusterMat = new T.ShaderMaterial({
-    name: 'Supercluster 3D galaxy swarms',
-    transparent: true, depthWrite: false, blending: T.AdditiveBlending,
-    uniforms: { uGain: { value: 0 }, uH: { value: 914 } },
-    vertexShader: `
-      attribute vec3 aCol;
-      attribute float aSz;
-      attribute vec3 aShape;
-      uniform float uGain;
-      uniform float uH;
-      varying vec3 vCol;
-      varying vec3 vShape;
-      varying float vA;
-      void main() {
-        vec4 mv = modelViewMatrix * vec4(position, 1.0);
-        if (mv.z >= -0.8 || uGain <= 0.002) { vA = 0.0; gl_PointSize = 0.0; gl_Position = vec4(2.0,2.0,2.0,1.0); return; }
-        float d = -mv.z;
-        gl_PointSize = clamp((aSz * uH * 0.52) / d, 1.4, 22.0);
-        vCol = aCol;
-        vShape = aShape;
-        vA = uGain * smoothstep(4.0, 18.0, d) * (1.0 - smoothstep(520.0, 920.0, d));
-        gl_Position = projectionMatrix * mv;
-      }
-    `,
-    fragmentShader: `
-      varying vec3 vCol;
-      varying vec3 vShape;
-      varying float vA;
-      void main() {
-        if (vA <= 0.002) discard;
-        vec2 q = gl_PointCoord * 2.0 - 1.0;
-        float ca = cos(vShape.x), sa = sin(vShape.x);
-        vec2 p = vec2(q.x * ca - q.y * sa, (q.x * sa + q.y * ca) / vShape.y);
-        float r2 = dot(p, p);
-        if (r2 > 1.0) discard;
-        float bulge = exp(-dot(q, q) * 26.0) * 0.92;
-        float disc = exp(-sqrt(r2) * (vShape.z > 0.5 ? 3.8 : 4.6)) * (1.0 - r2);
-        if (vShape.z > 0.5) {
-          float ang = atan(p.y, p.x);
-          float arm = 0.68 + 0.32 * cos(ang * 2.0 - log(r2 + 0.04) * 2.4);
-          disc *= arm;
-        }
-        vec3 col = mix(vCol, vec3(1.0, 0.93, 0.80) * max(vCol.r, max(vCol.g, vCol.b)), clamp(bulge, 0.0, 0.65));
-        float lum = bulge * 0.72 + disc * 0.62;
-        gl_FragColor = vec4(col * lum * vA, 1.0);
-      }
-    `
-  });
-  const clusterPts = new T.Points(clusterGeo, clusterMat);
-  clusterPts.frustumCulled = false;
-  webGroup.add(clusterPts);
-
-  // Subtle hollow wireframe cavity boundary for Bootes Void (~330 Mly wide, NOT a glowing cluster!)
-  const voidGroup = new T.Group();
-  voidGroup.name = 'Bootes Void cavity marker';
-  const voidMat = new T.LineBasicMaterial({ color: 0x6278c4, transparent: true, opacity: 0.0, depthWrite: false, blending: T.AdditiveBlending });
-  const voidRingGeo = (() => {
-    const segs = 72, pts = [];
-    for (let i = 0; i <= segs; i++) {
-      const a = (i / segs) * Math.PI * 2;
-      pts.push(Math.cos(a) * 18.5, 0, Math.sin(a) * 18.5);
-    }
-    const g = new T.BufferGeometry();
-    g.setAttribute('position', new T.Float32BufferAttribute(pts, 3));
-    return g;
-  })();
-  const bootesLm = COSMIC_LANDMARKS.find(l => l.id === 'BOOTES_VOID');
-  if (bootesLm) {
-    voidGroup.position.set(bootesLm.x, bootesLm.y, bootesLm.z);
-    for (const [rx, ry, rz] of [[0, 0, 0], [Math.PI / 2, 0, 0], [Math.PI / 2, Math.PI / 2, 0]]) {
-      const rl = new T.Line(voidRingGeo, voidMat);
-      rl.rotation.set(rx, ry, rz);
-      rl.frustumCulled = false;
-      voidGroup.add(rl);
-    }
-  }
-  voidGroup.visible = false;
-  scene.add(voidGroup);
-
-  // Full Observable Universe outer sphere (~93 Gly diameter / 46.5 Gly comoving radius,
-  // compressed outer scale): high-z redshifted galaxy shell + lazy-loaded ESA Planck 2018 CMB horizon.
-  const R_CMB = 560;
+  // The last scattering surface sits just inside the particle horizon.
   const obsGroup = new T.Group();
   obsGroup.name = 'Observable universe (compressed scale, Planck 2018 CMB)';
   obsGroup.visible = false;
   scene.add(obsGroup);
-
-  // Continuous 3D filament/quasar web bridging from the inner DeepField (r ~ 42) out to r = 526,
-  // leaving a subtle dark outer band (r = 526..558) for the Cosmic Dark Ages just inside R_CMB = 560.
-  const oRnd = random(20261217);
-  const oCount = lean ? 18000 : 34000;
-  const oNodes = [];
-  const oNodeCount = 112;
-  for (let i = 0; i < oNodeCount; i++) {
-    const u = oRnd() * 2 - 1, phi = oRnd() * Math.PI * 2;
-    const rr = 48 + Math.pow(oRnd(), 0.78) * 462;
-    const s = Math.sqrt(Math.max(0, 1 - u * u));
-    oNodes.push([rr * s * Math.cos(phi), rr * u, rr * s * Math.sin(phi)]);
-  }
-  // Connect each node to its 3 nearest neighbours for cellular cosmic-web filaments (no random cross-core chords).
-  const oEdges = [];
-  const edgeSeen = new Set();
-  for (let i = 0; i < oNodeCount; i++) {
-    const a = oNodes[i];
-    const dists = [];
-    for (let j = 0; j < oNodeCount; j++) {
-      if (i === j) continue;
-      const b = oNodes[j];
-      const dx = a[0] - b[0], dy = a[1] - b[1], dz = a[2] - b[2];
-      dists.push([j, dx * dx + dy * dy + dz * dz]);
-    }
-    dists.sort((p, q) => p[1] - q[1]);
-    for (let k = 0; k < 3; k++) {
-      const j = dists[k][0];
-      const key = i < j ? `${i}_${j}` : `${j}_${i}`;
-      if (!edgeSeen.has(key)) { edgeSeen.add(key); oEdges.push([oNodes[i], oNodes[j], 0.35 + 0.65 * oRnd()]); }
-    }
-  }
-  const oPos = new Float32Array(oCount * 3);
-  const oCol = new Float32Array(oCount * 3);
-  const oSz = new Float32Array(oCount);
-  for (let i = 0; i < oCount; i++) {
-    let x, y, z;
-    const isMist = i < oCount * 0.14;
-    if (i < oCount * 0.84) {
-      const e = oEdges[Math.floor(oRnd() * oEdges.length)];
-      const t = oRnd();
-      const pinch = 0.55 + 0.90 * t * (1 - t) * 4.0;
-      const spread = (isMist ? 20 : 7 + oRnd() * 20) * pinch;
-      x = lerp(e[0][0], e[1][0], t) + (oRnd() + oRnd() - 1) * spread;
-      y = lerp(e[0][1], e[1][1], t) + (oRnd() + oRnd() - 1) * spread;
-      z = lerp(e[0][2], e[1][2], t) + (oRnd() + oRnd() - 1) * spread;
-    } else {
-      const u = oRnd() * 2 - 1, phi = oRnd() * Math.PI * 2;
-      const rr = 46 + Math.pow(oRnd(), 0.58) * 476;
-      const s = Math.sqrt(Math.max(0, 1 - u * u));
-      x = rr * s * Math.cos(phi); y = rr * u; z = rr * s * Math.sin(phi);
-    }
-    const r = Math.hypot(x, y, z);
-    if (r < 42 || r > 526) {
-      const targetR = 48 + Math.pow(oRnd(), 0.72) * 472;
-      const sc = targetR / Math.max(1e-3, r);
-      x *= sc; y *= sc; z *= sc;
-    }
-    const rFinal = Math.hypot(x, y, z);
-    const rNorm = clamp((rFinal - 42) / (526 - 42), 0, 1);
-    const darkFade = 1 - smooth(475, 526, rFinal);
-    oPos[i * 3] = x; oPos[i * 3 + 1] = y; oPos[i * 3 + 2] = z;
-    // Cosmological redshift tint: pale blue-white/ivory (nearby) -> warm gold/amber -> deep crimson-orange (high-z)
-    const lum = (isMist ? (0.028 + oRnd() * 0.028) : (0.20 + Math.pow(oRnd(), 2.8) * 0.74)) * (0.42 + 0.58 * darkFade);
-    const midMix = smooth(0.0, 0.48, rNorm);
-    const farMix = smooth(0.42, 0.96, rNorm);
-    oCol[i * 3]     = lerp(lerp(0.76, 0.96, midMix), 1.00, farMix) * lum;
-    oCol[i * 3 + 1] = lerp(lerp(0.84, 0.84, midMix), 0.48, farMix) * lum;
-    oCol[i * 3 + 2] = lerp(lerp(1.00, 0.68, midMix), 0.28, farMix) * lum;
-    oSz[i] = isMist
-      ? -(18 + oRnd() * 26)
-      : (1.5 + Math.pow(oRnd(), 3.0) * 5.6) * (0.76 + 0.55 * (1 - rNorm));
-  }
-  const oGeo = new T.BufferGeometry();
-  oGeo.setAttribute('position', new T.BufferAttribute(oPos, 3));
-  oGeo.setAttribute('aCol', new T.BufferAttribute(oCol, 3));
-  oGeo.setAttribute('aSz', new T.BufferAttribute(oSz, 1));
-  const oMat = new T.ShaderMaterial({
-    name: 'Continuous high-z cosmic web shell',
-    transparent: true, depthWrite: false, blending: T.AdditiveBlending,
-    uniforms: { uGain: { value: 0 }, uH: { value: 914 } },
-    vertexShader: `
-      attribute vec3 aCol; attribute float aSz;
-      uniform float uGain; uniform float uH;
-      varying vec3 vCol; varying float vA; varying float vSoft;
-      void main() {
-        vec4 mv = modelViewMatrix * vec4(position, 1.0);
-        if (mv.z >= -1.0 || uGain <= 0.002) { vA = 0.0; vSoft = 0.0; gl_PointSize = 0.0; gl_Position = vec4(2.0,2.0,2.0,1.0); return; }
-        float d = -mv.z;
-        vSoft = aSz < 0.0 ? 1.0 : 0.0;
-        float sz = abs(aSz);
-        gl_PointSize = vSoft > 0.5 ? clamp((sz * uH * 0.42) / d, 5.0, 28.0) : clamp((sz * uH * 0.48) / d, 1.1, 7.2);
-        vCol = aCol;
-        float nearIn = vSoft > 0.5 ? smoothstep(14.0, 68.0, d) : smoothstep(6.0, 44.0, d);
-        vA = uGain * nearIn * (1.0 - smoothstep(1850.0, 3000.0, d));
-        gl_Position = projectionMatrix * mv;
-      }
-    `,
-    fragmentShader: `
-      varying vec3 vCol; varying float vA; varying float vSoft;
-      void main() {
-        if (vA <= 0.002) discard;
-        vec2 q = gl_PointCoord * 2.0 - 1.0;
-        float r2 = dot(q, q);
-        if (r2 > 1.0) discard;
-        float g = vSoft > 0.5 ? exp(-r2 * 2.4) * (1.0 - r2) : exp(-r2 * 5.2);
-        gl_FragColor = vec4(vCol * g, g * vA);
-      }
-    `
-  });
-  const oPts = new T.Points(oGeo, oMat);
-  oPts.frustumCulled = false;
-  oPts.renderOrder = -18;
-  obsGroup.add(oPts);
 
   // Real ESA Planck 2018 CMB equirectangular shell (lazy-loaded once camera enters deep cosmic web)
   let cmbTex = null;
@@ -1682,7 +1361,7 @@ export function createCosmicScene({ lean = false, cases = [], deferCatalog = fal
       uHasTex: { value: 0 },
       uAlpha: { value: 0 },
       uOutside: { value: 0 },
-      uTime: { value: 0 }
+      uExplore: { value: 0 }
     },
     vertexShader: `
       varying vec3 vLocal;
@@ -1701,24 +1380,12 @@ export function createCosmicScene({ lean = false, cases = [], deferCatalog = fal
       uniform float uHasTex;
       uniform float uAlpha;
       uniform float uOutside;
-      uniform float uTime;
+      uniform float uExplore;
       varying vec3 vLocal;
       varying vec3 vWorldP;
       varying vec3 vWorldN;
       const float INV_2PI = 0.15915494;
       const float INV_PI  = 0.31830989;
-      vec3 samplePlanck(vec2 uv, vec2 gx, vec2 gy) {
-        // Gentle 5-tap soften so Planck false-colour pixels read like smooth primordial silk, not sharp camo.
-        // Explicit gradients: the atan() wrap at l = 180 deg would otherwise force the 1x1 mip level
-        // and draw a visible meridian seam through the shell.
-        vec2 e = vec2(0.0028, 0.0056);
-        vec3 c = textureGrad(uCmb, uv, gx, gy).rgb * 0.40;
-        c += textureGrad(uCmb, uv + vec2( e.x, 0.0), gx, gy).rgb * 0.15;
-        c += textureGrad(uCmb, uv + vec2(-e.x, 0.0), gx, gy).rgb * 0.15;
-        c += textureGrad(uCmb, vec2(uv.x, clamp(uv.y + e.y, 0.001, 0.999)), gx, gy).rgb * 0.15;
-        c += textureGrad(uCmb, vec2(uv.x, clamp(uv.y - e.y, 0.001, 0.999)), gx, gy).rgb * 0.15;
-        return c;
-      }
       void main() {
         if (uAlpha <= 0.002 || uHasTex < 0.5) discard;
         // Exact Galactic equirectangular projection (l=0 at -X, b=+90 at +Y, l increasing left -> +Z)
@@ -1731,34 +1398,24 @@ export function createCosmicScene({ lean = false, cases = [], deferCatalog = fal
         float dxA = dFdx(uA), dxB = dFdx(uB), dyA = dFdy(uA), dyB = dFdy(uB);
         vec2 gx = vec2(abs(dxA) <= abs(dxB) ? dxA : dxB, dFdx(uv.y));
         vec2 gy = vec2(abs(dyA) <= abs(dyB) ? dyA : dyB, dFdy(uv.y));
-        vec3 raw = samplePlanck(uv, gx, gy);
-        // Low-contrast, harmonious linear-HDR remap of real +-200 uK Planck ripples (deep midnight indigo -> smoky dusk -> soft warm amber)
-        vec3 srgb = pow(max(raw, vec3(0.0)), vec3(1.0 / 2.2));
-        float temp = clamp((srgb.r - srgb.b) * 0.44 + 0.5, 0.0, 1.0);
-        float luma = dot(raw, vec3(0.299, 0.587, 0.114));
-        float ripple = clamp(mix(temp, 0.5 + (luma - 0.35) * 0.6, 0.25), 0.0, 1.0);
-        // Modest contrast lift so the real hot / cold spots stay legible from outside the shell.
-        ripple = clamp(0.5 + (ripple - 0.5) * 1.3, 0.0, 1.0);
-        vec3 cool = vec3(0.011, 0.028, 0.072);
-        vec3 mid  = vec3(0.016, 0.016, 0.022);
-        vec3 warm = vec3(0.108, 0.052, 0.024);
-        vec3 col = ripple < 0.5
-          ? mix(cool, mid, ripple * 2.0)
-          : mix(mid, warm, (ripple - 0.5) * 2.0);
-
-        vec3 v = normalize(cameraPosition - vWorldP);
-        float ndv = abs(dot(normalize(vWorldN), v));
-        // Broad velvet feathering all the way to 0 at the silhouette (zero hard bowling-ball cutoff!)
-        float edgeFeather = smoothstep(0.0, 0.48, ndv);
-        float limbBand = exp(-pow((ndv - 0.34) / 0.24, 2.0));
-        // Inside: whisper-soft primordial afterglow behind deep obsidian space; Outside: delicate backlit veil behind the Cosmic Web
-        float gainIn = 0.36;
-        // Outside: near-uniform gain with only a faint limb lift (the old strong amber limb read as a
-        // solid brown ball and hid the anisotropies; a last-scattering surface has no glowing rim).
-        float gainOut = (0.46 + 0.26 * limbBand) * edgeFeather;
-        float gain = mix(gainIn, gainOut, uOutside);
-        vec3 rimGlow = vec3(0.050, 0.044, 0.040) * limbBand * edgeFeather * uOutside * (0.45 + 0.55 * ripple);
-        gl_FragColor = vec4((col * gain + rimGlow) * uAlpha, 1.0);
+        // Use the contrast of the ESA false-colour image. The sampled
+        // signal here is a display index. Only the separate SMICA window
+        // reports calibrated temperature differences.
+        vec3 raw=textureGrad(uCmb,uv,gx,gy).rgb;
+        vec3 rgb=sqrt(max(raw,vec3(0.)));
+        float contrast=(rgb.r-rgb.b-.027)/(.46+rgb.g);
+        float heat=clamp(contrast*1.41,-1.,1.);
+        vec3 ray=normalize(cameraPosition-vWorldP);
+        float angle=clamp(abs(dot(normalize(vWorldN),ray)),0.,1.);
+        float edge=smoothstep(.01,.27,angle);
+        float limb=1.-smoothstep(.06,.68,angle);
+        vec3 cool=vec3(.015,.048,.095);
+        vec3 silver=vec3(.033,.039,.046);
+        vec3 warm=vec3(.128,.070,.027);
+        vec3 ink=mix(silver,heat>0.?warm:cool,smoothstep(.0,.91,abs(heat)));
+        float veil=mix(.185+.75*limb,.54+.52*limb,uExplore);
+        float gain=mix(mix(.033,.11,uExplore),veil*edge,uOutside);
+        gl_FragColor=vec4(ink*gain*uAlpha,1.);
       }
     `
   });
@@ -1795,7 +1452,7 @@ export function createCosmicScene({ lean = false, cases = [], deferCatalog = fal
         float ndv = clamp(dot(normalize(-vWorldN), v), 0.0, 1.0);
         float halo = pow(ndv, 5.2) * smoothstep(0.0, 0.25, ndv);
         vec3 col = mix(vec3(0.014, 0.024, 0.052), vec3(0.090, 0.050, 0.022), pow(ndv, 1.8));
-        gl_FragColor = vec4(col * halo * 0.72 * vis, 1.0);
+        gl_FragColor = vec4(col * halo * 0.085 * vis, 1.0);
       }
     `
   });
@@ -1804,153 +1461,62 @@ export function createCosmicScene({ lean = false, cases = [], deferCatalog = fal
   cmbHaloMesh.renderOrder = -24;
   obsGroup.add(cmbHaloMesh);
 
-  // Colossal hypothetical unobservable cosmic web outside R_CMB = 560 (Story Act 1 brief ~5 s reveal only).
-  // Single additive Points draw call (120k desktop / 36k lean): dense cellular IllustrisTNG-style filaments
-  // and bright supercluster knots surrounding the entire CMB bubble in cool silver-ivory, contrasting with the
-  // warm amber/indigo Planck horizon; visible = false whenever beyondGain <= 0.
-  const bRnd = random(20261218);
-  const B_R_MIN = R_CMB + 14;
-  const B_R_MAX = 4400;
-  const bCount = lean ? 48000 : 180000;
-  const bNodeCount = lean ? 340 : 760;
-  const bNodes = [];
-  for (let i = 0; i < bNodeCount; i++) {
-    const u = bRnd() * 2 - 1, phi = bRnd() * Math.PI * 2;
-    // Slight inward concentration so the web looks tremendously dense right around the observable bubble
-    // while still stretching cleanly all the way out to B_R_MAX.
-    const rr = B_R_MIN + Math.pow(bRnd(), 0.92) * (B_R_MAX - B_R_MIN - 60);
-    const s = Math.sqrt(Math.max(0, 1 - u * u));
-    bNodes.push([rr * s * Math.cos(phi), rr * u, rr * s * Math.sin(phi)]);
-  }
-  const bEdges = [];
-  const bEdgeSeen = new Set();
-  for (let i = 0; i < bNodeCount; i++) {
-    const a = bNodes[i];
-    const dists = [];
-    for (let j = 0; j < bNodeCount; j++) {
-      if (i === j) continue;
-      const b = bNodes[j];
-      const dx = a[0] - b[0], dy = a[1] - b[1], dz = a[2] - b[2];
-      dists.push([j, dx * dx + dy * dy + dz * dz]);
-    }
-    dists.sort((p, q) => p[1] - q[1]);
-    for (let k = 0; k < 5; k++) {
-      const j = dists[k][0];
-      const key = i < j ? `${i}_${j}` : `${j}_${i}`;
-      if (!bEdgeSeen.has(key)) { bEdgeSeen.add(key); bEdges.push([bNodes[i], bNodes[j], 0.45 + 0.55 * bRnd()]); }
-    }
-  }
-  const bPos = new Float32Array(bCount * 3);
-  const bCol = new Float32Array(bCount * 3);
-  const bSz = new Float32Array(bCount);
-  const bRNorm = new Float32Array(bCount);
-  for (let i = 0; i < bCount; i++) {
-    let x, y, z;
-    const isMist = i < bCount * 0.10;
-    let nodeBoost = 1.0;
-    if (i < bCount * 0.80) {
-      const e = bEdges[Math.floor(bRnd() * bEdges.length)];
-      const t = bRnd();
-      // Gently curved bow so filaments look organic rather than rigid ruler lines
-      const bow = Math.sin(t * Math.PI);
-      const pinch = 0.34 + 0.86 * bow;
-      const spread = (isMist ? 58 : 10 + Math.pow(bRnd(), 1.25) * 42) * pinch;
-      x = lerp(e[0][0], e[1][0], t) + (bRnd() + bRnd() - 1) * spread;
-      y = lerp(e[0][1], e[1][1], t) + (bRnd() + bRnd() - 1) * spread;
-      z = lerp(e[0][2], e[1][2], t) + (bRnd() + bRnd() - 1) * spread;
-      nodeBoost = e[2] * (1.25 - 0.35 * bow);
-    } else if (i < bCount * 0.94) {
-      const n = bNodes[Math.floor(bRnd() * bNodes.length)];
-      const spread = isMist ? 66 : 7 + Math.pow(bRnd(), 1.9) * 46;
-      x = n[0] + (bRnd() + bRnd() - 1) * spread;
-      y = n[1] + (bRnd() + bRnd() - 1) * spread;
-      z = n[2] + (bRnd() + bRnd() - 1) * spread;
-      nodeBoost = 1.38;
-    } else {
-      const u = bRnd() * 2 - 1, phi = bRnd() * Math.PI * 2;
-      const rr = B_R_MIN + Math.pow(bRnd(), 0.72) * (B_R_MAX - B_R_MIN);
-      const s = Math.sqrt(Math.max(0, 1 - u * u));
-      x = rr * s * Math.cos(phi); y = rr * u; z = rr * s * Math.sin(phi);
-      nodeBoost = 0.65;
-    }
-    let r = Math.hypot(x, y, z);
-    if (r < B_R_MIN || r > B_R_MAX) {
-      const targetR = B_R_MIN + Math.pow(bRnd(), 0.85) * (B_R_MAX - B_R_MIN);
-      const sc = targetR / Math.max(1e-3, r);
-      x *= sc; y *= sc; z *= sc;
-      r = targetR;
-    }
-    const rn = clamp((r - B_R_MIN) / (B_R_MAX - B_R_MIN), 0, 1);
-    bPos[i * 3] = x; bPos[i * 3 + 1] = y; bPos[i * 3 + 2] = z;
-    bRNorm[i] = rn;
-    const edgeIn = smooth(0.0, 0.03, rn);
-    const edgeOut = 1.0 - smooth(0.72, 1.0, rn);
-    const lum = (isMist ? (0.022 + bRnd() * 0.018) : (0.26 + Math.pow(bRnd(), 1.85) * 0.88)) * nodeBoost * (0.62 + 0.38 * edgeIn) * edgeOut;
-    const warm = bRnd();
-    // Ethereal cool silver-blue / pale ivory (contrasts with warm amber-indigo Planck CMB)
-    bCol[i * 3]     = lerp(0.58, 0.90, warm) * lum;
-    bCol[i * 3 + 1] = lerp(0.70, 0.86, warm) * lum;
-    bCol[i * 3 + 2] = lerp(0.98, 0.78, warm) * lum;
-    bSz[i] = isMist
-      ? -(46 + bRnd() * 58)
-      : (1.5 + Math.pow(bRnd(), 2.9) * 3.8);
-  }
+  // A statistical illustration outside our past light cone, never used
+  // inside it. The same seed gives both budgets identical junctions.
+  const extent = 5700;
   const beyondGeo = new T.BufferGeometry();
-  beyondGeo.setAttribute('position', new T.BufferAttribute(bPos, 3));
-  beyondGeo.setAttribute('aCol', new T.BufferAttribute(bCol, 3));
-  beyondGeo.setAttribute('aSz', new T.BufferAttribute(bSz, 1));
-  beyondGeo.setAttribute('aRNorm', new T.BufferAttribute(bRNorm, 1));
-  const beyondMat = new T.ShaderMaterial({
-    name: 'Hypothetical cosmic web beyond observable horizon',
-    transparent: true, depthWrite: false, blending: T.AdditiveBlending,
-    uniforms: {
-      uGain: { value: 0 },
-      uWave: { value: 1 },
-      uH: { value: 914 },
-      uCamGC: { value: new T.Vector3(0, 0, 1280) }
+  const beyondMat=new T.ShaderMaterial({
+    name:'A possible continuation beyond the observable universe',
+    transparent:true,depthWrite:false,blending:T.AdditiveBlending,
+    uniforms:{
+      uGain:{value:0},uWave:{value:0},uH:{value:720},
+      uCamGC:{value:new T.Vector3()},uExtent:{value:extent},
+      uWeight:{value:lean?1.67:1.0}
     },
-    vertexShader: `
-      attribute vec3 aCol; attribute float aSz; attribute float aRNorm;
-      uniform float uGain; uniform float uWave; uniform float uH; uniform vec3 uCamGC;
-      varying vec3 vCol; varying float vA; varying float vSoft;
-      void main() {
-        vec4 mv = modelViewMatrix * vec4(position, 1.0);
-        if (mv.z >= -80.0 || uGain <= 0.002) { vA = 0.0; vSoft = 0.0; gl_PointSize = 0.0; gl_Position = vec4(2.0,2.0,2.0,1.0); return; }
-        float d = -mv.z;
-        float wave = smoothstep(aRNorm - 0.14, aRNorm + 0.06, uWave * 1.14);
-        if (wave <= 0.002) { vA = 0.0; vSoft = 0.0; gl_PointSize = 0.0; gl_Position = vec4(2.0,2.0,2.0,1.0); return; }
-        vSoft = aSz < 0.0 ? 1.0 : 0.0;
-        float sz = abs(aSz);
-        // Razor-fine pinpoint galaxies (1.0..2.9 px) plus distant whisper-soft filament glow (no close-up snow/bokeh).
-        gl_PointSize = vSoft > 0.5 ? clamp((sz * uH * 0.48) / d, 7.0, 32.0) : clamp((sz * uH * 0.62) / d, 1.15, 3.1);
-        float nearIn = vSoft > 0.5 ? smoothstep(950.0, 1550.0, d) : smoothstep(540.0, 1040.0, d);
-        float farOut = 1.0 - smoothstep(4800.0, 7200.0, d);
-        float camR = length(uCamGC);
-        float fgDim = 1.0;
-        // Exact horizon-rim mask so the web wraps tightly behind & around the CMB bubble without cluttering its front face.
-        if (camR > 620.0) {
-          vec3 toOrig = -uCamGC / max(camR, 1e-3);
-          vec3 toPt = (position - uCamGC) / max(length(position - uCamGC), 1e-3);
-          float c = dot(toOrig, toPt);
-          float cosRim = sqrt(max(0.0, 1.0 - (562.0 * 562.0) / (camR * camR)));
-          float inDisc = smoothstep(cosRim - 0.018, cosRim + 0.012, c);
-          fgDim = mix(1.0, d < camR ? 0.0 : 0.12, inDisc);
+    vertexShader:`
+      attribute vec4 aLight;
+      uniform float uGain,uWave,uH,uExtent,uWeight;
+      uniform vec3 uCamGC;
+      varying vec3 vEnergy;
+      varying float vSoft;
+      void main(){
+        vec3 p=position*uExtent;
+        vec4 mv=modelViewMatrix*vec4(p,1.);
+        float d=-mv.z;
+        gl_Position=projectionMatrix*mv;
+        float r=length(position);
+        float wave=1.-smoothstep(uWave*1.14-.055,uWave*1.14+.078,r);
+        if(d<=400.||wave<=.001||r>=.999){
+          gl_Position=vec4(2.,2.,2.,1.);gl_PointSize=1.;return;
         }
-        vCol = aCol;
-        vA = uGain * wave * nearIn * farOut * fgDim;
-        gl_Position = projectionMatrix * mv;
+        // Exclude the solid angle of the observed volume at every
+        // distance. A fixed angular threshold clips too much as we recede.
+        vec3 ray=p-uCamGC;
+        vec3 impact=cross(uCamGC,p);
+        float impact2=dot(impact,impact)/(560.*560.*dot(ray,ray));
+        float outside=smoothstep(.991,1.18,impact2);
+        float soft=1.-step(.50,aLight.w);
+        float width=fract(aLight.w*(255./128.));
+        float footprint=.5*projectionMatrix[1][1]*uH/d;
+        float psf=clamp(sqrt(uH/720.),.85,1.56);
+        float size=mix(clamp((2.3+width*6.2)*footprint,2.14*psf,4.0*psf),
+                       clamp((42.+width*99.)*footprint,5.5*psf,28.*psf),soft);
+        float fade=smoothstep(485.+soft*320.,1110.+soft*370.,d)
+                    *(1.-smoothstep(.76,1.,r));
+        float glow=mix(.81,.021,soft);
+        vEnergy=aLight.rgb*(uGain*uWeight*wave*fade*outside*glow);
+        vSoft=soft;
+        gl_PointSize=size;
       }
     `,
-    fragmentShader: `
-      varying vec3 vCol; varying float vA; varying float vSoft;
-      void main() {
-        if (vA <= 0.002) discard;
-        vec2 q = gl_PointCoord * 2.0 - 1.0;
-        float r2 = dot(q, q);
-        if (r2 > 1.0) discard;
-        float g = vSoft > 0.5 ? exp(-r2 * 2.4) * (1.0 - r2) : exp(-r2 * 4.4);
-        // Linear HDR additive (matches cmbMesh / cmbHaloMesh: no alpha-squaring dimming).
-        gl_FragColor = vec4(vCol * g * vA, 1.0);
+    fragmentShader:`
+      varying vec3 vEnergy;
+      varying float vSoft;
+      void main(){
+        vec2 q=gl_PointCoord*2.-1.;
+        float r2=dot(q,q);
+        float light=exp2(mix(-7.3,-4.1,vSoft)*r2)*max(0.,1.-r2*r2);
+        gl_FragColor=vec4(vEnergy*light,1.);
       }
     `
   });
@@ -1961,34 +1527,18 @@ export function createCosmicScene({ lean = false, cases = [], deferCatalog = fal
   beyondPts.renderOrder = -26;
   obsGroup.add(beyondPts);
 
-  // Delicate outer horizon reference ring (93 Gly diameter)
-  const makeHorizonRing = (rad, colHex, op) => {
-    const pts = [];
-    const segs = 160;
-    for (let i = 0; i < segs; i++) {
-      const a0 = (i / segs) * Math.PI * 2, a1 = ((i + 1) / segs) * Math.PI * 2;
-      if (i % 2 === 1 && rad < R_CMB) continue;
-      pts.push(Math.cos(a0) * rad, 0, Math.sin(a0) * rad, Math.cos(a1) * rad, 0, Math.sin(a1) * rad);
-    }
-    const g = new T.BufferGeometry();
-    g.setAttribute('position', new T.Float32BufferAttribute(pts, 3));
-    const m = new T.LineBasicMaterial({ color: colHex, transparent: true, opacity: op, depthWrite: false, blending: T.AdditiveBlending });
-    return { mesh: new T.LineSegments(g, m), g, m, baseOp: op };
-  };
-  const obsRings = [
-    makeHorizonRing(210, 0x8ec8f6, 0.08),   // ~1 Gly boundary
-    makeHorizonRing(385, 0xd9a86c, 0.09),   // ~15 Gly early galaxies / quasars
-    makeHorizonRing(R_CMB, 0xe8c47a, 0.16), // ~46.5 Gly comoving CMB horizon
-  ];
-  obsRings.forEach(r => { r.mesh.renderOrder = -11; obsGroup.add(r.mesh); });
   const _mwBeaconOut = { x: 0, y: 0, onScreen: false, angle: 0, distUnits: 0 };
 
+  let cosmosDisposed=false;
   function ensureCmbTexture() {
+    if(cosmosDisposed)return Promise.resolve(null);
     if (cmbTex) return Promise.resolve(cmbTex);
     if (!cmbPromise) {
       cmbPromise = new Promise(resolve => {
         const tl = new T.TextureLoader();
-        tl.load(`${SITE.assetRoot}cosmos/planck-cmb.webp`, tex => {
+        const full=!lean && maxTextureSize>=4096;
+        const fetchMap = hi => tl.load(SITE.assetRoot+'cosmos/planck-'+(hi?'4k':'2k')+'.webp', tex => {
+          if(cosmosDisposed){tex.dispose();resolve(null);return}
           tex.colorSpace = T.SRGBColorSpace;
           tex.wrapS = T.RepeatWrapping;
           tex.wrapT = T.ClampToEdgeWrapping;
@@ -1998,206 +1548,21 @@ export function createCosmicScene({ lean = false, cases = [], deferCatalog = fal
           cmbMat.uniforms.uHasTex.value = 1;
           resolve(tex);
         }, undefined, () => {
-          cmbPromise = null;
-          resolve(null);
+          if(hi&&!cosmosDisposed)fetchMap(false);
+          else resolve(null);
         });
+        fetchMap(full);
       });
     }
     return cmbPromise;
   }
 
-  // REAL 3D all-sky galaxy surveys (97,319 measured: 2MRS + 6dFGS + CF4 + SDSS DR18, ~778 KB raw / ~470 KB gzip)
-  // plus 1,743 real MCXC X-ray galaxy clusters (real-clusters.bin, ~21 KB), lazy-loaded once zooming past Local Group.
-  // Default view blends them in natural astrophysical colors (2MRS real ellipticals = warm gold, spirals = ice-blue);
-  // toggling "Real Galaxies" hides the illustrative background web (0%) and switches to vivid survey-coded colors.
-  let realGalVisible = false;
-  let realGalLoading = false;
-  let realGalCount = 0;
-  let realGalCf4 = 0;
-  let realClusterCount = 0;
-  let realGalLoadedAt = 0;
-  let realGalPts = null;
-  let realGalGeo = null;
-  let realClusterPts = null;
-  let realClusterGeo = null;
-  const realGalMat = new T.ShaderMaterial({
-    name: 'Real 3D Galaxy Surveys (2MRS + 6dFGS + CF4 + SDSS)',
-    transparent: true, depthWrite: false, blending: T.AdditiveBlending,
-    uniforms: { uGain: { value: 0 }, uH: { value: 914 }, uSurveyMode: { value: 0 } },
-    vertexShader: `
-      attribute vec3 aColNat; attribute vec3 aColSrv; attribute float aSz;
-      uniform float uGain; uniform float uH; uniform float uSurveyMode;
-      varying vec3 vCol; varying float vA;
-      void main() {
-        vec4 mv = modelViewMatrix * vec4(position, 1.0);
-        if (mv.z >= -1.0 || uGain <= 0.002) { vA = 0.0; gl_PointSize = 0.0; gl_Position = vec4(2.0,2.0,2.0,1.0); return; }
-        float d = -mv.z;
-        gl_PointSize = clamp((aSz * uH * mix(0.46, 0.58, uSurveyMode)) / d, 1.4, 8.0);
-        vCol = mix(aColNat, aColSrv, uSurveyMode);
-        vA = uGain * smoothstep(4.0, 24.0, d) * (1.0 - smoothstep(2400.0, 3800.0, d));
-        gl_Position = projectionMatrix * mv;
-      }
-    `,
-    fragmentShader: `
-      varying vec3 vCol; varying float vA;
-      void main() {
-        if (vA <= 0.002) discard;
-        vec2 q = gl_PointCoord * 2.0 - 1.0;
-        float r2 = dot(q, q);
-        if (r2 > 1.0) discard;
-        float core = exp(-r2 * 8.5) * 0.85 + exp(-r2 * 2.8) * 0.22 * (1.0 - r2);
-        gl_FragColor = vec4(vCol * core * vA, 1.0);
-      }
-    `
-  });
-  const realClusterMat = new T.ShaderMaterial({
-    name: 'MCXC Real X-Ray Galaxy Clusters (1,743)',
-    transparent: true, depthWrite: false, blending: T.AdditiveBlending,
-    uniforms: { uGain: { value: 0 }, uH: { value: 914 } },
-    vertexShader: `
-      attribute vec3 aCol; attribute float aSz;
-      uniform float uGain; uniform float uH;
-      varying vec3 vCol; varying float vA;
-      void main() {
-        vec4 mv = modelViewMatrix * vec4(position, 1.0);
-        if (mv.z >= -1.0 || uGain <= 0.002) { vA = 0.0; gl_PointSize = 0.0; gl_Position = vec4(2.0,2.0,2.0,1.0); return; }
-        float d = -mv.z;
-        gl_PointSize = clamp((aSz * uH * 0.68) / d, 3.0, 96.0);
-        vCol = aCol;
-        vA = uGain * smoothstep(8.0, 36.0, d) * (1.0 - smoothstep(1400.0, 2600.0, d));
-        gl_Position = projectionMatrix * mv;
-      }
-    `,
-    fragmentShader: `
-      varying vec3 vCol; varying float vA;
-      void main() {
-        if (vA <= 0.002) discard;
-        vec2 q = gl_PointCoord * 2.0 - 1.0;
-        float r2 = dot(q, q);
-        if (r2 > 1.0) discard;
-        float core = exp(-r2 * 11.0) * 0.20;
-        float halo = exp(-r2 * 2.5) * 0.09 * (1.0 - r2);
-        gl_FragColor = vec4(vCol * (core + halo) * vA, 1.0);
-      }
-    `
-  });
-  function ensureRealGalaxies() {
-    if (realGalPts || realGalLoading) return;
-    realGalLoading = true;
-    const INV = 600 / 32767;
-    const galP = fetch(`${SITE.assetRoot}cosmos/real-galaxies.bin`)
-      .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.arrayBuffer(); })
-      .then(ab => {
-        const dv = new DataView(ab);
-        const ver = dv.getUint32(4, true);
-        const rawCount = dv.getUint32(8, true);
-        const cf4N = dv.getUint32(12, true);
-        if (!rawCount || ab.byteLength < 16 + rawCount * 8) return;
-        const stride = lean ? 2 : 1;
-        const count = Math.ceil(rawCount / stride);
-        const pos = new Float32Array(count * 3);
-        const colNat = new Float32Array(count * 3);
-        const colSrv = new Float32Array(count * 3);
-        const sz = new Float32Array(count);
-        let j = 0;
-        for (let i = 0; i < rawCount; i += stride, j++) {
-          const off = 16 + i * 8;
-          pos[j * 3]     = dv.getInt16(off, true) * INV;
-          pos[j * 3 + 1] = dv.getInt16(off + 2, true) * INV;
-          pos[j * 3 + 2] = dv.getInt16(off + 4, true) * INV;
-          const flags = dv.getUint8(off + 6);
-          const kind = flags & 7;
-          const isEllip = (flags & 0x80) !== 0;
-          const dn = dv.getUint8(off + 7) / 255;
-          if (ver >= 2) {
-            if (kind === 0 || kind === 1) {
-              // Nearby CF4 + all-sky 2MRS: use real de Vaucouleurs morphology (elliptical=warm gold, spiral=ice-blue)
-              if (isEllip) {
-                colNat[j * 3] = 1.00; colNat[j * 3 + 1] = 0.84; colNat[j * 3 + 2] = 0.58;
-                sz[j] = 1.75 + (1 - dn) * 1.15;
-              } else {
-                colNat[j * 3] = 0.72; colNat[j * 3 + 1] = 0.88; colNat[j * 3 + 2] = 1.00;
-                sz[j] = 1.45 + (1 - dn) * 0.95;
-              }
-              colSrv[j * 3] = 0.42; colSrv[j * 3 + 1] = 0.84; colSrv[j * 3 + 2] = 1.00;
-            } else if (kind === 2) {
-              // 6dFGS southern spectroscopic galaxies
-              colNat[j * 3] = 0.88; colNat[j * 3 + 1] = 0.92; colNat[j * 3 + 2] = 1.00;
-              colSrv[j * 3] = 0.43; colSrv[j * 3 + 1] = 0.95; colSrv[j * 3 + 2] = 0.76;
-              sz[j] = 1.45 + dn * 0.65;
-            } else if (kind === 3) {
-              // SDSS DR18 spectroscopic galaxies
-              colNat[j * 3] = 1.00; colNat[j * 3 + 1] = lerp(0.90, 0.74, dn); colNat[j * 3 + 2] = lerp(0.76, 0.54, dn);
-              colSrv[j * 3] = 1.00; colSrv[j * 3 + 1] = lerp(0.84, 0.56, dn); colSrv[j * 3 + 2] = lerp(0.46, 0.30, dn);
-              sz[j] = 1.55 + dn * 0.85;
-            } else {
-              // SDSS DR18 high-z quasars
-              colNat[j * 3] = 1.00; colNat[j * 3 + 1] = 0.68; colNat[j * 3 + 2] = 0.82;
-              colSrv[j * 3] = 1.00; colSrv[j * 3 + 1] = 0.42; colSrv[j * 3 + 2] = 0.72;
-              sz[j] = 2.05;
-            }
-          } else {
-            // Backward-compatible v1 reader
-            colNat[j * 3] = kind === 0 ? 0.68 : 1.0; colNat[j * 3 + 1] = kind === 0 ? 0.88 : kind === 1 ? 0.80 : 0.60; colNat[j * 3 + 2] = kind === 0 ? 1.0 : kind === 1 ? 0.52 : 0.78;
-            colSrv[j * 3] = colNat[j * 3]; colSrv[j * 3 + 1] = colNat[j * 3 + 1]; colSrv[j * 3 + 2] = colNat[j * 3 + 2];
-            sz[j] = 2.0;
-          }
-        }
-        realGalGeo = new T.BufferGeometry();
-        realGalGeo.setAttribute('position', new T.BufferAttribute(pos, 3));
-        realGalGeo.setAttribute('aColNat', new T.BufferAttribute(colNat, 3));
-        realGalGeo.setAttribute('aColSrv', new T.BufferAttribute(colSrv, 3));
-        realGalGeo.setAttribute('aSz', new T.BufferAttribute(sz, 1));
-        realGalPts = new T.Points(realGalGeo, realGalMat);
-        realGalPts.name = 'Real 3D Galaxy Surveys (2MRS + 6dFGS + CF4 + SDSS)';
-        realGalPts.frustumCulled = false;
-        realGalPts.renderOrder = -8;
-        realGalPts.visible = false;
-        scene.add(realGalPts);
-        realGalCount = rawCount;
-        realGalCf4 = cf4N;
-        realGalLoadedAt = performance.now();
-      });
-    const cluP = fetch(`${SITE.assetRoot}cosmos/real-clusters.bin`)
-      .then(r => { if (!r.ok) return null; return r.arrayBuffer(); })
-      .then(ab => {
-        if (!ab || ab.byteLength < 16) return;
-        const dv = new DataView(ab);
-        const n = dv.getUint32(8, true);
-        if (!n || ab.byteLength < 16 + n * 12) return;
-        const pos = new Float32Array(n * 3);
-        const col = new Float32Array(n * 3);
-        const sz = new Float32Array(n);
-        for (let i = 0; i < n; i++) {
-          const off = 16 + i * 12;
-          pos[i * 3]     = dv.getInt16(off, true) * INV;
-          pos[i * 3 + 1] = dv.getInt16(off + 2, true) * INV;
-          pos[i * 3 + 2] = dv.getInt16(off + 4, true) * INV;
-          const lm = dv.getUint16(off + 6, true) / 65535; // log10(M500) in [12.5..15.5]
-          const lr = dv.getUint16(off + 8, true) / 65535;
-          const zn = dv.getUint8(off + 10) / 255;
-          // Warm gold for nearby/massive clusters, soft peach-amber at higher redshift
-          col[i * 3]     = 1.00;
-          col[i * 3 + 1] = lerp(0.86, 0.72, zn);
-          col[i * 3 + 2] = lerp(0.56, 0.44, zn);
-          sz[i] = 4.2 + lm * 16.0 + lr * 4.5;
-        }
-        realClusterGeo = new T.BufferGeometry();
-        realClusterGeo.setAttribute('position', new T.BufferAttribute(pos, 3));
-        realClusterGeo.setAttribute('aCol', new T.BufferAttribute(col, 3));
-        realClusterGeo.setAttribute('aSz', new T.BufferAttribute(sz, 1));
-        realClusterPts = new T.Points(realClusterGeo, realClusterMat);
-        realClusterPts.name = 'MCXC Real X-Ray Galaxy Clusters (1,743)';
-        realClusterPts.frustumCulled = false;
-        realClusterPts.renderOrder = -7;
-        realClusterPts.visible = false;
-        scene.add(realClusterPts);
-        realClusterCount = n;
-      });
-    Promise.allSettled([galP, cluP]).then(([g]) => {
-      if (g.status === 'rejected') realGalLoading = false;
-    });
-  }
+  let realGalVisible=false;
+  const surveyFrame=new T.Group();
+  scene.add(surveyFrame);
+  const virgo=createVirgoField(surveyFrame);
+  const survey=createSurveyField(surveyFrame,SITE.assetRoot+'cosmos/',{details:true,virgo,invalidate,pointVisibility:attachPointVisibility});
+  const chart=createChartedGalaxies(scene,survey,lean);
 
   // Volumetric Milky Way (radius 1.0 = 50,000 ly; Sun at +0.53, +0.0013, 0)
   const galaxy = buildGalaxy({ scene, lean });
@@ -2208,7 +1573,7 @@ export function createCosmicScene({ lean = false, cases = [], deferCatalog = fal
   scene.add(overlayRoot);
 
   const grid = buildGalacticGrid();
-  overlayRoot.add(grid.group);
+  overlayRoot.add(grid.group, grid.sunDot);
 
   // Explicit ESA-style 3D Milky Way S-warp overlay (cyan +Y North / amber -Y South vs flat midplane)
   const warpOverlay = buildWarpOverlay(1.04);
@@ -2223,7 +1588,15 @@ export function createCosmicScene({ lean = false, cases = [], deferCatalog = fal
   overlayRoot.add(asteroidSweep.group);
 
   // Always-visible realistic 3D Local Group neighbor galaxies (LMC, SMC, Sgr dSph, M31, M33).
-  const localGroup = buildLocalGroup({ lean });
+  // Deliver transfers queued while the main thread built the Milky Way.
+  // Never wait on a worker. Missing discs are finished before rehearsal.
+  if (atlasPreload?.pending) await new Promise(resolve => setTimeout(resolve, 0));
+  // A slow or unavailable worker never blocks first paint indefinitely.
+  await atlasPreload?.waitForField?.(40);
+  const fog = atlasPreload?.takeField?.() ?? createFilamentField(filamentOptions(lean));
+  beyondGeo.setAttribute('position',new T.BufferAttribute(fog.position,3,true));
+  beyondGeo.setAttribute('aLight',new T.BufferAttribute(fog.light,4,true));
+  const localGroup = buildLocalGroup({ lean, atlasPreload });
   overlayRoot.add(localGroup.group);
 
   const esaContext = buildEsaContextGroup();
@@ -2267,7 +1640,8 @@ export function createCosmicScene({ lean = false, cases = [], deferCatalog = fal
         if (vA <= 0.01) discard;
         vec2 q = gl_PointCoord * 2.0 - 1.0;
         float man = abs(q.x) + abs(q.y);
-        float ring = exp(-pow((man - 0.56) * 9.5, 2.0));
+        float ringOffset = (man - 0.56) * 9.5;
+        float ring = exp(-ringOffset * ringOffset);
         float core = exp(-dot(q, q) * 18.0);
         float spike = exp(-abs(q.x) * 18.0) * exp(-abs(q.y) * 3.8) + exp(-abs(q.y) * 18.0) * exp(-abs(q.x) * 3.8);
         float g = ring * 0.95 + core * 1.15 + spike * 0.35;
@@ -2572,7 +1946,8 @@ export function createCosmicScene({ lean = false, cases = [], deferCatalog = fal
           // Calm outward radial champagne ripple from the Sun (used during Story Act 5 screening pass)
           if (uScanWave.y > 0.001) {
             float rSun = length(aPosHi.xz - uSunPos.xz);
-            float ring = exp(-pow((rSun - uScanWave.x) / 0.15, 2.0)) * uScanWave.y;
+            float ringOffset = (rSun - uScanWave.x) / 0.15;
+            float ring = exp(-ringOffset * ringOffset) * uScanWave.y;
             col = mix(col, vec3(0.99, 0.90, 0.66), ring * 0.80);
             alpha = max(alpha, ring * 0.92);
             sizeMul *= 1.0 + ring * 0.95;
@@ -2647,7 +2022,7 @@ export function createCosmicScene({ lean = false, cases = [], deferCatalog = fal
 
         // Exact Double-Single Relative-To-Eye position (camera sits at origin in RTE space!)
         vec3 rel = (aPosHi - uCamHi) + (aPosLo - uCamLo) + drift;
-        vec4 mv = viewMatrix * vec4(rel, 1.0);
+        vec4 mv = vec4(mat3(viewMatrix) * rel, 1.0);
         float d = max(0.0005, -mv.z);
         float basePx = isDoc ? (0.0036 * uH / pow(d, 0.66)) : (0.0024 * uH / pow(d, 0.72));
         // Keep Star Map background 46k dots crisp & delicate while documentary sieve cascade pops vividly.
@@ -2676,7 +2051,8 @@ export function createCosmicScene({ lean = false, cases = [], deferCatalog = fal
         float halo = exp(-r * r * 2.6) * mix(vDoc > 0.5 ? 0.18 : 0.08, 0.34, isB);
         float ring = 0.0;
         if (vBeacon > 0.38) {
-          ring = exp(-pow((r - 0.68) * 14.0, 2.0)) * 0.76 * vBeacon;
+          float ringOffset = (r - 0.68) * 14.0;
+          ring = exp(-ringOffset * ringOffset) * 0.76 * vBeacon;
         }
         float intensity = core * mix(vDoc > 0.5 ? 0.96 : 0.62, 1.42, isB) + halo + ring;
         gl_FragColor = vec4(vColor * intensity, clamp(intensity * vAlpha, 0.0, 1.0));
@@ -2698,6 +2074,7 @@ export function createCosmicScene({ lean = false, cases = [], deferCatalog = fal
   let walkablePoints = null;
   let walkableVisAttr = null;
   const walkableEntries = [];
+  const highlights=[];
   const visibleWalkableEntries = [];
   // Star positions are fixed. Reuse projections only for an identical camera,
   // viewport and selection. The HUD still checks panels and labels every frame.
@@ -2717,6 +2094,7 @@ export function createCosmicScene({ lean = false, cases = [], deferCatalog = fal
       uTime: { value: 0 },
       uOpacity: { value: 0 },
       uSizeScale: { value: 1 },
+      uExplore: { value: 0 },
       uSelectedIdx: { value: -1 },
       uHoveredIdx: { value: -1 }
     },
@@ -2724,7 +2102,9 @@ export function createCosmicScene({ lean = false, cases = [], deferCatalog = fal
       attribute vec3 aPosHi;
       attribute vec3 aPosLo;
       attribute vec3 aCol;
-      attribute vec4 aMeta; // x=isShowcase, y=distUncertain, z=seed, w=entryIndex
+      attribute vec4 aMeta; // x=0 regular, 1 showcase, 2 film. y=uncertainty, z=seed, w=entry
+      attribute vec3 aStarColour;
+      uniform float uExplore;
       attribute float aSize;
       attribute float aVis;
       uniform vec3 uCamHi;
@@ -2749,6 +2129,29 @@ export function createCosmicScene({ lean = false, cases = [], deferCatalog = fal
         bool isShow = aMeta.x > 0.5;
         bool isSel = abs(aMeta.w - uSelectedIdx) < 0.5;
         bool isHov = abs(aMeta.w - uHoveredIdx) < 0.5;
+        if(uExplore>.5){
+          vec3 rel=(aPosHi-uCamHi)+(aPosLo-uCamLo);
+          float d2=dot(rel,rel);
+          bool anchor=aMeta.x>1.5||isSel||isHov;
+          float fade=anchor?1.-smoothstep(8.7,15.2,d2)
+             :isShow?1.-smoothstep(.85,5.6,d2):1.-smoothstep(.15,.83,d2);
+          vec3 mv=mat3(viewMatrix)*rel;
+          if(mv.z>=0.||fade<=0.){
+            gl_Position=vec4(2.,2.,2.,1.);gl_PointSize=1.;return;
+          }
+          // Gaia's BP and RP bands guide the tint. A soft point spread
+          // function makes the interactive sample readable, even at rest.
+          float nearby=1.-smoothstep(.006,.89,d2);
+          float farField=smoothstep(.22,2.1,d2);
+          float size=isSel?22.:isHov?18.:aMeta.x>1.5?mix(11.,8.5,farField):isShow?mix(7.,3.3,farField):4.1;
+          gl_PointSize=clamp(sqrt(uH/720.),.88,1.8)*(size+nearby*(isShow?3.:1.1));
+          vColor=mix(aStarColour,vec3(1.),.29);
+          vAlpha=uOpacity*fade*(isSel?4.7:isHov?3.3:aMeta.x>1.5?mix(2.58,1.9,farField)
+            :isShow?mix(1.13,.104,farField):.046+.21*nearby);
+          vRing=-1.;vUnc=0.;
+          gl_Position=projectionMatrix*vec4(mv,1.);
+          return;
+        }
         float pulse = isShow ? (0.92 + 0.08 * sin(uTime * 2.1 + aMeta.z * 12.0)) : 1.0;
         vec3 col = aCol;
         float sz = aSize * pulse;
@@ -2781,13 +2184,23 @@ export function createCosmicScene({ lean = false, cases = [], deferCatalog = fal
         vec2 q = gl_PointCoord * 2.0 - 1.0;
         float r = length(q);
         if (r > 1.0) discard;
+        if(vRing<0.){
+          float r2=r*r;
+          // Spread a little more light onto adjacent pixels in Explore.
+          // Keep the halo quiet and the point footprint unchanged.
+          float flux=exp2(-24.7*r2)+.16*exp2(-6.1*r2)*(1.-r2);
+          gl_FragColor=vec4(vColor*(flux*vAlpha),1.);
+          return;
+        }
         float core = exp(-r * r * 12.5) * 1.45;
         float halo = exp(-r * r * 2.8) * 0.34;
-        float ring = vRing > 0.35 ? exp(-pow((r - 0.66) * 14.5, 2.0)) * 0.72 * vRing : 0.0;
+        float ringOffset = (r - 0.66) * 14.5;
+        float ring = vRing > 0.35 ? exp(-ringOffset * ringOffset) * 0.72 * vRing : 0.0;
         if (vUnc > 0.5 && vRing <= 0.35) {
           float ang = atan(q.y, q.x);
           float dash = step(0.0, sin(ang * 8.0));
-          ring = exp(-pow((r - 0.78) * 15.0, 2.0)) * 0.42 * dash;
+          ringOffset = (r - 0.78) * 15.0;
+          ring = exp(-ringOffset * ringOffset) * 0.42 * dash;
         }
         float intensity = core + halo + ring;
         gl_FragColor = vec4(vColor * intensity, clamp(intensity * vAlpha, 0.0, 1.0));
@@ -2847,7 +2260,9 @@ export function createCosmicScene({ lean = false, cases = [], deferCatalog = fal
     }
   }
 
-  function setWalkableStars(stars) {
+  function setWalkableStars(stars,film=[]) {
+    const featured=new Map(film.map((s,i)=>[String(s.source_id),i+1]));
+    highlights.length=0;
     projectedView.valid = false;
     walkableEntries.length = 0;
     visibleWalkableEntries.length = 0;
@@ -2863,6 +2278,7 @@ export function createCosmicScene({ lean = false, cases = [], deferCatalog = fal
     const hi = new Float32Array(M * 3);
     const lo = new Float32Array(M * 3);
     const col = new Float32Array(M * 3);
+    const colours=new Uint8Array(M*3);
     const meta = new Float32Array(M * 4);
     const size = new Float32Array(M);
     const vis = new Float32Array(M);
@@ -2881,13 +2297,22 @@ export function createCosmicScene({ lean = false, cases = [], deferCatalog = fal
       const rgb = colorForWalkable(s);
       col[i * 3] = rgb[0]; col[i * 3 + 1] = rgb[1]; col[i * 3 + 2] = rgb[2];
       const eIdx = 100000 + i;
-      meta[i * 4] = s.isShowcase ? 1 : 0;
+      const isFilm=featured.get(String(s.source_id))||0;
+      meta[i * 4] = isFilm||discoveryPick(s)?2:s.isShowcase?1:0;
+      const tint=Number.isFinite(s.bp_rp)?bpRpToRgb(s.bp_rp):[1,1,1];
+      for(let j=0;j<3;j++)colours[3*i+j]=Math.round(255*clamp(tint[j]));
       meta[i * 4 + 1] = (s.distUncertain || s.has_acc) ? 1 : 0;
       meta[i * 4 + 2] = rnd();
       meta[i * 4 + 3] = eIdx;
       size[i] = s.isShowcase ? 12.2 : s.in_417_clean ? 6.4 : 4.8;
       vis[i] = 1;
-      const entry = { index: eIdx, caseObj: s, x: p[0], y: p[1], z: p[2], isShowcase: !!s.isShowcase };
+      // Keep immutable identifiers and label flags beside the coordinates.
+      // Measurements can arrive later and are always read from caseObj.
+      const entry = {
+        index: eIdx, caseObj: s, x: p[0], y: p[1], z: p[2],
+        id: s.id, isShowcase: !!s.isShowcase, in_417_clean: !!s.in_417_clean, isFilm
+      };
+      if(s.isShowcase||isFilm)highlights.push(entry);
       walkableEntries.push(entry);
       visibleWalkableEntries.push(entry);
     }
@@ -2896,6 +2321,7 @@ export function createCosmicScene({ lean = false, cases = [], deferCatalog = fal
     walkableGeo.setAttribute('aPosHi', walkableGeo.getAttribute('position'));
     walkableGeo.setAttribute('aPosLo', new T.BufferAttribute(lo, 3));
     walkableGeo.setAttribute('aCol', new T.BufferAttribute(col, 3));
+    walkableGeo.setAttribute('aStarColour',new T.BufferAttribute(colours,3,true));
     walkableGeo.setAttribute('aMeta', new T.BufferAttribute(meta, 4));
     walkableGeo.setAttribute('aSize', new T.BufferAttribute(size, 1));
     walkableVisAttr = new T.BufferAttribute(vis, 1);
@@ -3132,7 +2558,13 @@ export function createCosmicScene({ lean = false, cases = [], deferCatalog = fal
   let nebulaeOpacity = 0;
   const _hlPool = [];
   const _hlOut = [];
+  // A non-enumerable revision lets the map reuse its labels without
+  // changing the list of projected points or comparing each star twice.
+  Object.defineProperty(_hlOut, 'mapLayoutVersion', {value:0, writable:true});
   const _ctxPool = [];
+  const neighbours = [...ESA_CONTEXT,...DWARFS.map(item=>({...item,kind:'dwarf'}))];
+  const homePin = {id:'HOME',lm:{kind:'home'},visible:true,x:0,y:0,depth:0};
+  const skyPin = {id:'CMB',lm:{kind:'sky'},visible:true,x:0,y:0,depth:0};
   const _ctxOut = [];
   const _clusterPool = [];
   const _clusterOut = [];
@@ -3141,27 +2573,16 @@ export function createCosmicScene({ lean = false, cases = [], deferCatalog = fal
   const _sunProj = { visible: false, x: 0, y: 0 };
 
   function syncCameraRTE(camX, camY, camZ, camera) {
-    // Store full Float64 camera in double-single uniforms; keep galaxy/deepField at world origin with camera at (camX,camY,camZ)
-    // Wait: starPoints uses (aPosHi - uCamHi) + (aPosLo - uCamLo) + viewMatrix (whose translation is -camera.position)!
-    // So set camera.position.set(0,0,0) for starPoints? Better: offset starPoints in shader using camera.position = (0,0,0)
-    // OR translate `deepField`, `galaxy.root`, `overlayRoot` by (-camX, -camY, -camZ) while `camera.position` stays at (0,0,0)!
-    // WAIT: `buildGalaxy` reads `camera.position` in `galaxy.sample(t, camera)` for raymarching! So keep `camera.position` at (camX,camY,camZ)
-    // and in starMat vertex shader use `mat3(viewMatrix) * rel` (rotation only, zero translation!) -> works seamlessly with BOTH buildGalaxy AND full 64-bit RTE!
-    const [hx, lx] = splitDS(camX);
-    const [hy, ly] = splitDS(camY);
-    const [hz, lz] = splitDS(camZ);
-    starMat.uniforms.uCamHi.value.set(hx, hy, hz);
-    starMat.uniforms.uCamLo.value.set(lx, ly, lz);
-    walkableMat.uniforms.uCamHi.value.set(hx, hy, hz);
-    walkableMat.uniforms.uCamLo.value.set(lx, ly, lz);
-    camera.position.set(hx, hy, hz);
+    // The survey camera can be hundreds of units from the origin while a
+    // resolved nucleus is less than a millionth of a unit from the eye.
+    // Keep the full position for view transforms, ray casting and nearby
+    // objects. Only the star shaders need two single precision vectors.
+    const hi = starMat.uniforms.uCamHi.value;
+    const lo = starMat.uniforms.uCamLo.value;
+    setRelativeEye(camera, hi, lo, camX, camY, camZ);
+    walkableMat.uniforms.uCamHi.value.copy(hi);
+    walkableMat.uniforms.uCamLo.value.copy(lo);
   }
-
-  // Wait: replace `viewMatrix * vec4(rel, 1.0)` with `vec4(mat3(viewMatrix) * rel, 1.0)` so camera.position translation isn't subtracted twice!
-  starMat.vertexShader = starMat.vertexShader.replace(
-    'vec4 mv = viewMatrix * vec4(rel, 1.0);',
-    'vec4 mv = vec4(mat3(viewMatrix) * rel, 1.0);'
-  );
 
   return {
     scene,
@@ -3225,26 +2646,28 @@ export function createCosmicScene({ lean = false, cases = [], deferCatalog = fal
       }
       if (params.galaxyOpacity !== undefined) galaxyOpacity = params.galaxyOpacity;
       if (params.tileOpacity !== undefined) tileMosaic.update(params.tileOpacity, params.tileProgress || 0, params.time || 0, params.viewH || 914);
-      if (params.gridOpacity !== undefined) grid.update(params.gridOpacity, params.camDistToSun || 1);
+      if (params.gridOpacity !== undefined) grid.update(params.gridOpacity, params.camDistToSun ?? 1, params.solarApproach, params.solarDiameter);
       if (params.warpOpacity !== undefined) warpOverlay.update(params.warpOpacity, params.time || 0, params.viewH || 914);
       if (params.asteroidOpacity !== undefined) asteroidSweep.update(params.asteroidOpacity, params.time || 0);
       if (params.contextVisible !== undefined) esaContext.update(params.contextVisible, params.time || 0, params.viewH || 914);
       if (params.giantsVisible !== undefined) giantsVisible = !!params.giantsVisible;
       if (params.realGalaxiesVisible !== undefined) {
-        realGalVisible = !!params.realGalaxiesVisible;
-        if (realGalVisible) ensureRealGalaxies();
+        const on=!!params.realGalaxiesVisible;
+        if(on&&!realGalVisible)survey.ensure(true);
+        realGalVisible=on;
       }
       if (params.nebulaeOpacity !== undefined) {
         nebulaeOpacity = params.nebulaeOpacity;
         if (nebulaeOpacity <= 0.002) nebulae.group.visible = false;
       }
     },
-    update({ camX, camY, camZ, time, camera, dimensions, deepFieldGain = 0, galaxyOp = 1, galaxyVolume = 1, galaxyStarGain = 1, localGroupOp = null, nebulaeOp = null, beyondGain = 0, beyondWave = 1 }) {
+    update({ camX, camY, camZ, time, camera, dimensions, explore = false, cssHeight, localView=false, opening=null, story=false, deepFieldGain = 0, galaxyOp = 1, galaxyVolume = 1, galaxyStarGain = 1, localGroupOp = null, nebulaeOp = null, beyondGain = 0, beyondWave = 1 }) {
       syncCameraRTE(camX, camY, camZ, camera);
       starMat.uniforms.uH.value = dimensions.y;
       starMat.uniforms.uTime.value = time;
       walkableMat.uniforms.uH.value = dimensions.y;
       walkableMat.uniforms.uTime.value = time;
+      walkableMat.uniforms.uExplore.value=explore?1:0;
       swarmMat.uniforms.uH.value = dimensions.y;
       const camDistGC = Math.hypot(camX, camY, camZ);
       giantMat.uniforms.uTime.value = time;
@@ -3252,64 +2675,48 @@ export function createCosmicScene({ lean = false, cases = [], deferCatalog = fal
       giantMat.uniforms.uCamR.value = camDistGC;
       giantMat.uniforms.uGain.value = (giantsVisible && (galaxyOp > 0.05 || deepFieldGain > 0.05)) ? 1.0 : 0.0;
       giantPts.visible = giantMat.uniforms.uGain.value > 0.01;
-      const showDeep = deepFieldGain > 0.002;
-      // Auto-load real 2MRS + 6dFGS + CF4 + SDSS galaxies & 1,743 MCXC X-ray clusters once stepping past Local Group
-      if (showDeep && camDistGC > 18 && !realGalPts && !realGalLoading) ensureRealGalaxies();
-      // Survey-only mode ("Real Galaxies" toggle) removes the illustrative background web completely (0%)
-      const hasRealData = !!realGalPts;
-      const loadFade = hasRealData ? clamp((performance.now() - realGalLoadedAt) / 550, 0, 1) : 0;
-      const surveyDim = realGalVisible ? 0.0 : 1.0;
-      const outsideFade = 1.0 - smooth(R_CMB + 40, R_CMB + 240, camDistGC);
-      deepField.root.visible = showDeep && outsideFade > 0.005 && surveyDim > 0.01;
-      if (deepField.root.visible) deepField.sample(dimensions.y, deepFieldGain * outsideFade * surveyDim * (1.0 - 0.35 * loadFade));
-      const rgEnv = showDeep && camDistGC > 10 ? smooth(10, 30, camDistGC) * loadFade : 0;
-      if (realGalPts) {
-        const rgVis = rgEnv > 0.002;
-        realGalPts.visible = rgVis;
-        if (rgVis) {
-          realGalMat.uniforms.uGain.value = rgEnv * (realGalVisible ? 0.96 : 0.72) * clamp(deepFieldGain + 0.15, 0, 1);
-          realGalMat.uniforms.uH.value = dimensions.y;
-          realGalMat.uniforms.uSurveyMode.value = realGalVisible ? 1.0 : 0.0;
-        }
-      }
-      if (realClusterPts) {
-        const rcVis = rgEnv > 0.002 && camDistGC > 20;
-        realClusterPts.visible = rcVis;
-        if (rcVis) {
-          realClusterMat.uniforms.uGain.value = rgEnv * smooth(20, 48, camDistGC) * (realGalVisible ? 0.95 : 0.78);
-          realClusterMat.uniforms.uH.value = dimensions.y;
-        }
-      }
-      webGroup.visible = showDeep && camDistGC > 9 && surveyDim > 0.01;
-      if (webGroup.visible) {
-        // Tone down decorative cluster swarms once real 97k galaxies + 1,743 MCXC clusters are loaded
-        const deco = 1.0 - 0.72 * loadFade;
-        const wg = clamp(deepFieldGain * 0.62 * smooth(10, 32, camDistGC), 0, 1.0) * surveyDim * deco;
-        webMat.uniforms.uGain.value = wg * 0.75;
-        webMat.uniforms.uH.value = dimensions.y;
-        clusterMat.uniforms.uGain.value = clamp(wg * 0.85, 0, 0.90);
-        clusterMat.uniforms.uH.value = dimensions.y;
-      }
-      voidGroup.visible = showDeep && camDistGC > 85 && camDistGC < 520;
-      if (voidGroup.visible) {
-        voidMat.opacity = smooth(85, 140, camDistGC) * (1.0 - smooth(420, 520, camDistGC)) * (realGalVisible ? 0.34 : 0.22);
-      }
-      // Continuous outer cosmic web + ESA Planck 2018 CMB (starts fading in right past Local Group / Virgo so zero hollow gap opens)
-      const obsVis = showDeep && camDistGC > 36;
+      // Only observational catalogue glyphs remain in Survey Only. This is
+      // an Explore choice, never a global filter on the film or Star Map.
+      const pure=explore&&realGalVisible;
+      const charted=explore&&!!(chart.current||chart.aim.model||chart.aim.current?.aligned)&&!pure;
+      const showDeep=deepFieldGain>.002||charted;
+      if(pure||(showDeep&&(camDistGC>18||explore)))survey.ensure();
+      const loadFade=survey.fade;
+      // At cosmic distances every light belongs to a catalogue entry.
+      // Keep the angular gaps and the different radial selection functions.
+      if(opening)surveyFrame.position.copy(opening.origin);
+      else surveyFrame.position.set(0,0,0);
+      const overview=smooth(R_CMB+4,R_CMB+790,camDistGC);
+      const compression=survey.compression(!localView,explore&&showDeep&&!pure);
+      const local=charted?0:explore?1-compression*smooth(24,76,camDistGC):opening?.local||0;
+      const sceneGain=explore?smooth(.61,1.8,camDistGC)*(.32+.48*smooth(5,55,camDistGC)+.42*smooth(52,127,camDistGC)):smooth(6,23,camDistGC)*1.38;
+      const gain=loadFade*(pure?1:showDeep?Math.max(charted?.42:0,sceneGain*(1-.53*local)):0);
+      const clusterGain=gain*(pure?1:explore?(1-local)*smooth(24,56,camDistGC)*1.24:smooth(20,48,camDistGC));
+      const farWeight=(1-local)*smooth(47,126,camDistGC)*(.42-.27*smooth(360,650,camDistGC))*(1-smooth(700,1420,camDistGC));
+      // The navigation symbols live only in the interactive survey.
+      // Use CSS pixels to keep them steady across resolution changes.
+      const guide=explore&&showDeep&&!pure?(1-local)*(1-smooth(445,560,camDistGC)):0;
+      survey.draw(dimensions.y,gain,clusterGain*(pure?1:1-.89*overview),pure,local,
+        pure?0:overview,farWeight,story&&!!opening&&!explore,guide,cssHeight);
+      const resolved=chart.sample(camera,dimensions.y,charted);
+      virgo.update(camera,dimensions.y,pure?0:clusterGain*(opening?.virgo??1)*(1-resolved));
+      // The false-colour Planck horizon belongs to the wide view. Fade
+      // only that backdrop as the selected catalogue source resolves.
+      const obsVis = showDeep && !pure && camDistGC > 36 && resolved < 1;
       obsGroup.visible = obsVis;
       if (obsVis) {
         if (!cmbTex && !cmbPromise) void ensureCmbTexture();
-        const outerWebGain = clamp(smooth(36, 120, camDistGC) * (0.86 + 0.28 * smooth(360, 680, camDistGC)), 0, 1.15) * surveyDim * (1.0 - 0.45 * loadFade);
-        oMat.uniforms.uGain.value = outerWebGain * 0.46;
-        oMat.uniforms.uH.value = dimensions.y;
-        const cmbAlpha = clamp(smooth(210, 470, camDistGC) * (1.0 - smooth(2100, 3400, camDistGC) * 0.55), 0, 1) * (realGalVisible ? 0.78 : 1.0);
-        const cmbOut = smooth(R_CMB - 65, R_CMB + 85, camDistGC);
+        const cmbAlpha=explore?(1-resolved)*smooth(229,428,camDistGC)*(1-.55*smooth(2500,4000,camDistGC))
+          :smooth(210,470,camDistGC)*(1-.15*smooth(2700,4600,camDistGC));
+        const cmbOut = smooth(R_CMB - 28, R_CMB + 716, camDistGC);
+        cmbMesh.visible=cmbAlpha>.0001;
+        cmbHaloMesh.visible=!explore&&cmbAlpha>.0001&&cmbOut>.0001;
         cmbMat.uniforms.uAlpha.value = cmbAlpha;
         cmbMat.uniforms.uOutside.value = cmbOut;
-        cmbMat.uniforms.uTime.value = time;
+        cmbMat.uniforms.uExplore.value = explore?1:0;
         cmbHaloMat.uniforms.uAlpha.value = cmbAlpha;
         cmbHaloMat.uniforms.uOutside.value = cmbOut;
-        const bVis = beyondGain > 0.002 && cmbOut > 0.05;
+        const bVis = !explore && beyondGain > 0.002 && cmbOut > 0.05;
         beyondPts.visible = bVis;
         if (bVis) {
           beyondMat.uniforms.uGain.value = beyondGain * cmbOut;
@@ -3317,30 +2724,38 @@ export function createCosmicScene({ lean = false, cases = [], deferCatalog = fal
           beyondMat.uniforms.uH.value = dimensions.y;
           beyondMat.uniforms.uCamGC.value.set(camX, camY, camZ);
         }
-        // Equatorial guide rings help from inside; from outside the shell they cut a flat ellipse
-        // across the Planck sphere, so they dissolve as the camera leaves the horizon.
-        const ringGain = smooth(280, 520, camDistGC) * (1.0 - smooth(R_CMB - 20, R_CMB + 220, camDistGC));
-        for (const r of obsRings) r.m.opacity = r.baseOp * ringGain;
       }
+      // Linear neighbourhood landmarks cannot share the same scale as a
+      // close view on the compressed chart.
+      galaxyOp*=1-resolved;
       galaxyOpacity = galaxyOp;
       galaxyVol = galaxyVolume;
       galaxyStars = galaxyStarGain;
-      galaxy.root.visible = galaxyOp > 0.005 && camDistGC < 190;
+      galaxy.root.visible = !pure && galaxyOp > 0.005 && camDistGC < 190;
       const govF = galaxyGov.factor;
       galaxyScale = clamp((lean ? 460 : 720) * govF / dimensions.y, Math.max(0.25, 0.44 * govF), 0.86);
       // Hide distracting neighbour galaxies whenever the camera is focused on the Milky Way (unless overridden).
       const autoLgOp = smooth(2.6, 4.8, camDistGC) * clamp(galaxyOp * 1.05, 0, 1);
-      localGroup.update(localGroupOp !== null ? localGroupOp : autoLgOp, camX, camY, camZ, camDistGC);
+      localGroup.update(pure?0:(localGroupOp ?? autoLgOp)*(1-resolved), camX, camY, camZ, camDistGC, camera, dimensions.y);
       if (nebulaeOp !== null) nebulaeOpacity = nebulaeOp;
-      nebulae.update(nebulaeOpacity, camera, camX, camY, camZ);
+      nebulae.update(pure?0:nebulaeOpacity*(1-resolved), camera, camX, camY, camZ, explore);
     },
     // reuse = false: the caller needs every frame marched (see the resolution budget in engine.js).
-    before(time, { renderer, camera, dimensions, frameMs = 0, gpuMs = 0, reuse = true }) {
+    get pendingVisuals(){return nebulae.loading||survey.changingScale||(survey.status.loaded&&survey.fade<1)},
+    before(time, { renderer, camera, dimensions, frameMs = 0, gpuMs = 0, reuse = true, settled = false }) {
       galaxyGov.active = galaxy.root.visible && galaxy.volume.visible;
       if (!galaxy.root.visible) { galaxyMarchRun = 0; galaxyReadingsStale = false; return; }
       const d = camera.position.length();
       const q = lean ? 0.78 : (d < 6.0 ? 1.0 : 0.88);
       galaxy.sample(time, camera, { opacity: galaxyOpacity, volume: galaxyVol, stars: galaxyStars, quality: q });
+      // Keep the full device profile at rest, independently of the last
+      // flight's timing. A diagnostic fixed resolution always takes priority.
+      const precise=settled&&galaxyGov.fixed<=0;
+      if(precise){
+        galaxyScale=clamp((lean?460:720)/dimensions.y,.44,.86);
+        galaxyRestMeasure=false;
+        frameMs=0;
+      }
       galaxy.prepare(renderer, camera, dimensions.x, dimensions.y, galaxyScale, reuse && !galaxyRestMeasure);
       // Only readings of marched frames steer the governor. It only sets next frame's galaxyScale, so it
       // may run after prepare; a pinned factor applies on every frame.
@@ -3363,55 +2778,24 @@ export function createCosmicScene({ lean = false, cases = [], deferCatalog = fal
     get galaxyGovernor() { return galaxyGov; },
     // True while GPU readings may still describe frames that reused the galaxy march (cheaper than playback).
     get galaxyReadingsStale() { return galaxyReadingsStale; },
-    projectHighlights(camera, width, height, camX, camY, camZ) {
+    projectHighlights(camera, width, height, camX, camY, camZ,featuredOnly=false) {
       const last = projectedView;
-      if (last.valid && width === last.width && height === last.height &&
-          camX === last.x && camY === last.y && camZ === last.z &&
+      if (last.valid && last.featuredOnly===featuredOnly && width === last.width && height === last.height &&
+          camX === last.x && camY === last.y && camZ === last.z && camera.near === last.near &&
           last.view.equals(camera.matrixWorldInverse) && last.projection.equals(camera.projectionMatrix)) {
         return _hlOut;
       }
-      _hlOut.length = 0;
-      if (!catalog) return _hlOut;
+      if (!catalog) { _hlOut.length = 0; _hlOut.mapLayoutVersion = 0; return _hlOut; }
+      last.near = camera.near;
       last.view.copy(camera.matrixWorldInverse);
       last.projection.copy(camera.projectionMatrix);
       last.width = width; last.height = height;
       last.x = camX; last.y = camY; last.z = camZ;
       last.valid = true;
-      const e = camera.matrixWorldInverse.elements;
-      const projMat = camera.projectionMatrix;
-      const list = walkableEntries.length ? visibleWalkableEntries : (catalog?.highlightIndices || []);
-      for (let i = 0; i < list.length; i++) {
-        const h = list[i];
-        let slot = _hlPool[i];
-        if (!slot) {
-          slot = { id: '', visible: false, x: 0, y: 0, depth: 0, caseObj: null, index: 0 };
-          _hlPool[i] = slot;
-        }
-        slot.id = h.caseObj.id;
-        slot.caseObj = h.caseObj;
-        slot.index = h.index;
-        const rx = h.x - camX, ry = h.y - camY, rz = h.z - camZ;
-        // Rotate relative vector into camera view space using upper 3x3 of viewMatrix
-        const vx = e[0] * rx + e[4] * ry + e[8] * rz;
-        const vy = e[1] * rx + e[5] * ry + e[9] * rz;
-        const vz = e[2] * rx + e[6] * ry + e[10] * rz;
-        if (vz >= -0.0001) {
-          slot.visible = false;
-          slot.x = 0;
-          slot.y = 0;
-          _hlOut.push(slot);
-          continue;
-        }
-        _proj.set(vx, vy, vz).applyMatrix4(projMat);
-        const sx = (_proj.x * 0.5 + 0.5) * width;
-        const sy = (-_proj.y * 0.5 + 0.5) * height;
-        slot.visible = sx >= -40 && sx <= width + 40 && sy >= -40 && sy <= height + 40 && _proj.z >= -1 && _proj.z <= 1;
-        slot.x = sx;
-        slot.y = sy;
-        slot.depth = -vz;
-        _hlOut.push(slot);
-      }
-      return _hlOut;
+      last.featuredOnly=featuredOnly;
+      const list = featuredOnly ? highlights : walkableEntries.length ? visibleWalkableEntries : (catalog.highlightIndices || []);
+      _hlOut.mapLayoutVersion++;
+      return projectVisibleStars(list, last, _hlPool, _hlOut, _proj);
     },
     projectSun(camera, width, height, camX, camY, camZ) {
       const rx = SOLAR_X - camX, ry = SOLAR_Y - camY, rz = SOLAR_Z - camZ;
@@ -3431,13 +2815,14 @@ export function createCosmicScene({ lean = false, cases = [], deferCatalog = fal
       _sunProj.y = (-_proj.y * 0.5 + 0.5) * height;
       return _sunProj;
     },
-    projectContext(camera, width, height, camX, camY, camZ, { galaxiesOnly = false, satellitesOnly = false, includeGalaxies = true } = {}) {
+    projectContext(camera, width, height, camX, camY, camZ, { galaxiesOnly = false, satellitesOnly = false, includeGalaxies = true, explore = false } = {}) {
       _ctxOut.length = 0;
       const e = camera.matrixWorldInverse.elements;
       const projMat = camera.projectionMatrix;
       let outIdx = 0;
-      for (let i = 0; i < ESA_CONTEXT.length; i++) {
-        const lm = ESA_CONTEXT[i];
+      const items=explore?neighbours:ESA_CONTEXT;
+      for (let i = 0; i < items.length; i++) {
+        const lm = items[i];
         if (satellitesOnly) {
           if (lm.id !== 'LMC' && lm.id !== 'SMC') continue;
         } else if (galaxiesOnly) {
@@ -3457,7 +2842,7 @@ export function createCosmicScene({ lean = false, cases = [], deferCatalog = fal
         const vx = e[0] * rx + e[4] * ry + e[8] * rz;
         const vy = e[1] * rx + e[5] * ry + e[9] * rz;
         const vz = e[2] * rx + e[6] * ry + e[10] * rz;
-        if (vz >= -0.0001) { slot.visible = false; _ctxOut.push(slot); continue; }
+        if (vz >= -camera.near) { slot.visible = false; _ctxOut.push(slot); continue; }
         _proj.set(vx, vy, vz).applyMatrix4(projMat);
         const sx = (_proj.x * 0.5 + 0.5) * width;
         const sy = (-_proj.y * 0.5 + 0.5) * height;
@@ -3468,6 +2853,15 @@ export function createCosmicScene({ lean = false, cases = [], deferCatalog = fal
         _ctxOut.push(slot);
       }
       return _ctxOut;
+    },
+    projectHome(camera, width, height, camX, camY, camZ, padding) {
+      const beacon = this.projectMilkyWayBeacon(camera, width, height, camX, camY, camZ, padding);
+      if (!beacon.onScreen) return null;
+      const outside = beacon.distUnits>R_CMB*1.1;
+      const item=outside?skyPin:homePin;
+      const offset=outside?Math.min(.23*height,.19*width,.25*height*camera.projectionMatrix.elements[5]*R_CMB/beacon.distUnits):0;
+      item.x=beacon.x-offset;item.y=beacon.y+offset*.55;item.depth=beacon.distUnits;
+      return item;
     },
     projectCosmicLandmarks(camera, width, height, camX, camY, camZ) {
       _clusterOut.length = 0;
@@ -3565,7 +2959,9 @@ export function createCosmicScene({ lean = false, cases = [], deferCatalog = fal
       return GIANT_WORLD_LANDMARKS.find(g => g.id === id) || null;
     },
     pickHighlight(clientX, clientY, camera, width, height, camX, camY, camZ, maxPx = 22, includeContext = false) {
-      let best = null, bestScore = maxPx;
+      // Keep the full reach previously available to featured stars for
+      // every source. The nearest projected centre wins within that radius.
+      let best = null, bestScore = (maxPx + 4) ** 2;
       const camDistGC = Math.hypot(camX, camY, camZ);
       const e = camera.matrixWorldInverse.elements;
       const projMat = camera.projectionMatrix;
@@ -3580,11 +2976,9 @@ export function createCosmicScene({ lean = false, cases = [], deferCatalog = fal
         if (_proj.z < -1 || _proj.z > 1) continue;
         const sx = (_proj.x * 0.5 + 0.5) * width;
         const sy = (-_proj.y * 0.5 + 0.5) * height;
-        const d = Math.hypot(sx - clientX, sy - clientY);
-        const limit = h.isShowcase ? maxPx + 6 : Math.min(maxPx, Math.max(20, maxPx - 4));
-        const score = h.isShowcase ? d - 4.0 : d;
-        if (d < limit && score < bestScore) {
-          bestScore = score;
+        const d2 = (sx-clientX)**2 + (sy-clientY)**2;
+        if (d2 < bestScore) {
+          bestScore = d2;
           best = { id: h.caseObj.id, x: sx, y: sy, caseObj: h.caseObj, index: h.index };
         }
       }
@@ -3599,9 +2993,9 @@ export function createCosmicScene({ lean = false, cases = [], deferCatalog = fal
           if (_proj.z >= -1 && _proj.z <= 1) {
             const sx = (_proj.x * 0.5 + 0.5) * width;
             const sy = (-_proj.y * 0.5 + 0.5) * height;
-            const d = Math.hypot(sx - clientX, sy - clientY);
-            if (d < Math.max(28, maxPx * 0.75) && d - 6.0 < bestScore) {
-              bestScore = d - 6.0;
+            const d2 = (sx-clientX)**2 + (sy-clientY)**2;
+            if (d2 < Math.max(28, maxPx * 0.75)**2 && d2 < bestScore) {
+              bestScore = d2;
               best = { id: SUN_LANDMARK.id, x: sx, y: sy, caseObj: SUN_LANDMARK, index: -2, isContext: true, isHome: true };
             }
           }
@@ -3618,9 +3012,9 @@ export function createCosmicScene({ lean = false, cases = [], deferCatalog = fal
           _proj.set(vx, vy, vz).applyMatrix4(projMat);
           const sx = (_proj.x * 0.5 + 0.5) * width;
           const sy = (-_proj.y * 0.5 + 0.5) * height;
-          const d = Math.hypot(sx - clientX, sy - clientY);
-          if (d < 22 && d - 4 < bestScore) {
-            bestScore = d - 4;
+          const d2 = (sx-clientX)**2 + (sy-clientY)**2;
+          if (d2 < 22*22 && d2 < bestScore) {
+            bestScore = d2;
             best = { id: lm.id, x: sx, y: sy, caseObj: lm, index: -1, isContext: true };
           }
         }
@@ -3637,7 +3031,9 @@ export function createCosmicScene({ lean = false, cases = [], deferCatalog = fal
       const inFront = vz < -0.001;
       _proj.set(vx, vy, inFront ? vz : -Math.abs(vz) - 0.001).applyMatrix4(camera.projectionMatrix);
       let nx = _proj.x, ny = _proj.y;
-      if (!inFront) { nx = -nx; ny = -ny; }
+      // A target to the right of the rear pole is still reached by
+      // turning right. At the exact pole either direction is equivalent.
+      if(!inFront&&Math.abs(nx)+Math.abs(ny)<1e-10)nx=2;
       const padX = 72, padTop = 92;
       const sx = (nx * 0.5 + 0.5) * width;
       const sy = (-ny * 0.5 + 0.5) * height;
@@ -3663,23 +3059,22 @@ export function createCosmicScene({ lean = false, cases = [], deferCatalog = fal
       const clean = String(id || '').replace(/^CL_/, '');
       return COSMIC_LANDMARKS.find(l => l.id === clean) || null;
     },
-    get realGalaxiesInfo() { return { count: realGalCount, cf4: realGalCf4, clusters: realClusterCount, loaded: !!realGalPts }; },
+    chart,
+    renderPlate:(renderer,field,canvas,signal)=>renderPlate(renderer,localGroup,field,canvas,signal),
+    get realGalaxiesInfo() { return survey.status; },
     preloadCmb: ensureCmbTexture,
     dispose() {
-      webGeo.dispose(); webMat.dispose(); giantGeo.dispose(); giantMat.dispose();
-      clusterGeo.dispose(); clusterMat.dispose();
-      voidRingGeo.dispose(); voidMat.dispose();
-      oGeo.dispose(); oMat.dispose();
-      if (realGalGeo) realGalGeo.dispose();
-      realGalMat.dispose();
-      if (realClusterGeo) realClusterGeo.dispose();
-      realClusterMat.dispose();
+      if(cosmosDisposed)return;
+      cosmosDisposed=true;
+      giantGeo.dispose(); giantMat.dispose();
+      virgo.dispose();
+      chart.dispose();
+      survey.dispose();
       cmbGeo.dispose(); cmbMat.dispose();
       cmbHaloGeo.dispose(); cmbHaloMat.dispose();
       beyondGeo.dispose(); beyondMat.dispose();
       if (cmbTex) cmbTex.dispose();
-      obsRings.forEach(r => { r.g.dispose(); r.m.dispose(); });
-      deepField.dispose();
+      cmbTex=cmbPromise=cmbMat.uniforms.uCmb.value=null;
       galaxy.dispose();
       tileMosaic.dispose();
       grid.dispose();

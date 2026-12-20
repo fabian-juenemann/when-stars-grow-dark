@@ -1,0 +1,266 @@
+#galaxyObservation {
+  --ga-edge: max(10px, env(safe-area-inset-left), env(safe-area-inset-right));
+  --ga-height: calc(100dvh - max(10px, env(safe-area-inset-top)) - max(10px, env(safe-area-inset-bottom)));
+  --ga-width: calc(100vw - 2 * var(--ga-edge));
+  --ga-gap: clamp(14px, 2vw, 22px);
+  --ga-copy: clamp(236px, 32vw, 342px);
+  --ga-size: min(620px, var(--ga-height) - 138px, var(--ga-width) - var(--ga-copy) - 3 * var(--ga-gap) - 2px);
+  --ga-line: #d5e6ff2b;
+  --ga-gold: #ffdb96;
+  position: fixed;
+  inset: max(10px, env(safe-area-inset-top)) var(--ga-edge) max(10px, env(safe-area-inset-bottom));
+  width: min(var(--ga-width), var(--ga-size) + var(--ga-copy) + 3 * var(--ga-gap) + 2px);
+  max-width: var(--ga-width);
+  max-height: var(--ga-height);
+  margin: auto;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--ga-line);
+  border-radius: 20px;
+  background: #090f19;
+  color: #f2f0ea;
+  box-shadow: 0 16px 54px #0007;
+  font: 400 15px/1.49 var(--font-sans);
+  color-scheme: dark;
+}
+#galaxyObservation[open] { display: flex; flex-direction: column; }
+#galaxyObservation::backdrop { background: #02050ab8; }
+#galaxyObservation [hidden] { display: none; }
+#galaxyObservation header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content 44px;
+  align-items: center;
+  flex: none;
+  gap: 0 var(--ga-gap);
+  padding: 9px calc(var(--ga-gap) - 8px) 9px var(--ga-gap);
+}
+#galaxyTitle { margin: 0; font: 450 clamp(20px, 2.2vw, 26px)/1.2 var(--font-sans); }
+#galaxyVantage {
+  color: var(--ga-gold);
+  font-size: 11px;
+  letter-spacing: .11em;
+  font-weight: 500;
+  text-transform: uppercase;
+}
+#galaxyObservation :is(button, summary, a) {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+#galaxyObservation :is(button, summary, a):focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+#galaxyObservation button:not(:disabled):hover, #galaxyObservation summary:hover { background-color: #dceaff0b; }
+#galaxyObservation button:disabled { opacity: .6; cursor: default; }
+#galaxyClose {
+  justify-content: center;
+  width: 44px;
+  padding: 0;
+  border-radius: 12px;
+  font-size: 24px;
+  line-height: 1;
+}
+#galaxyBody {
+  display: grid;
+  grid-template-columns: var(--ga-size) minmax(0, 1fr);
+  gap: var(--ga-gap);
+  min-height: 0;
+  padding: 0 var(--ga-gap) var(--ga-gap);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+#galaxyFigure { margin: 0; }
+#galaxyChoices {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-bottom: 6px;
+  border: 1px solid var(--ga-line);
+  border-radius: 12px;
+}
+#galaxyChoices button {
+  justify-content: center;
+  border-radius: 11px;
+  padding: 2px 3px;
+  color: #d0dbe8;
+  font-size: clamp(12px, 1.4vw, 15px);
+  line-height: 1.24;
+}
+#galaxyObservation #galaxyChoices button[aria-pressed=true] {
+  background: #f4cb7320;
+  color: var(--ga-gold);
+  box-shadow: inset 0 0 0 1px #f4cb7366;
+}
+#galaxyView {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1;
+  background: #04070e;
+  overflow: hidden;
+  border-radius: 12px;
+  isolation: isolate;
+}
+#galaxyView:focus-within { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+#galaxyView :is(canvas, #galaxyLayers, #galaxyMarks, #galaxyNotice) {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+#galaxyPhoto { clip-path: inset(0 calc(100% - var(--photo-share)) 0 0); }
+#galaxyMarks, #galaxyDivider { pointer-events: none; }
+#galaxyMarks span {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 9.5%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 1.6px solid #b5f7ff;
+  box-shadow: 0 0 0 1px #0416209e, inset 0 0 0 1px #04162080;
+}
+#galaxyDivider {
+  position: absolute;
+  inset: 0 auto 0 var(--photo-share);
+  width: 1px;
+  background: #fffde8;
+  box-shadow: 0 0 3px #000;
+}
+#galaxyDivider span {
+  position: absolute;
+  top: 78%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 34px;
+  height: 34px;
+  line-height: 28px;
+  text-align: center;
+  color: #fffde8;
+  font-size: 22px;
+  white-space: pre;
+  background: #090f19ed;
+  border: 1px solid #fffde8bd;
+  border-radius: 50%;
+}
+/* The native thumb travels between the actual left and right image edges.
+   Its width is outside the visible track at both endpoints. */
+#galaxySplit {
+  position: absolute;
+  inset: 0 auto 0 -22px;
+  width: calc(100% + 44px);
+  height: 100%;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  appearance: none;
+  -webkit-appearance: none;
+  opacity: 0;
+  touch-action: pan-y;
+  cursor: ew-resize;
+}
+#galaxySplit::-webkit-slider-thumb { -webkit-appearance: none; width: 44px; height: 44px; }
+#galaxySplit::-moz-range-thumb { width: 44px; height: 44px; border: 0; }
+#galaxySplit:disabled, #galaxyObservation:not([data-state=ready]) #galaxyDivider { display: none; }
+#galaxyNotice {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 12px;
+  text-align: center;
+}
+#galaxyReading {
+  align-self: center;
+  max-height: calc(var(--ga-size) + 52px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #cad7e44d transparent;
+  overflow-wrap: anywhere;
+  user-select: text;
+  -webkit-user-select: text;
+}
+#galaxyIntro { margin: 0; font-size: 16px; }
+#galaxyHint { margin: 10px 0 14px; color: #c4cfdd; font-size: 14px; }
+#galaxyToggle, #galaxyRetry {
+  gap: 9px;
+  padding: 5px 13px;
+  border: 1px solid var(--ga-line);
+  border-radius: 22px;
+  font-size: 14px;
+}
+#galaxyToggle::before {
+  content: "";
+  width: 13px;
+  height: 13px;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+}
+#galaxyToggle[aria-pressed=true] { color: #b5f7ff; border-color: #b5f7ff80; background: #a4efff12; }
+#galaxyToggle[aria-pressed=true]::before { background: currentColor; box-shadow: inset 0 0 0 2px #122334; }
+#galaxyCredit { display: block; margin-top: 20px; font-size: 12.5px; line-height: 1.45; color: #c3cfde; }
+#galaxySources { display: flex; flex-wrap: wrap; column-gap: 16px; }
+#galaxyObservation a {
+  gap: 4px;
+  color: #aed6f6;
+  font-size: 13px;
+  line-height: 1.4;
+  text-underline-offset: 3px;
+}
+#galaxyObservation a::after { content: "↗"; text-decoration: none; }
+#galaxyDetails { border-top: 1px solid var(--ga-line); }
+#galaxyDetails summary {
+  justify-content: space-between;
+  width: 100%;
+  list-style: none;
+  font-size: 14px;
+  color: #e4e9f1;
+}
+#galaxyDetails summary::-webkit-details-marker { display: none; }
+#galaxyDetails summary::after {
+  content: "";
+  width: 7px;
+  height: 7px;
+  margin: 0 9px 4px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+}
+#galaxyDetails[open] summary { color: var(--ga-gold); }
+#galaxyDetails[open] summary::after { transform: rotate(225deg); margin-block: 4px 0; }
+#galaxyDetails p { margin: 0 0 8px; color: #ccd6e2; font-size: 14px; }
+@media (max-width: 610px), (max-aspect-ratio: 1/1) {
+  #galaxyObservation { width: min(520px, var(--ga-width)); }
+  #galaxyObservation header { grid-template-columns: minmax(0, 1fr) 44px; }
+  #galaxyClose { grid-area: 1 / 2 / 3 / 3; }
+  #galaxyVantage { font-size: 10px; }
+  #galaxyBody { display: block; }
+  #galaxyFigure { width: min(100%, 46dvh); margin: 0 auto; }
+  #galaxyReading { display: flex; flex-direction: column; align-items: flex-start; margin-top: 12px; max-height: none; overflow: visible; }
+  #galaxyCredit { order: -1; margin: 0 0 10px; font-size: 12px; }
+  #galaxyIntro { font-size: 15px; }
+  #galaxyHint { margin: 6px 0 8px; }
+  #galaxyDetails { width: 100%; }
+}
+@media (max-height: 450px) and (min-width: 480px) {
+  #galaxyObservation {
+    --ga-gap: 10px;
+    --ga-size: min(var(--ga-height) - 116px, 44vw, var(--ga-width) - 234px);
+    width: min(var(--ga-width), var(--ga-size) + 356px);
+    border-radius: 14px;
+  }
+  #galaxyObservation header { grid-template-columns: minmax(0, 1fr) max-content 44px; padding-block: 3px; }
+  #galaxyClose { grid-area: auto; }
+  #galaxyTitle { font-size: 17px; }
+  #galaxyVantage { font-size: 10px; letter-spacing: .06em; }
+  #galaxyBody { display: grid; }
+  #galaxyFigure { width: 100%; }
+  #galaxyChoices button { font-size: 11px; }
+  #galaxyReading { display: block; margin-top: 0; max-height: calc(var(--ga-size) + 52px); overflow-y: auto; }
+  #galaxyIntro { font-size: 14px; line-height: 1.4; }
+  #galaxyHint { font-size: 13px; margin: 6px 0; }
+  #galaxyCredit { margin: 9px 0 0; font-size: 12px; }
+}

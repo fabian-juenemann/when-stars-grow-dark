@@ -1,0 +1,244 @@
+/* A native pixel field beside the readout, with the method below both. */
+#planckWindow {
+  --p-edge: max(14px, env(safe-area-inset-left), env(safe-area-inset-right));
+  --p-top: max(12px, env(safe-area-inset-top));
+  --p-bottom: max(12px, env(safe-area-inset-bottom));
+  --p-pad: clamp(14px, 2vw, 23px);
+  --p-plate: min(384px, 45vw, max(160px, 100dvh - 182px));
+  --p-gold: #ffdb96;
+  --p-muted: #bbc8d8;
+  --p-line: #d5e6ff2b;
+  position: fixed;
+  inset: var(--p-top) var(--p-edge) var(--p-bottom);
+  margin: auto;
+  padding: 0;
+  width: calc(var(--p-plate) + 326px);
+  max-width: calc(100vw - 2 * var(--p-edge));
+  max-height: calc(100dvh - var(--p-top) - var(--p-bottom));
+  overflow: hidden;
+  color: #f2f0ea;
+  background: #090f19;
+  border: 1px solid var(--p-line);
+  border-radius: 18px;
+  box-shadow: 0 16px 54px #0007;
+  font: 400 15px/1.47 var(--font-sans);
+  color-scheme: dark;
+  overflow-wrap: anywhere;
+}
+#planckWindow[open] { display: flex; flex-direction: column; }
+#planckWindow [hidden] { display: none !important; }
+#planckWindow::backdrop { background: #02050ac4; }
+#planckWindow header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+  padding: 7px calc(var(--p-pad) - 9px) 7px var(--p-pad);
+}
+#planckTitle { margin: 0; font: 500 22px/1.16 var(--font-sans); letter-spacing: -.025em; }
+#planckClose {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  padding: 0;
+  border-radius: 10px;
+  font-size: 24px;
+  line-height: 1;
+  color: #dce5ef;
+}
+#planckWindow :is(button, summary, a) { min-height: 44px; cursor: pointer; touch-action: manipulation; }
+#planckWindow :is(button, summary, a):hover { background-color: #dceaff0d; }
+#planckWindow :focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+#planckBody {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #cad7e44d transparent;
+  padding: 0 var(--p-pad) 6px;
+  user-select: text;
+  -webkit-user-select: text;
+}
+#planckNotice { display: grid; justify-items: start; gap: 12px; padding: 20px 0; color: var(--p-muted); }
+#planckRetry { padding: 6px 12px; border: 1px solid var(--p-line); border-radius: 9px; color: var(--p-gold); }
+#planckSurvey {
+  display: grid;
+  grid-template-columns: minmax(0, var(--p-plate)) minmax(0, 1fr);
+  grid-template-areas: 'field intro' 'field readout' 'field hint' 'field credit';
+  grid-template-rows: 1fr auto auto 1fr;
+  align-items: center;
+  gap: 14px clamp(16px, 2.4vw, 28px);
+  padding-bottom: 14px;
+}
+#planckIntro { grid-area: intro; align-self: end; margin: 0; text-wrap: pretty; }
+#planckReadout {
+  grid-area: readout;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-variant-numeric: tabular-nums;
+}
+#planckValue { color: var(--p-gold); font: 500 32px/1.2 var(--font-sans); letter-spacing: -.025em; }
+#planckPosition { white-space: pre-wrap; font: 400 13px/1.4 var(--font-mono); color: #dce5ef; }
+#planckSpoken { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+#planckHint { grid-area: hint; margin: 0; font-size: 14px; color: var(--p-muted); text-wrap: pretty; }
+#planckCredit { grid-area: credit; align-self: end; font-size: 12px; color: var(--p-muted); }
+#planckFigure { grid-area: field; margin: 0; width: 100%; min-width: 0; }
+#planckSurface { position: relative; overflow: hidden; }
+#planckMap {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  cursor: crosshair;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+#planckWindow #planckMap:focus-visible { outline-color: white; box-shadow: inset 0 0 0 4px #07111c; }
+#planckCursor {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 2px solid white;
+  box-shadow: 0 0 0 1px #050912, inset 0 0 0 1px #050912;
+  pointer-events: none;
+  forced-color-adjust: none;
+}
+#planckScale {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  padding-top: 17px;
+  font: 400 12px/1.2 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  color: #dce5ef;
+}
+#planckScale::before {
+  content: "";
+  position: absolute;
+  inset: 7px 0 auto;
+  height: 6px;
+  background: linear-gradient(to right, var(--planck-colours));
+  forced-color-adjust: none;
+}
+#planckWindow details { border-top: 1px solid var(--p-line); }
+#planckWindow summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 5px 6px 0;
+  border-radius: 6px;
+  list-style: none;
+  color: #e3eaf3;
+  font-weight: 500;
+}
+#planckWindow summary::-webkit-details-marker { display: none; }
+#planckWindow summary::after {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+  margin-bottom: 4px;
+}
+#planckWindow details[open] summary { color: var(--p-gold); }
+#planckWindow details[open] summary::after { transform: rotate(225deg); margin: 4px 0 0; }
+#planckSky {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 8px 18px;
+  align-items: center;
+  margin: 0 0 14px;
+  color: #d1dbe8;
+  font-size: 14px;
+  text-wrap: pretty;
+}
+#planckSky svg {
+  display: block;
+  width: 100%;
+  fill: none;
+  stroke: #395470;
+  stroke-width: .65;
+  forced-color-adjust: none;
+}
+#planckSky .skyRim { fill: #101f32; stroke: #82a2c2; }
+#planckSky .skyAxes { stroke: #7395b8; }
+#planckSky text {
+  fill: #dce5ef;
+  stroke: #101f32;
+  stroke-width: 3px;
+  paint-order: stroke;
+  text-anchor: middle;
+  font: 500 12px var(--font-sans);
+}
+#planckSky .skyLabel { fill: var(--p-gold); stroke: #090f19; }
+#planckSky .skyGuide { stroke: var(--p-gold); stroke-width: 1; }
+#planckSky polygon { fill: var(--p-gold); stroke: none; }
+#planckSky strong { color: var(--p-gold); white-space: pre-wrap; font: 500 14px var(--font-mono); }
+#planckSky p { margin: 5px 0 0; }
+#planckMethods p { margin: 0 0 14px; max-width: 70ch; color: #d1dbe8; }
+#planckSources { display: grid; padding-bottom: 10px; }
+#planckSources a {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 4px;
+  border-radius: 6px;
+  color: #aed6f6;
+  text-underline-offset: 3px;
+}
+#planckSources a::after { content: "↗"; }
+
+@media (max-height: 480px), (max-width: 640px) {
+  #planckWindow {
+    --p-edge: max(10px, env(safe-area-inset-left), env(safe-area-inset-right));
+    --p-top: max(8px, env(safe-area-inset-top));
+    --p-bottom: max(8px, env(safe-area-inset-bottom));
+    --p-plate: min(40vw, max(155px, 100dvh - 159px));
+    --p-pad: 13px;
+    font-size: 14px;
+    line-height: 1.35;
+    border-radius: 14px;
+  }
+  #planckWindow header { padding-block: 0; }
+  #planckTitle { font-size: 19px; }
+  #planckBody { padding-bottom: 2px; }
+  #planckSurvey { gap: 7px 16px; padding-bottom: 8px; grid-template-rows: auto auto 1fr auto; }
+  #planckValue { font-size: 24px; }
+  #planckPosition { font-size: 12px; }
+  #planckHint { font-size: 13px; }
+  #planckCredit { font-size: 11.5px; }
+  #planckSky { font-size: 13px; }
+  #planckSky text { font-size: 14px; }
+}
+@media (max-width: 539px) and (orientation: portrait), (max-width: 449px) {
+  /* The selected temperature stays above the finger on a phone. */
+  #planckWindow { width: min(350px, 100vw - 2 * var(--p-edge)); }
+  #planckSurvey {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto;
+    grid-template-areas: 'intro' 'readout' 'field' 'hint' 'credit';
+  }
+  #planckReadout { flex-flow: row wrap; align-items: center; justify-content: space-between; gap: 2px 6px; }
+  #planckValue { font-size: clamp(19px, 6vw, 23px); }
+  #planckPosition { font-size: 11.5px; }
+  #planckFigure { justify-self: center; width: min(100%, max(154px, 100dvh - 322px)); }
+  #planckHint, #planckCredit { text-align: center; }
+}
+@media (max-width: 539px) {
+  #planckSky { grid-template-columns: minmax(0, 1fr); }
+  #planckSky svg { justify-self: center; max-width: 314px; }
+}
+@media (max-height: 220px) {
+  #planckWindow { overflow: auto; }
+  #planckBody { flex: none; overflow: visible; }
+}

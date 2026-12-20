@@ -2,6 +2,7 @@
 
 import { SITE, FEATURES } from './config.js';
 import { DocAudio } from './audio.js';
+import { bindControlsUi } from './controls-ui.js';
 import { createHud } from './hud.js';
 import { createEngine } from './engine.js';
 import { normalizeWalkableStars, unpackCompactLc, formatZtfOverlay, computeMarkedDepth, computeMarkedPeak, computeColourBadgeFromLc } from './pk1895-data.js';
@@ -209,7 +210,8 @@ async function boot() {
       onSeek: (t, playAfter) => engine?.seek(t, playAfter),
       onTogglePlay: () => engine?.togglePlay(),
       onRate: r => { engine?.setRate(r); audio.setFilmRate(r); },
-      onSetMode: m => engine?.setMode(m),
+      onSetMode: m => m==='free'&&engine?.mode==='film'?engine.goFreeStop('discover',{offerGuide:true}):engine?.setMode(m),
+      onLeaveExplore:()=>engine?.leaveExplore(),
       onResetFreeSpeed: () => engine?.resetFreeSpeed?.(),
       onSetEdition: ed => engine?.setDocEdition?.(ed),
       onPlayDeepDive: () => {
@@ -228,7 +230,7 @@ async function boot() {
         if (prep) await prep;
         await engine?.seek(0, true);
       },
-      onStartExplore: async (stop = 'observable', withSound = true) => {
+      onStartExplore: async (stop = 'discover', withSound = true) => {
         if (withSound) {
           await audio.enable(true);
         } else {
@@ -239,18 +241,11 @@ async function boot() {
         else if (stop === 'solar') await engine?.goFreeStop?.('solar');
         else if (stop === 'alpha_cen') await engine?.warpToCase?.('ALPHA_CEN', true);
         else if (stop === 'giants') await engine?.warpToCase?.('SCALE_GIANTS', true);
-        else await engine?.goFreeStop?.('observable');
-        hud.showExploreIntro?.();
+        else await engine?.goFreeStop?.(stop, { offerGuide: stop === 'discover' });
       },
       isStartPending: () => !!engine?.filmPrepPending,
-      onSetSound: async (flag) => {
-        const wasOff = !audio.enabled;
-        const on = await audio.enable(!!flag);
-        if (on && wasOff && engine && engine.mode === 'film' && engine.time > 0.9 && engine.time < 4.0) {
-          await engine.seek(0.6, !engine.paused);
-        }
-        return on;
-      },
+      // Audio may resume wherever the audience paused or scrubbed.
+      onSetSound: flag => audio.enable(!!flag),
       onSetAudioMix: (patch) => {
         audio.setMix(patch);
         saveMix();
@@ -268,25 +263,36 @@ async function boot() {
         audio.playCueVoice(cc, 0, 'case');
       },
       onInspectFullCase: (id) => engine?.inspectFullCase?.(id),
+      onFilmScene: async start=>{
+        if(!engine||!Number.isFinite(start))return;
+        engine.setDocEdition('story');
+        await engine.seek(start,true);
+      },
+      onGalaxyObservation:(field,canvas,signal)=>engine.renderObservation(field,canvas,signal),
+      onSkyDirection:row=>engine?.goFreeStop('sky_direction',{direction:row}),
       onMapFilter: f => engine?.setMapFilter(f),
+      getStarView: () => engine?.getStarView(),
       onToggleContext: v => engine?.setContextVisible(v),
       onToggleWarp: () => engine?.toggleWarpOverlay(),
       onMapCamera: w => engine?.setMapCamera(w),
       onWarpToCase: (id, instant) => engine?.warpToCase(id, instant),
       onCloseCase: () => engine?.closeCase(),
       onScrubPhase: u => engine?.scrubPhase(u),
+      onListenCursor: u=>engine?.scrubPhase(u,{showGuide:false}),
+      onSonificationOutput: ()=>audio.getSonificationOutput(),
+      onCompareVisit: (u,a,b)=>engine?.comparisonAt(u,a,b),
       onScrubState: active => engine?.setScrubbing(active),
       onToggleLcZoom: (oldWin, newWin) => engine?.preserveLcDay(oldWin, newWin),
       onTogglePhasePlay: () => engine?.togglePhasePlay(),
       onTogglePhaseTrack: () => engine?.togglePhaseTrack(),
       onFlySolar: () => engine?.goFreeStop('sun'),
       onVisitAlphaCen: () => engine?.warpToCase('ALPHA_CEN'),
-      onReturnMilkyWay: () => engine?.goFreeStop('sun_gal'),
       onSetAlphaCenFocus: m => engine?.setStageFocus?.(m),
       onToggleAlphaCenOrbits: () => engine?.toggleStageOrbits?.() ?? false,
       onFreeStop: w => engine?.goFreeStop(w),
       onClearSolarFocus: () => engine?.clearSolarFocus?.(),
       onToggleSolarOrbits: () => engine?.toggleSolarOrbits?.(),
+      onDaylight: key=>engine?.showDaylight?.(key),
       onSelectModelOverride: modelId => engine?.setCaseModelOverride?.(modelId)
     }
   });
@@ -320,12 +326,8 @@ async function boot() {
   const btnFreeSurvey = document.getElementById('btnFreeSurvey');
   btnFreeSurvey?.addEventListener('click', () => {
     const on = engine.setRealGalaxiesVisible(!engine.realGalaxiesVisible);
-    btnFreeSurvey.classList.toggle('is-on', on);
-    btnFreeSurvey.setAttribute('aria-pressed', String(on));
-    const sLeg = document.getElementById('surveyLegend');
-    if (sLeg) sLeg.hidden = !on;
     // If toggled while sitting inside the Milky Way, gently step back to the Cosmic Web so the user immediately sees the real galaxies
-    if (on && engine.mode === 'free' && engine.freeDomain === 'cosmic' && engine.freePos.length() < 18) {
+    if (on && engine.mode === 'free' && engine.freeDomain === 'cosmic' && (engine.freePos.length() < 18 || engine.freePos.length()>535)) {
       void engine.goFreeStop('web');
     }
   });
@@ -349,6 +351,30 @@ async function boot() {
     if (helpPop && !helpPop.hidden && !helpPop.contains(ev.target) && ev.target !== btnHelp) setHelpOpen(false);
   });
 
+  bindControlsUi();
+  // Two physical keys may control the same direction. Keep moving until
+  // both are released, even if a dialogue has taken focus in the meantime.
+  const flightActions = new Map(Object.entries({
+    w: 'f', arrowup: 'f', s: 'b', arrowdown: 'b', a: 'l', arrowleft: 'l',
+    d: 'r', arrowright: 'r', ' ': 'u', q: 'd', shift: 'boost'
+  }));
+  const heldFlightKeys = new Map();
+  function pressFlightKey(ev) {
+    const key = ev.key.toLowerCase();
+    const action = flightActions.get(key);
+    if (!action) return;
+    if (key === ' ' || key.startsWith('arrow')) ev.preventDefault();
+    heldFlightKeys.set(ev.code || key, action);
+    engine.keys[action] = 1;
+  }
+  function releaseFlightKeys() {
+    for (const action of heldFlightKeys.values()) engine.keys[action] = 0;
+    heldFlightKeys.clear();
+  }
+  window.addEventListener('blur', releaseFlightKeys);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) releaseFlightKeys();
+  });
   window.addEventListener('keydown', ev => {
     if (document.body.classList.contains('loading')) return;
     const tag = ev.target?.tagName;
@@ -359,6 +385,7 @@ async function boot() {
       return;
     }
     if (k === 'escape') {
+      if (hud.dismissMarker?.()) return;
       if (hud.isExploreIntroOpen?.()) { hud.hideExploreIntro?.(true); return; }
       if (document.querySelector('dialog[open]')) return;
       if (helpPop && !helpPop.hidden) { setHelpOpen(false); return; }
@@ -369,6 +396,8 @@ async function boot() {
       }
       if (tag === 'INPUT' || tag === 'TEXTAREA') { ev.target.blur(); return; }
       if (hud.leaveCinema()) return;
+      if (hud.dismissHint?.()) return;
+      if(engine.stopHere?.())return;
       if (engine.mode === 'case') {
         const acFoc = engine.getStageFocus?.();
         if (acFoc && acFoc !== 'full' && acFoc !== 'ab') { engine.setStageFocus?.('full'); return; }
@@ -376,44 +405,46 @@ async function boot() {
       }
       else if (engine.mode === 'free' && engine.hasSolarFocus) engine.clearSolarFocus();
       else if (hud.isSolarCardOpen?.()) hud.hideSolarCard?.();
-      else if (engine.mode === 'free') engine.setMode('map');
+      else if (engine.mode === 'free') engine.leaveExplore();
       return;
     }
     // A modal <dialog> (Methods, PNG viewer) owns the keyboard: only I may toggle Methods closed, so
     // Space/arrows scroll the dialog instead of seeking or hiding the HUD behind it.
     if (document.querySelector('dialog[open]') && k !== 'i') return;
-    if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
     if (k === ' ' && tag === 'BUTTON') return;
     if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
     if (engine.mode === 'free') {
-      if (k === 'w' || k === 'arrowup') { if (k === 'arrowup') ev.preventDefault(); engine.keys.f = 1; }
-      if (k === 's' || k === 'arrowdown') { if (k === 'arrowdown') ev.preventDefault(); engine.keys.b = 1; }
-      if (k === 'a' || k === 'arrowleft') { if (k === 'arrowleft') ev.preventDefault(); engine.keys.l = 1; }
-      if (k === 'd' || k === 'arrowright') { if (k === 'arrowright') ev.preventDefault(); engine.keys.r = 1; }
-      if (k === ' ') { ev.preventDefault(); engine.keys.u = 1; }
-      if (k === 'q') engine.keys.d = 1;
-      if (ev.key === 'Shift') engine.keys.boost = 1;
+      if (k === 't' && !ev.repeat && !ev.shiftKey && !ev.isComposing && !ev.defaultPrevented &&
+          !ev.target?.isContentEditable && !ev.target?.closest?.('form,[role="textbox"]') &&
+          engine.centreGalaxy?.()) ev.preventDefault();
+      pressFlightKey(ev);
     } else if (k === ' ') {
       ev.preventDefault();
       if (engine.mode === 'film') engine.togglePlay();
       else if (engine.mode === 'case') hud.setPhasePlayLabel(engine.togglePhasePlay());
     } else if (k === 'w' || k === 'a' || k === 's' || k === 'd') {
-      if (engine.mode === 'map') {
-        engine.setMode('free');
-        if (k === 'w') engine.keys.f = 1;
-        if (k === 's') engine.keys.b = 1;
-        if (k === 'a') engine.keys.l = 1;
-        if (k === 'd') engine.keys.r = 1;
-      } else if (engine.mode === 'case') {
-        if (k === 'w') engine.keys.f = 1;
-        if (k === 's') engine.keys.b = 1;
-        if (k === 'a') engine.keys.l = 1;
-        if (k === 'd') engine.keys.r = 1;
+      if (engine.mode === 'map' || engine.mode === 'case') {
+        if (engine.mode === 'map') engine.setMode('free');
+        pressFlightKey(ev);
       }
     }
-    if (k === 'arrowleft' && engine.mode === 'film') engine.seek(engine.time - 5);
-    if (k === 'arrowright' && engine.mode === 'film') engine.seek(engine.time + 5);
-    if (k === 'e') engine.setMode(engine.mode === 'free' ? 'map' : 'free');
+    if ((k === 'arrowleft' || k === 'arrowright') && engine.mode === 'film') {
+      ev.preventDefault();
+      engine.seek(hud.shiftTimeline(engine.time, k === 'arrowleft' ? -5 : 5));
+    }
+    if (k === 'g' && engine.mode === 'free' && !ev.repeat && !ev.isComposing &&
+        !ev.target?.isContentEditable && !document.body.matches('.cinema-view, .hud-hidden')) {
+      ev.preventDefault();
+      if (hud.isExploreIntroOpen?.()) document.getElementById('btnEiClose')?.click();
+      else document.getElementById('btnFreeGuide')?.click();
+      return;
+    }
+    if (k === 'e' && !ev.repeat) {
+      if(engine.mode==='film')void engine.goFreeStop('discover',{offerGuide:true});
+      else if(engine.mode==='free')engine.leaveExplore();
+      else engine.setMode('free');
+    }
     if (k === 'b' && engine.mode === 'map') hud.toggleDock?.();
     if (k === 'h') toggleHudVisibility();
     if (k === 'p') { void engine.captureScreenshot(); }
@@ -432,19 +463,17 @@ async function boot() {
     if (k === 'f' && !ev.repeat) document.getElementById('btnFull').click();
     if (k >= '1' && k <= '7' && !ev.ctrlKey && !ev.metaKey) {
       const act = narration.acts[parseInt(k, 10) - 1];
-      if (act) engine.seek(act.start + 0.05);
+      if (act) engine.seek(act.start);
     }
   });
   window.addEventListener('keyup', ev => {
-    const k = ev.key.toLowerCase();
-    if (k === 'w' || k === 'arrowup') engine.keys.f = 0;
-    if (k === 's' || k === 'arrowdown') engine.keys.b = 0;
-    if (k === 'a' || k === 'arrowleft') engine.keys.l = 0;
-    if (k === 'd' || k === 'arrowright') engine.keys.r = 0;
-    if (k === ' ') engine.keys.u = 0;
-    if (k === 'q') engine.keys.d = 0;
-    if (ev.key === 'Shift') engine.keys.boost = 0;
-  });
+    const key = ev.code || ev.key.toLowerCase();
+    const action = heldFlightKeys.get(key);
+    if (!action) return;
+    heldFlightKeys.delete(key);
+    for (const other of heldFlightKeys.values()) if (other === action) return;
+    engine.keys[action] = 0;
+  }, true);
 
   hud.syncAudioUi?.(audio.getMix());
   if (showGate) {

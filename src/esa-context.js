@@ -1,8 +1,8 @@
 // Separate ESA Milky Way reference landmarks (NOT part of the Zenodo dip-candidate dataset).
 // Shown by default in the 3D Star Map (toggleable off via "Landmarks").
-// Dormant black-hole rows (Gaia BH1 to BH26) come strictly from ESA Gaia DR4
-// gaiadr4.bh_two_body_orbit (confidence_level = 1, published_high = True;
-// Gaia Collaboration et al. 2026, arXiv:2612.04279).
+// Gaia DR4 supplies 26 high-confidence systems in gaiadr4.bh_two_body_orbit.
+// The selection is confidence_level = 1. Distances use the raw catalogue parallax.
+// See Gaia Collaboration et al. (2026), arXiv:2612.04279, and BLACK-HOLES.md.
 
 import * as T from 'three';
 import { equToGal, galToGalaxyUnits, GALAXY_RADIUS_LY, SOLAR_X, SOLAR_Y, SOLAR_Z } from './config.js';
@@ -62,19 +62,19 @@ export const SUN_LANDMARK = {
   coordsExact: true,
   statusBadge: 'OUR STAR · HOME REFERENCE',
   classLabel: 'G2V Main-Sequence Star · Not in Catalogue',
-  summary: 'Our own star, orbiting roughly 26,500 light-years from the Galactic Centre inside the Orion Spur. From the Sun-Earth L2 point 1.5 million km behind Earth, ESA\'s Gaia surveyed around 2 billion celestial objects (external ESA mission figure), heavily concentrated right here in our galactic neighbourhood (a tiny fraction of the Milky Way\'s hundreds of billions of stars).',
-  hypothesis: 'A steady, middle-aged yellow-white main-sequence dwarf (~4.6 billion years old). When viewed up close, magnetic sunspot groups rotate across boiling convective granules while plasma loops arch through the corona. In total brightness, the Sun varies by less than ~0.1% over its 11-year cycle, serving as our quiet baseline against the much deeper dips in this catalogue.',
-  caveat: 'Not part of the Gaia DR4 dip candidate catalogue (Gaia is far too sensitive to point at the Sun and keeps a 10-metre sunshield turned permanently toward it). Shown as our home reference landmark; photosphere contrast is HDR-adapted.'
+  summary: 'The Sun lies in the Orion Spur, about 26,500 light-years from the centre of the Milky Way. Its light takes just over eight minutes to reach Earth.',
+  hypothesis: 'The Sun formed about 4.6 billion years ago. Hot gas rises through bright granules and sinks along darker edges. At a fixed distance, the Sun’s brightness typically varies by about 0.1 per cent over its eleven-year cycle.',
+  caveat: 'The Sun marks home on the map. A sunshield protected Gaia as it scanned the sky from about 1.5 million kilometres beyond Earth. The model enhances the surface contrast.'
 };
 
-// Nearest star system to the Sun (hierarchical triple star + all confirmed & candidate exoplanets).
-// Strictly context-only published reference (NOT part of the Gaia DR4 dip candidate catalogue).
+// The map marks the AB barycentre in ICRS at J2019.5, using the orbital parallax
+// from Akeson et al. (2021). ALPHA-CENTAURI.md records the evidence for each orbit.
 export const ALPHA_CEN_LANDMARK = (() => {
-  const ra = hmsToDeg(14, 39, 36.5);
-  const dec = dmsToDeg(-1, 60, 50, 2);
+  const ra = 219.85892215;
+  const dec = -60.83163195;
+  const distLy = 4.34406;
   const [l, b] = equToGal(ra, dec);
-  // Real distance is 4.37 ly (0.000087 units at 50 kly/unit); place slightly offset only for display pin clarity.
-  const pos = galToGalaxyUnits(l, b, 4.37);
+  const pos = galToGalaxyUnits(l, b, distLy);
   return {
     id: 'ALPHA_CEN',
     source_id: null,
@@ -85,71 +85,71 @@ export const ALPHA_CEN_LANDMARK = (() => {
     isHome: false,
     isAlphaCen: true,
     stageType: 'triple-star',
-    stageLabel: 'Nearest Star System · Hierarchical Triple',
-    shortName: 'Our Closest Stellar Neighbour (A, B & Proxima)',
-    headlineMetric: '4.37 ly',
-    headlineUnit: 'Proxima: 4.24 ly',
-    bp_rp: 0.80,
-    abs_g: 4.38,
-    ra_deg: +ra.toFixed(4),
-    dec_deg: +dec.toFixed(4),
+    stageLabel: 'Alpha Centauri A, B and Proxima',
+    shortName: 'Our nearest stellar neighbours',
+    headlineMetric: '4.34 ly',
+    headlineUnit: 'to A and B · 4.246 ly to Proxima',
+    bp_rp: null,
+    abs_g: null,
+    ra_deg: ra,
+    dec_deg: dec,
     gal_l: +l.toFixed(4),
     gal_b: +b.toFixed(4),
-    distLy: 4.37,
-    distLabel: '4.37 ly (AB) · 4.24 ly (Proxima)',
-    massLabel: '1.10 + 0.91 + 0.12 M☉',
+    distLy,
+    distLabel: '4.34 ly (AB) · 4.246 ly (Proxima)',
+    massLabel: '1.08 + 0.91 + 0.12 M☉',
     spectralLabel: 'G2V + K1V + M5.5Ve',
-    companionLabel: '2 confirmed · 2 candidate exoplanets',
+    companionLabel: '2 confirmed planets · 2 candidates',
     x: pos[0], y: pos[1], z: pos[2],
     coordsExact: true,
     statusBadge: 'NEARBY CONTEXT · NOT IN DATASET',
-    classLabel: 'Hierarchical Triple Star · Not in Catalogue',
-    summary: 'Just over four light-years from Earth sits a hierarchical triple star system: the Sun-like pair Alpha Centauri A (Rigil Kentaurus, G2V) and Alpha Centauri B (Toliman, K1V) locked in an eccentric 79.9-year orbit, orbited far outside (~8,700-13,000 AU, ~550,000 yr) by the faint flaring red dwarf Proxima Centauri.',
-    hypothesis: 'Solid rings mark confirmed worlds (Proxima d and habitable-zone Proxima b); dashed rings mark unconfirmed or disputed candidates (the August 2025 JWST/MIRI gas-giant candidate S1 around Alpha Centauri A, and the outer disputed super-Earth Proxima c). Green translucent bands mark the approximate habitable zones.',
-    caveat: 'Not part of the Gaia DR4 dip candidate catalogue. Faint Proxima Centauri (G ~ 8.95) is measured directly by Gaia, whereas ultra-bright Alpha Centauri A and B saturate Gaia\'s standard detectors. Stellar sizes, speeds, and Proxima\'s ~0.21-light-year separation are compressed so the entire system can be explored together. A historical 2012 signal around Alpha Centauri B ("Bb") was retracted in 2015 as an observing-window alias.',
+    classLabel: 'Triple star · Outside the dip catalogue',
+    summary: 'A and B orbit each other every 79.76 years. Proxima takes about 511,000 years to orbit the pair, so it barely moves here.',
+    hypothesis: 'The wide coral orbit of Proxima uses a smaller scale. Solid paths trace the stars and confirmed planets. Dashed paths show candidates S1 and c. Green bands show where a suitable atmosphere might allow liquid water.',
+    caveat: 'The map marks the centre of mass of A and B at epoch J2019.5. The model enlarges the bodies and uses different scales for distance and time. The stellar filters and planetary surfaces are illustrations.',
     worlds: [
       { id: 'a', name: 'Alpha Centauri A', aka: 'Rigil Kentaurus', focus: 'a', status: 'STAR · G2V', tone: 'gold',
-        spec: 'G2V · 1.10 M☉ · 1.22 R☉ · 5,790 K',
-        stats: [{ k: 'Mass', v: '1.10 M☉' }, { k: 'Radius', v: '1.22 R☉' }, { k: 'Temp', v: '5,790 K' }],
-        tagline: 'The closest Sun-like star to Earth, slightly warmer and ~1.5x brighter than our Sun.',
-        note: 'Locked with Alpha Centauri B in an eccentric 79.91-year binary orbit (e = 0.519), their separation swings from 11.2 AU (roughly Saturn\'s distance) out to 35.6 AU (near Pluto).',
-        highlight: 'At magnitude -0.01 it is far too bright for standard Gaia photometry detectors. Its habitable zone sits around 1.2 to 2.1 AU, where JWST candidate S1/C1 would travel.' },
-      { id: 's1', name: 'Alpha Cen A S1 / C1', aka: 'JWST/MIRI 2025', focus: 's1', status: 'CANDIDATE', tone: 'warn',
-        spec: '~1.0-1.1 R_Jup · ~225 K · P ~ 2-3 yr · ~1.5-2 AU',
-        stats: [{ k: 'Radius', v: '~1.0-1.1 R_Jup' }, { k: 'Temp', v: '~225 K' }, { k: 'Orbit', v: 'P ~ 2-3 yr' }],
-        tagline: 'A cold, Saturn-to-Jupiter-sized gas-giant candidate: one JWST/MIRI point source in the habitable zone, not yet confirmed.',
-        note: 'Spotted as a faint 15.5 µm point source by JWST/MIRI in August 2024 (Beichman, Sanghi et al., Aug 2025 ApJL) and linked to a 2019 VLT/NEAR hint ("C1"). It did not reappear in Feb/Apr 2025 follow-ups, consistent with an eccentric (e ~ 0.4) orbit carrying it briefly behind the coronagraph.',
-        highlight: 'Unconfirmed pending follow-up imaging. A gas giant itself has no solid surface, yet any large moons orbiting it at ~225 K would sit inside A\'s temperate habitable zone. (Rings shown here are illustrative.)' },
+        spec: 'G2V · 1.08 M☉ · 1.22 R☉ · ~5,790 K',
+        stats: [{ k: 'Mass', v: '1.08 M☉' }, { k: 'Radius', v: '1.22 R☉' }, { k: 'Temp', v: '~5,790 K' }],
+        tagline: 'A gives off about 50 per cent more energy each second than the Sun.',
+        note: 'The gap between A and B changes from 11.2 to 35.4 astronomical units. One unit is Earth’s average distance from the Sun.',
+        highlight: 'Choose A + B Pair to see both orbits and the dashed path of S1, a possible planet near A.' },
+      { id: 's1', name: 'Alpha Centauri A · S1', aka: 'JWST/MIRI', focus: 's1', status: 'CANDIDATE', tone: 'warn',
+        spec: 'August 2024 · 15.5 µm · 1.51″ from A',
+        stats: [{ k: 'Sighting', v: 'Aug 2024' }, { k: 'Band', v: '15.5 µm' }, { k: 'From A', v: '1.51″' }],
+        tagline: 'A faint infrared source near A could be a giant planet. The cloud bands are imagined.',
+        note: 'Webb spotted S1 in August 2024. It did not reappear in February or April 2025. An earlier source called C1, seen in 2019, may be the same object.',
+        highlight: 'The dashed path links both sightings in one possible orbit. The planet remains unconfirmed.' },
       { id: 'b', name: 'Alpha Centauri B', aka: 'Toliman', focus: 'b', status: 'STAR · K1V', tone: 'gold',
-        spec: 'K1V · 0.91 M☉ · 0.86 R☉ · 5,260 K',
-        stats: [{ k: 'Mass', v: '0.91 M☉' }, { k: 'Radius', v: '0.86 R☉' }, { k: 'Temp', v: '5,260 K' }],
-        tagline: 'A slightly smaller, cooler orange-dwarf companion to Alpha Centauri A.',
-        note: 'With roughly half the Sun\'s luminosity and a calmer, longer main-sequence lifetime, Toliman sweeps around the shared A+B barycentre every 79.91 years. Too bright for standard Gaia DR4 photometry.',
-        highlight: 'No confirmed planets are known around B: a 2012 radial-velocity claim ("Bb", 3.2-day period) was withdrawn in 2015 as an observing-window alias, and JWST limits exclude bright giants nearby.' },
-      { id: 'proxima', name: 'Proxima Centauri', aka: 'α Cen C · 4.24 ly', focus: 'proxima', status: 'STAR · M5.5Ve', tone: 'red',
-        spec: 'M5.5Ve · 0.12 M☉ · 0.15 R☉ · ~3,050 K',
-        stats: [{ k: 'Distance', v: '4.24 ly' }, { k: 'Mass', v: '0.12 M☉' }, { k: 'Temp', v: '~3,050 K' }],
-        tagline: 'The single closest star to the Sun: a tiny, flaring red dwarf roughly 1.5x Jupiter\'s width.',
-        note: 'Gravitationally bound to A+B on an immense ~550,000-year orbit roughly 8,700 to 13,000 AU (~0.21 ly) out (compressed here so the whole triple system fits in view). Fully convective and slow-burning, it will shine for trillions of years.',
-        highlight: 'Unlike ultra-bright A and B, faint Proxima (G ~ 8.95) is measured directly by Gaia. Frequent X-ray and UV superflares bathe its close-in planets.' },
+        spec: 'K1V · 0.91 M☉ · 0.86 R☉ · ~5,260 K',
+        stats: [{ k: 'Mass', v: '0.91 M☉' }, { k: 'Radius', v: '0.86 R☉' }, { k: 'Temp', v: '~5,260 K' }],
+        tagline: 'This orange dwarf shines with about half the luminosity of the Sun.',
+        note: 'B is less massive than A, so it travels farther around their shared centre of mass. Both stars complete the circuit in the same time.',
+        highlight: 'No planet is confirmed around B. The timing of observations can explain a signal once attributed to a planet called Bb.' },
+      { id: 'proxima', name: 'Proxima Centauri', aka: 'α Cen C', focus: 'proxima', status: 'STAR · M5.5Ve', tone: 'red',
+        spec: 'M5.5Ve · 0.12 M☉ · 0.14 R☉ · ~2,900 K',
+        stats: [{ k: 'Distance', v: '4.246 ly' }, { k: 'Mass', v: '0.12 M☉' }, { k: 'Temp', v: '~2,900 K' }],
+        tagline: 'The nearest star to the Sun is a red dwarf that erupts in flares.',
+        note: 'Proxima is about 12,000 times as far from A and B as Earth is from the Sun. One orbit takes roughly 511,000 years, so it looks almost still.',
+        highlight: 'Watch d overtake b. In the time b circles once, d completes just over two orbits. The animation keeps that ratio.' },
       { id: 'pd', name: 'Proxima d', aka: 'Faria et al. 2022', focus: 'pd', status: 'CONFIRMED', tone: 'ok',
-        spec: '≥ 0.26 M⊕ · P = 5.12 d · 0.0289 AU',
-        stats: [{ k: 'Min. mass', v: '≥ 0.26 M⊕' }, { k: 'Year', v: '5.12 days' }, { k: 'Distance', v: '0.0289 AU' }],
-        tagline: 'One of the lightest exoplanets ever weighed by radial velocity - roughly twice Mars\'s mass.',
-        note: 'Found with ESO\'s ultra-stable VLT/ESPRESSO spectrograph after detecting a stellar wobble of just ~40 cm/s. Orbiting well inside Proxima\'s habitable zone, it completes a full year every five Earth days.',
-        highlight: 'At only ~4.3 million km from Proxima, if rocky, its surface is likely scorched (~360 K equilibrium) and stripped by stellar flares. (Surface appearance is illustrative.)' },
-      { id: 'pb', name: 'Proxima b', aka: 'Anglada-Escudé 2016', focus: 'pb', status: 'CONFIRMED · HZ', tone: 'ok',
-        spec: '≥ 1.07 M⊕ · P = 11.18 d · 0.0485 AU',
-        stats: [{ k: 'Min. mass', v: '≥ 1.07 M⊕' }, { k: 'Year', v: '11.18 days' }, { k: 'Irradiance', v: '~65% Earth' }],
-        tagline: 'The closest known exoplanet to Earth, orbiting squarely inside Proxima\'s habitable zone.',
-        note: 'Slightly heavier than Earth at minimum, Proxima b circles its dim red sun every 11.18 days at just 0.0485 AU - receiving roughly two-thirds of Earth\'s total starlight, mostly in the infrared.',
-        highlight: 'Likely tidally locked (one permanent dayside, one frozen nightside), though a spin-orbit resonance is possible. Shown as an illustrative "eyeball" ocean-and-ice world; whether it retained an atmosphere against Proxima\'s flares remains an open question.' },
-      { id: 'pc', name: 'Proxima c', aka: 'Damasso et al. 2020', focus: 'pc', status: 'DISPUTED', tone: 'warn',
-        spec: '~5.8-7 M⊕ · P ~ 5.2 yr · ~1.49 AU',
-        stats: [{ k: 'Est. mass', v: '~5.8-7 M⊕' }, { k: 'Year', v: '~5.2 yr' }, { k: 'Temp', v: '~39 K' }],
-        tagline: 'A cold, distant super-Earth or icy mini-Neptune candidate whose existence is still debated.',
-        note: 'Proposed in 2020 from 17 years of HARPS/UVES radial velocities plus a tentative Hubble/Gaia astrometric hint on a wide 1.49 AU track. However, independent re-analyses (including Artigau et al. 2022) challenged the signal.',
-        highlight: 'Shown on a dashed pale-blue orbit to reflect its disputed status. If real, it would be a frigid ~39 K world; longer Gaia astrometry and direct imaging will settle it.' }
+        spec: 'Minimum 0.26 M⊕ · 5.12 days · 0.02881 au',
+        stats: [{ k: 'Min. mass', v: '0.26 M⊕' }, { k: 'Year', v: '5.12 days' }, { k: 'Orbit', v: '0.0288 au' }],
+        tagline: 'Proxima d makes its star wobble. The cratered surface is imagined.',
+        note: 'The wobble peaks at just 39 centimetres per second along our line of sight. It puts the planet’s minimum mass at about a quarter of Earth’s mass.',
+        highlight: 'At just 4.3 million kilometres from Proxima, d receives about 1.8 times as much starlight as Earth.' },
+      { id: 'pb', name: 'Proxima b', aka: 'Anglada-Escudé et al. 2016', focus: 'pb', status: 'CONFIRMED', tone: 'ok',
+        spec: 'Minimum 1.055 M⊕ · 11.18 days · 0.04848 au',
+        stats: [{ k: 'Min. mass', v: '1.055 M⊕' }, { k: 'Year', v: '11.18 days' }, { k: 'Starlight', v: '64% Earth' }],
+        tagline: 'The oceans and ice are imagined. A suitable atmosphere could allow liquid water on Proxima b.',
+        note: 'Proxima b orbits its star at a twentieth of the distance from Earth to the Sun. Even so, it receives just 64 per cent as much starlight as Earth.',
+        highlight: 'Here one side always faces Proxima. We do not yet know how fast b spins or whether it has an atmosphere.' },
+      { id: 'pc', name: 'Proxima c', aka: 'Gaia DR4', focus: 'pc', status: 'DISPUTED', tone: 'warn',
+        spec: 'Tentative signal · 5.8 ± 2.0 years · 1.60 ± 0.38 au',
+        stats: [{ k: 'Signal', v: '5.8 ± 2 yr' }, { k: 'Model orbit', v: '~1.6 au' }, { k: 'Evidence', v: 'Tentative' }],
+        tagline: 'A slight wobble in Proxima’s position hints at a third planet. The icy world is imagined.',
+        note: 'A study in 2020 proposed a planet with a period of 5.2 years. Later infrared measurements did not confirm the signal.',
+        highlight: 'Gaia reported a possible wobble in 2026. Its period overlaps the earlier estimate. The dashed path shows one possible orbit.' }
     ]
   };
 })();
@@ -186,32 +186,32 @@ const GAIA_DR4_BH_ROWS = [
 
 const FEATURED_BH_NUMS = new Set([1, 2, 3, 4, 15, 21, 26]);
 const BH_HEADLINES = {
-  1: 'Classic DR3 Dormant BH + G-Type Star',
-  2: 'Wide Dormant BH + Red Giant',
-  3: '2nd Heaviest Gaia BH · Ancient Giant',
-  4: 'Shortest-Orbit Gaia DR4 BH (~45 h)',
-  6: 'Dormant BH + Hot Blue Subdwarf B',
-  10: 'Dormant BH + Hot Blue Subdwarf B',
-  15: 'Heaviest Known Gaia Stellar BH (~37 M☉)',
-  16: 'Highly Eccentric Dormant BH (e = 0.90)',
-  18: 'Heavy Dormant BH (~17.2 M☉)',
-  21: 'Closest Known BH to Earth (~657 ly) + WD',
-  26: '2nd Closest Known Gaia BH (~979 ly)'
+  1: 'A black hole with a Sun-like star',
+  2: 'A red giant in a wide orbit',
+  3: 'A metal-poor giant orbiting a massive black hole',
+  4: 'The shortest orbit in this sample · 45 hours',
+  6: 'A likely hot subdwarf in a wide orbit',
+  10: 'A possible source of X-rays',
+  15: 'The heaviest black hole in this sample',
+  16: 'A highly elongated orbit',
+  18: 'A black hole of about 17 solar masses',
+  21: 'A white dwarf in the nearest pair in this sample',
+  26: 'The second closest pair in this sample'
 };
 
 function classifyBhCompanion(bp0, mg0, tag) {
   if (tag === 'WD') return { label: 'white dwarf', hex: '#DCEBFF', r: 0.30 };
-  if (tag === 'sdB') return { label: 'hot subdwarf B (sdB) star', hex: '#8CC2FF', r: 0.44 };
-  if (mg0 < 0.0) return { label: 'luminous giant (LPV)', hex: '#FFB870', r: 1.44 };
+  if (tag === 'sdB') return { label: 'probable hot subdwarf', hex: '#8CC2FF', r: 0.44 };
+  if (mg0 < 0.0) return { label: 'luminous giant', hex: '#FFB870', r: 1.44 };
   if (mg0 < 2.2) {
-    if (bp0 < 0.25) return { label: 'hot blue-white evolved star', hex: '#C8E0FF', r: 0.90 };
+    if (bp0 < 0.25) return { label: 'blue-white star', hex: '#C8E0FF', r: 0.90 };
     if (bp0 > 1.05) return { label: 'red giant star', hex: '#FFA45B', r: 1.18 };
-    return { label: 'yellow/metal-poor giant', hex: '#FFE2B8', r: 0.96 };
+    return { label: 'giant star', hex: '#FFE2B8', r: 0.96 };
   }
-  if (bp0 < 0.55) return { label: 'warm F-type star', hex: '#E8F1FF', r: 0.68 };
-  if (bp0 < 0.85) return { label: 'Sun-like G-type star', hex: '#FFF0D2', r: 0.58 };
-  if (bp0 < 1.05) return { label: 'late-G / early-K star', hex: '#FFD9A8', r: 0.54 };
-  return { label: 'orange K-type dwarf', hex: '#FFC488', r: 0.50 };
+  if (bp0 < 0.55) return { label: 'likely F-type star', hex: '#E8F1FF', r: 0.68 };
+  if (bp0 < 0.85) return { label: 'likely G-type star', hex: '#FFF0D2', r: 0.58 };
+  if (bp0 < 1.05) return { label: 'likely G-type or K-type star', hex: '#FFD9A8', r: 0.54 };
+  return { label: 'likely K-type dwarf', hex: '#FFC488', r: 0.50 };
 }
 
 function buildGaiaDr4BlackHoles() {
@@ -219,14 +219,14 @@ function buildGaiaDr4BlackHoles() {
   return GAIA_DR4_BH_ROWS.map(([num, sid, ra, dec, dpc, dly, m2, m2lo, m2hi, m1, per, ecc, inc, gmag, bp0, mg0, sol, tag]) => {
     const comp = classifyBhCompanion(bp0, mg0, tag);
     const name = `Gaia BH${num}`;
-    const solTxt = sol === 'AS1' ? 'combined astrometric + RV (AstroSpectroSB1)' : 'astrometric (Orbital)';
+    const solTxt = sol === 'AS1' ? 'sky positions and radial velocities' : 'sky positions';
     const perTxt = per < 10 ? `${per.toFixed(2)} d (~${Math.round(per * 24)} h)` : `${per.toLocaleString('en-US', { maximumFractionDigits: 1 })} d`;
-    const prevTxt = tag === 'DR3' ? ' Originally published in El-Badry et al. (2023); updated with Gaia DR4 orbital solution.'
-      : tag === 'PRE' ? ' Originally published by the Gaia Collaboration (2024) ahead of DR4; updated with Gaia DR4 solution.'
+    const prevTxt = tag === 'DR3' ? ' Earlier results used Gaia DR3.'
+      : tag === 'PRE' ? ' The Gaia team first reported this pair in 2024.'
       : '';
-    const extraNote = tag === 'WD' ? ' Visible companion is a compact white dwarf.'
-      : tag === 'sdB' ? ' Visible companion is a hot blue subdwarf B (sdB) star.'
-      : tag === 'LPV' ? ' Visible giant is flagged as a long-period variable in Gaia DR4.'
+    const extraNote = tag === 'WD' ? ' The visible star is a white dwarf.'
+      : tag === 'sdB' ? (num === 10 ? ' Swift detected X-rays near the pair. A link is likely, but the origin of the radiation remains unclear.' : ' The colour and brightness of the star suggest a hot subdwarf.')
+      : tag === 'LPV' ? ' The giant has an estimated radius about 49 times that of the Sun.'
       : '';
     const shadowScale = Math.max(0.76, Math.min(1.38, 0.78 + 0.36 * Math.log10(Math.max(4, m2) / 5.0)));
     const orbitRadius = per < 5 ? 4.4 : per < 40 ? 4.9 : Math.max(5.2, Math.min(6.9, 5.0 + Math.log10(per) * 0.48));
@@ -249,20 +249,20 @@ function buildGaiaDr4BlackHoles() {
       ecc,
       periodD: per,
       m2,
-      stageLabel: 'Dormant Black Hole · Relativistic Lens (ESA DR4)',
-      shortName: BH_HEADLINES[num] || `Gaia DR4 Dormant BH + ${comp.label}`,
+      stageLabel: 'Gaia DR4 · Dormant black hole sample',
+      shortName: BH_HEADLINES[num] || `Black hole with a ${comp.label}`,
       headlineMetric: `~${m2.toFixed(1)} M☉`,
       headlineUnit: `P = ${perTxt} · ${fmt(dly)} ly`,
       ra_deg: ra,
       dec_deg: dec,
       distLy: dly,
       distLabel: `~${fmt(dly)} ly (${fmt(dpc)} pc)`,
-      massLabel: `~${m2.toFixed(1)} M☉ [${m2lo}-${m2hi}] BH + ~${m1.toFixed(2)} M☉ star`,
+      massLabel: `~${m2.toFixed(1)} M☉ (${m2lo} to ${m2hi}) · Star ~${m1.toFixed(2)} M☉`,
       companionLabel: `${comp.label} (G = ${gmag.toFixed(1)}, e = ${ecc.toFixed(2)}${inc != null ? `, i = ${inc.toFixed(0)}°` : ''})`,
       simbadIdent: `Gaia DR4 ${sid}`,
-      summary: `Solid (confidence level 1) dormant stellar-mass black hole from ESA Gaia DR4 (gaiadr4.bh_two_body_orbit, ${solTxt}), at ~${fmt(dpc)} pc (~${fmt(dly)} ly) via 1/parallax. Orbital period ${perTxt}, eccentricity ${ecc.toFixed(2)}.${extraNote}${prevTxt}`,
-      hypothesis: `With no luminous accretion disc, this ~${m2.toFixed(1)} solar-mass black hole is dark; shown as a pitch-black Schwarzschild shadow bending background starlight into Einstein-ring arcs while its ${comp.label} (~${m1.toFixed(2)} M☉) orbits and stretches into a lensed arc whenever passing behind the hole.`,
-      caveat: 'External published ESA Gaia DR4 reference object (Gaia Collaboration et al. 2026, arXiv:2612.04279), strictly separate from the dip-candidate dataset. Event-horizon radius, orbit scale, and lensing amplitude are magnified for visual clarity.'
+      summary: `Gaia measured the star’s motion using ${solTxt}. Its orbit points to a black hole with about ${m2.toFixed(1)} times the Sun’s mass. One orbit takes ${perTxt}.${extraNote}${prevTxt}`,
+      hypothesis: 'Gravity bends light from the star. When the two objects line up, the star can appear as several images or bright arcs. The model assumes a black hole without a bright disc.',
+      caveat: 'Gaia DR4 assigns confidence level 1, its highest rating. The distance uses uncorrected parallax. The model compresses the orbit and adjusts its shape, orientation and timing.'
     });
   });
 }
@@ -291,9 +291,9 @@ export const ESA_CONTEXT = [
     massLabel: '~4.3 million M☉',
     companionLabel: 'Nuclear star cluster (e.g. S2)',
     simbadIdent: 'Sgr A*',
-    summary: 'Supermassive black hole at the dynamical centre of the Milky Way (not part of the Gaia DR4 dip candidate catalogue). Shown strictly as a published galactic reference landmark alongside the Sun.',
-    hypothesis: 'Hot, magnetized, radiatively inefficient plasma swirling around the event horizon, with gravitational lensing bending light from the far side of the accretion disc over and under the shadow and Doppler beaming brightening the approaching side.',
-    caveat: 'External ESA / EHT / GRAVITY reference object, NOT detected or included in this Zenodo v1.0.0 dip candidate catalogue. Visual is an illustrative relativistic raymarch, not a direct telescope image.'
+    summary: 'A star called S2 circles the centre of the Milky Way in about 16 years. Its orbit and those of nearby stars point to a black hole about 4.3 million times as massive as the Sun.',
+    hypothesis: 'Gravity bends light from the far side of the hot gas into view above and below the shadow. Gas moving towards the viewer appears brighter.',
+    caveat: 'This model assumes zero spin. The gas colours, viewing angle and speed of the animation are illustrative. The Event Horizon Telescope observed the region in radio waves.'
   }),
   ...GAIA_DR4_BLACK_HOLES,
   makeLandmark({
@@ -404,6 +404,7 @@ export function buildEsaContextGroup() {
       uniform float uTime;
       varying float vAcc;
       varying float vSeed;
+      float ringProfile(float offset) { return exp(-offset * offset); }
       void main() {
         vec2 q = gl_PointCoord * 2.0 - 1.0;
         float r = length(q);
@@ -413,12 +414,12 @@ export function buildEsaContextGroup() {
         // Pitch-black event-horizon shadow punching cleanly into the Milky Way backdrop
         float shadow = 1.0 - smoothstep(0.28, 0.44, r);
         // Razor-sharp photon ring + faint Einstein-ring gravitational lensing arcs
-        float ring = exp(-pow((r - 0.50) * 14.0, 2.0)) * pulse;
+        float ring = ringProfile((r - 0.50) * 14.0) * pulse;
         float arcWave = 0.62 + 0.38 * cos(ang * 2.0 - uTime * 0.45 + vSeed);
-        float einOuter = exp(-pow((r - 0.68) * 9.0, 2.0)) * arcWave * 0.48;
-        float halo = exp(-pow((r - 0.52) * 3.8, 2.0)) * 0.24;
-        vec3 dormCol = mix(vec3(0.84, 0.58, 1.0), vec3(0.88, 0.95, 1.0), smoothstep(0.68, 0.46, r));
-        vec3 accCol = mix(vec3(1.0, 0.56, 0.18), vec3(1.0, 0.90, 0.66), smoothstep(0.72, 0.44, r));
+        float einOuter = ringProfile((r - 0.68) * 9.0) * arcWave * 0.48;
+        float halo = ringProfile((r - 0.52) * 3.8) * 0.24;
+        vec3 dormCol = mix(vec3(0.84, 0.58, 1.0), vec3(0.88, 0.95, 1.0), smoothstep(-0.68, -0.46, -r));
+        vec3 accCol = mix(vec3(1.0, 0.56, 0.18), vec3(1.0, 0.90, 0.66), smoothstep(-0.72, -0.44, -r));
         vec3 ringCol = mix(dormCol, accCol, vAcc);
         float glow = ring * 1.45 + einOuter + halo;
         vec3 col = mix(ringCol * glow, vec3(0.01, 0.012, 0.025), shadow * (1.0 - clamp(ring * 0.85, 0.0, 1.0)));

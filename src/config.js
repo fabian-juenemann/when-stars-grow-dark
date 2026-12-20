@@ -211,33 +211,9 @@ export function galToSunLy(lDeg, bDeg, distLy, out = [0, 0, 0]) {
 }
 
 /** Convert Gaia BP-RP colour index to a physically plausible linear sRGB-ish display star tint [r, g, b]. */
+import { writeStellarPoint } from './stellar-surface.js';
 export function bpRpToRgb(bpRp) {
-  const c = Number.isFinite(bpRp) ? Math.max(-0.4, Math.min(3.4, bpRp)) : 0.9;
-  // Smooth spline through O/B (-0.3) -> A (0.1) -> F (0.55) -> G (0.82) -> K (1.45) -> M (2.8)
-  const stops = [
-    [-0.40, [0.52, 0.72, 1.00]],
-    [-0.10, [0.72, 0.85, 1.00]],
-    [ 0.15, [0.88, 0.94, 1.00]],
-    [ 0.50, [0.99, 0.96, 0.88]],
-    [ 0.82, [1.00, 0.90, 0.68]],
-    [ 1.25, [1.00, 0.72, 0.38]],
-    [ 1.85, [1.00, 0.49, 0.21]],
-    [ 2.55, [0.94, 0.30, 0.16]],
-    [ 3.40, [0.82, 0.18, 0.14]]
-  ];
-  for (let i = 0; i < stops.length - 1; i++) {
-    const [c0, a] = stops[i];
-    const [c1, b] = stops[i + 1];
-    if (c <= c1) {
-      const t = (c - c0) / (c1 - c0);
-      return [
-        a[0] + (b[0] - a[0]) * t,
-        a[1] + (b[1] - a[1]) * t,
-        a[2] + (b[2] - a[2]) * t
-      ];
-    }
-  }
-  return stops[stops.length - 1][1];
+  return writeStellarPoint(bpRp, []);
 }
 
 /** Format physical speed (in km/s) cleanly across 16 orders of magnitude. */

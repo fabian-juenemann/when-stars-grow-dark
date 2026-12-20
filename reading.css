@@ -1,0 +1,198 @@
+/* Keep the subject in view beside the reading on a wide screen. The short
+   introduction and every disclosure share one scroll area and one close button. */
+#readingDialog {
+  --page-gold: #ffdb96;
+  --page-muted: #b8c5d5;
+  --page-line: #d5e6ff2b;
+  --page-edge: max(20px, env(safe-area-inset-left), env(safe-area-inset-right));
+  --page-top: max(24px, env(safe-area-inset-top));
+  --page-bottom: max(24px, env(safe-area-inset-bottom));
+  --page-pad: clamp(18px, 2vw, 26px);
+  position: fixed;
+  inset: var(--page-top) var(--page-edge) auto auto;
+  margin: 0;
+  padding: 0;
+  width: min(490px, 43vw);
+  max-width: calc(100vw - 2 * var(--page-edge));
+  max-height: calc(100dvh - var(--page-top) - var(--page-bottom));
+  overflow: hidden;
+  color: #f2f0ea;
+  background: #090f19fa;
+  border: 1px solid var(--page-line);
+  border-radius: 20px;
+  box-shadow: 0 16px 54px #0007;
+  font: 400 15px/1.53 var(--font-sans);
+  overflow-wrap: anywhere;
+  color-scheme: dark;
+}
+#readingDialog[open] { display: flex; flex-direction: column; }
+#readingDialog::backdrop { background: rgba(2, 5, 10, .54); }
+#readingDialog header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px calc(var(--page-pad) - 12px) 2px var(--page-pad);
+}
+#readingLabel {
+  color: var(--page-gold);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+}
+#readingDialog :is(button, summary) {
+  min-height: 44px;
+  cursor: pointer;
+  touch-action: manipulation;
+  text-align: left;
+  user-select: none;
+  -webkit-user-select: none;
+}
+#readingDialog :is(button, summary, article):focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+#readingDialog button:hover, #readingDialog summary:hover { background-color: #dceaff0b; }
+#readingDialog #readingClose {
+  width: 44px;
+  padding: 0;
+  border-radius: 12px;
+  font-size: 24px;
+  line-height: 1;
+  color: #dce5ef;
+  text-align: center;
+}
+#readingBody {
+  min-height: 0;
+  padding: 2px var(--page-pad) 14px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #cad7e44d transparent;
+  scroll-padding-block: 4px;
+  user-select: text;
+  -webkit-user-select: text;
+}
+#readingTitle {
+  margin: 0 0 12px;
+  font: 450 clamp(22px, 2vw, 27px)/1.2 var(--font-sans);
+  text-wrap: balance;
+}
+#readingIntro { margin: 0 0 20px; font-size: 16px; line-height: 1.48; color: #e4e9f1; }
+#readingSections details { border-top: 1px solid var(--page-line); }
+#readingSections summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-inline: -7px;
+  padding: 10px 11px 10px 7px;
+  border-radius: 8px;
+  list-style: none;
+  color: #e3eaf3;
+  font-size: 14.5px;
+  font-weight: 500;
+  line-height: 1.38;
+}
+#readingSections summary::-webkit-details-marker { display: none; }
+#readingSections summary::after {
+  content: "";
+  width: 7px;
+  height: 7px;
+  flex: none;
+  margin-bottom: 4px;
+  border: solid var(--page-muted);
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+}
+#readingSections details[open] summary { color: var(--page-gold); }
+#readingSections details[open] summary::after {
+  margin: 4px 0 0;
+  border-color: currentColor;
+  transform: rotate(225deg);
+}
+#readingSections p { margin: 0 0 16px; color: #ccd6e2; white-space: pre-line; }
+#readingSources ul { margin: 0 0 6px; padding: 0; list-style: none; }
+#readingSources button, #readingFieldNotes {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 1px 12px;
+  width: 100%;
+  padding: 7px 10px;
+  color: #aed6f6;
+  font-size: 14px;
+  line-height: 1.35;
+}
+#readingSources button { border-radius: 8px; }
+#readingSources small, #readingFieldNotes small { grid-column: 1; color: var(--page-muted); font-size: 12px; }
+#readingSources button::after, #readingFieldNotes::after {
+  content: "↗";
+  grid-column: 2;
+  grid-row: 1 / 3;
+  font-size: 17px;
+}
+#readingDialog #readingFieldNotes {
+  flex: none;
+  border-top: 1px solid var(--page-line);
+  padding: 13px var(--page-pad);
+  color: var(--page-gold);
+}
+#readingFieldNotes::after { content: "→"; }
+
+@media (max-width: 900px) {
+  #readingDialog { width: min(440px, max(360px, 50vw)); }
+}
+@media (max-aspect-ratio: 1/1) {
+  #readingDialog {
+    --page-edge: max(10px, env(safe-area-inset-left), env(safe-area-inset-right));
+    --page-bottom: max(10px, env(safe-area-inset-bottom));
+    inset: auto var(--page-edge) var(--page-bottom);
+    width: min(510px, calc(100vw - 2 * var(--page-edge)));
+    max-height: min(69dvh, calc(100dvh - var(--page-top) - var(--page-bottom)));
+    margin-inline: auto;
+  }
+}
+@media (max-width: 380px), (max-height: 480px) {
+  #readingDialog {
+    --page-pad: 15px;
+    --page-top: max(8px, env(safe-area-inset-top));
+    --page-bottom: max(8px, env(safe-area-inset-bottom));
+    --page-edge: max(8px, env(safe-area-inset-left), env(safe-area-inset-right));
+    border-radius: 15px;
+    font-size: 14px;
+  }
+  #readingDialog header { padding-block: 0; }
+  #readingTitle { font-size: 20px; margin-bottom: 8px; }
+  #readingIntro { font-size: 15px; margin-bottom: 13px; }
+  #readingBody { padding-bottom: 5px; }
+  #readingSections summary { font-size: 14px; }
+  #readingDialog #readingFieldNotes { padding-block: 7px; }
+}
+@media (max-height: 480px) and (orientation: landscape) {
+  #readingDialog { width: min(480px, 66vw); }
+  #readingFieldNotes small { display: none; }
+}
+@media (max-height: 220px) {
+  #readingDialog { overflow: auto; }
+  #readingBody { flex: none; overflow: visible; }
+}
+
+#readingDialog .reading-action {
+  display:block;
+  margin:.25rem 0 .75rem;
+  padding:.65rem .92rem;
+  border:1px solid #e8c99969;
+  background:#e1c5920a;
+  border-radius:1.55rem;
+  color:#efd9b0;
+  cursor:pointer;
+  font:inherit;
+  font-size:.875rem;
+  text-align:left;
+}
+#readingDialog .reading-action:is(:hover,:focus-visible) {
+  background:#e8c99920;
+  border-color:#eed6af;
+}

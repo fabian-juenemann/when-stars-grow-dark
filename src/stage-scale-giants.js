@@ -1,216 +1,227 @@
-// Top 20 Largest Known Objects in the Universe - 1:1 Scale Studio & 3D World Registry.
-// Context/educational showcase (separate from the ESA Gaia DR4 dip-candidate catalogue).
-//
-// Visual craft:
-// - Real 4K Hubble-OPAL Jupiter & real NASA Earth (day + rotating clouds + Rayleigh rim)
-// - Custom ultra-hot puffy exoplanet shader (HAT-P-67 b) with hydrodynamic escape tail
-// - Full convective makeStarAsset stars with per-star wind/dust ejecta shells (Betelgeuse, VY CMa)
-// - True 60-FPS Schwarzschild relativistic geodesic raymarcher (adapted from black-hole-stage.js)
-//   for Sgr A*, M87*, TON 618 & Phoenix A* with Fresnel-faded twin plasma jets + synchrotron knots
-// - Real ESA/Webb JWST Tarantula Nebula (weic2212a, CC BY 4.0) & real NASA/ESO Condor Galaxy
-//   (PIA16613, Public Domain) with 3D parallax starfields & 1:1 Orion / ESA-Gaia Milky Way discs
-// - Sersic n=4 golden cD elliptical shader + 3,800 3D globular clusters for IC 1101
-// - Crossed 3-plane LOFAR-style synchrotron plasma shader for Alcyoneus & Porphyrion
-// - True 3D Catmull-Rom spline filament tubes + X-ray cluster nodes for Quipu, Sloan & Herc-CrB
-//   inside a translucent Planck-CMB-rimmed 93 Gly Observable Universe graticule sphere
-// - Fast 256x256 IQ 2-slice DataTexture noise LUT (zero slow nested 3D loops on ANGLE/D3D11)
-// - Exact horizontal 1:1 caliper ruler state (getRulerState) + balanced midpoint framing.
+// Twenty size comparisons for Explore. GIANTS.md lists the measurements,
+// model assumptions and image credits. This is separate from the Gaia sample.
 
 import * as T from 'three';
 import { makeStarAsset, applyCanonicalSun, getGlobalStarFilter, onStarFilterChange } from './star-assets.js';
 import { clamp, random } from '/saltkit/engine/math.js';
+import { fitVerticalFov } from '/saltkit/engine/viewport.js';
+import { BLACK_HOLE_PATH_GLSL, acquireBlackHoleTransfer } from './black-hole-stage.js';
 import { prebake, takeBaked } from './bake-slice.js';
+import { QUIPU_OBSERVER, QUIPU_TRACERS, SLOAN_COUNT, SLOAN_TRACERS } from './giant-tracers.js';
+import {
+  SITE, equToGal, galToGalaxyUnits, galToSunLy, LY_PER_PC, KM_PER_AU as KM_AU, KM_PER_LY as KM_LY
+} from './config.js';
 
 const TAU = Math.PI * 2;
-const KM_EARTH = 12_742;
-const KM_JUP = 139_820;
-const KM_SUN = 1_392_700;
-const KM_AU = 149_597_870.7;
-const KM_LY = 9.46073047e12;
+const DEG = Math.PI / 180;
+const CMB_RADIUS_GLY = 45.25;
+const HORIZON_RADIUS_GLY = 46.5;
+const REFERENCE_BURST_MLY = 16_437.205;
+// Nominal equatorial diameters and nominal solar diameter, IAU 2015 B3.
+const KM_EARTH = 12_756.2;
+const KM_JUP = 142_984;
+const JUP_POLE_RATIO = 66_854 / (KM_JUP / 2);
+const EARTH_POLE_RATIO = 6_356.8 / (KM_EARTH / 2);
+const KM_SUN = 1_391_400;
 const KM_KLY = KM_LY * 1e3;
 const KM_MLY = KM_LY * 1e6;
 const KM_GLY = KM_LY * 1e9;
-const RS_PER_MSUN_KM = 2.95325;
+const KM_LIGHT_DAY = 299_792.458 * 86400;
+const RS_PER_MSUN_KM = 2 * 1.3271244e11 / (299_792.458 ** 2);
+const TON_DIAM_KM = 2 * RS_PER_MSUN_KM * 10 ** 10.61;
+const IC_SPAN_MLY = 0.850 * LY_PER_PC / 0.674;
 
-// Exact precomputed 3D coordinates matching config.js (Milky Way: 1 u = 50 kly, Sun = +0.53, 0.0013, 0)
-// and scene-cosmic.js (Cosmic Web: r = 60 + 500 * ln(gly / 0.054) / ln(46.5 / 0.054)).
+// Local coordinates use the Sun as the origin of each sightline.
+// Distant objects use the radial compression of the survey map.
+function localAnchor(ra, dec, pc, minD, maxD, viewD, domain = 'mw') {
+  const [x, y, z] = galToGalaxyUnits(...equToGal(ra, dec), pc * LY_PER_PC);
+  return { domain, x, y, z, minD, maxD, viewD };
+}
+
+function distantAnchor(ra, dec, mly, minD, maxD, viewD) {
+  const radius = mly < 54 ? 60 * (mly / 54) ** 0.55
+    : 60 + 500 * Math.log(mly / 54) / Math.log(46500 / 54);
+  const [x, y, z] = galToSunLy(...equToGal(ra, dec), radius);
+  return { domain: 'cosmic', x, y, z, minD, maxD, viewD };
+}
+
 export const SCALE_GIANTS_LIST = [
   {
     id: 'jupiter', rank: '01', name: 'Jupiter', short: 'Jupiter', tier: 'planet',
-    tierLabel: 'PLANET BASELINE', status: 'BASELINE', tone: 'gold',
-    diamKm: KM_JUP, diamLabel: '139,820 km', distLabel: '5.2 AU', locLabel: 'Solar System',
+    tierLabel: 'GAS GIANT', status: 'REFERENCE', tone: 'gold',
+    diamKm: KM_JUP, diamLabel: '142,984 km', distLabel: '5.2 AU orbit', locLabel: 'Solar System',
     heroR: 2.35, layout: 'side',
-    ruler: { span: '139,820 km', mid: '69,910 km', note: 'Equatorial diameter' },
-    ratio: { ref: 'Earth', ratioText: '11.0x wider', refPct: 9.1, color: '#58b4ff' },
-    credit: 'Maps: ESA/Hubble OPAL 2019 (CC BY 4.0) & NASA Earth',
-    stats: [{ k: 'Diameter', v: '139,820 km' }, { k: 'vs Earth', v: '11.0x wide' }, { k: 'Mass', v: '317.8 M⊕' }],
-    tagline: 'Our Solar System\'s largest planet - the starting ruler for cosmic scale.',
-    note: 'More than twice as massive as every other planet combined. Eleven Earths fit edge to edge across Jupiter\'s equator, and roughly 1,300 Earths fit inside its volume.',
-    highlight: 'Real 4K Hubble OPAL Jupiter beside a textured 1:1 Earth at exact equatorial diameter ratio.',
+    ruler: { span: '142,984 km', mid: '71,492 km', note: 'Nominal equatorial diameter' },
+    ratio: { ref: 'Earth', ratioText: '11.2x as wide', refPct: 100 * KM_EARTH / KM_JUP, color: '#58b4ff' },
+    credit: 'NASA, ESA and the Hubble OPAL team · Solar System Scope · NASA Earth',
+    stats: [{ k: 'Equator', v: '142,984 km' }, { k: 'Spin', v: '~10 hours' }, { k: 'Mass', v: '318 Earths' }],
+    tagline: 'Eleven Earths fit across the equator of Jupiter.',
+    note: 'Its rapid spin pushes the equator outwards. The distance from pole to pole is about 9,300 km shorter than the width across the equator.',
+    highlight: 'The two widths use the equator. The dark belts and pale zones trace winds blowing in opposite directions.',
     visual: { kind: 'planet', palette: 'jupiter' },
-    refs: [{ type: 'earth', id: 'earth', label: 'Earth', sub: '12,742 km · 11x smaller', diamKm: KM_EARTH, color: 0x58b4ff }],
+    refs: [{ type: 'earth', id: 'earth', label: 'Earth', sub: '12,756 km', diamKm: KM_EARTH, color: 0x58b4ff }],
     flyKey: 'solar:jupiter',
     world: { domain: 'solar' }
   },
   {
     id: 'hatp67b', rank: '02', name: 'HAT-P-67 b', short: 'HAT-P-67 b', tier: 'planet',
-    tierLabel: 'PUFFIEST EXOPLANET', status: 'CONFIRMED', tone: 'ok',
-    diamKm: KM_JUP * 2.085, diamLabel: '~291,500 km', distLabel: '~1,210 ly', locLabel: 'Milky Way · Hercules',
+    tierLabel: 'HOT GAS GIANT', status: 'TRANSIT', tone: 'ok',
+    diamKm: KM_JUP * 2.140, diamLabel: '~306,000 km', distLabel: '~1,210 ly', locLabel: 'Milky Way · Hercules',
     heroR: 2.25, layout: 'side',
-    ruler: { span: '~291,500 km', mid: '~145,750 km', note: 'Inflated radius ~2.09 R_Jup' },
-    ratio: { ref: 'Jupiter', ratioText: '2.09x wider', refPct: 47.9, color: '#e6a468' },
-    credit: 'HAT-P-67 b: illustrative · Ref: Hubble Jupiter & NASA Earth',
-    stats: [{ k: 'Radius', v: '~2.09 R_Jup' }, { k: 'vs Earth', v: '~22.9x wide' }, { k: 'Density', v: '~0.05 g/cm³' }],
-    tagline: 'One of the largest-radius confirmed exoplanets - yet lighter than cork.',
-    note: 'Skimming a bright F-type subgiant every 4.81 days, intense starlight heats its atmosphere near 1,900 K, puffing it past twice Jupiter\'s width with only ~0.34 Jupiter masses.',
-    highlight: '1:1 lineup: Jupiter (2.1x smaller) and tiny Earth (22.9x smaller) stand on the same equator.',
+    ruler: { span: '~306,000 km', mid: '153,000 km', note: 'Diameter from the transit radius · Wang et al. (2025)' },
+    ratio: { ref: 'Jupiter', ratioText: '2.14x as wide', refPct: 100 / 2.14, color: '#e6a468' },
+    credit: 'Illustration · Wang et al. (2025) · Gully-Santiago et al. (2024)',
+    stats: [{ k: 'Jupiter radii', v: '2.14' }, { k: 'Period', v: '4.81 days' }, { k: 'Density', v: '0.061 g/cm³' }],
+    tagline: 'Helium streams ahead of a planet twice as wide as Jupiter.',
+    note: 'Astronomers detected helium absorbing starlight before the planet crossed its star. This suggests that escaping gas streams far ahead along the orbit.',
+    highlight: 'The diameter comes from transits. The colours and a short stretch of the helium stream are illustrative.',
     visual: { kind: 'planet', palette: 'hotjup' },
     refs: [
-      { type: 'jupiter', id: 'jup', label: 'Jupiter', sub: '139,820 km · 2.1x smaller', diamKm: KM_JUP, color: 0xe6a468 },
-      { type: 'earth', id: 'earth', label: 'Earth', sub: '12,742 km · 23x smaller', diamKm: KM_EARTH, color: 0x58b4ff }
+      { type: 'jupiter', id: 'jup', label: 'Jupiter', sub: '142,984 km', diamKm: KM_JUP, color: 0xe6a468 },
+      { type: 'earth', id: 'earth', label: 'Earth', sub: '12,756 km', diamKm: KM_EARTH, color: 0x58b4ff }
     ],
     flyKey: 'GIANT_POS_hatp67b',
-    world: { domain: 'mw', x: 0.5234, y: 0.0158, z: 0.0182, minD: 0.02, maxD: 0.65, viewD: 0.055 }
+    world: localAnchor(256.6107083, 44.7768861, 370.1, 0.02, 0.68, 0.055)
   },
   {
     id: 'sun', rank: '03', name: 'The Sun (Sol)', short: 'The Sun', tier: 'star',
-    tierLabel: 'STAR BASELINE · G2V', status: 'BASELINE', tone: 'gold',
-    diamKm: KM_SUN, diamLabel: '1.39M km', distLabel: '1.0 AU', locLabel: 'Solar System',
+    tierLabel: 'G2 V STAR', status: 'REFERENCE', tone: 'gold',
+    diamKm: KM_SUN, diamLabel: '1.39 million km', distLabel: '1 AU', locLabel: 'Solar System',
     heroR: 2.40, layout: 'side',
-    ruler: { span: '1.393M km', mid: '696,340 km', note: 'Photosphere diameter' },
-    ratio: { ref: 'Jupiter', ratioText: '10.0x wider', refPct: 10.0, color: '#e6a468' },
-    credit: 'Sun: 5,772 K true color (#ffede6) · Ref: Hubble Jupiter (1:1)',
-    stats: [{ k: 'Diameter', v: '1.393M km' }, { k: 'vs Jupiter', v: '10.0x wide' }, { k: 'vs Earth', v: '109x wide' }],
-    tagline: 'An ordinary yellow dwarf holding 99.86% of the Solar System\'s mass.',
-    note: 'Across the Sun\'s glowing 5,772 K surface, ten Jupiters or 109 Earths line up edge to edge. Roughly 1.3 million Earths could fit inside its volume.',
-    highlight: '1:1 lineup: real textured Jupiter (10x smaller) and Earth (109x smaller pinpoint bracket).',
+    ruler: { span: '1,391,400 km', mid: '695,700 km', note: 'Nominal solar diameter · IAU 2015' },
+    ratio: { ref: 'Jupiter', ratioText: '9.73x as wide', refPct: 100 * KM_JUP / KM_SUN, color: '#e6a468' },
+    credit: 'Illustrated photosphere · NASA and ESA Hubble OPAL · Solar System Scope',
+    stats: [{ k: 'Radius', v: '695,700 km' }, { k: 'Temperature', v: '5,772 K' }, { k: 'Width', v: '109 Earths' }],
+    tagline: 'Sunlight escapes from the photosphere, a thin layer of hot gas.',
+    note: 'Bright granules mark hot gas rising. The darker lanes between them trace cooler gas sinking back. The nominal solar radius gives a common scale for other stars.',
+    highlight: 'The small ring helps locate Earth. The dot inside it shows the size of the planet.',
     visual: { kind: 'star', isSun: true, archetype: 'solar-g', bpRp: 0.82, absG: 4.67, seed: 5772 },
     refs: [
-      { type: 'jupiter', id: 'jup', label: 'Jupiter', sub: '10x smaller', diamKm: KM_JUP, color: 0xe6a468 },
-      { type: 'pin', id: 'earth', label: 'Earth', sub: '109x smaller', diamKm: KM_EARTH, color: 0x58b4ff }
+      { type: 'jupiter', id: 'jup', label: 'Jupiter', sub: '142,984 km', diamKm: KM_JUP, color: 0xe6a468 },
+      { type: 'pin', id: 'earth', label: 'Earth', sub: '12,756 km', diamKm: KM_EARTH, color: 0x58b4ff }
     ],
     flyKey: 'solar:sun',
     world: { domain: 'solar' }
   },
   {
     id: 'rigel', rank: '04', name: 'Rigel (Beta Orionis)', short: 'Rigel', tier: 'star',
-    tierLabel: 'BLUE SUPERGIANT · B8Ia', status: 'CONFIRMED', tone: 'ok',
-    diamKm: KM_SUN * 79, diamLabel: '~110M km', distLabel: '~863 ly', locLabel: 'Milky Way · Orion',
+    tierLabel: 'BLUE SUPERGIANT', status: 'ESTIMATE', tone: 'ok',
+    diamKm: KM_SUN * 78.9, diamLabel: '~110 million km', distLabel: '~860 ly', locLabel: 'Milky Way · Orion',
     heroR: 1.95, layout: 'orbit',
-    ruler: { span: '~0.74 AU', mid: '0.37 AU', note: '110M km across (~79 R☉)' },
-    ratio: { ref: 'The Sun', ratioText: '79x wider', refPct: 1.3, color: '#ffe49e' },
-    credit: 'Illustrative radiative B8Ia star & stellar wind halo',
-    stats: [{ k: 'Radius', v: '~79 R☉' }, { k: 'Luminosity', v: '~120,000 L☉' }, { k: 'Temp', v: '~12,100 K' }],
-    tagline: 'Orion\'s blazing blue-white foot, shining 120,000 times brighter than our Sun.',
-    note: 'At ~0.74 AU across, Rigel would nearly brush Mercury\'s orbit if placed at the center of our Solar System. It will exhaust its core fuel in only a few million years.',
-    highlight: '1:1 orbits: Mercury (0.39 AU) skirts right past Rigel\'s photosphere; Venus (0.72 AU) loops outside.',
+    ruler: { span: '~0.73 AU', mid: '0.37 AU', note: 'Approximate photospheric diameter' },
+    ratio: { ref: 'Sun', ratioText: '79x as wide', refPct: 100 / 78.9, color: '#ffe49e', magnified: true },
+    credit: 'Illustration · Moravveji et al. (2012) · Chesneau et al. (2014)',
+    stats: [{ k: 'Radius', v: '79 ± 7 R☉' }, { k: 'Luminosity', v: '~117,000 L☉' }, { k: 'Temperature', v: '12,100 K' }],
+    tagline: 'Rigel marks a foot of Orion. A hot wind flows from its blue-white surface.',
+    note: 'Combining an angular diameter with a distance gives a physical radius. At 264 parsecs, the visible surface would reach almost to the mean orbit of Mercury.',
+    highlight: 'The rings use orbital semimajor axes. The actual orbit of Mercury is eccentric and crosses this radius.',
     visual: { kind: 'star', archetype: 'blue-supergiant', bpRp: -0.03, absG: -7.84, seed: 12100, shell: 'wind', smoothSphere: true },
     refs: [
-      { type: 'ring', id: 'merc', label: 'Mercury orbit', sub: '0.39 AU (skims!)', diamKm: 2 * 0.387 * KM_AU, color: 0xd0c8bc, phase: 0.8 },
+      { type: 'ring', id: 'merc', label: 'Mercury orbit', sub: '0.39 AU', diamKm: 2 * 0.387 * KM_AU, color: 0xd0c8bc, phase: 0.8 },
       { type: 'ring', id: 'venus', label: 'Venus orbit', sub: '0.72 AU', diamKm: 2 * 0.723 * KM_AU, color: 0xf4d294, phase: 2.6 },
       { type: 'ring', id: 'earth', label: 'Earth orbit', sub: '1.00 AU', diamKm: 2 * 1.0 * KM_AU, color: 0x58b4ff, phase: -0.9 }
     ],
     flyKey: 'GIANT_POS_rigel',
-    world: { domain: 'mw', x: 0.5436, y: -0.0061, z: -0.0076, minD: 0.02, maxD: 0.55, viewD: 0.048 }
+    world: localAnchor(78.6344671, -8.2016384, 264, 0.02, 0.62, 0.048)
   },
   {
     id: 'antares', rank: '05', name: 'Antares A', short: 'Antares', tier: 'star',
-    tierLabel: 'RED SUPERGIANT · M1.5Iab', status: 'CONFIRMED', tone: 'ok',
-    diamKm: KM_SUN * 680, diamLabel: '~947M km', distLabel: '~550 ly', locLabel: 'Milky Way · Scorpius',
+    tierLabel: 'RED SUPERGIANT', status: 'ESTIMATE', tone: 'ok',
+    diamKm: KM_SUN * 680, diamLabel: '~946 million km', distLabel: '~550 ly', locLabel: 'Milky Way · Scorpius',
     heroR: 1.90, layout: 'orbit',
-    ruler: { span: '~6.3 AU', mid: '3.2 AU', note: '947M km across (~680 R☉)' },
-    ratio: { ref: 'The Sun', ratioText: '680x wider', refPct: 0.4, color: '#ffe49e', magnified: true },
-    credit: 'Illustrative supergiant · VLTI imaged giant convection cells',
-    stats: [{ k: 'Radius', v: '~680 R☉' }, { k: 'Width', v: '~6.3 AU' }, { k: 'Temp', v: '~3,660 K' }],
-    tagline: 'The crimson heart of Scorpius - wide enough to swallow all four rocky planets.',
-    note: 'Spanning ~3.16 AU in radius, Antares A\'s outer envelope is thinner than a laboratory vacuum. VLTI interferometry directly resolved giant boiling convection cells across its disc.',
-    highlight: 'Dashed rings are swallowed INSIDE Antares: Earth (1.0 AU) and Mars (1.52 AU). Jupiter orbits outside.',
-    visual: { kind: 'star', archetype: 'red-supergiant', bpRp: 2.35, absG: -5.28, seed: 3660, shell: 'softdust' },
+    ruler: { span: '~6.3 AU', mid: '3.2 AU', note: 'Infrared continuum diameter' },
+    ratio: { ref: 'Sun', ratioText: '680x as wide', refPct: 100 / 680, color: '#ffe49e', magnified: true },
+    credit: 'Illustration · Ohnaka et al. (2013) · VLTI and AMBER',
+    stats: [{ k: 'Radius', v: '~680 R☉' }, { k: 'Diameter', v: '~6.3 AU' }, { k: 'Temperature', v: '~3,660 K' }],
+    tagline: 'In the heart of Scorpius, gas moves far above the surface of Antares.',
+    note: 'Interferometry resolves the disc in infrared light. In wavelengths absorbed by carbon monoxide, the star appears larger because the gas extends beyond the photosphere.',
+    highlight: 'At this distance estimate, Earth and Mars would orbit inside the visible surface. Jupiter would lie outside.',
+    visual: { kind: 'star', archetype: 'red-supergiant', bpRp: 2.35, absG: -5.28, seed: 3660, temperatureK: 3660, shell: 'softdust' },
     refs: [
       { type: 'ring', id: 'earth', label: 'Earth orbit', sub: '1.0 AU (inside)', diamKm: 2 * 1.0 * KM_AU, color: 0x58b4ff, phase: 2.1 },
       { type: 'ring', id: 'mars', label: 'Mars orbit', sub: '1.52 AU (inside)', diamKm: 2 * 1.524 * KM_AU, color: 0xe8825e, phase: -0.5 },
       { type: 'ring', id: 'jup', label: 'Jupiter orbit', sub: '5.20 AU', diamKm: 2 * 5.204 * KM_AU, color: 0xeec088, phase: 0.7 }
     ],
     flyKey: 'GIANT_POS_antares',
-    world: { domain: 'mw', x: 0.5195, y: 0.0042, z: -0.0015, minD: 0.02, maxD: 0.50, viewD: 0.045 }
+    world: localAnchor(247.3519154, -26.4320026, 170, 0.02, 0.62, 0.045)
   },
   {
     id: 'betelgeuse', rank: '06', name: 'Betelgeuse', short: 'Betelgeuse', tier: 'star',
-    tierLabel: 'RED SUPERGIANT · M1-2Ia', status: 'REVISED', tone: 'gold',
-    diamKm: KM_SUN * 764, diamLabel: '~1.06B km', distLabel: '~548 ly', locLabel: 'Milky Way · Orion',
+    tierLabel: 'RED SUPERGIANT', status: 'MODEL', tone: 'gold',
+    diamKm: KM_SUN * 764, diamLabel: '~1.06 billion km', distLabel: '~550 ly', locLabel: 'Milky Way · Orion',
     heroR: 1.95, layout: 'orbit',
-    ruler: { span: '~7.1 AU', mid: '3.6 AU', note: '1.06B km across (~764 R☉)' },
-    ratio: { ref: 'The Sun', ratioText: '764x wider', refPct: 0.4, color: '#ffe49e', magnified: true },
-    credit: 'Illustrative supergiant + asymmetric Great Dimming dust veil',
-    stats: [{ k: 'Radius', v: '~764 R☉' }, { k: 'Width', v: '~7.1 AU' }, { k: 'Mass', v: '~16.5-19 M☉' }],
-    tagline: 'Orion\'s pulsing red shoulder - famous for its 2019-2020 Great Dimming dust ejection.',
-    note: 'A 2020 seismic revision (Joyce et al.) pinned Betelgeuse near ~764 solar radii (~3.56 AU, pulsing ~700-1,000 R☉) - still reaching across Mars and the Asteroid Belt toward Jupiter.',
-    highlight: 'Dashed rings sit INSIDE: Earth, Mars, and Asteroid Belt (2.7 AU). Note the asymmetric dust plume.',
-    visual: { kind: 'star', archetype: 'red-supergiant', bpRp: 2.45, absG: -5.85, seed: 3500, shell: 'betel' },
+    ruler: { span: '~7.1 AU', mid: '3.55 AU', note: 'Pulsation model · Joyce et al. (2020)' },
+    ratio: { ref: 'Sun', ratioText: '764x as wide', refPct: 100 / 764, color: '#ffe49e', magnified: true },
+    credit: 'Illustration · Joyce et al. (2020) · Montargès et al. (2021)',
+    stats: [{ k: 'Radius', v: '~764 R☉' }, { k: 'Diameter', v: '~7.1 AU' }, { k: 'Pulsation', v: '~400 days' }],
+    tagline: 'During the Great Dimming of 2019 and 2020, the southern side of Betelgeuse faded.',
+    note: 'Cooling and newly formed dust obscured part of the disc. Separately, models of the pulsations suggest a radius near 764 solar radii, with a range of roughly 700 to 880.',
+    highlight: 'The dust veil illustrates the dimming. The dashed circles show Earth and a distance in the asteroid belt.',
+    visual: { kind: 'star', archetype: 'red-supergiant', bpRp: 2.45, absG: -5.85, seed: 3500, temperatureK: 3600, shell: 'betel' },
     refs: [
       { type: 'ring', id: 'earth', label: 'Earth orbit', sub: '1.0 AU (inside)', diamKm: 2 * 1.0 * KM_AU, color: 0x58b4ff, phase: 2.3 },
       { type: 'ring', id: 'belt', label: 'Asteroid Belt', sub: '2.7 AU (inside)', diamKm: 2 * 2.7 * KM_AU, color: 0xb2bccb, phase: -0.7 },
       { type: 'ring', id: 'jup', label: 'Jupiter orbit', sub: '5.20 AU', diamKm: 2 * 5.204 * KM_AU, color: 0xeec088, phase: 0.6 }
     ],
     flyKey: 'GIANT_POS_betelgeuse',
-    world: { domain: 'mw', x: 0.5402, y: -0.0004, z: -0.0037, minD: 0.02, maxD: 0.50, viewD: 0.045 }
+    world: localAnchor(88.792939, 7.407064, 168.1, 0.02, 0.62, 0.045)
   },
   {
     id: 'vycma', rank: '07', name: 'VY Canis Majoris', short: 'VY CMa', tier: 'star',
-    tierLabel: 'RED HYPERGIANT · M3-M4.5', status: 'CONFIRMED', tone: 'ok',
-    diamKm: KM_SUN * 1420, diamLabel: '~1.98B km', distLabel: '~3,900 ly', locLabel: 'Milky Way · Canis Major',
+    tierLabel: 'RED HYPERGIANT', status: 'ESTIMATE', tone: 'ok',
+    diamKm: KM_SUN * 1420, diamLabel: '~1.98 billion km', distLabel: '~3,820 ly', locLabel: 'Milky Way · Canis Major',
     heroR: 2.00, layout: 'orbit',
-    ruler: { span: '~13.2 AU', mid: '6.6 AU', note: '1.98B km across (~1,420 R☉)' },
-    ratio: { ref: 'The Sun', ratioText: '1,420x wider', refPct: 0.4, color: '#ffe49e', magnified: true },
-    credit: 'Illustrative hypergiant + HST-inspired expelled dust arcs',
-    stats: [{ k: 'Radius', v: '~1,420 R☉' }, { k: 'Width', v: '~13.2 AU' }, { k: 'Volume', v: '~2.9B Suns' }],
-    tagline: 'An extreme hypergiant wrapped in massive arcs of expelled silicate dust.',
-    note: 'At ~6.61 AU in radius, VY Canis Majoris completely swallows Jupiter\'s orbit (5.2 AU). Light takes nearly two hours to cross its diameter, and over five hours to loop its equator.',
-    highlight: 'Dashed Jupiter orbit (5.2 AU) lies buried INSIDE. Saturn (9.54 AU) is the closest surviving planet.',
-    visual: { kind: 'star', archetype: 'red-supergiant', bpRp: 2.85, absG: -9.40, seed: 3490, shell: 'vycma' },
+    ruler: { span: '~13.2 AU', mid: '6.6 AU', note: 'Photosphere only · 1,420 ± 120 solar radii' },
+    ratio: { ref: 'Sun', ratioText: '1,420x as wide', refPct: 100 / 1420, color: '#ffe49e', magnified: true },
+    credit: 'Illustration · Wittkowski et al. (2012) · Humphreys et al. (2021)',
+    stats: [{ k: 'Radius', v: '~1,420 R☉' }, { k: 'Diameter', v: '~13.2 AU' }, { k: 'Temperature', v: '~3,490 K' }],
+    tagline: 'Light takes nearly two hours to cross the diameter of VY Canis Majoris.',
+    note: 'Infrared interferometry separates the photosphere from the surrounding molecules. Hubble reveals knots and arcs of dust from repeated episodes of mass loss.',
+    highlight: 'At this radius the orbit of Jupiter falls inside the star. The scene compresses the much larger dust cloud.',
+    visual: { kind: 'star', archetype: 'red-supergiant', bpRp: 2.85, absG: -9.40, seed: 3490, temperatureK: 3490, shell: 'vycma' },
     refs: [
       { type: 'ring', id: 'earth', label: 'Earth orbit', sub: '1.0 AU (inside)', diamKm: 2 * 1.0 * KM_AU, color: 0x58b4ff, phase: 2.0 },
       { type: 'ring', id: 'jup', label: 'Jupiter orbit', sub: '5.2 AU (inside)', diamKm: 2 * 5.204 * KM_AU, color: 0xeec088, phase: 2.55 },
       { type: 'ring', id: 'sat', label: 'Saturn orbit', sub: '9.54 AU', diamKm: 2 * 9.537 * KM_AU, color: 0xf8dc8e, phase: 0.7 }
     ],
     flyKey: 'GIANT_POS_vycma',
-    world: { domain: 'mw', x: 0.5696, y: -0.0056, z: -0.0668, minD: 0.04, maxD: 1.4, viewD: 0.14 }
+    world: localAnchor(110.7430256, -25.7675540, 1170, 0.04, 1.4, 0.14)
   },
   {
     id: 'stephenson2_18', rank: '08', name: 'Stephenson 2-18', short: 'Step. 2-18', tier: 'star',
-    tierLabel: 'AMONG THE LARGEST KNOWN · M6', status: 'REVISED', tone: 'gold',
-    diamKm: KM_SUN * 2150, diamLabel: '~2.99B km', distLabel: '~19,500 ly', locLabel: 'Milky Way · Scutum',
+    tierLabel: 'RED SUPERGIANT', status: 'UNCERTAIN', tone: 'warn',
+    diamKm: KM_SUN * 2150, diamLabel: '~3 billion km (model)', distLabel: '~18 kly model', locLabel: 'Milky Way · Scutum · DFK 1',
     heroR: 2.05, layout: 'orbit',
-    ruler: { span: '~20.0 AU', mid: '10.0 AU', note: '2.99B km across (~2,150 R☉)' },
-    ratio: { ref: 'The Sun', ratioText: '2,150x wider', refPct: 0.4, color: '#ffe49e', magnified: true },
-    credit: 'Illustrative supergiant · 1:1 Solar System orbits',
-    stats: [{ k: 'Radius', v: '~2,150 R☉' }, { k: 'Width', v: '~20.0 AU' }, { k: 'Volume', v: '~10B Suns' }],
-    tagline: 'Dropped into our Solar System, its boiling surface would engulf Saturn.',
-    note: 'Catalogued as Stephenson 2 DFK 1, this red supergiant reaches ~10.0 AU in radius (assuming membership in cluster Stephenson 2 at ~19,500 ly). Roughly ten billion Suns fit inside.',
-    highlight: 'Caveat: the ~2,150 R☉ radius rests on an uncertain distance; if the star is closer it is smaller. Saturn (9.54 AU) touches its edge.',
-    visual: { kind: 'star', archetype: 'red-supergiant', bpRp: 3.15, absG: -10.50, seed: 3200, shell: 'softdust' },
+    ruler: { span: '~20 AU', mid: '10 AU', note: 'Model at 5.5 kpc · Distance uncertain' },
+    ratio: { ref: 'Sun', ratioText: '~2,150x as wide', refPct: 100 / 2150, color: '#ffe49e', magnified: true },
+    credit: 'Illustration · Fok et al. (2012) · Negueruela et al. (2012)',
+    stats: [{ k: 'Model radius', v: '~2,150 R☉' }, { k: 'Diameter', v: '~20 AU' }, { k: 'Assumed', v: '5.5 kpc' }],
+    tagline: 'Would the surface of this star reach the orbit of Saturn?',
+    note: 'One fit to the infrared light gives a temperature of 3,200 K. At the assumed cluster distance this implies a radius of 10 AU. Membership of the cluster remains uncertain.',
+    highlight: 'Saturn lies just inside this model. A smaller distance or a higher temperature would reduce the inferred radius.',
+    visual: { kind: 'star', archetype: 'red-supergiant', bpRp: 3.15, absG: -10.50, seed: 3200, temperatureK: 3200, shell: 'softdust' },
     refs: [
       { type: 'ring', id: 'earth', label: 'Earth', sub: '1.0 AU (inside)', diamKm: 2 * 1.0 * KM_AU, color: 0x58b4ff, phase: 2.4 },
       { type: 'ring', id: 'jup', label: 'Jupiter', sub: '5.2 AU (inside)', diamKm: 2 * 5.204 * KM_AU, color: 0xeec088, phase: -1.1 },
-      { type: 'ring', id: 'sat', label: 'Saturn', sub: '9.54 AU (edge!)', diamKm: 2 * 9.537 * KM_AU, color: 0xf8dc8e, phase: 1.2 },
+      { type: 'ring', id: 'sat', label: 'Saturn', sub: '9.54 AU (inside)', diamKm: 2 * 9.537 * KM_AU, color: 0xf8dc8e, phase: 1.2 },
       { type: 'ring', id: 'ura', label: 'Uranus', sub: '19.2 AU', diamKm: 2 * 19.19 * KM_AU, color: 0x7fd8e4, phase: -0.3 }
     ],
     flyKey: 'GIANT_POS_stephenson2_18',
-    world: { domain: 'mw', x: 0.1799, y: 0.0013, z: 0.1719, minD: 0.08, maxD: 3.4, viewD: 0.28 }
+    world: localAnchor(279.7599167, -6.0862778, 5500, 0.08, 3.4, 0.28)
   },
   {
     id: 'sgra', rank: '09', name: 'Sagittarius A*', short: 'Sgr A*', tier: 'bh',
-    tierLabel: 'SUPERMASSIVE BLACK HOLE', status: 'CONFIRMED', tone: 'ok',
-    diamKm: 2 * RS_PER_MSUN_KM * 4.3e6, diamLabel: '~25.4M km', distLabel: '26,670 ly', locLabel: 'Milky Way Center',
+    tierLabel: 'GALACTIC CENTRE', status: 'ORBITAL MASS', tone: 'ok',
+    diamKm: 2 * RS_PER_MSUN_KM * 4.3e6, diamLabel: '~25.4 million km', distLabel: '~27 kly', locLabel: 'Milky Way · Sagittarius',
     heroR: 0.72, layout: 'orbit',
-    ruler: { span: '~0.17 AU (2r_s)', mid: '0.085 AU', note: 'Event horizon (shadow is 2.6x wider)' },
-    ratio: { ref: 'The Sun', ratioText: '18.2x wider', refPct: 5.5, color: '#ffe49e' },
-    credit: 'Live Schwarzschild geodesic lensing (r_s = dashed ring)',
-    stats: [{ k: 'Horizon 2r_s', v: '~0.17 AU' }, { k: 'Mass', v: '4.3M M☉' }, { k: 'vs Sun', v: '18.2x wide' }],
-    tagline: 'Our Milky Way\'s central black hole - four million Suns inside Mercury\'s orbit.',
-    note: 'Imaged by the Event Horizon Telescope in 2022, Sagittarius A* has an event horizon ~25.4M km wide (r_s ~ 0.085 AU). Light bending makes its dark shadow look 2.6x wider on screen.',
-    highlight: 'Dashed amber ring = true event horizon (2r_s). Mercury\'s orbit (0.39 AU) loops cleanly outside.',
-    visual: { kind: 'bh', discGain: 0.62, rsWorld: 0.68, jet: 0.0, tiltX: -0.06, tiltZ: 0.14, colLow: [0.58,0.14,0.03], colMid: [1.30,0.62,0.18], colHi: [1.75,1.42,1.02], ringCol: [1.55,1.08,0.58] },
+    ruler: { span: '~0.17 AU', mid: '0.085 AU', note: 'Non-spinning model · Horizon diameter' },
+    ratio: { ref: 'Sun', ratioText: '18.3x as wide', refPct: 100 * KM_SUN / (2 * RS_PER_MSUN_KM * 4.3e6), color: '#ffe49e' },
+    credit: 'Schwarzschild model · GRAVITY Collaboration · Event Horizon Telescope',
+    stats: [{ k: 'Horizon', v: '~0.17 AU' }, { k: 'Mass', v: '4.3M M☉' }, { k: 'Shadow', v: '~0.44 AU' }],
+    tagline: 'Stars orbiting an unseen mass reveal the black hole at the centre of the Milky Way.',
+    note: 'The Event Horizon Telescope resolved a bright radio ring around a dark region. In a non-spinning model, light bending makes the distant shadow about 2.6 times as wide as the horizon.',
+    highlight: 'The amber dashes mark the model horizon. The glowing gas is a simulation. The outer circles show orbital distances.',
+    visual: { kind: 'bh', discGain: 0.73, rsWorld: 0.72, jet: 0, tiltX: 0.10, tiltZ: 0.14, colLow: [0.41,0.095,0.022], colMid: [1.32,0.55,0.15], colHi: [1.70,1.35,0.94], ringCol: [1.55,1.08,0.58] },
     refs: [
       { type: 'ring', id: 'merc', label: 'Mercury orbit', sub: '0.39 AU', diamKm: 2 * 0.387 * KM_AU, color: 0xd0c8bc, phase: 0.5 },
       { type: 'ring', id: 'venus', label: 'Venus orbit', sub: '0.72 AU', diamKm: 2 * 0.723 * KM_AU, color: 0xf4d294, phase: -1.8 }
@@ -220,226 +231,227 @@ export const SCALE_GIANTS_LIST = [
   },
   {
     id: 'm87', rank: '10', name: 'M87* (Powehi)', short: 'M87*', tier: 'bh',
-    tierLabel: 'SUPERMASSIVE BLACK HOLE', status: 'CONFIRMED', tone: 'ok',
-    diamKm: 2 * RS_PER_MSUN_KM * 6.5e9, diamLabel: '~38.4B km', distLabel: '~53.5 Mly', locLabel: 'Virgo Cluster · M87',
+    tierLabel: 'M87 NUCLEUS', status: 'EHT MASS', tone: 'ok',
+    diamKm: 2 * RS_PER_MSUN_KM * 6.5e9, diamLabel: '~38 billion km', distLabel: '~55 Mly', locLabel: 'Virgo Cluster · Messier 87',
     heroR: 0.96, layout: 'orbit',
-    ruler: { span: '~256 AU (2r_s)', mid: '128 AU', note: 'Event horizon (shadow is 2.6x wider)' },
-    ratio: { ref: 'Neptune orbit', ratioText: '4.3x wider', refPct: 23.4, color: '#5c96ff' },
-    credit: 'Live geodesic lensing + twin relativistic plasma jets',
-    stats: [{ k: 'Horizon 2r_s', v: '~256 AU' }, { k: 'Mass', v: '6.5B M☉' }, { k: 'vs Neptune', v: '4.3x orbit' }],
-    tagline: 'Virgo Cluster\'s monster black hole - launching a 5,000-light-year plasma jet.',
-    note: 'First black hole shadow ever imaged (EHT, 2019). Its event horizon spans ~256 AU (r_s ~ 128 AU); its gravitationally lensed shadow spans ~665 AU across.',
-    highlight: 'Neptune\'s entire 60 AU orbit fits 4.3x across the dashed horizon. Voyager 1 (~173 AU) sits just outside r_s.',
-    visual: { kind: 'bh', rsWorld: 0.96, jet: 1.0, tiltX: -0.04, tiltZ: 0.16, colLow: [0.68,0.12,0.02], colMid: [1.38,0.50,0.12], colHi: [1.75,1.30,0.82], ringCol: [1.55,0.92,0.42], jetCol: 0x80c8ff },
+    ruler: { span: '~257 AU', mid: '128 AU', note: 'Non-spinning model · Horizon diameter' },
+    ratio: { ref: 'Neptune orbit', ratioText: '4.27x as wide', refPct: 100 * 60.14 * KM_AU / (2 * RS_PER_MSUN_KM * 6.5e9), color: '#5c96ff' },
+    credit: 'Schwarzschild model · Event Horizon Telescope Collaboration (2019)',
+    stats: [{ k: 'Horizon', v: '~257 AU' }, { k: 'Mass', v: '6.5B M☉' }, { k: 'Shadow', v: '~667 AU' }],
+    tagline: 'In 2019 the Event Horizon Telescope revealed the first image of a black hole shadow.',
+    note: 'Radio interferometry resolved hot plasma around the dark centre of M87. A jet from the nucleus extends thousands of light-years beyond this close view.',
+    highlight: 'The model horizon spans four Neptune orbits. The jet is shown at an illustrative angle to expose the disc.',
+    visual: { kind: 'bh', rsWorld: 0.96, jet: 1, tiltX: 0.32, tiltZ: 0.27, colLow: [0.53,0.09,0.02], colMid: [1.41,0.47,0.10], colHi: [1.75,1.29,0.82], ringCol: [1.55,0.92,0.42], jetCol: 0x80c8ff },
     refs: [
-      { type: 'ring', id: 'nep', label: 'Neptune orbit', sub: '30 AU (inside!)', diamKm: 2 * 30.07 * KM_AU, color: 0x5c96ff, phase: 2.1 },
-      { type: 'ring', id: 'voy', label: 'Voyager 1', sub: '~173 AU (outside r_s)', diamKm: 2 * 173 * KM_AU, color: 0x7ef0c2, phase: 0.6 },
-      { type: 'ring', id: 'ld', label: '2 light-days', sub: '~346 AU', diamKm: 2 * 346 * KM_AU, color: 0xf4d294, phase: -1.3 }
+      { type: 'ring', id: 'nep', label: 'Neptune orbit', sub: '30 AU', diamKm: 2 * 30.07 * KM_AU, color: 0x5c96ff, phase: 2.1 },
+      { type: 'ring', id: 'voy', label: '1 light-day', sub: '173 AU', diamKm: 2 * KM_LIGHT_DAY, color: 0x7ef0c2, phase: 0.6 },
+      { type: 'ring', id: 'ld', label: '2 light-days', sub: '346 AU', diamKm: 4 * KM_LIGHT_DAY, color: 0xf4d294, phase: -1.3 }
     ],
-    flyKey: 'CL_VIRGO',
-    world: { domain: 'cosmic', x: -3.8, y: 57.2, z: -15.4, minD: 26, maxD: 210, viewD: 42 }
+    flyKey: 'GIANT_POS_m87',
+    world: distantAnchor(187.7059167, 12.3911222, 16.8 * LY_PER_PC, 15, 210, 34)
   },
   {
     id: 'ton618', rank: '11', name: 'TON 618', short: 'TON 618', tier: 'bh',
-    tierLabel: 'ULTRAMASSIVE QUASAR', status: 'REVISED', tone: 'gold',
-    diamKm: 2 * RS_PER_MSUN_KM * 4.07e10, diamLabel: '~240B km', distLabel: '~18.2 Gly*', locLabel: 'Canes Venatici · z=2.22',
+    tierLabel: 'QUASAR', status: 'ESTIMATE', tone: 'gold',
+    diamKm: TON_DIAM_KM, diamLabel: '~241 billion km', distLabel: '~18.3 Gly', locLabel: 'Canes Venatici · z = 2.219 · Comoving',
     heroR: 0.98, layout: 'orbit',
-    ruler: { span: '~1,607 AU (2r_s)', mid: '803 AU', note: 'Event horizon (~40.7B M☉)' },
-    ratio: { ref: 'Neptune orbit', ratioText: '26.7x wider', refPct: 3.7, color: '#5c96ff' },
-    credit: 'Live geodesic lensing · hyperluminous quasar disc',
-    stats: [{ k: 'Horizon 2r_s', v: '~1,607 AU' }, { k: 'Mass', v: '~40.7B M☉' }, { k: 'Luminosity', v: '~140T Suns' }],
-    tagline: 'A hyperluminous quasar outshining an entire galaxy cluster with 140 trillion Suns.',
-    note: 'Using the revised ~40.7B solar-mass estimate (Ge et al. 2019; earlier cited up to 66B M☉ = ~2,600 AU), TON 618\'s horizon spans ~1,607 AU. (*Comoving; lookback ~10.8 Gyr.)',
-    highlight: 'Voyager 1 (~173 AU, green ring) lies deep inside the dashed event horizon.',
-    visual: { kind: 'bh', discGain: 1.15, rsWorld: 0.98, jet: 0.35, tiltX: -0.08, tiltZ: -0.14, colLow: [0.62,0.56,0.58], colMid: [0.98,1.00,1.08], colHi: [1.34,1.44,1.70], ringCol: [1.12,1.20,1.42], jetCol: 0xc4d2ea },
+    ruler: { span: '~1,610 AU', mid: '804 AU', note: 'Non-spinning model · Uncertain mass' },
+    ratio: { ref: 'Neptune orbit', ratioText: '26.7x as wide', refPct: 100 * 60.14 * KM_AU / TON_DIAM_KM, color: '#5c96ff' },
+    credit: 'Schwarzschild model · Ge et al. (2019) · H-beta mass estimate',
+    stats: [{ k: 'Horizon', v: '~1,610 AU' }, { k: 'Mass', v: '~41B M☉' }, { k: 'Redshift', v: '2.219' }],
+    tagline: 'The width of a hydrogen line offers a clue to the mass powering this quasar.',
+    note: 'Gas moving at different speeds broadens the line. A mass estimate from one spectrum depends on the inferred size and geometry of the gas cloud.',
+    highlight: 'Ge and colleagues obtained about 41 billion solar masses. The horizon shown assumes that mass and zero spin.',
+    visual: { kind: 'bh', discGain: 1.15, rsWorld: 0.98, jet: 0.25, tiltX: -0.02, tiltZ: -0.14, colLow: [0.43,0.36,0.39], colMid: [0.92,0.99,1.12], colHi: [1.34,1.44,1.70], ringCol: [1.12,1.20,1.42], jetCol: 0xc4d2ea },
     refs: [
-      { type: 'ring', id: 'voy', label: 'Voyager 1', sub: '~173 AU (deep inside)', diamKm: 2 * 173 * KM_AU, color: 0x7ef0c2, phase: 2.0 },
-      { type: 'ring', id: 'lw', label: '1 light-week', sub: '~1,210 AU', diamKm: 2 * 1210 * KM_AU, color: 0xf4d294, phase: 0.5 },
-      { type: 'ring', id: 'lm', label: '2 light-weeks', sub: '~2,420 AU', diamKm: 2 * 2420 * KM_AU, color: 0x8cc8ff, phase: -1.4 }
+      { type: 'ring', id: 'nep', label: 'Neptune orbit', sub: '30 AU', diamKm: 2 * 30.07 * KM_AU, color: 0x5c96ff, phase: 2.9 },
+      { type: 'ring', id: 'voy', label: '1 light-day', sub: '173 AU', diamKm: 2 * KM_LIGHT_DAY, color: 0x7ef0c2, phase: 2.0 },
+      { type: 'ring', id: 'lw', label: '1 light-week', sub: '~1,210 AU', diamKm: 14 * KM_LIGHT_DAY, color: 0xf4d294, phase: 0.5 },
+      { type: 'ring', id: 'lm', label: '2 light-weeks', sub: '~2,420 AU', diamKm: 28 * KM_LIGHT_DAY, color: 0x8cc8ff, phase: -1.4 }
     ],
     flyKey: 'GIANT_POS_ton618',
-    world: { domain: 'cosmic', x: 56.0, y: 487.3, z: 9.2, minD: 210, maxD: 920, viewD: 68 }
+    world: distantAnchor(187.1040200, 31.4771172, 18323.262, 210, 920, 68)
   },
   {
-    id: 'phoenixa', rank: '12', name: 'Phoenix A*', short: 'Phoenix A*', tier: 'bh',
-    tierLabel: 'CANDIDATE ULTRAMASSIVE BH', status: 'REVISED', tone: 'gold',
-    diamKm: 2 * RS_PER_MSUN_KM * 1.0e11, diamLabel: '~591B km', distLabel: '~7.8 Gly*', locLabel: 'Phoenix Cluster · z=0.60',
+    id: 'phoenixa', rank: '12', name: 'Phoenix A* (model)', short: 'Phoenix A*', tier: 'bh',
+    tierLabel: 'PHOENIX NUCLEUS', status: 'SCENARIO', tone: 'warn',
+    diamKm: 2 * RS_PER_MSUN_KM * 1e11, diamLabel: '~3,950 AU (model)', distLabel: '~7.4 Gly', locLabel: 'Phoenix Cluster · z = 0.596 · Comoving',
     heroR: 1.00, layout: 'orbit',
-    ruler: { span: '~3,950 AU (2r_s)', mid: '1,975 AU', note: 'Indirect ~100B M☉ model' },
-    ratio: { ref: 'TON 618', ratioText: '2.46x wider', refPct: 40.7, color: '#9cc8ff' },
-    credit: 'Live geodesic lensing · indirect mass estimate (not direct)',
-    stats: [{ k: 'Horizon 2r_s', v: '~3,950 AU' }, { k: 'Est. mass', v: '~100B M☉*' }, { k: 'vs Neptune', v: '~66x orbit' }],
-    tagline: 'Inferred titan at the heart of the Phoenix Cluster - rivaling a whole galaxy in mass.',
-    note: 'Modeled indirectly near ~100 billion solar masses (Brockamp et al. 2016) from X-ray cavities and star formation in the central Phoenix galaxy. (*Comoving; lookback ~5.8 Gyr.)',
-    highlight: 'Caveat: mass is indirectly inferred (~100B M☉), not directly measured via kinematics. TON 618 (blue) fits inside!',
-    visual: { kind: 'bh', obscure: 0.45, rsWorld: 1.00, jet: 0.60, tiltX: -0.02, tiltZ: 0.12, colLow: [0.72,0.36,0.14], colMid: [1.36,1.00,0.70], colHi: [1.62,1.54,1.46], ringCol: [1.32,1.08,0.82], jetCol: 0xc8d2e2 },
+    ruler: { span: '~3,950 AU', mid: '1,975 AU', note: 'Hypothetical mass · Non-spinning model' },
+    ratio: { ref: 'TON 618', ratioText: '2.45x as wide', refPct: 100 * TON_DIAM_KM / (2 * RS_PER_MSUN_KM * 1e11), color: '#9cc8ff' },
+    credit: 'Illustrative extreme case · Brockamp et al. (2016)',
+    stats: [{ k: 'Model', v: '100B M☉' }, { k: 'Horizon', v: '~3,950 AU' }, { k: 'Redshift', v: '0.596' }],
+    tagline: 'How large could a black hole grow at the centre of the Phoenix Cluster?',
+    note: 'Brockamp and colleagues considered extreme growth in a galaxy fed by cooling gas. The mass of 100 billion Suns is a hypothetical case. The true mass remains uncertain.',
+    highlight: 'With zero spin the horizon diameter scales directly with mass. Halving the assumed mass halves the width.',
+    visual: { kind: 'bh', obscure: 0.45, rsWorld: 1.00, jet: 0.58, tiltX: 0.04, tiltZ: -0.22, colLow: [0.64,0.26,0.09], colMid: [1.36,1.00,0.70], colHi: [1.62,1.54,1.46], ringCol: [1.32,1.08,0.82], jetCol: 0xc8d2e2 },
     refs: [
-      { type: 'ring', id: 'ton', label: 'TON 618 horizon', sub: '~803 AU (inside!)', diamKm: 2 * RS_PER_MSUN_KM * 4.07e10, color: 0x9cc8ff, phase: 2.2 },
-      { type: 'ring', id: 'lmo', label: '1 light-month', sub: '~5,190 AU', diamKm: 2 * 5190 * KM_AU, color: 0xf4d294, phase: 0.4 }
+      { type: 'ring', id: 'ton', label: 'TON 618 model', sub: '~804 AU radius', diamKm: TON_DIAM_KM, color: 0x9cc8ff, phase: 2.2 },
+      { type: 'ring', id: 'lmo', label: '30 light-days', sub: '~5,190 AU', diamKm: 60 * KM_LIGHT_DAY, color: 0xf4d294, phase: 0.4 }
     ],
     flyKey: 'GIANT_POS_phoenixa',
-    world: { domain: 'cosmic', x: -141.5, y: -400.4, z: -52.6, minD: 190, maxD: 820, viewD: 64 }
+    world: distantAnchor(356.1830, -42.7201, 7387.674, 190, 820, 64)
   },
   {
     id: 'tarantula', rank: '13', name: 'Tarantula Nebula', short: 'Tarantula', tier: 'nebula',
-    tierLabel: 'STARBURST REGION · 30 DOR', status: 'CONFIRMED', tone: 'ok',
-    diamKm: 340 * KM_LY, diamLabel: '~340 ly core (~1,000 ly full)', distLabel: '~160 kly', locLabel: 'Large Magellanic Cloud',
+    tierLabel: '30 DORADUS', status: 'WEBB', tone: 'ok',
+    diamKm: 340 * KM_LY, diamLabel: '~340 ly field', distLabel: '~163 kly', locLabel: 'Dorado · Large Magellanic Cloud',
     heroR: 3.10, layout: 'side',
-    ruler: { span: '~340 ly (JWST)', mid: '170 ly', note: 'Full ionized complex spans ~1,000 ly' },
-    ratio: { ref: 'Orion Nebula', ratioText: '14.2x wider', refPct: 7.1, color: '#ff9ec2' },
-    credit: 'Image: ESA/Webb, NASA, CSA, STScI (weic2212a, CC BY 4.0)',
-    stats: [{ k: 'Full span', v: '~1,000 ly' }, { k: 'JWST frame', v: '~340 ly' }, { k: 'vs Orion', v: '~40x full' }],
-    tagline: 'The brightest star-forming nursery in the entire Local Group.',
-    note: 'Sitting inside the Large Magellanic Cloud, its central R136 cluster packs monster stars over 150-200 solar masses. If moved to Orion\'s distance, it would cast visible shadows on Earth.',
-    highlight: 'Real JWST NIRCam mosaic (~340 ly across) scaled 1:1 beside the real Spitzer Orion Nebula (~24 ly)!',
+    ruler: { span: '~340 ly', mid: '170 ly', note: 'Width of the original Webb mosaic' },
+    ratio: { ref: 'Orion Nebula', ratioText: '14x as wide', refPct: 100 * 24 / 340, color: '#ff9ec2' },
+    credit: 'ESA/Webb, NASA, CSA and STScI · NIRCam · CC BY 4.0 · Spitzer Orion',
+    stats: [{ k: 'Webb field', v: '~340 ly' }, { k: 'Cluster', v: 'R136' }, { k: 'Camera', v: 'NIRCam' }],
+    tagline: 'Intense winds from young stars in the cluster R136 hollow out a cavity in the nebula.',
+    note: 'Webb records infrared light from gas, dust and newly formed stars. Colour reveals differences between wavelengths. The nebula continues beyond the softened edges of the mosaic.',
+    highlight: 'About fourteen Orion Nebulae would fit across this field. The comparison uses 24 light-years for the nebula. Spitzer shows part of it.',
     visual: { kind: 'jwst_nebula', tex: 'assets/giants/tarantula.webp', aspect: 4 / 3 },
     refs: [
-      { type: 'orion', id: 'orion', label: 'Orion Nebula', sub: '~24 ly · 14x smaller', diamKm: 24 * KM_LY, color: 0xff9ec2 },
-      { type: 'pin', id: 'prox', label: 'Sun to Proxima', sub: '4.24 ly', diamKm: 4.24 * KM_LY, color: 0xffe49e }
+      { type: 'orion', id: 'orion', label: 'Orion Nebula', sub: '~24 ly', diamKm: 24 * KM_LY, color: 0xff9ec2 },
+      { type: 'pin', id: 'prox', label: 'Sun to Proxima', sub: '~4.246 ly', diamKm: 4.246 * KM_LY, color: 0xffe49e }
     ],
     flyKey: 'GIANT_POS_tarantula',
-    world: { domain: 'lmc', x: 0.0825, y: -1.6792, z: -2.6862, minD: 1.0, maxD: 14.0, viewD: 1.35 }
+    world: localAnchor(84.698375, -69.0952667, 163000 / LY_PER_PC, 1, 14, 1.35, 'lmc')
   },
   {
     id: 'condor', rank: '14', name: 'Condor Galaxy', short: 'Condor Gal.', tier: 'galaxy',
-    tierLabel: 'LARGEST SPIRAL · NGC 6872', status: 'CONFIRMED', tone: 'ok',
-    diamKm: 522 * KM_KLY, diamLabel: '~522 kly', distLabel: '~212 Mly', locLabel: 'Pavo · Interacting Pair',
+    tierLabel: 'NGC 6872', status: 'COMPOSITE', tone: 'ok',
+    diamKm: 522 * KM_KLY, diamLabel: '~522 kly', distLabel: '~212 Mly', locLabel: 'Pavo · Interacting galaxies',
     heroR: 3.45, layout: 'side',
-    ruler: { span: '~522 kly', mid: '261 kly', note: 'Tip-to-tip tidal spiral span' },
-    ratio: { ref: 'Milky Way', ratioText: '5.2x wider', refPct: 19.2, color: '#9ec4ff' },
-    credit: 'Image: NASA GSFC / ESO / JPL-Caltech / DSS (PIA16613)',
-    stats: [{ k: 'Tip-to-tip', v: '~522 kly' }, { k: 'vs Milky Way', v: '~5.2x wide' }, { k: 'Companion', v: 'IC 4970' }],
-    tagline: 'One of the largest known spirals - stretched five Milky Ways wide by a flyby.',
-    note: 'In Pavo, NGC 6872 had its sweeping blue tidal arms pulled to 522,000 light-years roughly 130 million years ago during a grazing encounter with lenticular galaxy IC 4970 (seen above core).',
-    highlight: 'Real NASA/ESO multi-wavelength image beside our entire Milky Way (~100 kly) at exact 1:1 scale.',
+    ruler: { span: '~522 kly', mid: '261 kly', note: 'Reported extent of the tidal arms' },
+    ratio: { ref: 'Milky Way', ratioText: '~5.2x as wide', refPct: 100 * 100 / 522, color: '#9ec4ff' },
+    credit: 'NASA Goddard, ESO, JPL-Caltech and DSS · Ultraviolet, visible and infrared',
+    stats: [{ k: 'Arm span', v: '~522 kly' }, { k: 'Companion', v: 'IC 4970' }, { k: 'UV', v: 'GALEX' }],
+    tagline: 'Ultraviolet light reveals young stars in two enormous tidal arms.',
+    note: 'A close encounter with IC 4970 helped stretch NGC 6872. Look for the small, pale companion just above the nucleus. The blue patches along the arms trace recent star formation.',
+    highlight: 'The ruler gives the published arm span. The faint ends fade in this composite. The comparison discs are illustrations.',
     visual: { kind: 'condor_img', tex: 'assets/giants/condor.webp', aspect: 16 / 9 },
     refs: [
-      { type: 'mw', id: 'mw', label: 'Milky Way', sub: '100 kly · 5.2x smaller', diamKm: 100 * KM_KLY, color: 0xffe4b8 },
-      { type: 'mw', id: 'm31', label: 'Andromeda (M31)', sub: '~152 kly · 3.4x smaller', diamKm: 152 * KM_KLY, color: 0x9ec4ff }
+      { type: 'mw', id: 'mw', label: 'Milky Way', sub: '100 kly', diamKm: 100 * KM_KLY, color: 0xffe4b8 },
+      { type: 'mw', id: 'm31', label: 'Andromeda', sub: '~152 kly', diamKm: 152 * KM_KLY, color: 0x9ec4ff }
     ],
     flyKey: 'GIANT_POS_condor',
-    world: { domain: 'cosmic', x: -144.5, y: -56.8, z: -43.4, minD: 55, maxD: 320, viewD: 48 }
+    world: distantAnchor(304.2350105, -70.7680752, 212, 55, 320, 48)
   },
   {
     id: 'ic1101', rank: '15', name: 'IC 1101', short: 'IC 1101', tier: 'galaxy',
-    tierLabel: 'GIANT cD ELLIPTICAL · A2029', status: 'REVISED', tone: 'gold',
-    diamKm: 4.0 * KM_MLY, diamLabel: '~4 Mly halo', distLabel: '~1.05 Gly', locLabel: 'Abell 2029 · Serpens',
+    tierLabel: 'ABELL 2029', status: 'DIFFUSE LIGHT', tone: 'gold',
+    diamKm: IC_SPAN_MLY * KM_MLY, diamLabel: '~4.1 Mly field', distLabel: '~1.11 Gly', locLabel: 'Serpens · z = 0.0778 · Comoving',
     heroR: 3.10, layout: 'side',
-    ruler: { span: '~4.0 Mly', mid: '2.0 Mly', note: 'Diffuse halo (bright core ~550 kly)' },
-    ratio: { ref: 'Milky Way', ratioText: '~40x halo', refPct: 2.5, color: '#ffe4b8' },
-    credit: 'Sersic n=4 golden cD elliptical + 3,800 globular clusters',
-    stats: [{ k: 'Halo span', v: '~4 Mly*' }, { k: 'Bright core', v: '~550 kly' }, { k: 'Stars', v: '~100 trillion' }],
-    tagline: 'A supergiant golden elliptical holding roughly 100 trillion aging stars.',
-    note: 'Forged by repeated galaxy mergers at the core of cluster Abell 2029, IC 1101\'s diffuse halo extends ~4 Mly (its bright stellar body is ~550 kly, where galaxy blends into cluster light).',
-    highlight: 'Dashed ring = bright core (~550 kly). Milky Way (100 kly) & Andromeda (~152 kly) shown at exact 1:1 scale.',
+    ruler: { span: '~4.1 Mly', mid: '2.05 Mly', note: 'Equivalent span of the diffuse light profile' },
+    ratio: { ref: 'Milky Way', ratioText: '~41x as wide', refPct: 10 / IC_SPAN_MLY, color: '#ffe4b8' },
+    credit: 'Illustration · Uson, Boughn and Kuhn (1991) · Dullo et al. (2017)',
+    stats: [{ k: 'Light profile', v: '~4.1 Mly' }, { k: 'Core radius', v: '~4.2 kpc' }, { k: 'Cluster', v: 'Abell 2029' }],
+    tagline: 'At the outskirts of IC 1101, light from the galaxy blends into the glow of its cluster.',
+    note: 'Deep photometry traces diffuse light to an equivalent radius near two million light-years. That limit depends on the observations. The galaxy has no sharp outer edge.',
+    highlight: 'The dashed circle spans one million light-years. The halo and the points of light are illustrative.',
     visual: { kind: 'ic1101' },
     refs: [
-      { type: 'ring', id: 'core', label: 'Bright core', sub: '~550 kly', diamKm: 550 * KM_KLY, color: 0xf4d294, phase: 0.7 },
+      { type: 'ring', id: 'core', label: '1 Mly', sub: 'diameter', diamKm: KM_MLY, color: 0xf4d294, phase: 0.7 },
       { type: 'mw', id: 'm31', label: 'Andromeda', sub: '~152 kly', diamKm: 152 * KM_KLY, color: 0x9ec4ff },
-      { type: 'mw', id: 'mw', label: 'Milky Way', sub: '100 kly · 40x smaller', diamKm: 100 * KM_KLY, color: 0xffe4b8 }
+      { type: 'mw', id: 'mw', label: 'Milky Way', sub: '100 kly', diamKm: 100 * KM_KLY, color: 0xffe4b8 }
     ],
     flyKey: 'GIANT_POS_ic1101',
-    world: { domain: 'cosmic', x: -176.3, y: 215.6, z: 20.0, minD: 110, maxD: 560, viewD: 58 }
+    world: distantAnchor(227.7337500, 5.7447750, 1107.642, 110, 560, 58)
   },
   {
     id: 'alcyoneus', rank: '16', name: 'Alcyoneus', short: 'Alcyoneus', tier: 'jet',
-    tierLabel: 'GIANT RADIO GALAXY', status: 'CONFIRMED', tone: 'ok',
-    diamKm: 16.3 * KM_MLY, diamLabel: '~16.3 Mly', distLabel: '~3.5 Gly*', locLabel: 'Lynx · Cosmic Void',
+    tierLabel: 'RADIO GALAXY', status: 'LOFAR', tone: 'ok',
+    diamKm: 5 * LY_PER_PC * KM_MLY, diamLabel: '~16.3 Mly', distLabel: '~3.36 Gly', locLabel: 'Lynx · z = 0.247 · Comoving',
     heroR: 3.70, layout: 'orbit',
-    ruler: { span: '~16.3 Mly', mid: '8.15 Mly', note: '5.0 Mpc projected synchrotron span' },
-    ratio: { ref: 'Local Group', ratioText: '1.63x wider', refPct: 61.3, color: '#7ec8ff' },
-    credit: 'Radio false color (illustrative LOFAR synchrotron plumes)',
-    stats: [{ k: 'Lobe span', v: '~16.3 Mly' }, { k: 'vs Local Grp', v: '1.6x wider' }, { k: 'Survey', v: 'LOFAR · 2022' }],
-    tagline: 'Twin radio-emitting plasma plumes stretching 163 Milky Ways across a void.',
-    note: 'Mapped with LOFAR in 2022 (Oei et al., ~5 Mpc proper span), Alcyoneus\'s towering synchrotron plumes were launched by an ordinary ~400M M☉ black hole expanding inside a low-density void.',
-    highlight: 'Our entire 10 Mly Local Group ring (containing both Milky Way & Andromeda dots) fits inside!',
+    ruler: { span: '~16.3 Mly', mid: '8.15 Mly', note: 'Projected proper span of both lobes' },
+    ratio: { ref: 'Local Group', ratioText: '1.63x as wide', refPct: 100 * 10 / (5 * LY_PER_PC), color: '#7ec8ff' },
+    credit: 'Illustrative radio emission · Oei et al. (2022) · LOFAR',
+    stats: [{ k: 'Projected', v: '5.0 Mpc' }, { k: 'Frequency', v: '144 MHz' }, { k: 'Redshift', v: '0.247' }],
+    tagline: 'Two faint lobes of plasma reach far beyond the host galaxy of Alcyoneus.',
+    note: 'Electrons moving through magnetic fields emit radio waves. LOFAR reveals broad lobes that are easy to miss in a sharper map because the signal spreads over a large area.',
+    highlight: 'The colours trace an illustration of the radio emission. The blue circle gives a 10 Mly comparison for the Local Group.',
     visual: { kind: 'radio', seed: 16.3, cDeep: [0.08,0.14,0.48], cMid: [0.16,0.58,0.92], cHi: [0.68,0.46,0.98], cHot: [0.95,0.96,1.0] },
     refs: [
       { type: 'lg', id: 'lg', label: 'Local Group', sub: '10 Mly (MW + M31 inside)', diamKm: 10 * KM_MLY, color: 0x7ec8ff }
     ],
     flyKey: 'GIANT_POS_alcyoneus',
-    world: { domain: 'cosmic', x: 298.1, y: 204.0, z: 73.4, minD: 165, maxD: 740, viewD: 62 }
+    world: distantAnchor(123.590372, 52.402795, 3364.108, 165, 740, 62)
   },
   {
     id: 'porphyrion', rank: '17', name: 'Porphyrion', short: 'Porphyrion', tier: 'jet',
-    tierLabel: 'LARGEST BLACK-HOLE JETS', status: 'CONFIRMED', tone: 'ok',
-    diamKm: 23.0 * KM_MLY, diamLabel: '~23 Mly', distLabel: '~9.8 Gly*', locLabel: 'Draco · z=0.90',
+    tierLabel: 'RADIO GALAXY', status: 'LOFAR', tone: 'ok',
+    diamKm: 6.43 * LY_PER_PC * KM_MLY, diamLabel: '~21 Mly', distLabel: '~10.2 Gly', locLabel: 'Draco · z = 0.896 · Comoving',
     heroR: 3.90, layout: 'orbit',
-    ruler: { span: '~23.0 Mly', mid: '11.5 Mly', note: '7.0 Mpc end-to-end jet span' },
-    ratio: { ref: 'Local Group', ratioText: '2.30x wider', refPct: 43.5, color: '#7ec8ff' },
-    credit: 'Radio false color (illustrative LOFAR synchrotron plumes)',
-    stats: [{ k: 'Jet span', v: '~23 Mly (7 Mpc)' }, { k: 'vs Local Grp', v: '2.3x wider' }, { k: 'Survey', v: 'LOFAR · 2024' }],
-    tagline: 'The largest black-hole jet system ever mapped - 23 million light-years end to end.',
-    note: 'Reported in Nature (Sept 2024, Oei et al., LOFAR), Porphyrion\'s twin jets stayed collimated for roughly a billion years when the universe was 6.3 Gyr old. (*Comoving; lookback ~7.4 Gyr.)',
-    highlight: '230 Milky Ways fit tip to tip across Porphyrion - 2.3x wider than our entire Local Group!',
+    ruler: { span: '~21 Mly', mid: '10.5 Mly', note: 'Projected proper span of both jets' },
+    ratio: { ref: 'Local Group', ratioText: '2.1x as wide', refPct: 100 * 10 / (6.43 * LY_PER_PC), color: '#7ec8ff' },
+    credit: 'Illustrative radio emission · Oei et al. (2024) · LOFAR',
+    stats: [{ k: 'Projected', v: '6.43 Mpc' }, { k: 'Model', v: '~7 Mpc' }, { k: 'Redshift', v: '0.896' }],
+    tagline: 'The jets of Porphyrion remain remarkably straight across millions of light-years.',
+    note: 'The measured sky projection spans 6.43 Mpc. Allowing for an uncertain tilt gives a typical length near 7 Mpc, about 23 million light-years.',
+    highlight: 'The illustration uses the projected span, as for Alcyoneus. Colours represent radio emission. The host is enlarged.',
     visual: { kind: 'radio', seed: 23.0, cDeep: [0.22,0.06,0.44], cMid: [0.68,0.18,0.68], cHi: [0.96,0.46,0.72], cHot: [0.78,0.96,1.0] },
     refs: [
       { type: 'lg', id: 'lg', label: 'Local Group', sub: '10 Mly (MW + M31 inside)', diamKm: 10 * KM_MLY, color: 0x7ec8ff }
     ],
     flyKey: 'GIANT_POS_porphyrion',
-    world: { domain: 'cosmic', x: 26.8, y: 327.6, z: 299.7, minD: 200, maxD: 860, viewD: 66 }
+    world: distantAnchor(232.384, 60.2595556, 10224.131, 200, 860, 66)
   },
   {
     id: 'quipu', rank: '18', name: 'Quipu', short: 'Quipu', tier: 'web',
-    tierLabel: 'LARGEST KNOWN SUPERSTRUCTURE', status: 'CONFIRMED', tone: 'ok',
-    diamKm: 1.30 * KM_GLY, diamLabel: '~1.3 Gly', distLabel: '~425-815 Mly', locLabel: 'Southern Sky · Vela-Shapley',
+    tierLabel: 'SUPERSTRUCTURE', status: 'CLASSIX', tone: 'ok',
+    diamKm: 428 * LY_PER_PC * KM_MLY, diamLabel: '~1.40 Gly', distLabel: '~390 to 930 Mly', locLabel: 'CLASSIX · z = 0.027 to 0.065 · Comoving',
     heroR: 3.45, layout: 'orbit',
-    ruler: { span: '~1.30 Gly', mid: '650 Mly', note: '68 X-ray clusters · ~2x10^17 M☉' },
-    ratio: { ref: 'Laniakea', ratioText: '2.50x wider', refPct: 40.0, color: '#7ec8ff' },
-    credit: 'Illustrative 3D filament spline (Bohringer et al. 2025, CLASSIX)',
-    stats: [{ k: 'Length', v: '~1.3 Gly' }, { k: 'Clusters', v: '68 X-ray' }, { k: 'vs Laniakea', v: '2.5x wide' }],
-    tagline: 'A colossal knotted superstructure named after Incan recording cords.',
-    note: 'Reported in 2025 from the CLASSIX X-ray survey (Bohringer et al.), Quipu totals ~200 quadrillion solar masses; it is the largest of five superstructures that together hold ~45% of nearby galaxy clusters in ~13% of the surveyed volume.',
-    highlight: 'Dashed blue ring = our entire Laniakea supercluster basin (520 Mly) overlaid at exact 1:1 scale.',
+    ruler: { span: '~1.40 Gly', mid: '698 Mly', note: 'Maximum separation of two member clusters' },
+    ratio: { ref: 'Laniakea', ratioText: '2.68x as wide', refPct: 100 * 520 / (428 * LY_PER_PC), color: '#7ec8ff' },
+    credit: 'Böhringer et al. (2025) · CLASSIX via VizieR · 2MRS via NASA HEASARC',
+    stats: [{ k: 'Extent', v: '428 Mpc' }, { k: 'Clusters', v: '68' }, { k: 'Mean z', v: '0.043' }],
+    tagline: 'Hot gas in clusters of galaxies shines in X-rays and traces the shape of Quipu.',
+    note: 'The bright knots mark all 68 CLASSIX clusters, placed using sky positions and redshifts. How the survey links neighbouring clusters determines the extent of the structure.',
+    highlight: 'Brighter cores have higher X-ray luminosity. The 1,752 smaller lights mark 2MRS galaxies within 20 Mpc of a cluster in redshift space. Membership is uncertain.',
     visual: { kind: 'web', wtype: 'quipu' },
     refs: [
-      { type: 'ring', id: 'lan', label: 'Laniakea Basin', sub: '520 Mly · 2.5x smaller', diamKm: 520 * KM_MLY, color: 0x7ec8ff, phase: -0.7 }
+      { type: 'ring', id: 'lan', label: 'Laniakea', sub: '~520 Mly', diamKm: 520 * KM_MLY, color: 0x7ec8ff, phase: -0.7 }
     ],
     flyKey: 'GIANT_POS_quipu',
-    world: { domain: 'cosmic', x: -32.7, y: 92.1, z: -219.8, minD: 95, maxD: 480, viewD: 74 }
+    world: distantAnchor(73.7095, -18.1091, 482.124, 95, 480, 74)
   },
   {
     id: 'sloan', rank: '19', name: 'Sloan Great Wall', short: 'Sloan Wall', tier: 'web',
-    tierLabel: 'GIANT GALAXY FILAMENT', status: 'CONFIRMED', tone: 'ok',
-    diamKm: 1.38 * KM_GLY, diamLabel: '~1.38 Gly', distLabel: '~1.0 Gly', locLabel: 'Virgo · SDSS (SCl 126)',
+    tierLabel: 'GALAXY WALL', status: 'SDSS', tone: 'ok',
+    diamKm: 450 * LY_PER_PC * KM_MLY, diamLabel: '~1.47 Gly path', distLabel: '~1.04 Gly median', locLabel: 'Sloan Digital Sky Survey · Comoving',
     heroR: 3.55, layout: 'orbit',
-    ruler: { span: '~1.38 Gly', mid: '690 Mly', note: 'Mapped in SDSS · ~1.5% of universe' },
-    ratio: { ref: 'Laniakea', ratioText: '2.65x wider', refPct: 37.7, color: '#7ec8ff' },
-    credit: 'Illustrative 3D arc filament (see real SDSS points in 3D space)',
-    stats: [{ k: 'Length', v: '~1.38 Gly' }, { k: 'vs Laniakea', v: '2.65x wide' }, { k: 'vs Universe', v: '~1.5% span' }],
-    tagline: 'A sweeping ribbon of galaxies stretching 1.38 billion light-years across SDSS.',
-    note: 'Mapped in 2003 from the Sloan Digital Sky Survey, the Sloan Great Wall chains rich superclusters led by SCl 126. Click below to inspect the real SDSS DR18 & 2MRS galaxy points.',
-    highlight: 'Blue ring = our Laniakea basin (520 Mly) at exact 1:1 scale.',
+    ruler: { span: '~1.47 Gly', mid: '734 Mly', note: 'Length along the curve · Comoving' },
+    ratio: { ref: 'Laniakea', ratioText: '2.82x as long', refPct: 100 * 520 / (450 * LY_PER_PC), color: '#7ec8ff' },
+    credit: 'Gott et al. (2005) · Einasto et al. (2010) · DESI DR1 via SPARCL',
+    stats: [{ k: 'Path', v: '450 Mpc' }, { k: 'At emission', v: '419 Mpc' }, { k: 'Median z', v: '0.073' }],
+    tagline: 'What looks like a single wall contains several superclusters.',
+    note: 'Gott and colleagues followed a curve along the galaxy distribution. Expansion stretches the inferred length from about 419 Mpc at emission to 450 Mpc today.',
+    highlight: 'The smaller lights mark 5,482 DESI galaxies within 12 Mpc of ten clusters in redshift space. They fade towards the search limit. Membership is uncertain.',
     visual: { kind: 'web', wtype: 'sloan' },
     refs: [
-      { type: 'ring', id: 'lan', label: 'Laniakea Basin', sub: '520 Mly · 2.65x smaller', diamKm: 520 * KM_MLY, color: 0x7ec8ff, phase: -0.7 }
+      { type: 'ring', id: 'lan', label: 'Laniakea', sub: '~520 Mly', diamKm: 520 * KM_MLY, color: 0x7ec8ff, phase: -0.7 }
     ],
     flyKey: 'CL_SLOAN',
     world: { domain: 'alias', aliasId: 'CL_SLOAN' }
   },
   {
-    id: 'hercrb', rank: '20', name: 'Hercules-CrB Wall', short: 'Herc-CrB?', tier: 'web',
-    tierLabel: 'DEBATED GRB OVERDENSITY', status: 'DEBATED', tone: 'warn',
-    diamKm: 10.0 * KM_GLY, diamLabel: '~10 Gly', distLabel: '~16-18 Gly*', locLabel: 'Hercules / CrB · z~1.6-2.1',
+    id: 'hercrb', rank: '20', name: 'Hercules-CrB Wall?', short: 'Herc-CrB?', tier: 'web',
+    tierLabel: 'GAMMA-RAY BURSTS', status: 'DEBATED', tone: 'warn',
+    diamKm: 3 * LY_PER_PC * KM_GLY, diamLabel: '~6.5 to 9.8 Gly?', distLabel: '~15 to 18 Gly', locLabel: 'Hercules and Corona Borealis · Comoving',
     heroR: 0.72, layout: 'orbit',
-    ruler: { span: '~93 Gly shell', mid: '46.5 Gly', note: 'Herc-CrB (~10 Gly) = ~10.7% of sphere' },
-    ratio: { ref: 'Obs. Universe', ratioText: '10.7% of span', refPct: 10.7, invert: true, color: '#e8c47a' },
-    credit: 'Shell: ESA/Planck 2018 CMB rim · GRB patch illustrative & debated',
-    stats: [{ k: 'Reported span', v: '~10 Gly' }, { k: 'vs Universe', v: '~10.7% span' }, { k: 'Status', v: 'Debated' }],
-    tagline: 'A reported 10-billion-light-year cluster of gamma-ray bursts - still debated.',
-    note: 'Proposed in 2013 (Horvath et al.) from a statistical overdensity of GRBs near z = 1.6-2.1. Follow-up studies argue it may reflect sampling bias rather than one bound structure.',
-    highlight: 'Shown at exact 1:1 scale INSIDE the full 93 Gly Observable Universe sphere (with tiny 1.38 Gly Sloan Wall).',
+    ruler: { span: '~93 Gly', mid: '46.5 Gly', note: 'Observable diameter · Comoving scale' },
+    ratio: { ref: 'Observable span', ratioText: 'Up to ~10.5%', refPct: 100 * 3 * LY_PER_PC / 93, color: '#e8c47a', invert: true },
+    credit: 'Scale illustration · Horváth et al. (2014, 2026) · Christian (2020) · ESA/Planck',
+    stats: [{ k: '2014 claim', v: '2 to 3 Gpc' }, { k: 'Redshift', v: '1.6 to 2.1' }, { k: 'Status', v: 'Disputed' }],
+    tagline: 'Do gamma-ray bursts trace a vast structure in this part of the sky?',
+    note: 'The shaded patch gives the scale proposed in 2014. Some later tests still find an excess of bursts. An independent tracer is needed to establish a connected structure.',
+    highlight: 'The gold grid marks the observable horizon. The blue and orange shell shows the microwave background. The map visits GRB 090902B as a reference.',
     visual: { kind: 'web', wtype: 'hercrb' },
     refs: [
-      { type: 'obs', id: 'obs', label: 'Observable Universe', sub: '93 Gly diameter', diamKm: 93.0 * KM_GLY, color: 0xe8c47a },
-      { type: 'ring', id: 'sloan', label: 'Sloan Great Wall', sub: '1.38 Gly', diamKm: 1.38 * KM_GLY, color: 0x7ec8ff, phase: -0.5 }
+      { type: 'obs', id: 'obs', label: 'Observable Universe', sub: '~93 Gly', diamKm: 2 * HORIZON_RADIUS_GLY * KM_GLY, color: 0xe8c47a },
+      { type: 'ring', id: 'sloan', label: 'Sloan path', sub: '~1.47 Gly', diamKm: 450 * LY_PER_PC * KM_MLY, color: 0x7ec8ff, phase: -0.5 }
     ],
     flyKey: 'GIANT_POS_hercrb',
-    world: { domain: 'cosmic', x: -238.6, y: 317.8, z: 289.7, minD: 210, maxD: 940, viewD: 85 }
+    world: distantAnchor(264.93859, 27.32448, REFERENCE_BURST_MLY, 210, 940, 85)
   }
 ];
 
-// All 16 unique non-Solar/non-aliased 3D beacons discoverable freely inside the Milky Way, LMC & Observable Universe!
+// Map references for the local and distant scenes. The remaining entries use existing destinations.
 export const GIANT_WORLD_LANDMARKS = SCALE_GIANTS_LIST
   .filter(g => g.world && (g.world.domain === 'mw' || g.world.domain === 'lmc' || g.world.domain === 'cosmic'))
   .map(g => ({
@@ -464,27 +476,26 @@ export const GIANT_WORLD_LANDMARKS = SCALE_GIANTS_LIST
 export const SCALE_GIANTS_LANDMARK = {
   id: 'SCALE_GIANTS',
   source_id: null,
-  publicId: 'Top 20 Cosmic Giants',
+  publicId: '20 Cosmic Giants',
   shortId: 'Giants 20',
   kind: 'scale-giants',
   isContext: true,
   isScaleGiants: true,
   stageType: 'scale-giants',
-  statusBadge: '1:1 SCALE',
-  stageLabel: '1:1 Scale Studio · 20 Cosmic Titans',
-  shortName: '1:1 Scale Studio - Planets to the Observable Universe',
-  headlineMetric: '20 titans',
-  headlineUnit: '1:1 scale ratio',
+  statusBadge: 'SIZE GUIDE',
+  stageLabel: 'Scale Studio · 20 Cosmic Giants',
+  shortName: 'From planets to the observable Universe',
+  headlineMetric: '20 examples',
+  headlineUnit: 'relative sizes',
   bp_rp: 1.0, abs_g: 0.0, ra_deg: null, dec_deg: null, gal_l: null, gal_b: null, distLy: 0, massLabel: 'Varies',
   x: 0.53, y: 0.002, z: 0,
-  distLabel: '1:1 scale',
-  summary: 'Compare 20 of the largest known objects in the universe side by side at exact 1:1 diameter ratio.',
-  hypothesis: 'Every object is rendered at exact published diameter ratio. Revised and debated items are explicitly labeled.',
-  caveat: 'Context showcase separate from the ESA Gaia DR4 dip-candidate catalogue. Distant sizes/distances use flat Lambda-CDM.'
+  distLabel: 'Scale comparison',
+  summary: 'Compare twenty examples of cosmic scale, from the equator of Jupiter to the observable Universe.',
+  hypothesis: 'The ruler can measure a diameter, a field of view or a path. Orbital guides mark radii. Comoving distances give separations on today’s scale.',
+  caveat: 'Separate from the Gaia sample. The map compresses large distances and uses reference locations for extended structures.'
 };
 
-// Fast smooth periodic 256x256 value-noise LUT (multi-octave upsampled from 16/32/64 lattices -> silky clouds, zero white-noise speckle!)
-// Generator so the bake can run in short background slices (see bake-slice.js); yields every 16 rows.
+// Periodic 256 by 256 value noise from three octaves. Yield every 16 rows.
 function* bakeNoiseLut(seed) {
   const N = 256;
   const rnd = random(seed);
@@ -544,168 +555,542 @@ function makeCircleGeo(segs = 144) {
   return g;
 }
 
-function makeGlowTex(size = 128, power = 3.2) {
-  const cv = document.createElement('canvas');
-  cv.width = cv.height = size;
-  const ctx = cv.getContext('2d');
-  const h = size * 0.5;
-  const g = ctx.createRadialGradient(h, h, 0, h, h, h);
-  g.addColorStop(0.0, 'rgba(255,255,255,1)');
-  g.addColorStop(0.18, `rgba(255,255,255,${power > 4 ? 0.55 : 0.72})`);
-  g.addColorStop(0.48, 'rgba(255,255,255,0.16)');
-  g.addColorStop(1.0, 'rgba(255,255,255,0)');
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, size, size);
-  const tex = new T.CanvasTexture(cv);
-  tex.needsUpdate = true;
-  return tex;
-}
-
-// High-craft 512px top-down ESA-Gaia Milky Way / Andromeda barred-spiral reference texture
-// Generator so the bake can run in short background slices (see bake-slice.js); yields every 8 rows.
-function* bakeGalaxyRef(isM31, size) {
-  const d = new Uint8ClampedArray(size * size * 4);
-  const half = size * 0.5;
-  const rnd = random(isM31 ? 3131 : 1717);
-  const grid = new Float32Array(128 * 128);
-  for (let i = 0; i < grid.length; i++) grid[i] = rnd();
-  const vn = (x, y) => {
-    const xi = Math.floor(x), yi = Math.floor(y);
-    const fx = x - xi, fy = y - yi;
-    const ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy);
-    const a = xi & 127, b = (xi + 1) & 127, c = (yi & 127) << 7, e = ((yi + 1) & 127) << 7;
-    return (grid[c + a] * (1 - ux) + grid[c + b] * ux) * (1 - uy) + (grid[e + a] * (1 - ux) + grid[e + b] * ux) * uy;
-  };
-  const arms = isM31 ? 2 : 4;
-  const twist = isM31 ? 5.2 : 4.2;
-  const bc = Math.cos(0.47), bs = Math.sin(0.47);
-  for (let y = 0; y < size; y++) {
-    const dy = (y - half) / half;
-    for (let x = 0; x < size; x++) {
-      const dx = (x - half) / half;
-      const r = Math.hypot(dx, dy);
-      if (r >= 0.99) continue;
-      const ang = Math.atan2(dy, dx);
-      const n1 = vn(dx * 8 + 11, dy * 8 + 7);
-      const n2 = vn(dx * 19 - 5, dy * 19 + 23);
-      const n3 = vn(dx * 42 + 17, dy * 42 - 13);
-      const ph = ang * arms + Math.log(r + 0.05) * twist * (arms === 4 ? 0.55 : 0.72) + (n1 - 0.5) * 1.4;
-      const arm = Math.pow(0.5 + 0.5 * Math.cos(ph), 2.1) * (0.55 + 0.45 * n2);
-      const dust = Math.max(0, Math.sin(ph + 0.45)) * 0.52 * (0.4 + 0.6 * n3) * Math.exp(-Math.pow((r - 0.36) / 0.28, 2));
-      const ax = dx * bc + dy * bs, ay = -dx * bs + dy * bc;
-      const bar = isM31
-        ? Math.exp(-(r * r) * 38)
-        : Math.exp(-(ax * ax) / (0.24 * 0.24) - (ay * ay) / (0.095 * 0.095)) * 1.15;
-      const disc = Math.exp(-r * 3.1) * (1 - clamp((r - 0.60) / 0.38, 0, 1));
-      const glow = disc * (0.24 + 1.05 * arm) * (0.72 + 0.45 * n3);
-      const tot = clamp(bar + glow, 0, 1.45) * (1 - dust * 0.65);
-      const cm = clamp(bar / (bar + glow + 0.1), 0, 1);
-      const ar = isM31 ? 152 : 170, ag = isM31 ? 184 : 186, ab = isM31 ? 242 : 232;
-      const cr = 252, cg = 236, cb = 206;
-      const o = (y * size + x) * 4;
-      d[o] = clamp(Math.round((ar * (1 - cm) + cr * cm) * tot), 0, 255);
-      d[o + 1] = clamp(Math.round((ag * (1 - cm) + cg * cm) * tot), 0, 255);
-      d[o + 2] = clamp(Math.round((ab * (1 - cm) + cb * cm) * tot), 0, 255);
-      d[o + 3] = clamp(Math.round((bar * 0.98 + glow * 0.92) * 255), 0, 255);
+// All six circles share one line buffer. The parallels have a lower
+// intensity. The meridians meet on the polar axis, 60 degrees apart.
+function makeHorizonGrid(segments = 144) {
+  const pos = new Float32Array(6 * segments * 3);
+  const rgb = new Uint8Array(pos.length);
+  const indices = new Uint16Array(6 * segments * 2);
+  let p = 0, e = 0;
+  for (let ring = 0; ring < 6; ring++) {
+    const meridian = ring >= 3;
+    const ang = (meridian ? (ring - 3) * 2 : ring - 1) * Math.PI / 6;
+    const a = Math.cos(ang), b = Math.sin(ang);
+    const base = ring * segments;
+    const gain = meridian ? 195 : ring === 1 ? 255 : 128;
+    for (let j = 0; j < segments; j++) {
+      const t = TAU * j / segments;
+      const c = Math.cos(t), s = Math.sin(t);
+      pos[p] = a * c;
+      pos[p + 1] = meridian ? s : b;
+      pos[p + 2] = meridian ? b * c : a * s;
+      rgb[p] = rgb[p + 1] = rgb[p + 2] = gain;
+      p += 3;
+      indices[e++] = base + j;
+      indices[e++] = base + (j + 1) % segments;
     }
-    if ((y & 7) === 7) yield;
   }
-  return d;
+  const geo = new T.BufferGeometry();
+  geo.setAttribute('position', new T.BufferAttribute(pos, 3));
+  geo.setAttribute('color', new T.BufferAttribute(rgb, 3, true));
+  geo.setIndex(new T.BufferAttribute(indices, 1));
+  return geo;
 }
 
-function makeGalaxyRefTex(isM31 = false, size = 512) {
-  const d = takeBaked(`giants-galaxy:${isM31 ? 1 : 0}:${size}`, () => bakeGalaxyRef(isM31, size));
-  const cv = document.createElement('canvas');
-  cv.width = cv.height = size;
-  const ctx = cv.getContext('2d');
-  ctx.putImageData(new ImageData(d, size, size), 0, 0);
-  const tex = new T.CanvasTexture(cv);
-  tex.colorSpace = T.SRGBColorSpace;
-  tex.needsUpdate = true;
-  return tex;
-}
+// Rotated coordinates in ten-thousandths of the half span. Each triple
+// marks one cluster. GIANTS.md gives the selection, transform and limits.
+// Quipu, derived from Böhringer et al. (2025), A&A 695 A59, Table A.1,
+// CC BY 4.0, via CDS VizieR J/A+A/695/A59, SSID 1. No flux cut.
+const QUIPU = new Int16Array([
+   -4722, -2789,  2590,   -8371, -2830,  1229,   -4306, -1838,  2039,
+   -5491, -2297,  1589,   -3219, -2300,  2005,   -6628,  -837,  1371,
+   -6872, -2142,   731,   -6543,  -695,  1154,   -2543, -1588,  1632,
+   -6257,  -724,   936,   -9934,   553,   454,   -8265,  -963,   394,
+  -10000,     0,     0,   -1391,   198,  1797,   -7702,  -772,   -38,
+   -5414, -1330,    17,   -1854,  -707,   771,    -455,  -170,  1095,
+   -2026, -1810,   559,   -7319,  1069,  -891,    -329,    72,   769,
+   -7218,   457, -1455,    5261,  1444,  1453,     616,   719,  -144,
+    1128,  -726,   -61,    1613,  -161,  -375,    1842,  -737,  -475,
+    6139,  1708,   -72,    3129,   672,  -785,    1091,   451, -1462,
+    2789, -1057,  -832,    3880,  -643,  -827,    5513,   611, -1117,
+    4680, -1646,  -554,    3480,  -432, -1602,    3762,   105, -1904,
+    7458,     9,  -724,    3698,     9, -1998,   10000,     0,     0,
+    6606, -3119,   498,    3698,  1100, -2970,    5453,  -374, -1521,
+    6340, -2986,   234,    6097,  -229, -1559,    8403,     9, -1116,
+    6719, -3702,   670,    4431,    25, -2672,    5703, -2814,  -438,
+    7064, -4056,   923,    7548,  -861, -1249,    8239, -1064,  -966,
+    5037, -4620,   528,    4356, -2353, -1491,    4703, -1952, -1707,
+    8416, -1200,  -960,    6823,   892, -3211,    8369, -1380,  -866,
+    9096, -1246,  -846,    6888,   459, -3092,    4996,  -455, -3412,
+    8485,   359, -3243,    9266, -1563, -1368,    4426, -2991, -2009,
+    6936, -2424, -1778,    6845, -2575, -1769,    5947, -4261,  -302,
+    4359, -3356, -2221,    7667, -3575, -2019
+]);
 
-// Dashed line circle geometry using LineSegments (clean, zero computeLineDistances needed)
-function makeDashedCircleGeo(segs = 128) {
-  const pts = [];
-  for (let i = 0; i < segs; i += 2) {
-    const a0 = (i / segs) * TAU;
-    const a1 = ((i + 0.95) / segs) * TAU;
-    pts.push(Math.cos(a0), 0, Math.sin(a0), Math.cos(a1), 0, Math.sin(a1));
+// The same catalogue rows supply LX500. Stored in units of 10^34 W.
+const QUIPU_LX = new Uint16Array([
+   133,  632,  183,  143,  107,  686,   95,  120,   79,  298,  348,  243,
+   337,  110,  225,  121, 2392,  226,  354,  143,   59,  908,  744, 1113,
+  1900,  261,  155,  505,   97,  194,   52,  384,  208,  464,  254,  137,
+   179,  567,  899,   69,   98,  318,  103, 1014,  253,  357,  121,   54,
+   185,  105,  307,  178,  145,   60, 1182,  806, 1423,  507,  296,  178,
+   201,  285,   65,  152,  257,  103,  278,  473
+]);
+
+// Comoving R200 in kpc from M200 and z in the same VizieR rows.
+// See GIANTS.md for the critical density and scale conversion.
+const QUIPU_R200 = new Uint16Array([
+   998, 1387, 1067, 1015,  952, 1410,  936,  983,  895, 1185, 1235, 1140,
+  1226,  960, 1122,  981, 1813, 1113, 1218, 1025,  843, 1499, 1435, 1552,
+  1727, 1148, 1029, 1327,  939, 1082,  821, 1245, 1102, 1293, 1143, 1007,
+  1069, 1352, 1500,  872,  944, 1200,  948, 1527, 1151, 1225,  983,  828,
+  1070,  957, 1196, 1056, 1015,  846, 1580, 1463, 1641, 1328, 1189, 1065,
+  1099, 1180,  860, 1031, 1148,  945, 1161, 1302
+]);
+
+// Rich clusters in the Sloan Great Wall, Einasto et al. (2010), Table 1.
+// These occupy only part of the length traced by Gott et al. (2005).
+const SLOAN = new Int16Array([
+   -2403,  -425,  1235,    -368,  1267,   604,    2399,   871,  1325,
+    3769,   901,   980,    6880,  1181,  -489,    7128,  1301, -1020,
+    7022,   878,  -738,    9129,   442,  -561,    8845, -1424,   610,
+    9626, -1589,  1413
+]);
+
+// Number of galaxies per cluster in column 9 of that table.
+const SLOAN_MEMBERS = new Uint8Array([78, 105, 78, 104, 48, 29, 78, 117, 74, 90]);
+
+// Prepare the six compact point fields in short background slices. A switch
+// copies only the active range into the reusable GPU buffer.
+function* bakeCloudFields(lean) {
+  const capacity = lean ? 5120 : 11264;
+  const fields = new Map();
+  let count = 0;
+  let rnd, xyz, rgba;
+
+  function add(x, y, z, diameter, colour, power) {
+    const n = count++;
+    xyz[n * 3] = Math.round(x * 26213.6);
+    xyz[n * 3 + 1] = Math.round(y * 26213.6);
+    xyz[n * 3 + 2] = Math.round(z * 26213.6);
+    const gain = 255 * Math.sqrt(0.5 * power);
+    rgba[n * 4] = Math.min(255, Math.round(gain * colour[0]));
+    rgba[n * 4 + 1] = Math.min(255, Math.round(gain * colour[1]));
+    rgba[n * 4 + 2] = Math.min(255, Math.round(gain * colour[2]));
+    rgba[n * 4 + 3] = Math.min(255, Math.round(diameter * 800));
   }
-  const g = new T.BufferGeometry();
-  g.setAttribute('position', new T.Float32BufferAttribute(pts, 3));
-  return g;
+
+  const warm = [1, 0.86, 0.66], cool = [0.68, 0.84, 1], white = [1, 0.97, 0.90];
+  const rose = [1, 0.55, 0.66];
+  function* halo() {
+    const n = lean ? 1400 : 3800;
+    for (let i = 0; i < n; i++) {
+      if ((i & 127) === 127) yield;
+      const a = rnd() * TAU, cos = rnd() * 2 - 1, sin = Math.sqrt(1 - cos * cos);
+      const r = 0.033 + rnd() ** 1.58 * 0.96;
+      const flux = rnd() ** 3;
+      add(r * sin * Math.cos(a), r * cos * (0.84 - 0.24 * r), r * sin * Math.sin(a) * 0.78,
+        0.006 + 0.008 * flux, rnd() < 0.24 ? cool : warm, (0.09 + 0.9 * flux) * (lean ? 1.4 : 1));
+    }
+  }
+
+  // Radio emission is illustrative. A tapered spine ends in a hollow
+  // backflow of fine strands. The shorter lobe and the opening angles
+  // differ from one side to the other, including in an end-on view.
+  function* radio(v, diffuse) {
+    const n = lean ? 2460 : 5520;
+    const gain = lean ? 1.82 : 1;
+    const mist = Math.floor(n * 0.48);
+    const jet = Math.floor(n * 0.11);
+    for (const sign of [-1, 1]) {
+      const far = sign < 0;
+      const turn = diffuse ? (far ? 0.075 : -0.035) : (far ? -0.022 : 0.013);
+      const width = diffuse ? (far ? 0.226 : 0.154) : (far ? 0.103 : 0.134);
+      const base = diffuse ? (far ? 0.42 : 0.49) : (far ? 0.61 : 0.54);
+      const depth = diffuse ? 0.061 : 0.025;
+      const tip = diffuse ? 0.94 : 0.97;
+      const axisY = t => t * (turn + 0.021 * Math.sin(6.6 * t + sign) + 0.009 * Math.sin(12.8 * t));
+      const axisZ = t => depth * t * Math.sin(5.6 * t + sign);
+
+      // Inner, collimated beam with brighter knots.
+      for (let i = 0; i < jet; i++) {
+        if ((i & 127) === 127) yield;
+        const t = (i + rnd()) / jet * tip;
+        const axis = TAU * rnd();
+        const spread = (0.002 + 0.005 * t) * rnd();
+        const taper = diffuse ? 0.09 + 0.94 * (1 - clamp((t - 0.11) / 0.26, 0, 1)) : 0.78 + 0.17 * Math.cos(20 * t);
+        add(sign * t, axisY(t) + spread * Math.cos(axis), axisZ(t) + spread * Math.sin(axis),
+          0.013 + t * 0.008, i % 4 === 0 ? v.cHot : v.cHi, (0.17 + rnd() * 0.34) * taper * gain);
+      }
+      // A low surface brightness cocoon gives depth to the arcs.
+      for (let i = 0; i < mist; i++) {
+        if ((i & 127) === 127) yield;
+        const u = rnd(), a = TAU * rnd();
+        const t = base + (1 - base) * u;
+        const env = Math.sqrt(Math.max(0, 4 * u * (1 - u))) * (0.5 + 0.60 * u);
+        const r = width * env * Math.sqrt(rnd());
+        add(sign * t, axisY(t) + Math.cos(a) * r, axisZ(t) + Math.sin(a) * r * 0.82,
+          0.055 + rnd() * 0.10, i % 3 === 0 ? v.cMid : v.cDeep, (0.007 + 0.016 * rnd()) * env * gain);
+      }
+      // Distinct arcs turn away from the head and break into streamers.
+      const perStrand = lean ? 48 : 72;
+      const strands = Math.floor((n - mist - jet) / perStrand);
+      for (let k = 0; k < strands; k++) {
+        if ((k & 1) === 1) yield;
+        const a = rnd() * TAU;
+        const extent = 0.18 + rnd() * (0.84 - base);
+        const depthRatio = 0.34 + 0.66 * rnd();
+        const twist = (rnd() - 0.47) * 3.9;
+        const power = (0.025 + 0.065 * rnd()) * gain;
+        const colour = k % 5 === 0 ? v.cHi : v.cMid;
+        for (let i = 0; i < perStrand; i++) {
+          const u = (i + rnd()) / perStrand;
+          const angle = a + u * twist + 0.32 * Math.sin(7.5 * u + k);
+          const t = 0.988 - extent * u + (rnd() - 0.5) * 0.008;
+          const env = Math.sin(Math.PI * u);
+          const r = width * depthRatio * Math.sqrt(env) * (1 + 0.13 * Math.sin(10.0 * u + a)) + 0.012 * rnd();
+          add(sign * t, axisY(t) + r * Math.cos(angle), axisZ(t) + 0.82 * r * Math.sin(angle),
+            0.016 + 0.032 * u + rnd() * 0.021, colour, power * (0.2 + 0.8 * env));
+        }
+      }
+      add(sign * tip, axisY(tip), axisZ(tip), diffuse ? 0.098 : 0.075, v.cHi, diffuse ? 0.13 : 0.72);
+      if (!diffuse) add(sign * tip, axisY(tip), axisZ(tip), 0.035, v.cHot, 1.6);
+    }
+    add(0, 0, 0, 0.24, warm, 0.14);
+    add(0, 0, 0, 0.082, warm, 1.20);
+    add(0, 0, 0, 0.029, white, 1.88);
+  }
+
+  // Depth changes the colour within each structure. Only measured
+  // redshift positions enter the field. No links or interpolated sources.
+  const paint = [1, 1, 1];
+  function depthColour(quipu, x, y, z) {
+    if (quipu) {
+      const o = QUIPU_OBSERVER;
+      const d = 213.84 * Math.hypot(x - o[0], y - o[1], z - o[2]);
+      const t = clamp((d - 114) / 160, 0, 1);
+      paint[0] = 1; paint[1] = .94 - .19 * t; paint[2] = .83 - .32 * t;
+    } else {
+      const d = 225 * Math.hypot(x, y + 310 / 225, z);
+      const t = clamp((d - 305) / 77, 0, 1);
+      paint[0] = .81 - .28 * t; paint[1] = .92 - .16 * t; paint[2] = 1;
+    }
+    return paint;
+  }
+
+  function* clusters(quipu) {
+    const data = quipu ? QUIPU : SLOAN;
+    for (let i = 0; i < data.length; i += 3) {
+      const row = i / 3;
+      const weight = quipu
+        ? Math.log(QUIPU_LX[row] / 52) / Math.log(2392 / 52)
+        : Math.log(SLOAN_MEMBERS[row] / 29) / Math.log(117 / 29);
+      // The Quipu core spans twice R200. Sloan only encodes richness.
+      const core = quipu ? 2 * QUIPU_R200[row] / 213840 : .010 + .006 * weight;
+      const x = data[i] * .0001, y = data[i + 1] * .0001, z = data[i + 2] * .0001;
+      add(x, y, z, core * 16, depthColour(quipu, x, y, z), .64 + 1.14 * weight);
+    }
+    // The compressed tracers share the centre buffer. The 2MRS sample
+    // adds a Ks display value after the three measured coordinates.
+    const raw = atob(quipu ? QUIPU_TRACERS : SLOAN_TRACERS);
+    const stride = quipu ? 7 : 6;
+    function word(i) {
+      const n = raw.charCodeAt(i) + raw.charCodeAt(i + 1) * 256;
+      return (n > 32767 ? n - 65536 : n) / 26213.6;
+    }
+    for (let i = 0; i < raw.length; i += stride) {
+      if (i % (256 * stride) === 0) yield;
+      const x = word(i), y = word(i + 2), z = word(i + 4);
+      const hue = depthColour(quipu, x, y, z);
+      if (quipu) {
+        const strength = clamp((raw.charCodeAt(i + 6) - 8) / 72, 0, 1);
+        add(x, y, z, .006 + .006 * strength, hue, .27 + .65 * strength);
+      } else {
+        // A hard spherical search limit could look like a physical edge.
+        // Taper only the outer four Mpc, once during preparation.
+        let nearest2 = 1;
+        for (let j = 0; j < SLOAN.length; j += 3) {
+          const dx = x - SLOAN[j] * .0001;
+          const dy = y - SLOAN[j + 1] * .0001;
+          const dz = z - SLOAN[j + 2] * .0001;
+          nearest2 = Math.min(nearest2, dx * dx + dy * dy + dz * dz);
+        }
+        const t = clamp((225 * Math.sqrt(nearest2) - 8) * .25, 0, 1);
+        add(x, y, z, .005, hue, .18 * (1 - .8 * t * t * (3 - 2 * t)));
+      }
+    }
+  }
+
+  for (const item of SCALE_GIANTS_LIST) {
+    const v = item.visual;
+    if (v.kind !== 'radio' && v.kind !== 'web' && v.kind !== 'ic1101') continue;
+    const size = v.kind === 'ic1101' ? (lean ? 1400 : 3800) : v.kind === 'radio' ? capacity
+      : v.wtype === 'hercrb' ? 962 : v.wtype === 'quipu' ? QUIPU.length / 3 + 1752 : SLOAN.length / 3 + SLOAN_COUNT;
+    count = 0;
+    xyz = new Int16Array(size * 3);
+    rgba = new Uint8Array(size * 4);
+    rnd = random(Number(item.rank) * 8581);
+    if (v.kind === 'ic1101') yield* halo();
+    else if (v.kind === 'radio') yield* radio(v, item.id === 'alcyoneus');
+    else if (v.wtype !== 'hercrb') yield* clusters(v.wtype === 'quipu');
+    else {
+      // The disputed region is shown as a soft scale guide at the distance
+      // of one example burst. No galaxy filament or GRB catalogue is implied.
+      for (let i = 0; i < 960; i++) {
+        if ((i & 127) === 127) yield;
+        const a = rnd() * TAU, r = Math.sqrt(rnd());
+        const x = r * Math.cos(a), y = r * Math.sin(a);
+        add(x, y * 0.74, (rnd() - 0.5) * 0.47, 0.26, rose, 0.041 * (1.0 - r * r));
+      }
+      add(0, 0, 0, 0.30, rose, 0.78);
+      add(0, 0, 0, 0.14, white, 1.6);
+    }
+    fields.set(item.id, { count, xyz, rgba });
+    yield;
+  }
+  return fields;
 }
 
-/** Bake the heavy procedural textures of this stage in short background slices before it is built. */
+// The elliptical halo, radio lobes and two cluster fields are mutually
+// exclusive. Allocate one reusable point buffer only on first inspection.
+// Normalised xyz, square-root RGB and diameter cost ten bytes per sample.
+function buildCloud(lean, track) {
+  const capacity = Math.max(lean ? 5120 : 11264, SLOAN.length / 3 + SLOAN_COUNT);
+  const xyz = new Int16Array(capacity * 3);
+  const rgba = new Uint8Array(capacity * 4);
+  const geometry = track(new T.BufferGeometry());
+  const positions = new T.BufferAttribute(xyz, 3, true).setUsage(T.DynamicDrawUsage);
+  const colours = new T.BufferAttribute(rgba, 4, true).setUsage(T.DynamicDrawUsage);
+  geometry.setAttribute('position', positions);
+  geometry.setAttribute('aLight', colours);
+  geometry.boundingSphere = new T.Sphere(new T.Vector3(), 1.65);
+  const material = track(new T.ShaderMaterial({
+    name: 'Giants illustration and cluster markers',
+    transparent: true, depthWrite: false, blending: T.AdditiveBlending,
+    uniforms: {
+      uHeight: { value: 720 }, uPhase: { value: 0 },
+      uRadio: { value: false }, uCluster: { value: false }
+    },
+    vertexShader: `
+      uniform float uHeight, uPhase;
+      uniform bool uRadio, uCluster;
+      attribute vec4 aLight;
+      varying vec4 vLight;
+      void main(){
+        vec3 p = position * 1.25;
+        vec4 mv = modelViewMatrix * vec4(p,1.0);
+        gl_Position = projectionMatrix * mv;
+        float diameter = aLight.a * (255.0 / 800.0);
+        float px = uHeight * projectionMatrix[1][1] * diameter / max(0.01, -mv.z);
+        bool centre = uCluster && aLight.a > .2;
+        gl_PointSize = centre ? clamp(px, 19.0, 116.0)
+          : uCluster ? clamp(px, 2.4, 6.) : clamp(px, 1.5, 116.0);
+        float coverage = uCluster ? 1.0 : min(1.0, px / 1.5);
+        float span = centre ? min(16.0, gl_PointSize * .46) : 0.;
+        vLight = vec4(2.0 * aLight.rgb * aLight.rgb * coverage * coverage, span);
+        if (uRadio) {
+          float pulse = 0.5 + 0.5 * cos(34.0 * abs(p.x) - uPhase);
+          vLight.rgb *= 0.93 + 0.14 * pulse * (1.0 - smoothstep(0.008, 0.035, diameter));
+        }
+      }
+    `,
+    fragmentShader: `
+      varying vec4 vLight;
+      void main(){
+        vec2 p = gl_PointCoord * 2.0 - 1.0;
+        float r2 = dot(p,p);
+        if (vLight.a > 0.) {
+          // Leave light between adjacent peaks low enough for the
+          // catalogue galaxies to remain visible against the gas profile.
+          float x = r2 * vLight.a * vLight.a;
+          float core = 1. / (1. + 1.4 * x);
+          float wing = 1. / (1. + .075 * x);
+          vec3 peak = vec3(max(vLight.r, vLight.b));
+          vec3 light = mix(vLight.rgb, peak, .38) * (.97 * core * sqrt(core));
+          light += vLight.rgb * wing * (.11 * wing + .020);
+          gl_FragColor = vec4(light * (1. - smoothstep(.5, 1., r2)), 1.);
+          return;
+        }
+        float h = max(0.0, 1.0 - r2);
+        float w = h * h * h;
+        gl_FragColor = vec4(vLight.rgb * w * (0.28 + 0.72 * w), 1.0);
+      }
+    `
+  }));
+  const points = new T.Points(geometry, material);
+  points.name = 'Giant scale field';
+  points.renderOrder = 2;
+  function set(item, field) {
+    const { count } = field;
+    xyz.set(field.xyz);
+    rgba.set(field.rgba);
+    const offset = item.visual.wtype === 'hercrb' ? item.heroR * REFERENCE_BURST_MLY * KM_MLY * 2 / item.diamKm : 0;
+    points.position.set(offset, 0, 0);
+    points.scale.setScalar(item.heroR);
+    material.uniforms.uRadio.value = item.visual.kind === 'radio';
+    material.uniforms.uCluster.value = item.visual.wtype === 'quipu' || item.visual.wtype === 'sloan';
+    geometry.setDrawRange(0, count);
+    positions.clearUpdateRanges(); positions.addUpdateRange(0, count * 3);
+    colours.clearUpdateRanges(); colours.addUpdateRange(0, count * 4);
+    positions.needsUpdate = colours.needsUpdate = true;
+  }
+  return { points, set };
+}
+
+// The comparison discs cover very few pixels. Evaluate the bars, dust and
+// rings here instead of baking two large RGBA canvases during the film.
+function referenceDisc(noise, andromeda) {
+  return new T.ShaderMaterial({
+    name: andromeda ? 'Andromeda reference disc' : 'Milky Way reference disc',
+    transparent: true, depthWrite: false, side: T.DoubleSide, forceSinglePass: true, blending: T.AdditiveBlending,
+    uniforms: { uNoise: { value: noise }, uM31: { value: andromeda } },
+    vertexShader: `varying vec2 vP; void main(){ vP=uv*2.0-1.0; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
+    fragmentShader: `
+      uniform sampler2D uNoise;
+      uniform bool uM31;
+      varying vec2 vP;
+      void main(){
+        float r = length(vP);
+        float px = max(fwidth(r), 0.001);
+        if (r > 1.0) discard;
+        vec2 n = texture2D(uNoise, 0.46 * vP + vec2(0.1, 0.3)).rg - 0.5;
+        float fine = texture2D(uNoise, 1.25 * vP + n * 0.11).b - 0.5;
+        float textureGain = 1.0 - smoothstep(0.022, 0.095, px);
+        float a = atan(vP.y, vP.x + 0.00001);
+        float theta = a + 3.9 * log(r + 0.08) + n.x * 0.52;
+        float arms = 0.5 + 0.5 * cos(theta * (uM31 ? 2.0 : 4.0));
+        vec2 b = mat2(0.89, -0.455, 0.455, 0.89) * vP;
+        b *= uM31 ? vec2(4.5, 5.2) : vec2(3.1, 8.5);
+        float bar = exp(-dot(b,b));
+        float ring = (r - 0.43 + n.y * 0.09) / (0.066 + px);
+        float lane = exp(-ring * ring);
+        float knots = (0.65 + 0.35 * arms) * (1.0 + n.y + fine * textureGain * 1.1);
+        float dust = uM31 ? lane : arms * arms;
+        float light = uM31 ? 0.37 * arms + 0.55 * lane : arms * arms;
+        float falloff = exp(-r * 2.1) * (1.0 - smoothstep(0.70, 1.0, r));
+        vec3 disc = vec3(0.46, 0.66, 1.0) * (0.38 + 2.0 * light * knots) * falloff;
+        disc += vec3(1.0, 0.61, 0.28) * bar * 1.4 + vec3(1.0, 0.9, 0.72) * exp(-120.0 * r * r);
+        disc *= 1.0 - 0.45 * dust * (0.65 + n.y) * smoothstep(0.05, 0.36, r);
+        gl_FragColor = vec4(disc, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }
+    `
+  });
+}
+
+// Alternating dark and light strokes remain visible over luminous
+// photospheres. Store both halves in the same line buffer.
+function makeDashedCircleGeo(segs = 128, contrast = false) {
+  const pos = new Float32Array((contrast ? 2 : 1) * segs * 3);
+  const rgb = contrast ? new Uint8Array(pos.length) : null;
+  let p = 0;
+  for (let i = 0; i < segs; i += contrast ? 1 : 2) {
+    const a0 = i * TAU / segs;
+    const a1 = (i + (contrast ? 1 : 0.95)) * TAU / segs;
+    pos[p] = Math.cos(a0);
+    pos[p + 2] = Math.sin(a0);
+    pos[p + 3] = Math.cos(a1);
+    pos[p + 5] = Math.sin(a1);
+    if (contrast) rgb.fill(i % 2 ? 10 : 255, p, p + 6);
+    p += 6;
+  }
+  const geo = new T.BufferGeometry();
+  geo.setAttribute('position', new T.BufferAttribute(pos, 3));
+  if (contrast) geo.setAttribute('color', new T.BufferAttribute(rgb, 3, true));
+  return geo;
+}
+
+// Keep expensive work out of the first frame after a change of focus.
 export async function prebakeScaleGiantsStage(lean) {
-  const size = lean ? 256 : 512;
-  await prebake('giants-noise:4242', () => bakeNoiseLut(4242));
-  await prebake(`giants-galaxy:0:${size}`, () => bakeGalaxyRef(false, size));
-  await prebake(`giants-galaxy:1:${size}`, () => bakeGalaxyRef(true, size));
+  await prebake('giants-noise:4242', () => bakeNoiseLut(4242), 3);
+  await prebake('giants-fields:' + lean, () => bakeCloudFields(lean), 3);
 }
 
 export function buildScaleGiantsStage(lean, track) {
   const group = new T.Group();
-  group.name = 'Stage: scale-giants (Top 20 1:1 Studio)';
-
+  group.name = 'Stage: scale-giants';
   const noiseLut = track(buildNoiseLut(4242));
-  const glowTex = track(makeGlowTex(128, 3.0));
-  const sharpDotTex = track(makeGlowTex(64, 5.2));
-  const mwTex = track(makeGalaxyRefTex(false, lean ? 256 : 512));
-  const m31Tex = track(makeGalaxyRefTex(true, lean ? 256 : 512));
+  const unitPlate = track(new T.PlaneGeometry(2, 2));
   const loader = new T.TextureLoader();
   const texCache = new Map();
+  let disposed = false;
+
+  // One consumer per URL. Rapid A, B, A switches can replace a pending
+  // material, so keep its most recent callback until the image arrives.
   function lazyTex(url, onReady, opts = {}) {
-    if (texCache.has(url)) {
-      const cached = texCache.get(url);
-      if (cached) onReady(cached);
+    if (disposed) return;
+    const known = texCache.get(url);
+    if (known) {
+      if (known.texture) onReady(known.texture);
+      else known.onReady = onReady;
       return;
     }
-    texCache.set(url, null);
+    const entry = { texture: null, onReady };
+    texCache.set(url, entry);
     loader.load(url, tex => {
+      if (disposed) { tex.dispose(); return; }
       if (opts.wrapS) tex.wrapS = opts.wrapS;
       if (opts.srgb) tex.colorSpace = T.SRGBColorSpace;
+      if (opts.redOnly && !opts.srgb && tex.type === T.UnsignedByteType && tex.format === T.RGBAFormat) {
+        tex.format = T.RedFormat;
+      }
       tex.anisotropy = 4;
       tex.needsUpdate = true;
-      track(tex);
-      texCache.set(url, tex);
-      onReady(tex);
-    });
+      entry.texture = track(tex);
+      entry.onReady(tex);
+      entry.onReady = null;
+    }, undefined, () => { texCache.delete(url); });
   }
 
   let activeItem = SCALE_GIANTS_LIST[7]; // Stephenson 2-18 default
   let curDist = 11.2, targetDist = 11.2;
   let curAimX = 0, targetAimX = 0;
   let curAimY = -0.22, targetAimY = -0.22;
+  let frameW = 0, frameH = 0;
   const cam = { dist: 11.2, fov: 40, elev: 0.22, az: 0.14, shiftX: 0.23, shiftY: 0.0, driftAz: 0.005, driftEl: 0.003 };
   const heroRoot = new T.Group();
   group.add(heroRoot);
 
   // =========================================================================
-  // 1. REAL 4K JUPITER & PUFFY ULTRA-HOT EXOPLANET (HAT-P-67 b) + REAL EARTH
+  // 1. Jupiter, the inflated gas giant HAT-P-67 b and Earth.
   // =========================================================================
+  // A displayed star illuminates the comparison planets. For a lineup
+  // without a star, the shared source is a fixed direction in world space.
+  // The fourth component distinguishes a position from a direction.
+  const source = new T.Vector4();
+  const centre = new T.Vector3();
+  const uSource = { value: source };
+  const comparisonFrame = `
+    varying vec3 vN, vL, vWorldP;
+    varying vec2 vUv;
+    uniform vec4 uSource;
+  `;
+  const comparisonVertex = comparisonFrame + `
+    void main() {
+      vUv = uv;
+      vL = normal;
+      vN = transpose(mat3(viewMatrix)) * (normalMatrix * normal);
+      vWorldP = (modelMatrix * vec4(position, 1.)).xyz;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
+    }
+  `;
+  const comparisonLight = `
+    vec3 n = normalize(vN);
+    vec3 s = normalize(uSource.xyz - uSource.w * vWorldP);
+    vec3 eye = normalize(cameraPosition - vWorldP);
+    float ndv = clamp(dot(n, eye), 0., 1.);
+    float ndl = dot(n, s);
+  `;
   const jupMat = track(new T.ShaderMaterial({
     name: 'Giants 4K Jupiter',
-    uniforms: { uTime: { value: 0 }, uMap: { value: null }, uHasMap: { value: 0 } },
-    vertexShader: `varying vec3 vN; varying vec3 vL; varying vec2 vUv; void main(){ vUv=uv; vN=normalize(normalMatrix*normal); vL=normalize(normal); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
+    uniforms: { uSource, uTime: { value: 0 }, uMap: { value: null }, uHasMap: { value: 0 } },
+    vertexShader: comparisonVertex,
     fragmentShader: `
       uniform float uTime; uniform sampler2D uMap; uniform float uHasMap;
-      varying vec3 vN; varying vec3 vL; varying vec2 vUv;
+      ${comparisonFrame}
       void main(){
         vec3 col;
         if (uHasMap > 0.5) {
-          vec2 uv = vec2(fract(vUv.x + uTime * 0.011), vUv.y);
+          vec2 uv = vec2(vUv.x - uTime * 0.011, vUv.y);
           col = pow(texture2D(uMap, uv).rgb, vec3(2.2)) * 1.15;
         } else {
           float b = 0.5 + 0.5 * sin(vL.y * 28.0);
           col = mix(vec3(0.56, 0.28, 0.15), vec3(0.90, 0.78, 0.60), b);
         }
-        vec3 s = normalize(vec3(0.62, 0.24, 0.74));
-        float ndl = dot(vN, s);
+        ${comparisonLight}
         float lit = smoothstep(-0.18, 0.28, ndl) * (0.12 + 0.96 * max(0.0, ndl));
-        float fres = pow(1.0 - clamp(vN.z, 0.0, 1.0), 3.4);
+        float fres = pow(1.0 - ndv, 3.4);
         float aurora = smoothstep(0.91, 0.99, abs(vL.y)) * (0.5 + 0.5 * sin(atan(vL.z, vL.x) * 3.0 + uTime * 1.2)) * 0.28;
         vec3 outC = col * (lit + 0.08) + vec3(0.95, 0.80, 0.62) * fres * 0.26 * (0.35 + 0.65 * max(0.0, ndl)) + vec3(0.28, 0.62, 1.0) * aurora;
         gl_FragColor = vec4(outC, 1.0);
@@ -716,22 +1101,21 @@ export function buildScaleGiantsStage(lean, track) {
   }));
   const earthMat = track(new T.ShaderMaterial({
     name: 'Giants NASA Earth',
-    uniforms: { uTime: { value: 0 }, uDay: { value: null }, uClouds: { value: null }, uHasDay: { value: 0 }, uHasClouds: { value: 0 } },
-    vertexShader: `varying vec3 vN; varying vec2 vUv; void main(){ vUv=uv; vN=normalize(normalMatrix*normal); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
+    uniforms: { uSource, uTime: { value: 0 }, uDay: { value: null }, uClouds: { value: null }, uHasDay: { value: 0 }, uHasClouds: { value: 0 } },
+    vertexShader: comparisonVertex,
     fragmentShader: `
       uniform float uTime; uniform sampler2D uDay; uniform sampler2D uClouds; uniform float uHasDay; uniform float uHasClouds;
-      varying vec3 vN; varying vec2 vUv;
+      ${comparisonFrame}
       void main(){
-        vec2 uv = vec2(fract(vUv.x + uTime * 0.016), vUv.y);
+        vec2 uv = vec2(vUv.x - uTime * 0.016, vUv.y);
         vec3 col = uHasDay > 0.5 ? pow(texture2D(uDay, uv).rgb, vec3(2.2)) * 1.18 : vec3(0.10, 0.34, 0.72);
         if (uHasClouds > 0.5) {
-          float cl = texture2D(uClouds, vec2(fract(uv.x + uTime * 0.004), uv.y)).r;
+          float cl = texture2D(uClouds, vec2(uv.x - uTime * 0.004, uv.y)).r;
           col = mix(col, vec3(0.96, 0.98, 1.0), cl * 0.68);
         }
-        vec3 s = normalize(vec3(0.62, 0.24, 0.74));
-        float ndl = dot(vN, s);
+        ${comparisonLight}
         float lit = smoothstep(-0.14, 0.24, ndl) * (0.12 + 1.05 * max(0.0, ndl));
-        float fres = pow(1.0 - clamp(vN.z, 0.0, 1.0), 2.8);
+        float fres = pow(1.0 - ndv, 2.8);
         vec3 outC = col * (lit + 0.08) + vec3(0.28, 0.66, 1.0) * fres * (0.45 + 0.55 * max(0.0, ndl));
         gl_FragColor = vec4(outC, 1.0);
         #include <tonemapping_fragment>
@@ -739,17 +1123,18 @@ export function buildScaleGiantsStage(lean, track) {
       }
     `
   }));
-  // Ultra-hot puffy gas giant (HAT-P-67 b) with IQ noise-LUT domain-warped turbulent jets + escaping H-alpha halo & tail
+  // A schematic stretch of the escaping gas inferred from helium absorption.
   const hotJupGroup = new T.Group();
   const hotJupMat = track(new T.ShaderMaterial({
     name: 'Giants HAT-P-67 b',
-    uniforms: { uTime: { value: 0 }, uNoise: { value: noiseLut } },
-    vertexShader: `varying vec3 vN; varying vec3 vL; void main(){ vN=normalize(normalMatrix*normal); vL=normalize(normal); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
+    uniforms: { uSource, uTime: { value: 0 }, uNoise: { value: noiseLut } },
+    vertexShader: comparisonVertex,
     fragmentShader: `
-      uniform float uTime; uniform sampler2D uNoise; varying vec3 vN; varying vec3 vL;
+      uniform float uTime; uniform sampler2D uNoise; ${comparisonFrame}
       float n3(vec3 q){
-        vec3 w = pow(abs(normalize(q + vec3(1e-5))), vec3(4.0));
-        w /= (w.x + w.y + w.z);
+        vec3 w = q * q;
+        w *= w;
+        w /= max(1e-8, w.x + w.y + w.z);
         return texture2D(uNoise, q.yz * 0.22).r * w.x
              + texture2D(uNoise, q.xz * 0.22).g * w.y
              + texture2D(uNoise, q.xy * 0.22).b * w.z;
@@ -764,9 +1149,8 @@ export function buildScaleGiantsStage(lean, track) {
         float w2 = n3(sp * 3.4 + vec3(w1 * 1.8, -w1 * 1.2, 0.7)) - 0.5;
         float band = 0.5 + 0.5 * sin((lat + w1 * 0.22 + w2 * 0.09) * 19.0);
         float fine = n3(vec3(rp.x * 4.2 + w1 * 2.4, rp.y * 9.5 + w2 * 1.6, rp.z * 4.2 - w1 * 2.0));
-        // Side-lit toward sunlit +X (opposite escape tail streaming toward -X)
-        vec3 s = normalize(vec3(0.84, 0.22, 0.49));
-        float ndl = dot(vN, s);
+        // Lighting and viewing geometry are illustrative.
+        ${comparisonLight}
         float day = smoothstep(-0.22, 0.58, ndl);
         vec3 nightCol = mix(vec3(0.05, 0.04, 0.13), vec3(0.28, 0.09, 0.18), band * (0.45 + 0.55 * fine));
         float ember = smoothstep(0.60, 0.88, fine * (0.62 + 0.38 * band)) * (1.0 - abs(rp.y) * 0.85);
@@ -774,7 +1158,7 @@ export function buildScaleGiantsStage(lean, track) {
         vec3 dayCol = mix(vec3(0.38, 0.13, 0.09), vec3(0.96, 0.42, 0.16), band);
         dayCol = mix(dayCol, vec3(1.26, 0.78, 0.42), smoothstep(0.52, 0.90, fine * (0.55 + 0.45 * band)) * max(0.0, ndl));
         vec3 col = mix(nightCol, dayCol * (0.28 + 0.82 * max(0.0, ndl)), day);
-        float fres = pow(1.0 - clamp(vN.z, 0.0, 1.0), 3.0);
+        float fres = pow(1.0 - ndv, 3.0);
         vec3 rim = mix(vec3(0.52, 0.32, 0.92), vec3(1.0, 0.54, 0.24), day);
         gl_FragColor = vec4(col + rim * fres * 0.68, 1.0);
         #include <tonemapping_fragment>
@@ -788,18 +1172,49 @@ export function buildScaleGiantsStage(lean, track) {
   const hotJupBody = new T.Mesh(unitHiSphere, hotJupMat);
   const hotJupHalo = new T.Mesh(unitHiSphere, track(new T.ShaderMaterial({
     name: 'Giants HAT-P-67 b halo', transparent: true, depthWrite: false, side: T.BackSide, blending: T.AdditiveBlending,
-    vertexShader: `varying vec3 vN; void main(){ vN=normalize(normalMatrix*normal); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
-    fragmentShader: `varying vec3 vN; void main(){ float nz = clamp(-vN.z, 0.0, 1.0); float fadeOut = smoothstep(0.0, 0.62, nz); float f = pow(fadeOut, 2.2); gl_FragColor = vec4(mix(vec3(0.45,0.28,0.88), vec3(1.0,0.48,0.24), f) * f * 0.34, 1.0); }`
+    uniforms: { uSource },
+    vertexShader: comparisonVertex,
+    fragmentShader: `
+      ${comparisonFrame}
+      void main(){
+        ${comparisonLight}
+        float mu = clamp(-dot(n, eye), 0., 1.);
+        float h = max(0., 1.30 * sqrt(1. - mu * mu) - 1.);
+        vec3 tangent = n + eye * mu;
+        float sunlight = dot(tangent, s) * inversesqrt(max(.0001, dot(tangent, tangent)));
+        vec3 col = mix(vec3(.38, .24, .78), vec3(1., .47, .17), smoothstep(-.75, .45, sunlight));
+        gl_FragColor = vec4(col * (0.50 * exp2(-18.0 * h) * smoothstep(0.0, 0.4, mu)), 1.0);
+      }
+    `
   })));
   hotJupHalo.scale.setScalar(1.30);
-  const hotJupTailGeo = track(new T.CylinderGeometry(1.95, 0.96, 4.4, 32, 1, true));
+  const hotJupTailGeo = track(new T.CylinderGeometry(1.45, 0.90, 4.4, 32, 14, true));
   hotJupTailGeo.rotateZ(Math.PI / 2);
   hotJupTailGeo.translate(-2.45, 0, 0);
   const hotJupTail = new T.Mesh(hotJupTailGeo, track(new T.ShaderMaterial({
-    name: 'Giants HAT-P-67 b escape tail', transparent: true, depthWrite: false, side: T.BackSide, blending: T.AdditiveBlending,
+    name: 'Giants HAT-P-67 b helium stream', transparent: true, depthWrite: false, side: T.BackSide, blending: T.AdditiveBlending,
     uniforms: { uTime: { value: 0 }, uNoise: { value: noiseLut } },
-    vertexShader: `varying vec2 vUv; varying vec3 vN; void main(){ vUv=uv; vN=normalize(normalMatrix*normal); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
-    fragmentShader: `uniform float uTime; uniform sampler2D uNoise; varying vec2 vUv; varying vec3 vN; void main(){ float edge = pow(clamp(-vN.z, 0.0, 1.0), 2.6); float along = smoothstep(0.04, 0.36, vUv.y) * pow(1.0 - vUv.y, 1.85); float w = 0.52 + 0.48 * texture2D(uNoise, vec2(vUv.y * 0.22 - uTime * 0.035, vUv.x * 0.45)).r; vec3 c = mix(vec3(0.95, 0.42, 0.26), vec3(0.46, 0.30, 0.88), vUv.y); gl_FragColor = vec4(c * edge * along * w * 0.46, 1.0); }`
+    vertexShader: `
+      varying vec2 vUv; varying vec3 vN;
+      void main(){
+        vUv = uv;
+        vN = normalize(normalMatrix * normal);
+        vec3 pos = position + vec3(0.0, 1.8 * uv.y * uv.y, 0.32 * uv.y);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 1.0);
+      }
+    `,
+    fragmentShader: `
+      uniform float uTime; uniform sampler2D uNoise;
+      varying vec2 vUv; varying vec3 vN;
+      void main(){
+        float mu = clamp(-vN.z, 0.0, 1.0);
+        float along = smoothstep(0.04, 0.27, vUv.y) * pow(max(0.0, 1.0 - vUv.y), 1.62);
+        vec2 filaments = texture2D(uNoise, vec2(vUv.y * 0.19 - uTime * 0.03, vUv.x)).rg;
+        float w = 0.24 + filaments.r * filaments.g * 1.55;
+        vec3 c = mix(vec3(0.86, 0.31, 0.24), vec3(0.46, 0.26, 0.84), vUv.y);
+        gl_FragColor = vec4(c * mu * mu * along * w * 0.45, 1.0);
+      }
+    `
   })));
   hotJupTail.renderOrder = 1;
   hotJupGroup.add(hotJupBody, hotJupHalo, hotJupTail);
@@ -814,54 +1229,79 @@ export function buildScaleGiantsStage(lean, track) {
   });
   heroRoot.add(starAsset.root);
 
-  // Soft billowing dust/wind shell for Rigel, Antares, Betelgeuse (Great Dimming!), VY CMa (HST arcs!)
+  // A single projected layer scatters light around the limb and can absorb
+  // light in front of the photosphere. The profiles are illustrative.
   const shellMat = track(new T.ShaderMaterial({
-    name: 'Giants star ejecta shell', transparent: true, depthWrite: false, side: T.DoubleSide, blending: T.AdditiveBlending,
-    uniforms: { uTime: { value: 0 }, uNoise: { value: noiseLut }, uCol: { value: new T.Color(0xc86428) }, uMode: { value: 0 }, uOp: { value: 0.35 } },
-    vertexShader: `varying vec3 vN; varying vec3 vL; void main(){ vN=normalize(normalMatrix*normal); vL=normalize(normal); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
-    fragmentShader: `
-      uniform float uTime; uniform sampler2D uNoise; uniform vec3 uCol; uniform float uMode; uniform float uOp;
-      varying vec3 vN; varying vec3 vL;
-      float n3s(vec3 q){
-        vec3 w = pow(abs(normalize(q + vec3(1e-5))), vec3(4.0));
-        w /= (w.x + w.y + w.z);
-        return texture2D(uNoise, q.yz * 0.26).r * w.x
-             + texture2D(uNoise, q.xz * 0.26).g * w.y
-             + texture2D(uNoise, q.xy * 0.26).b * w.z;
-      }
+    name: 'Giants wind and dust', transparent: true, depthWrite: false, premultipliedAlpha: true,
+    uniforms: {
+      uTime: { value: 0 }, uNoise: { value: noiseLut }, uCol: { value: new T.Color() },
+      uMode: { value: 0 }, uScale: { value: 1 }, uGain: { value: 1 }, uDust: { value: 0 }
+    },
+    vertexShader: `
+      varying vec3 vN; varying vec3 vP; varying vec3 vView;
       void main(){
-        vec3 p = vL + vec3(uTime * 0.008, -uTime * 0.005, uTime * 0.006);
-        float n1 = n3s(p * 1.45);
-        float n2 = n3s(p * 3.1 + vec3(n1 * 0.85, -n1 * 0.65, 0.42));
-        float wisp = smoothstep(0.32, 0.82, n1 * 0.58 + n2 * 0.42);
-        float nz = clamp(abs(vN.z), 0.0, 1.0);
-        // Very steep dome fade so outer shell dissolves completely invisibly with zero circular arc or polar pinch
-        float rim = smoothstep(0.24, 0.96, nz) * pow(nz, 2.85) * 1.45;
-        float asym = 1.0;
-        if (abs(uMode - 1.0) < 0.2) asym = smoothstep(-0.22, 0.72, dot(vL, normalize(vec3(-0.65, -0.58, 0.45))));
-        if (abs(uMode - 2.0) < 0.2) asym = 0.25 + 1.15 * smoothstep(0.28, 0.84, n3s(vL * 1.85 + vec3(0.45, -0.32, 0.22)));
-        gl_FragColor = vec4(uCol * wisp * rim * asym * uOp, 1.0);
+        vec4 mv = modelViewMatrix * vec4(position,1.0);
+        vN = normalMatrix * normal;
+        vP = position;
+        vView = -mv.xyz;
+        gl_Position = projectionMatrix * mv;
+      }
+    `,
+    fragmentShader: `
+      uniform float uTime; uniform sampler2D uNoise; uniform vec3 uCol;
+      uniform float uMode, uScale, uGain, uDust;
+      varying vec3 vN; varying vec3 vP; varying vec3 vView;
+      void main(){
+        float mu = clamp(dot(normalize(vN), normalize(vView)), 0.0, 1.0);
+        float radius = sqrt(max(0.0, 1.0 - mu * mu)) * uScale;
+        float fade = smoothstep(0.06, 0.50, mu);
+        vec3 p = normalize(vP);
+        vec2 q = vec2(p.x + 0.63 * p.z, p.y - 0.44 * p.z);
+        vec2 n = texture2D(uNoise, 0.25 * q + vec2(uTime * 0.0014, 0.29)).rg - 0.5;
+        float wisps = texture2D(uNoise, 0.64 * q + 0.16 * n - uTime * 0.001).b;
+        float gas = smoothstep(0.16, 0.84, 0.48 + 0.75 * n.r + 0.66 * n.g + 0.47 * (wisps - 0.5));
+        float limb = smoothstep(0.83, 1.08, radius);
+        float veil = 0.0;
+        float scatter = 0.14 + 0.92 * gas;
+        if (uMode == 1.0) {
+          // A cool, dusty southern patch during the Great Dimming.
+          float south = dot(p, vec3(-0.13, -0.80, 0.58));
+          float mask = smoothstep(0.28, 0.70, south + n.x * 0.26 + 0.20 * (wisps - 0.5));
+          veil = (0.56 + 0.40 * gas) * mask;
+          scatter *= 0.14 + 1.60 * mask;
+        } else if (uMode == 2.0) {
+          // Separate curved ridges and small knots seen in the ejecta.
+          float arc1 = (dot(p, vec3(0.58, 0.54, 0.61)) + n.g * 0.19 - 0.37) * 19.0;
+          float arc2 = (dot(p, vec3(-0.71, -0.53, 0.46)) + n.r * 0.16 - 0.69) * 25.0;
+          float ridges = exp2(-arc1 * arc1) + 1.35 * exp2(-arc2 * arc2);
+          scatter = gas * (0.35 + ridges * 1.7 + 1.2 * smoothstep(0.5, 0.8, wisps));
+          veil = 0.22 * gas;
+        } else if (uMode == 3.0) {
+          scatter = 0.48 + 0.70 * gas;
+        }
+        float radial = exp2(-2.6 * max(0.0, radius - 1.02));
+        vec3 light = uCol * (scatter * limb * fade * radial * uGain);
+        gl_FragColor = vec4(light, veil * uDust * (1.0 - limb) * fade);
       }
     `
   }));
-  const shellOuter = new T.Mesh(track(new T.SphereGeometry(1, 36, 24)), shellMat);
-  const shellInner = new T.Mesh(track(new T.SphereGeometry(1, 36, 24)), shellMat);
+  const shellOuter = new T.Mesh(track(new T.SphereGeometry(1, 40, 28)), shellMat);
   shellOuter.renderOrder = 4;
-  shellInner.renderOrder = 3;
-  heroRoot.add(shellInner, shellOuter);
+  heroRoot.add(shellOuter);
 
   // =========================================================================
-  // 3. REAL 60-FPS SCHWARZSCHILD RELATIVISTIC GEODESIC BLACK HOLE RAYMARCHER
+  // 3. Lensed thin discs using the ray paths shared with the black hole stage.
   // =========================================================================
   const bhGroup = new T.Group();
   const bhTiltGroup = new T.Group();
   bhGroup.add(bhTiltGroup);
+  const { paths } = acquireBlackHoleTransfer(lean, track);
   const bhMat = track(new T.ShaderMaterial({
-    name: 'Giants Relativistic Black Hole',
-    transparent: true, depthWrite: false, side: T.BackSide, blending: T.NormalBlending,
-    defines: { BH_STEPS: lean ? 28 : 42 },
+    name: 'Giants Schwarzschild disc',
+    transparent: true, depthWrite: false, side: T.BackSide, premultipliedAlpha: true,
     uniforms: {
       uTime: { value: 0 },
+      uPaths: { value: paths },
       uNoise: { value: noiseLut },
       uCamLocal: { value: new T.Vector3(0, 3, 14) },
       uColLow: { value: new T.Color(0.58, 0.14, 0.03) },
@@ -877,124 +1317,114 @@ export function buildScaleGiantsStage(lean, track) {
       uniform vec3 uColLow; uniform vec3 uColMid; uniform vec3 uColHi; uniform vec3 uRingCol;
       uniform float uDiscGain; uniform float uObscure;
       varying vec3 vLocal;
-      float fbm(vec2 p){
-        float a = texture2D(uNoise, p * 0.075).r;
-        float b = texture2D(uNoise, mat2(0.8,-0.6,0.6,0.8) * p * 0.165 + vec2(0.31, 0.17)).g;
-        return a * 0.65 + b * 0.35;
+      ${BLACK_HOLE_PATH_GLSL}
+
+      // r is the areal radius in Schwarzschild radii. Circular orbits end
+      // at the ISCO, r = 3. The swirl depicts shear on a shortened timescale.
+      vec4 emission(float r, vec2 unit, float lambda, float clockShift) {
+        if (r <= 3.0 || r >= 7.4) return vec4(0.0);
+        float invR = 1.0 / r;
+        float omega = sqrt(0.5 * invR * invR * invR);
+        float shift = sqrt(1.0 - 1.5 * invR) * clockShift / max(0.35, 1.0 - omega * lambda);
+        float hot = clamp(1.0 - (r - 3.2) * 0.23 + (shift - 1.0) * 0.64, 0.0, 1.3);
+        float spiral = 0.12 * uTime - 3.4 * log(r);
+        vec2 axis = vec2(cos(spiral), sin(spiral));
+        vec2 p = mat2(axis.x, axis.y, -axis.y, axis.x) * unit;
+        vec2 clouds = texture2D(uNoise, 0.17 * p + vec2(0.089 * r, 0.3)).rg - 0.5;
+        float fine = texture2D(uNoise, 0.29 * p + vec2(0.012 * uTime, 0.24 * r) + clouds * 0.08).b;
+        float lanes = 0.84 + 0.16 * sin(10.0 * r + 5.2 * clouds.x + 1.6 * fine);
+        float textureLight = max(0.26, 0.49 + fine + 0.85 * clouds.y) * lanes;
+        float edge = smoothstep(3.0, 3.27, r) * (1.0 - smoothstep(4.2, 7.4, r));
+        float radial = edge * (10.8 * invR * invR);
+        float beam = min(3.0, shift * shift * shift);
+        vec3 col = mix(uColLow, uColMid, smoothstep(0.0, 0.65, hot));
+        col = mix(col, uColHi, smoothstep(0.65, 1.23, hot));
+        col *= mix(vec3(1.0), vec3(0.56, 0.32, 0.14), uObscure);
+        return vec4(col * (radial * textureLight * beam * uDiscGain), min(0.9, edge * textureLight * 0.72));
       }
-      // Units r_s = 1 (M = 0.5). Observed light uses the Schwarzschild redshift factor of a circular emitter,
-      //   g = sqrt(1 - 3M/r) / (1 - Omega * lambda),  Omega = sqrt(M / r^3),
-      // lambda = the photon's conserved angular momentum about the disc axis (= -hVec.y, since rays are traced backwards;
-      // the disc rotates about +y, matching the animated texture, so the side moving toward the camera brightens).
-      // Specific intensity I_obs = g^3 I_em (Liouville), colour temperature T_obs = g T_em: the approaching side
-      // brightens and turns bluer, the receding side dims and reddens, and gravitational redshift darkens the
-      // innermost disc. The illustrative inner edge (~1.5-2 r_s) lies inside the Schwarzschild ISCO (3 r_s),
-      // as for a rapidly spinning (Kerr) hole; there g -> 0 smoothly suppresses the emission.
-      vec3 sampleDisc(vec3 p, float lam){
-        float r = length(p.xz);
-        if (r < 1.50 || r > 6.8) return vec3(0.0);
-        float inner = smoothstep(1.50, 2.05, r);
-        float outer = 1.0 - smoothstep(3.6, 6.8, r);
-        float invR = 1.0 / max(r, 1.0);
-        float radial = inner * outer * (2.35 * invR * sqrt(invR));
-        float ang = atan(p.z, p.x);
-        float phi = ang + uTime * 0.48 * invR - log(r) * 3.8;
-        float n1 = fbm(vec2(cos(phi) * 2.1 + r * 0.55, sin(phi) * 2.1));
-        float rings = 0.66 + 0.34 * sin(r * 9.5 + n1 * 3.4);
-        float streaks = 0.42 + 0.88 * fbm(vec2(cos(phi) * 3.6 + r * 0.9, sin(phi) * 3.6 - n1));
-        float dens = radial * rings * streaks;
-        float Om = sqrt(0.5 * invR * invR * invR);
-        float g = sqrt(max(0.0, 1.0 - 1.5 * invR)) / clamp(1.0 - Om * lam, 0.40, 2.2);
-        float beam = min(g * g * g, 3.0) * 1.35;   // display clip at 3x; 1.35 keeps the mean exposure of v27d
-        float temp = clamp(1.05 - (r - 1.55) * 0.24 + (g - 1.0) * 0.55, 0.0, 1.32);
-        vec3 col = mix(uColLow, uColMid, smoothstep(0.0, 0.52, temp));
-        col = mix(col, uColHi, smoothstep(0.52, 1.25, temp));
-        return col * dens * beam * 1.28 * uDiscGain;
+
+      // Beloborodov's light bending approximation gives only the angular
+      // offset to the shared observer. The subsequent path is integrated.
+      float fromInfinity(float cosine, float potential) {
+        return acos(clamp(1.0 - (1.0 - cosine) / potential, -1.0, 1.0));
       }
+
       void main(){
-        vec3 ro = uCamLocal;
-        vec3 rd = normalize(vLocal - uCamLocal);
-        vec3 hVec = cross(ro, rd);
-        float h2 = dot(hVec, hVec);
-        float lam = -hVec.y;   // physical photon L_y: the traced ray runs backwards (k = -rd); the disc texture spins about +y
-        float impact = sqrt(h2);
-        const float R_BOUND = 7.4;
-        if (impact > R_BOUND) discard;
-        vec3 p = ro;
-        float bProj = dot(ro, rd);
-        float discS = bProj * bProj - (dot(ro, ro) - R_BOUND * R_BOUND);
-        if (dot(ro, ro) > R_BOUND * R_BOUND && discS > 0.0) {
-          p = ro + rd * max(0.0, -bProj - sqrt(discS));
-        }
-        vec3 v = rd;
-        vec3 accum = vec3(0.0);
-        float trans = 1.0;
-        bool swallowed = false;
-        float minR = 100.0;
-        for (int i = 0; i < BH_STEPS; i++) {
-          float r2p = dot(p, p);
-          float r = sqrt(r2p);
-          minR = min(minR, r);
-          if (r < 1.0) { swallowed = true; break; }
-          if (r > R_BOUND + 1.2 && dot(p, v) > 0.0) break;
-          float dt = clamp(0.24 * r + 0.08 * max(0.0, r - 2.2), 0.16, 1.95);
-          if (r < 6.9) dt = min(dt, max(0.18, abs(p.y) * 0.85 + 0.14));
-          vec3 acc = (-1.5 * h2 / (r2p * r2p * r)) * p;
-          vec3 pNext = p + v * dt + 0.5 * acc * dt * dt;
-          vec3 vNext = normalize(v + acc * dt);
-          if (p.y * pNext.y <= 0.0) {
-            float f = abs(p.y) / max(0.0001, abs(p.y - pNext.y));
-            vec3 dCol = sampleDisc(mix(p, pNext, f), lam);
-            dCol *= mix(vec3(1.0), vec3(0.70, 0.42, 0.24) * 0.55, uObscure);
-            float lum = max(dCol.r, max(dCol.g, dCol.b));
-            accum += dCol * trans;
-            trans *= exp(-clamp(lum * 0.62, 0.0, 2.4));
-            if (trans < 0.015) break;
-          }
-          p = pNext; v = vNext;
-        }
-        float alpha = 1.0 - trans;
-        if (swallowed) {
-          alpha = 1.0;
-        } else {
-          float pr = exp(-pow((minR - 1.50) * 6.0, 2.0));
-          float prSharp = exp(-pow((minR - 1.50) * 18.0, 2.0)) * 0.68;
-          float aa = smoothstep(1.00, 1.08, minR);
-          vec3 ring = uRingCol * (pr + prSharp) * aa;
-          float haze = exp(-pow(max(0.0, impact - 2.65) * 0.46, 2.0)) * 0.11 * uDiscGain * (1.0 - 0.6 * uObscure);
-          accum += ring + uColMid * haze * 0.65;
-          alpha = clamp(max(alpha, max((pr + prSharp) * 0.92, haze * 1.4)), 0.0, 1.0);
-        }
-        if (alpha < 0.006) discard;
-        gl_FragColor = vec4(clamp(accum, vec3(0.0), vec3(4.0)), alpha);
+        vec3 ray = normalize(vLocal - uCamLocal);
+        float d = length(uCamLocal);
+        vec3 eye = uCamLocal / d;
+        float mu = clamp(-dot(eye, ray), 0.0, 1.0);
+        float potential = max(0.01, 1.0 - 1.0 / d);
+        float clockShift = inversesqrt(potential);
+        vec3 angular = cross(uCamLocal, ray) * clockShift;
+        float b = length(angular);
+        float pixel = max(0.001, fwidth(b));
+        if (b >= 8.0 || mu <= 0.0) discard;
+
+        // A ray stays in the plane of the observer, the centre and the
+        // initial tangent. The two disc crossings are pi radians apart.
+        vec3 tangent = cross(angular, eye) / max(0.00001, b);
+        float cosNode = eye.y < 0.0 ? tangent.y : -tangent.y;
+        float sinNode = max(0.00001, abs(eye.y));
+        float a = atan(sinNode, cosNode);
+        vec2 node = normalize(eye.xz * cosNode + tangent.xz * sinNode + vec2(1e-8));
+        float sinRef = b / MAX_B;
+        float cosRef = sqrt(max(0.0, 1.0 - sinRef * sinRef));
+        float offset = fromInfinity(mu, potential) - fromInfinity(cosRef, 23.0 / 24.0);
+        float x = pathX(asin(sinRef));
+        float phi = a + offset;
+        float u1 = pathAt(x, max(0.0, phi));
+        float u2 = pathAt(x, phi + 3.141592654);
+        vec4 front = emission(b / max(0.000001, u1), node, -angular.y, clockShift);
+        vec4 back = emission(b / max(0.000001, u2), -node, -angular.y, clockShift);
+        vec4 disc = front + (1.0 - front.a) * back;
+
+        // Smooth the unresolved windings around the critical curve in
+        // screen pixels. A captured ray can still meet the near side.
+        float delta = b - CRITICAL;
+        float w = max(0.015, 0.82 * pixel);
+        float line = exp2(-delta * delta / (w * w)) * (0.014 / w);
+        float skirt = exp2(-delta * delta * 43.0);
+        float shadow = 1.0 - smoothstep(-pixel, pixel, delta);
+        float fog = exp2(-max(0.0, delta) * max(0.0, delta) * 0.33) * (1.0 - shadow);
+        vec3 ring = uRingCol * (line * 0.84 + skirt * 0.15) + uColMid * (fog * 0.028);
+        vec3 colour = disc.rgb + ring * uDiscGain * (1.0 - 0.66 * front.a);
+        float alpha = max(shadow, max(disc.a, 0.7 * line + 0.15 * skirt));
+        if (alpha < 0.002 && fog < 0.02) discard;
+        gl_FragColor = vec4(colour, alpha);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }
     `
   }));
-  const bhSphere = new T.Mesh(track(new T.SphereGeometry(7.6, 40, 28)), bhMat);
+  const bhSphere = new T.Mesh(track(new T.SphereGeometry(8.15, 32, 20)), bhMat);
   bhSphere.renderOrder = 3;
   bhTiltGroup.add(bhSphere);
-  // Crisp dashed event-horizon (r_s = 1.0) & outer shadow (2.598 r_s) rings inside the tilted BH frame
+  // The horizon marker is a face-on size guide, independent of the disc tilt.
   const dashedCircleGeo = track(makeDashedCircleGeo(128));
+  const stellarCircleGeo = track(makeDashedCircleGeo(128, true));
+  const ringFace = new T.Quaternion().setFromAxisAngle(new T.Vector3(1, 0, 0), Math.PI / 2);
   const bhRsRing = new T.LineSegments(dashedCircleGeo, track(new T.LineBasicMaterial({ color: 0xffd28a, transparent: true, opacity: 0.72, depthTest: false, depthWrite: false, blending: T.AdditiveBlending })));
   bhRsRing.renderOrder = 7;
   bhTiltGroup.add(bhRsRing);
   // Twin flared Fresnel relativistic plasma jets with animated glowing synchrotron knots
   const bhJetMat = track(new T.ShaderMaterial({
-    name: 'Giants BH relativistic jet', transparent: true, depthWrite: false, side: T.DoubleSide, blending: T.AdditiveBlending,
+    name: 'Giants BH relativistic jet', transparent: true, depthWrite: false, side: T.FrontSide, blending: T.AdditiveBlending,
     uniforms: { uTime: { value: 0 }, uNoise: { value: noiseLut }, uCol: { value: new T.Color(0x80c8ff) }, uGain: { value: 1.0 } },
     vertexShader: `varying vec2 vUv; varying vec3 vN; void main(){ vUv=uv; vN=normalize(normalMatrix*normal); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
     fragmentShader: `
       uniform float uTime; uniform sampler2D uNoise; uniform vec3 uCol; uniform float uGain;
       varying vec2 vUv; varying vec3 vN;
       void main(){
-        float edge = pow(abs(vN.z), 2.4);
-        float core = pow(abs(vN.z), 9.0) * 0.85;
-        float along = smoothstep(0.0, 0.30, vUv.y) * smoothstep(0.0, 0.14, vUv.y) * pow(1.0 - vUv.y, 1.55);
-        float knot = 0.65 + 0.55 * texture2D(uNoise, vec2(vUv.y * 0.35 - uTime * 0.09, vUv.x * 0.25)).r;
-        float a = (edge * 0.34 + core * 0.42) * along * knot * uGain;
-        gl_FragColor = vec4(mix(uCol, vec3(0.95, 0.98, 1.0), core * 0.65) * a, 1.0);
+        float mu = min(1.0, abs(vN.z));
+        float core = mu * mu * mu * mu;
+        float along = smoothstep(0.02, 0.22, vUv.y) * (1.0 - smoothstep(0.26, 0.98, vUv.y));
+        vec2 swirl = texture2D(uNoise, vec2(vUv.x, 0.42 * vUv.y - 0.03 * uTime)).rg;
+        float knot = texture2D(uNoise, vec2(0.03 * swirl.x, vUv.y * 0.66 - 0.06 * uTime)).b;
+        float grain = 0.23 + 0.76 * swirl.y + 0.95 * knot * knot;
+        float sheath = mu * mu * (1.0 - core) * 0.5;
+        float energy = (0.26 * core + sheath) * grain * along * uGain;
+        gl_FragColor = vec4(mix(uCol, vec3(0.86, 0.93, 1.0), core * 0.46) * energy, 1.0);
       }
     `
   }));
@@ -1003,353 +1433,86 @@ export function buildScaleGiantsStage(lean, track) {
   const bhJetTop = new T.Mesh(bhJetGeo, bhJetMat);
   const bhJetBot = new T.Mesh(bhJetGeo, bhJetMat);
   bhJetBot.rotation.z = Math.PI;
-  bhJetTop.renderOrder = bhJetBot.renderOrder = 4;
+  bhJetTop.renderOrder = bhJetBot.renderOrder = 2;
   bhTiltGroup.add(bhJetTop, bhJetBot);
   heroRoot.add(bhGroup);
 
-  // =========================================================================
-  // 4. REAL JWST TARANTULA & NASA/ESO CONDOR (3D MULTI-LAYER + PARALLAX STARS)
-  // =========================================================================
-  const plateGroup = new T.Group();
+  // One camera-facing image per observation. The edges of both source
+  // images are already feathered. Extra copies would double the stars.
   const plateMat = track(new T.ShaderMaterial({
-    name: 'Giants real telescope plate', transparent: true, depthWrite: false, side: T.DoubleSide, blending: T.AdditiveBlending,
-    uniforms: { uMap: { value: null }, uHasMap: { value: 0 }, uGain: { value: 1.0 } },
-    vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
-    fragmentShader: `
-      uniform sampler2D uMap; uniform float uHasMap; uniform float uGain; varying vec2 vUv;
-      void main(){
-        if (uHasMap < 0.5) discard;
-        vec3 c = pow(texture2D(uMap, vUv).rgb, vec3(2.15)) * uGain;
-        gl_FragColor = vec4(c, 1.0);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
-      }
-    `
-  }));
-  const plateFrontMat = track(plateMat.clone());
-  plateFrontMat.uniforms = { uMap: plateMat.uniforms.uMap, uHasMap: plateMat.uniforms.uHasMap, uGain: { value: 0.16 } };
-  const plateMain = new T.Mesh(track(new T.PlaneGeometry(2, 2)), plateMat);
-  const plateBack = new T.Mesh(track(new T.PlaneGeometry(2, 2)), plateFrontMat);
-  plateBack.position.z = -0.08; plateBack.scale.setScalar(1.02);
-  const plateFront = new T.Mesh(track(new T.PlaneGeometry(2, 2)), plateFrontMat);
-  plateFront.position.z = 0.08; plateFront.scale.setScalar(0.98);
-  plateGroup.add(plateBack, plateMain, plateFront);
-  heroRoot.add(plateGroup);
-
-  // =========================================================================
-  // 5. IC 1101 - SERSIC n=4 GOLDEN cD ELLIPTICAL + 3,800 GLOBULAR CLUSTERS
-  // =========================================================================
-  const icGroup = new T.Group();
-  const icMat = track(new T.ShaderMaterial({
-    name: 'Giants IC 1101 Sersic cD', transparent: true, depthWrite: false, side: T.DoubleSide, blending: T.AdditiveBlending,
-    uniforms: { uNoise: { value: noiseLut } },
-    vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
-    fragmentShader: `
-      uniform sampler2D uNoise; varying vec2 vUv;
-      void main(){
-        vec2 p = (vUv * 2.0 - 1.0) * vec2(1.0, 1.24);
-        float r = length(p);
-        if (r >= 1.0) discard;
-        // Sersic n=4 profile: intensely bright warm core + ultra-extended champagne intracluster halo
-        float sersic = exp(-5.4 * (pow(max(r, 0.002) / 0.14, 0.28) - 1.0));
-        float halo = exp(-r * r * 3.8) * 0.22;
-        float rim = 1.0 - smoothstep(0.68, 1.0, r);
-        float mott = 0.90 + 0.20 * texture2D(uNoise, vUv * 0.35).r;
-        float coreT = exp(-r * 6.5);
-        vec3 col = mix(vec3(0.86, 0.68, 0.44), vec3(1.0, 0.95, 0.86), coreT);
-        col = mix(vec3(0.58, 0.48, 0.38), col, smoothstep(0.92, 0.22, r));
-        float lum = (sersic * 0.52 + halo) * rim * mott;
-        gl_FragColor = vec4(col * lum, 1.0);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
-      }
-    `
-  }));
-  const icSprite = new T.Mesh(track(new T.PlaneGeometry(2.2, 2.2)), icMat);
-  const icSprite2 = new T.Mesh(track(new T.PlaneGeometry(2.2, 2.2)), icMat);
-  icSprite2.rotation.y = Math.PI * 0.5;
-  icGroup.add(icSprite, icSprite2);
-  // 3,800 sparkling 3D globular clusters & dwarf-satellite pinpoints
-  const gcCount = lean ? 1400 : 3800;
-  const gcPos = new Float32Array(gcCount * 3);
-  const gcCol = new Float32Array(gcCount * 3);
-  const gcRnd = random(1101);
-  for (let i = 0; i < gcCount; i++) {
-    const a = gcRnd() * TAU, v = gcRnd() * 2 - 1, s = Math.sqrt(Math.max(0, 1 - v * v));
-    const rr = Math.pow(gcRnd(), 2.15) * 1.05;
-    gcPos[i * 3] = rr * s * Math.cos(a);
-    gcPos[i * 3 + 1] = rr * v * 0.80;
-    gcPos[i * 3 + 2] = rr * s * Math.sin(a) * 0.88;
-    const isBlue = gcRnd() < 0.22;
-    const lum = 0.28 + Math.pow(gcRnd(), 2.4) * 0.72;
-    gcCol[i * 3] = (isBlue ? 0.74 : 1.0) * lum;
-    gcCol[i * 3 + 1] = (isBlue ? 0.86 : 0.88) * lum;
-    gcCol[i * 3 + 2] = (isBlue ? 1.0 : 0.68) * lum;
-  }
-  const gcGeo = track(new T.BufferGeometry());
-  gcGeo.setAttribute('position', new T.BufferAttribute(gcPos, 3));
-  gcGeo.setAttribute('color', new T.BufferAttribute(gcCol, 3));
-  const gcPts = new T.Points(gcGeo, track(new T.PointsMaterial({ size: 0.045, sizeAttenuation: true, map: sharpDotTex, vertexColors: true, transparent: true, opacity: 0.78, depthWrite: false, blending: T.AdditiveBlending })));
-  icGroup.add(gcPts);
-  heroRoot.add(icGroup);
-
-  // =========================================================================
-  // 6. CROSSED 3-PLANE LOFAR-STYLE SYNCHROTRON RADIO GALAXY (ALCYONEUS/PORPHYRION)
-  // =========================================================================
-  const radioGroup = new T.Group();
-  const radioMat = track(new T.ShaderMaterial({
-    name: 'Giants LOFAR synchrotron radio plumes', transparent: true, depthWrite: false, side: T.DoubleSide, blending: T.AdditiveBlending,
-    uniforms: {
-      uTime: { value: 0 }, uNoise: { value: noiseLut }, uSeed: { value: 16.3 },
-      uDeep: { value: new T.Color(0.08, 0.14, 0.48) }, uMid: { value: new T.Color(0.16, 0.58, 0.92) },
-      uHi: { value: new T.Color(0.68, 0.46, 0.98) }, uHot: { value: new T.Color(0.95, 0.96, 1.0) }
-    },
-    vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
-    fragmentShader: `
-      uniform float uTime; uniform sampler2D uNoise; uniform float uSeed;
-      uniform vec3 uDeep; uniform vec3 uMid; uniform vec3 uHi; uniform vec3 uHot;
+    name: 'Giants telescope plate', transparent: true, depthWrite: false, blending: T.AdditiveBlending,
+    uniforms: { uMap: { value: null }, uGain: { value: 1.0 } },
+    vertexShader: `
       varying vec2 vUv;
-      float fbm(vec2 p){
-        float a = texture2D(uNoise, p * 0.14).r;
-        float b = texture2D(uNoise, mat2(0.8,-0.6,0.6,0.8) * p * 0.30 + vec2(0.41, 0.19)).g;
-        float c = texture2D(uNoise, p * 0.62 - vec2(0.13, 0.62)).b;
-        return a * 0.52 + b * 0.31 + c * 0.17;
-      }
       void main(){
-        vec2 p = vUv * 2.0 - 1.0; // x in [-1, 1], y in [-1, 1]
-        float ax = abs(p.x);
-        if (ax > 0.98) discard;
-        // Subtle gentle S-bend precession of the relativistic spine jet
-        float bend = 0.045 * sin(p.x * 4.2 + uSeed) + 0.025 * sin(p.x * 9.0 - uSeed * 1.3);
-        float dy = p.y - bend;
-        // Collimated twin spine jets (razor sharp near AGN, flaring slightly outward)
-        float jetW = 0.010 + ax * 0.022;
-        float jet = exp(-(dy * dy) / (jetW * jetW)) * smoothstep(0.02, 0.09, ax) * (1.0 - smoothstep(0.78, 0.93, ax));
-        float flow = 0.68 + 0.52 * fbm(vec2(ax * 6.0 - uTime * 0.35, dy * 18.0 + uSeed));
-        jet *= flow;
-        // Blazing FR-II terminal hotspots where jets slam into the intergalactic medium
-        float hsX = (ax - 0.84) / 0.055;
-        float hsY = dy / 0.052;
-        float hotspot = exp(-(hsX * hsX + hsY * hsY)) * 1.55;
-        // Swirling billowing synchrotron backflow plumes/lobes
-        vec2 wp = vec2(p.x * 2.4, dy * 4.2) + vec2(fbm(vec2(p.x * 3.1, dy * 3.8 + uSeed)) - 0.5) * 0.95;
-        float fil = fbm(wp * 2.1 - vec2(uTime * 0.03 * sign(p.x), 0.0));
-        float fil2 = 1.0 - abs(fbm(wp * 4.2 + vec2(uSeed * 0.7, 1.3)) * 2.0 - 1.0);
-        float lobeEnv = smoothstep(0.24, 0.62, ax) * (1.0 - smoothstep(0.78, 0.97, ax));
-        float lobeW = 0.08 + 0.28 * pow(clamp((ax - 0.22) / 0.72, 0.0, 1.0), 0.72);
-        float lobe = exp(-(dy * dy) / (lobeW * lobeW)) * lobeEnv * (0.28 + 0.92 * fil) * (0.55 + 0.85 * fil2 * fil2);
-        float outerMist = exp(-(dy * dy) / ((lobeW * 1.75) * (lobeW * 1.75))) * smoothstep(0.32, 0.68, ax) * (1.0 - smoothstep(0.80, 0.98, ax)) * 0.24 * fil;
-        float dens = lobe * 0.95 + outerMist + jet * 0.85 + hotspot;
-        if (dens < 0.01) discard;
-        vec3 col = mix(uDeep, uMid, smoothstep(0.05, 0.42, dens));
-        col = mix(col, uHi, smoothstep(0.36, 0.92, dens));
-        col = mix(col, uHot, smoothstep(0.82, 1.65, jet * 1.2 + hotspot));
-        gl_FragColor = vec4(col * dens * 0.46, 1.0);
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0);
+      }
+    `,
+    fragmentShader: `
+      uniform sampler2D uMap;
+      uniform float uGain;
+      varying vec2 vUv;
+      void main(){
+        vec3 c = texture2D(uMap, vUv).rgb;
+        // A gentle shadow lift keeps the outer arm and infrared wisps
+        // visible without bleaching the star cluster or galactic nucleus.
+        c = c * (0.15 + 0.85 * c) * uGain;
+        gl_FragColor = vec4(c / (1.0 + 0.34 * c), 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }
     `
   }));
-  const rGeo = track(new T.PlaneGeometry(2.15, 0.96));
-  for (const rx of [0, 0.68, -0.68]) {
-    const m = new T.Mesh(rGeo, radioMat);
-    m.rotation.x = rx;
-    m.renderOrder = 3;
-    radioGroup.add(m);
-  }
-  // Golden elliptical host galaxy & blazing AGN core
-  const hostSp = new T.Sprite(track(new T.SpriteMaterial({ map: glowTex, color: 0xffe4a8, transparent: true, opacity: 0.95, depthWrite: false, blending: T.AdditiveBlending })));
-  hostSp.scale.set(0.14, 0.09, 1);
-  const hostHalo = new T.Sprite(track(new T.SpriteMaterial({ map: glowTex, color: 0xffb868, transparent: true, opacity: 0.48, depthWrite: false, blending: T.AdditiveBlending })));
-  hostHalo.scale.set(0.32, 0.20, 1);
-  radioGroup.add(hostHalo, hostSp);
-  heroRoot.add(radioGroup);
+  const plate = new T.Mesh(unitPlate, plateMat);
+  heroRoot.add(plate);
+
+  // The central light distribution rounds off inside the more elongated
+  // envelope. This is a display profile, without a photometric calibration.
+  const icMat = track(new T.ShaderMaterial({
+    name: 'Giants IC 1101 halo', transparent: true, depthWrite: false, blending: T.AdditiveBlending,
+    uniforms: { uNoise: { value: noiseLut } },
+    vertexShader: `
+      varying vec2 vP;
+      void main(){
+        vP = 2.0 * uv - 1.0;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0);
+      }
+    `,
+    fragmentShader: `
+      uniform sampler2D uNoise;
+      varying vec2 vP;
+      void main(){
+        vec2 p = mat2(0.984, -0.178, 0.178, 0.984) * vP;
+        float q = mix(0.87, 0.62, smoothstep(0.025, 0.48, length(p)));
+        float r = length(p * vec2(1.0, 1.0 / q));
+        if (r > 1.0) discard;
+        vec2 n = texture2D(uNoise, 0.64 * p + 0.12).rg - 0.5;
+        float mottling = 1.0 + n.x * 0.22 + n.y * 0.13;
+        float body = exp2(-8.1 * (sqrt(sqrt(max(0.00666, r) / 0.082)) - 1.0));
+        float haze = exp2(-5.3 * r * r) * (1.0 - smoothstep(0.67, 1.0, r));
+        vec3 light = vec3(1.0, 0.91, 0.78) * min(2.15, 0.40 * body);
+        light += vec3(1.0, 0.66, 0.34) * (0.31 * exp2(-6.0 * r));
+        light += vec3(0.78, 0.69, 0.54) * (0.13 * haze * mottling);
+        gl_FragColor = vec4(light * (1.0 - smoothstep(0.71, 1.0, r)), 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }
+    `
+  }));
+  const icSprite = new T.Mesh(unitPlate, icMat);
+  heroRoot.add(icSprite);
+  const fields = takeBaked('giants-fields:' + lean, () => bakeCloudFields(lean));
+  let cloud = null;
 
   // =========================================================================
-  // 7. 3D COSMIC-WEB SPLINE FILAMENTS + PARALLAX SPARK CLOUD
-  // =========================================================================
-  const webGroup = new T.Group();
-  heroRoot.add(webGroup);
-  let webDisposables = [];
-  function clearWeb() {
-    while (webGroup.children.length) webGroup.remove(webGroup.children[0]);
-    for (const d of webDisposables) d.dispose?.();
-    webDisposables = [];
-  }
-  function buildWeb(wtype, R) {
-    clearWeb();
-    const rnd = random(wtype === 'quipu' ? 2025 : wtype === 'sloan' ? 1380 : 1093);
-    const curves = [];
-    if (wtype === 'quipu') {
-      // Sweeping main Incan cord spine + 11 delicate knotted side-filament cords
-      const mainPts = [];
-      for (let i = 0; i <= 10; i++) {
-        const u = (i / 10) * 2 - 1;
-        mainPts.push(new T.Vector3(u * R, Math.sin(u * 2.5) * R * 0.20, Math.cos(u * 1.8) * R * 0.14));
-      }
-      curves.push({ c: new T.CatmullRomCurve3(mainPts), r: 0.055, main: true });
-      for (let k = 0; k < 11; k++) {
-        const t0 = 0.08 + (k / 10) * 0.84;
-        const p0 = curves[0].c.getPoint(t0);
-        const dir = k * 2.18;
-        const len = R * (0.22 + (k % 3) * 0.10 + rnd() * 0.08);
-        const p1 = p0.clone().add(new T.Vector3(Math.cos(dir) * len * 0.35, -len * 0.45 + (rnd() - 0.5) * 0.18, Math.sin(dir) * len * 0.38));
-        const p2 = p1.clone().add(new T.Vector3(Math.cos(dir + 0.5) * len * 0.42, -len * 0.48 + (rnd() - 0.5) * 0.20, Math.sin(dir - 0.4) * len * 0.42));
-        curves.push({ c: new T.CatmullRomCurve3([p0, p1, p2]), r: 0.028, main: false });
-      }
-    } else if (wtype === 'sloan') {
-      // Grand multi-strand Sloan Great Wall arc anchored by dense SCl 126 supercluster chain
-      for (let s = 0; s < 5; s++) {
-        const pts = [];
-        const offY = (s - 2) * 0.14;
-        const offZ = ((s % 2) * 2 - 1) * 0.16 * (s === 0 ? 0.2 : 1);
-        for (let i = 0; i <= 10; i++) {
-          const u = (i / 10) * 2 - 1;
-          const x = u * R * (s === 2 ? 1.0 : 0.78 + rnd() * 0.18);
-          const y = Math.sin(u * 1.55 + s * 0.15) * R * 0.28 + offY + (rnd() - 0.5) * 0.14;
-          const z = Math.cos(u * 1.25 - s * 0.12) * R * 0.20 + offZ + (rnd() - 0.5) * 0.14;
-          pts.push(new T.Vector3(x, y, z));
-        }
-        curves.push({ c: new T.CatmullRomCurve3(pts), r: s === 2 ? 0.068 : 0.032, main: s === 2 });
-      }
-    } else {
-      // Hercules-CrB debated ~10 Gly GRB overdensity web (delicate rose-gold filaments inside 93 Gly sphere)
-      for (let s = 0; s < 6; s++) {
-        const pts = [];
-        const a0 = (s / 6) * TAU;
-        for (let i = 0; i <= 4; i++) {
-          const t = (i / 4) * 2 - 1;
-          pts.push(new T.Vector3(
-            Math.cos(a0 + t * 0.9) * R * (0.4 + 0.55 * rnd()),
-            Math.sin(t * 1.4 + s) * R * 0.42,
-            Math.sin(a0 + t * 0.9) * R * (0.35 + 0.48 * rnd())
-          ));
-        }
-        curves.push({ c: new T.CatmullRomCurve3(pts), r: 0.045, main: s < 2 });
-      }
-    }
-
-    // Soft organic filament glow puffs (replaces sharp-edged TubeGeometry pipes!)
-    const hN = lean ? 420 : 950;
-    const hPos = new Float32Array(hN * 3);
-    const hCol = new Float32Array(hN * 3);
-    for (let i = 0; i < hN; i++) {
-      const cv = curves[i < hN * 0.5 ? 0 : Math.floor(rnd() * curves.length)];
-      const t = rnd();
-      const env = Math.sin(t * Math.PI);
-      const pt = cv.c.getPoint(t);
-      const sp = (cv.main ? 0.14 : 0.10) * (wtype === 'hercrb' ? 1.5 : 1.0);
-      hPos[i * 3] = pt.x + (rnd() - 0.5) * sp;
-      hPos[i * 3 + 1] = pt.y + (rnd() - 0.5) * sp;
-      hPos[i * 3 + 2] = pt.z + (rnd() - 0.5) * sp;
-      const lum = (cv.main ? 0.16 : 0.09) * (0.25 + 0.75 * env);
-      if (wtype === 'hercrb') { hCol[i * 3] = 1.0 * lum; hCol[i * 3 + 1] = 0.48 * lum; hCol[i * 3 + 2] = 0.78 * lum; }
-      else if (cv.main) { hCol[i * 3] = 1.0 * lum; hCol[i * 3 + 1] = 0.78 * lum; hCol[i * 3 + 2] = 0.44 * lum; }
-      else { hCol[i * 3] = 0.48 * lum; hCol[i * 3 + 1] = 0.72 * lum; hCol[i * 3 + 2] = 1.0 * lum; }
-    }
-    const hGeo = new T.BufferGeometry();
-    hGeo.setAttribute('position', new T.BufferAttribute(hPos, 3));
-    hGeo.setAttribute('color', new T.BufferAttribute(hCol, 3));
-    const hMat = new T.PointsMaterial({ size: wtype === 'hercrb' ? 0.44 : 0.52, sizeAttenuation: true, map: glowTex, vertexColors: true, transparent: true, opacity: 0.75, depthWrite: false, blending: T.AdditiveBlending });
-    webGroup.add(new T.Points(hGeo, hMat));
-    webDisposables.push(hGeo, hMat);
-
-    // Glowing X-ray supercluster cluster nodes (68 for Quipu, 52 for Sloan, 24 GRB beacons for Herc-CrB)
-    const nNodes = wtype === 'quipu' ? 68 : wtype === 'sloan' ? 52 : 24;
-    const nPos = new Float32Array(nNodes * 3);
-    const nCol = new Float32Array(nNodes * 3);
-    for (let i = 0; i < nNodes; i++) {
-      const cv = curves[i < nNodes * 0.55 ? 0 : Math.floor(rnd() * curves.length)];
-      const pt = cv.c.getPoint(rnd());
-      const sp = wtype === 'hercrb' ? 0.16 : 0.11;
-      nPos[i * 3] = pt.x + (rnd() - 0.5) * sp;
-      nPos[i * 3 + 1] = pt.y + (rnd() - 0.5) * sp;
-      nPos[i * 3 + 2] = pt.z + (rnd() - 0.5) * sp;
-      if (wtype === 'hercrb') { nCol[i * 3] = 1.0; nCol[i * 3 + 1] = 0.72; nCol[i * 3 + 2] = 0.90; }
-      else { nCol[i * 3] = 1.0; nCol[i * 3 + 1] = 0.88; nCol[i * 3 + 2] = 0.64; }
-    }
-    const nGeo = new T.BufferGeometry();
-    nGeo.setAttribute('position', new T.BufferAttribute(nPos, 3));
-    nGeo.setAttribute('color', new T.BufferAttribute(nCol, 3));
-    const nMat = new T.PointsMaterial({ size: wtype === 'hercrb' ? 0.22 : 0.26, sizeAttenuation: true, map: glowTex, vertexColors: true, transparent: true, opacity: 0.92, depthWrite: false, blending: T.AdditiveBlending });
-    webGroup.add(new T.Points(nGeo, nMat));
-    webDisposables.push(nGeo, nMat);
-
-    // 10,000 crisp pinpoint galaxies tracing the filaments with organic tapered ends
-    const gN = lean ? 3600 : 10000;
-    const gPos = new Float32Array(gN * 3);
-    const gCol = new Float32Array(gN * 3);
-    for (let i = 0; i < gN; i++) {
-      const cv = curves[rnd() < 0.50 ? 0 : Math.floor(rnd() * curves.length)];
-      const t = rnd();
-      const env = 0.25 + 0.75 * Math.sin(t * Math.PI);
-      const pt = cv.c.getPoint(t);
-      const spread = (cv.main ? 0.34 : 0.22) * (wtype === 'hercrb' ? 1.5 : 1.0);
-      gPos[i * 3] = pt.x + (rnd() + rnd() + rnd() - 1.5) * spread;
-      gPos[i * 3 + 1] = pt.y + (rnd() + rnd() + rnd() - 1.5) * spread;
-      gPos[i * 3 + 2] = pt.z + (rnd() + rnd() + rnd() - 1.5) * spread;
-      const lum = (0.24 + Math.pow(rnd(), 2.3) * 0.74) * env;
-      if (wtype === 'hercrb') {
-        gCol[i * 3] = 1.0 * lum; gCol[i * 3 + 1] = (0.50 + rnd() * 0.30) * lum; gCol[i * 3 + 2] = (0.78 + rnd() * 0.20) * lum;
-      } else {
-        const isBlue = rnd() < 0.38;
-        gCol[i * 3] = (isBlue ? 0.66 : 1.0) * lum;
-        gCol[i * 3 + 1] = (isBlue ? 0.84 : 0.82) * lum;
-        gCol[i * 3 + 2] = (isBlue ? 1.0 : 0.56) * lum;
-      }
-    }
-    const gGeo = new T.BufferGeometry();
-    gGeo.setAttribute('position', new T.BufferAttribute(gPos, 3));
-    gGeo.setAttribute('color', new T.BufferAttribute(gCol, 3));
-    const gMat = new T.PointsMaterial({ size: 0.048, sizeAttenuation: true, map: sharpDotTex, vertexColors: true, transparent: true, opacity: 0.78, depthWrite: false, blending: T.AdditiveBlending });
-    webGroup.add(new T.Points(gGeo, gMat));
-    webDisposables.push(gGeo, gMat);
-  }
-
-  // Subtle 3D parallax pinpoint stars for Tarantula & Condor
-  const pStarN = lean ? 1000 : 2200;
-  const pStarPos = new Float32Array(pStarN * 3);
-  const pStarCol = new Float32Array(pStarN * 3);
-  const pStarGeo = track(new T.BufferGeometry());
-  pStarGeo.setAttribute('position', new T.BufferAttribute(pStarPos, 3));
-  pStarGeo.setAttribute('color', new T.BufferAttribute(pStarCol, 3));
-  const pStarPts = new T.Points(pStarGeo, track(new T.PointsMaterial({ size: 0.048, sizeAttenuation: true, map: sharpDotTex, vertexColors: true, transparent: true, opacity: 0.82, depthWrite: false, blending: T.AdditiveBlending })));
-  heroRoot.add(pStarPts);
-  function fillParallaxStars(isTarantula, rx, ry) {
-    const rnd = random(isTarantula ? 3030 : 6872);
-    for (let i = 0; i < pStarN; i++) {
-      let x, y, z, rC, gC, bC;
-      if (isTarantula && i < pStarN * 0.24) {
-        // Dense blazing electric blue-white R136 central cluster!
-        const a = rnd() * TAU, rr = Math.pow(rnd(), 2.4) * rx * 0.26;
-        x = Math.cos(a) * rr + rx * 0.05;
-        y = Math.sin(a) * rr - ry * 0.06;
-        z = (rnd() - 0.5) * 0.55;
-        const l = 0.55 + rnd() * 0.45;
-        rC = 0.72 * l; gC = 0.88 * l; bC = 1.0 * l;
-      } else {
-        const a = rnd() * TAU, rr = Math.pow(rnd(), 0.75);
-        x = Math.cos(a) * rr * rx * 0.92;
-        y = Math.sin(a) * rr * ry * 0.92;
-        z = (rnd() - 0.5) * (isTarantula ? 1.1 : 0.42);
-        const l = 0.24 + Math.pow(rnd(), 2.3) * 0.68;
-        const blue = rnd() < 0.45;
-        rC = (blue ? 0.76 : 1.0) * l; gC = (blue ? 0.88 : 0.90) * l; bC = (blue ? 1.0 : 0.72) * l;
-      }
-      pStarPos[i * 3] = x; pStarPos[i * 3 + 1] = y; pStarPos[i * 3 + 2] = z;
-      pStarCol[i * 3] = rC; pStarCol[i * 3 + 1] = gC; pStarCol[i * 3 + 2] = bC;
-    }
-    pStarGeo.attributes.position.needsUpdate = true;
-    pStarGeo.attributes.color.needsUpdate = true;
-  }
-
-  // =========================================================================
-  // 8. REFERENCE OVERLAYS (REBUILT ON ITEM SWITCH) + MOVING ORBIT MARKERS
+  // 4. Comparison markers, orbits and ruler.
   // =========================================================================
   const refGroup = new T.Group();
   group.add(refGroup);
   const circleGeo = track(makeCircleGeo(144));
   const unitSphereGeo = track(new T.SphereGeometry(1, 24, 16));
+  let orionPlate = null;
   const refLabels = [];
   const orbitingDots = [];
   const rulerItems = [];
@@ -1360,45 +1523,40 @@ export function buildScaleGiantsStage(lean, track) {
     while (refGroup.children.length) refGroup.remove(refGroup.children[0]);
     for (const d of refDisposables) d.dispose?.();
     refDisposables = [];
+    orionPlate = null;
     refLabels.length = 0;
     orbitingDots.length = 0;
     rulerItems.length = 0;
   }
 
   function ensureEarthLoaded() {
-    lazyTex('media/space/earth-day-2k.webp', t => { earthMat.uniforms.uDay.value = t; earthMat.uniforms.uHasDay.value = 1; }, { wrapS: T.RepeatWrapping });
-    lazyTex('media/space/earth-clouds.webp', t => { earthMat.uniforms.uClouds.value = t; earthMat.uniforms.uHasClouds.value = 1; }, { wrapS: T.RepeatWrapping });
+    lazyTex(SITE.mediaRoot + 'space/earth-day-2k.webp', t => { earthMat.uniforms.uDay.value = t; earthMat.uniforms.uHasDay.value = 1; }, { wrapS: T.RepeatWrapping });
+    lazyTex(SITE.mediaRoot + 'space/earth-clouds.webp', t => { earthMat.uniforms.uClouds.value = t; earthMat.uniforms.uHasClouds.value = 1; }, { wrapS: T.RepeatWrapping, redOnly: true });
   }
   function ensureJupiterLoaded() {
-    lazyTex('assets/planets/jupiter-4k.webp', t => { jupMat.uniforms.uMap.value = t; jupMat.uniforms.uHasMap.value = 1; }, { wrapS: T.RepeatWrapping });
+    lazyTex(SITE.assetRoot + 'planets/jupiter-4k.webp', t => { jupMat.uniforms.uMap.value = t; jupMat.uniforms.uHasMap.value = 1; }, { wrapS: T.RepeatWrapping });
   }
 
   function syncShellForFilter(item) {
-    if (!item || item.visual.kind !== 'star' || !item.visual.shell) {
-      shellOuter.visible = shellInner.visible = false;
-      return;
-    }
+    const sh = item?.visual?.shell;
     const mode = getGlobalStarFilter();
-    const R = item.heroR || 2.2;
-    const sh = item.visual.shell;
-    // In Coronagraph, dedicated CORONA_FS renders the VLT/SPHERE dust nebula & O/B wind (no double-stacking).
-    if (mode === 'coronagraph') {
-      shellOuter.visible = shellInner.visible = false;
-      return;
+    // A restrained display tint separates the cooler models. A temperature
+    // alone does not determine the observed colour of a dusty supergiant.
+    const temp = item?.visual?.temperatureK;
+    if (item?.visual?.kind === 'star') {
+      starAsset.bodyMat.uniforms.uTempShift.value = temp && mode === 'true' ? (temp - 3600) / 1200 : 0;
     }
-    shellOuter.visible = true;
-    shellInner.visible = (sh === 'vycma' || sh === 'betel') && mode === 'true';
-    shellMat.uniforms.uMode.value = sh === 'betel' ? 1.0 : sh === 'vycma' ? 2.0 : 0.0;
-    if (mode === 'halpha') {
-      // Strictly monochrome 656.3 nm narrowband: zero electric-blue smoke on Rigel or brown-orange on supergiants!
-      shellMat.uniforms.uCol.value.setHex(sh === 'wind' ? 0xb41e34 : 0x8e1622);
-      shellMat.uniforms.uOp.value = sh === 'wind' ? 0.06 : 0.09;
-    } else {
-      shellMat.uniforms.uCol.value.setHex(sh === 'wind' ? 0x6ea8ff : sh === 'betel' ? 0xc8642c : sh === 'vycma' ? 0xd47030 : 0xb85222);
-      shellMat.uniforms.uOp.value = sh === 'vycma' ? 0.24 : sh === 'betel' ? 0.16 : sh === 'wind' ? 0.18 : 0.12;
-    }
-    shellOuter.scale.setScalar(R * (sh === 'vycma' ? 2.15 : sh === 'betel' ? 1.72 : sh === 'wind' ? 1.62 : 1.48));
-    shellInner.scale.setScalar(R * (sh === 'vycma' ? 1.56 : 1.38));
+    // The coronagraph has its own wind and ejecta model in the star renderer.
+    shellOuter.visible = !!sh && mode !== 'coronagraph';
+    if (!shellOuter.visible) return;
+    const u = shellMat.uniforms;
+    const narrow = mode === 'halpha';
+    u.uMode.value = sh === 'betel' ? 1 : sh === 'vycma' ? 2 : sh === 'wind' ? 3 : 0;
+    u.uScale.value = sh === 'vycma' ? 2.05 : sh === 'betel' ? 1.72 : sh === 'wind' ? 1.62 : 1.48;
+    u.uDust.value = narrow ? 0 : 1;
+    u.uCol.value.setHex(narrow ? 0xb41e34 : sh === 'wind' ? 0x6ea8ff : sh === 'betel' ? 0xc8642c : sh === 'vycma' ? 0xd47030 : 0xb85222);
+    u.uGain.value = narrow ? 0.08 : sh === 'vycma' ? 0.19 : sh === 'betel' ? 0.16 : sh === 'wind' ? 0.15 : 0.115;
+    shellOuter.scale.setScalar(item.heroR * u.uScale.value);
   }
   const unsubFilter = onStarFilterChange(() => {
     if (activeItem) syncShellForFilter(activeItem);
@@ -1412,20 +1570,28 @@ export function buildScaleGiantsStage(lean, track) {
     jupHero.visible = vk === 'planet' && item.visual.palette === 'jupiter';
     hotJupGroup.visible = vk === 'planet' && item.visual.palette === 'hotjup';
     starAsset.root.visible = vk === 'star';
-    shellInner.visible = shellOuter.visible = false;
+    if (starAsset.root.visible) source.set(0, 0, 0, 1);
+    else if (hotJupGroup.visible) source.set(.84, .22, .49, 0).normalize();
+    else source.set(.62, .24, .74, 0).normalize();
+    shellOuter.visible = false;
     bhGroup.visible = vk === 'bh';
-    plateGroup.visible = vk === 'jwst_nebula' || vk === 'condor_img';
-    pStarPts.visible = vk === 'jwst_nebula' || vk === 'condor_img';
-    icGroup.visible = vk === 'ic1101';
-    radioGroup.visible = vk === 'radio';
-    webGroup.visible = vk === 'web';
+    plate.visible = false;
+    icSprite.visible = vk === 'ic1101';
+    if (icSprite.visible || vk === 'radio' || vk === 'web') {
+      if (!cloud) {
+        cloud = buildCloud(lean, track);
+        heroRoot.add(cloud.points);
+      }
+      cloud.points.visible = true;
+      cloud.set(item, fields.get(item.id));
+    } else if (cloud) cloud.points.visible = false;
     heroRulerHalf = R;
     let visualHalfH = R;
 
     if (vk === 'planet') {
       if (item.visual.palette === 'jupiter') {
         ensureJupiterLoaded();
-        jupHero.scale.set(R, R * 0.935, R);
+        jupHero.scale.set(R, R * JUP_POLE_RATIO, R);
       } else {
         hotJupGroup.scale.setScalar(R);
       }
@@ -1442,12 +1608,14 @@ export function buildScaleGiantsStage(lean, track) {
           spotActivity: v.smoothSphere ? 0.0 : undefined,
           giantMix: v.smoothSphere ? 0.0 : undefined,
           radiative: v.smoothSphere ? 0.92 : undefined,
-          oblateXZ: v.smoothSphere ? 1.025 : undefined,
-          oblateY: v.smoothSphere ? 0.975 : undefined
+          oblateXZ: v.smoothSphere ? 1.0 : undefined,
+          oblateY: v.smoothSphere ? 1.0 : undefined
         }
       );
       if (v.isSun) {
         applyCanonicalSun(starAsset, { near: 0.92 });
+      } else if (v.archetype === 'red-supergiant') {
+        starAsset.bodyMat.uniforms.uGranuleScale.value = v.shell === 'betel' ? 0.155 : v.shell === 'vycma' ? 0.20 : item.id === 'antares' ? 0.24 : 0.18;
       }
       syncShellForFilter(item);
     } else if (vk === 'bh') {
@@ -1464,42 +1632,29 @@ export function buildScaleGiantsStage(lean, track) {
       bhJetTop.visible = bhJetBot.visible = jg > 0.01;
       bhJetMat.uniforms.uGain.value = jg;
       if (item.visual.jetCol) bhJetMat.uniforms.uCol.value.setHex(item.visual.jetCol);
-      heroRulerHalf = rs; // Exact 2 * r_s event horizon span on the ruler!
+      heroRulerHalf = rs;
       visualHalfH = rs * 2.65;
     } else if (vk === 'jwst_nebula' || vk === 'condor_img') {
-      const asp = item.visual.aspect || 1.333;
-      const isCondor = vk === 'condor_img';
-      plateGroup.scale.set(R, R / asp, 1);
-      plateGroup.rotation.set(isCondor ? -0.10 : 0, isCondor ? -0.06 : 0, 0);
-      // Keep Condor on a single razor-sharp plate (no triple-ghosting of IC 4970 or foreground stars!)
-      plateBack.visible = plateFront.visible = !isCondor;
-      plateMat.uniforms.uGain.value = isCondor ? 1.58 : 1.18;
-      plateMat.uniforms.uHasMap.value = 0;
+      const asp = item.visual.aspect;
+      plate.scale.set(R, R / asp, 1);
+      plateMat.uniforms.uGain.value = vk === 'condor_img' ? 1.68 : 1.42;
       lazyTex(item.visual.tex, t => {
-        if (activeItem.visual.tex === item.visual.tex) {
+        if (activeItem === item) {
           plateMat.uniforms.uMap.value = t;
-          plateMat.uniforms.uHasMap.value = 1;
+          plate.visible = true;
         }
       });
-      fillParallaxStars(vk === 'jwst_nebula', R, R / asp);
       visualHalfH = R / asp;
     } else if (vk === 'ic1101') {
-      icGroup.scale.setScalar(R);
-      visualHalfH = R * 0.85;
+      icSprite.scale.set(R, R, 1);
+      visualHalfH = R * 0.78;
     } else if (vk === 'radio') {
-      radioGroup.scale.setScalar(R / 0.95);
-      radioMat.uniforms.uSeed.value = item.visual.seed || 16.3;
-      radioMat.uniforms.uDeep.value.setRGB(...item.visual.cDeep);
-      radioMat.uniforms.uMid.value.setRGB(...item.visual.cMid);
-      radioMat.uniforms.uHi.value.setRGB(...item.visual.cHi);
-      radioMat.uniforms.uHot.value.setRGB(...item.visual.cHot);
-      visualHalfH = R * 0.44;
+      visualHalfH = R * 0.36;
     } else if (vk === 'web') {
-      buildWeb(item.visual.wtype, R);
-      visualHalfH = item.visual.wtype === 'hercrb' ? R * 0.55 : R * 0.42;
+      visualHalfH = item.visual.wtype === 'hercrb' ? R * 0.78 : R * 0.36;
     }
 
-    // Build exact 1:1 references & compute balanced horizontal midpoint
+    // Apply a single length scale to all the comparison objects.
     clearRefs();
     const uPerKm = heroRulerHalf / (item.diamKm * 0.5);
     let minX = -R;
@@ -1529,7 +1684,7 @@ export function buildScaleGiantsStage(lean, track) {
         const px = sideCursorX + Math.max(0.18, rW);
         const sp = new T.Mesh(unitSphereGeo, earthMat);
         sp.position.set(px, 0, 0);
-        sp.scale.setScalar(rW);
+        sp.scale.set(rW, rW * EARTH_POLE_RATIO, rW);
         refGroup.add(sp);
         refLabels.push({ pos: new T.Vector3(px, Math.max(0.30, rW + 0.22), 0), id: `giant_${item.id}_${rf.id}`, name: rf.label, sub: '', kind: 'planet' });
         rulerItems.push({ label: rf.label, sub: rf.sub, color: hex });
@@ -1541,7 +1696,7 @@ export function buildScaleGiantsStage(lean, track) {
         const px = sideCursorX + rW;
         const sp = new T.Mesh(unitSphereGeo, jupMat);
         sp.position.set(px, 0, 0);
-        sp.scale.set(rW, rW * 0.935, rW);
+        sp.scale.set(rW, rW * JUP_POLE_RATIO, rW);
         refGroup.add(sp);
         refLabels.push({ pos: new T.Vector3(px, Math.max(0.32, rW + 0.24), 0), id: `giant_${item.id}_${rf.id}`, name: rf.label, sub: '', kind: 'planet' });
         rulerItems.push({ label: rf.label, sub: rf.sub, color: hex });
@@ -1550,28 +1705,34 @@ export function buildScaleGiantsStage(lean, track) {
       } else if (rf.type === 'orion') {
         hasSideRef = true;
         const px = sideCursorX + Math.max(0.28, rW);
-        const om = new T.MeshBasicMaterial({ color: 0xffd0e0, transparent: true, opacity: 0.95, depthWrite: false, side: T.DoubleSide, blending: T.AdditiveBlending });
-        lazyTex('assets/nebulae/orion.webp', t => { om.map = t; om.needsUpdate = true; }, { srgb: true });
-        const og = new T.PlaneGeometry(rW * 2.1, rW * 2.1);
-        const mp = new T.Mesh(og, om);
+        const om = new T.MeshBasicMaterial({ transparent: true, opacity: 0.95, depthWrite: false, side: T.DoubleSide, forceSinglePass: true, blending: T.AdditiveBlending });
+        const mp = new T.Mesh(unitPlate, om);
+        mp.scale.set(rW, rW, 1);
         mp.position.set(px, 0, 0);
+        mp.visible = false;
+        orionPlate = mp;
+        lazyTex(SITE.assetRoot + 'nebulae/orion.webp', t => {
+          if (mp.parent || activeItem === item) {
+            om.map = t; om.needsUpdate = true; mp.visible = true;
+          }
+        }, { srgb: true });
         refGroup.add(mp);
-        refDisposables.push(og, om);
+        refDisposables.push(om);
         refLabels.push({ pos: new T.Vector3(px, Math.max(0.34, rW + 0.24), 0), id: `giant_${item.id}_${rf.id}`, name: rf.label, sub: '', kind: 'comet' });
         rulerItems.push({ label: rf.label, sub: rf.sub, color: hex });
         sideCursorX = px + Math.max(0.35, rW) + 0.85;
         maxX = Math.max(maxX, px + Math.max(0.4, rW));
       } else if (rf.type === 'mw') {
         hasSideRef = true;
-        const visR = Math.max(0.08, rW);
-        const mm = new T.MeshBasicMaterial({ map: rf.id === 'm31' ? m31Tex : mwTex, transparent: true, opacity: 0.96, depthWrite: false, side: T.DoubleSide, blending: T.AdditiveBlending });
-        const mg = new T.PlaneGeometry(visR * 2, visR * 2);
-        const mp = new T.Mesh(mg, mm);
+        const visR = rW;
+        const mm = referenceDisc(noiseLut, rf.id === 'm31');
+        const mp = new T.Mesh(unitPlate, mm);
+        mp.scale.set(visR, visR, 1);
         const px = sideCursorX + Math.max(0.26, visR);
         mp.position.set(px, 0, 0);
         mp.rotation.set(rf.id === 'm31' ? -0.32 : -0.18, 0.08, 0.14);
         refGroup.add(mp);
-        refDisposables.push(mg, mm);
+        refDisposables.push(mm);
         if (rW < 0.20) {
           const bm = new T.LineBasicMaterial({ color: rf.color, transparent: true, opacity: 0.55, depthWrite: false, blending: T.AdditiveBlending });
           const br = new T.LineLoop(circleGeo, bm);
@@ -1583,7 +1744,7 @@ export function buildScaleGiantsStage(lean, track) {
         sideCursorX = px + Math.max(0.42, visR) + 0.78;
         maxX = Math.max(maxX, px + Math.max(0.45, visR));
       } else if (rf.type === 'lg') {
-        // 1:1 Local Group ring WITH tiny actual Milky Way & Andromeda dots spaced 2.54 Mly apart inside!
+        // The dots are enlarged. Their separation corresponds to 2.54 Mly.
         const rm = new T.LineBasicMaterial({ color: rf.color, transparent: true, opacity: 0.78, depthWrite: false, blending: T.AdditiveBlending });
         const ln = new T.LineLoop(circleGeo, rm);
         ln.scale.setScalar(rW); ln.rotation.x = 0.28; ln.renderOrder = 6;
@@ -1598,54 +1759,78 @@ export function buildScaleGiantsStage(lean, track) {
         rulerItems.push({ label: rf.label, sub: rf.sub, color: hex });
         maxExt = Math.max(maxExt, rW * 1.05);
       } else if (rf.type === 'obs') {
-        // Full 93 Gly Observable Universe shell with faint Planck CMB rim & golden meridian graticule!
-        heroRulerHalf = rW; // Ruler shows the full 93 Gly shell diameter!
-        const om = new T.LineBasicMaterial({ color: rf.color, transparent: true, opacity: 0.36, depthWrite: false, blending: T.AdditiveBlending });
-        refDisposables.push(om);
-        for (const [rx, ry, rz] of [[0,0,0],[Math.PI/2,0,0],[Math.PI/2,Math.PI/3,0],[Math.PI/2,-Math.PI/3,0]]) {
-          const ln = new T.LineLoop(circleGeo, om);
-          ln.scale.setScalar(rW); ln.rotation.set(rx, ry, rz);
-          refGroup.add(ln);
-        }
-        for (const lat of [-0.52, 0.52]) {
-          const lr = Math.cos(lat) * rW, ly = Math.sin(lat) * rW;
-          const lm = new T.LineBasicMaterial({ color: rf.color, transparent: true, opacity: 0.16, depthWrite: false, blending: T.AdditiveBlending });
-          const ln = new T.LineLoop(circleGeo, lm);
-          ln.scale.setScalar(lr); ln.position.y = ly;
-          refGroup.add(ln); refDisposables.push(lm);
-        }
-        const cmbMat = new T.ShaderMaterial({
-          transparent: true, depthWrite: false, side: T.BackSide, blending: T.AdditiveBlending,
-          uniforms: { uMap: { value: null }, uHas: { value: 0 } },
-          vertexShader: `varying vec3 vN; varying vec2 vUv; void main(){ vUv=uv; vN=normalize(normalMatrix*normal); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
-          fragmentShader: `uniform sampler2D uMap; uniform float uHas; varying vec3 vN; varying vec2 vUv; void main(){ float f = pow(1.0 - clamp(abs(vN.z), 0.0, 1.0), 1.9); vec3 c = uHas > 0.5 ? texture2D(uMap, vUv).rgb : vec3(0.45, 0.58, 0.85); gl_FragColor = vec4(mix(c, vec3(0.92, 0.78, 0.48), 0.35) * f * 0.28, 1.0); }`
+        // The last scattering surface lies inside the particle horizon.
+        heroRulerHalf = rW;
+        const gridGeo = makeHorizonGrid();
+        const gridMat = new T.LineBasicMaterial({
+          color: rf.color, vertexColors: true, transparent: true, opacity: 0.28,
+          depthWrite: false, blending: T.AdditiveBlending
         });
-        lazyTex('assets/cosmos/planck-cmb.webp', t => { cmbMat.uniforms.uMap.value = t; cmbMat.uniforms.uHas.value = 1; });
+        // In the diagram the burst lies on +X. Rotate both sky layers into
+        // that frame, keeping projected Galactic north towards the top.
+        const { x, y, z } = item.world;
+        const sightline = new T.Vector3(x, y, z).normalize();
+        const depth = new T.Vector3().crossVectors(sightline, new T.Vector3(0, 1, 0)).normalize();
+        const north = new T.Vector3().crossVectors(depth, sightline);
+        const grid = new T.LineSegments(gridGeo, gridMat);
+        grid.setRotationFromMatrix(new T.Matrix4().makeBasis(sightline, north, depth).transpose());
+        grid.scale.setScalar(rW);
+        refGroup.add(grid);
+        refDisposables.push(gridMat, gridGeo);
+        const cmbMat = new T.ShaderMaterial({
+          name: 'Giants last scattering surface',
+          transparent: true, depthWrite: false, side: T.BackSide, blending: T.AdditiveBlending,
+          uniforms: { uMap: { value: null }, uHas: { value: false } },
+          vertexShader: `
+            varying vec3 vN, vEye;
+            varying vec2 vUv;
+            void main(){
+              // Longitude zero is at -X and increases towards +Z.
+              // Repeat wrapping preserves derivatives across the seam.
+              vUv = vec2(0.5 - uv.x, uv.y);
+              vN = normalMatrix * normal;
+              vec4 mv = modelViewMatrix * vec4(position,1.0);
+              vEye = mv.xyz;
+              gl_Position = projectionMatrix * mv;
+            }
+          `,
+          fragmentShader: `
+            uniform sampler2D uMap;
+            uniform bool uHas;
+            varying vec3 vN, vEye;
+            varying vec2 vUv;
+            void main(){
+              float f = 1.0 - clamp(abs(dot(normalize(vN), normalize(vEye))), 0.0, 1.0);
+              vec3 c = uHas ? texture2D(uMap, vUv).rgb : vec3(0.45, 0.58, 0.85);
+              gl_FragColor = vec4(mix(c, vec3(0.92, 0.78, 0.48), 0.25) * f * f * 0.32, 1.0);
+            }
+          `
+        });
+        lazyTex(SITE.assetRoot + 'cosmos/planck-2k.webp', t => {
+          cmbMat.uniforms.uMap.value = t;
+          cmbMat.uniforms.uHas.value = true;
+        }, { wrapS: T.RepeatWrapping });
         const cmbSp = new T.Mesh(unitHiSphere, cmbMat);
-        cmbSp.scale.setScalar(rW);
-        refGroup.add(cmbSp); refDisposables.push(cmbMat);
+        cmbSp.quaternion.copy(grid.quaternion);
+        cmbSp.scale.setScalar(rW * CMB_RADIUS_GLY / HORIZON_RADIUS_GLY);
+        refGroup.add(cmbSp);
+        refDisposables.push(cmbMat);
         refLabels.push({ pos: new T.Vector3(-rW * 0.62, rW * 0.72, 0), id: `giant_${item.id}_${rf.id}`, name: rf.label, sub: rf.sub, kind: 'comet' });
         rulerItems.push({ label: rf.label, sub: rf.sub, color: hex });
         minX = Math.min(minX, -rW); maxX = Math.max(maxX, rW);
         maxExt = Math.max(maxExt, rW * 1.05);
         visualHalfH = Math.max(visualHalfH, rW);
-      } else if (rf.type === 'ring' && rW >= 0.08) {
-        const inside = rW < (vk === 'bh' ? heroRulerHalf * 2.55 : R * 1.02);
+      } else if (rf.type === 'ring') {
+        const inside = rW < heroRulerHalf;
         const tilt = vk === 'bh' ? (item.visual.tiltX || 0.24) : vk === 'star' ? 0.40 : 0.22;
         if (inside) {
-          if (vk === 'star') {
-            // Alternating dark/bright dashed ring so engulfed orbits stay sharp over white-hot stellar cores
-            const dBack = new T.LineBasicMaterial({ color: 0x0b0d14, transparent: true, opacity: 0.78, depthTest: false, depthWrite: false });
-            const db = new T.LineSegments(dashedCircleGeo, dBack);
-            db.scale.setScalar(rW); db.rotation.set(tilt, Math.PI / 128, 0); db.renderOrder = 7;
-            refGroup.add(db); refDisposables.push(dBack);
-          }
           const dm = new T.LineBasicMaterial({
+            vertexColors: vk === 'star',
             color: vk === 'star' ? new T.Color(rf.color).lerp(new T.Color(0xffffff), 0.48) : rf.color,
             transparent: true, opacity: vk === 'star' ? 0.94 : 0.76, depthTest: false, depthWrite: false,
             blending: vk === 'star' ? T.NormalBlending : T.AdditiveBlending
           });
-          const dl = new T.LineSegments(dashedCircleGeo, dm);
+          const dl = new T.LineSegments(vk === 'star' ? stellarCircleGeo : dashedCircleGeo, dm);
           dl.scale.setScalar(rW); dl.rotation.x = tilt; dl.renderOrder = 8;
           refGroup.add(dl); refDisposables.push(dm);
         } else {
@@ -1654,15 +1839,19 @@ export function buildScaleGiantsStage(lean, track) {
           ln.scale.setScalar(rW); ln.rotation.x = tilt; ln.renderOrder = 6;
           refGroup.add(ln); refDisposables.push(rm);
         }
-        // Tiny glowing orbiting marker dot
-        const pm = new T.MeshBasicMaterial({ color: rf.color, depthTest: !inside });
-        const dot = new T.Mesh(unitSphereGeo, pm);
-        dot.scale.setScalar(clamp(rW * 0.032, 0.035, 0.075));
-        dot.renderOrder = 9;
-        refGroup.add(dot); refDisposables.push(pm);
         const ph = rf.phase ?? (-0.6 + ringIdx * 1.45);
-        orbitingDots.push({ mesh: dot, r: rW, tilt, phase: ph, speed: 0.14 / Math.sqrt(Math.max(0.25, rW)) });
-        // Only place crisp 3D labels on the 2 most informative outer/edge rings; full list always sits cleanly in bottom ruler!
+        // Distance and size guides have no orbiting body.
+        if ((vk === 'star' && rf.id !== 'belt') || (vk === 'bh' && (rf.id === 'nep' || rf.id === 'merc' || rf.id === 'venus'))) {
+          const pm = new T.MeshBasicMaterial({ color: rf.color, depthTest: !inside, transparent: true, depthWrite: false });
+          const dot = new T.Mesh(unitSphereGeo, pm);
+          dot.scale.setScalar(clamp(rW * 0.026, 0.019, 0.055));
+          dot.renderOrder = 9;
+          refGroup.add(dot); refDisposables.push(pm);
+          // Keep Solar System period ratios in the animated orbit guides.
+          const speed = vk === 'star' ? -0.09 * (2 * KM_AU / rf.diamKm) ** 1.5 : 0;
+          orbitingDots.push({ mesh: dot, r: rW, tilt, phase: ph, speed });
+        }
+        // Label the outer guides in the scene. The ruler includes all rings.
         if (ringIdx >= (item.refs.length - 2) || rW >= R * 0.85) {
           const lx = Math.cos(ph) * rW;
           const lz = Math.sin(ph) * rW;
@@ -1677,10 +1866,15 @@ export function buildScaleGiantsStage(lean, track) {
       } else if (rf.type === 'pin') {
         hasSideRef = true;
         const px = sideCursorX;
-        const pm = new T.MeshBasicMaterial({ color: rf.color });
+        // Earth remains a physical sphere even when only a few pixels
+        // wide. The surrounding pin and the distance guides are labels.
+        const earth = rf.id === 'earth' && item.visual.isSun;
+        const pm = earth ? earthMat : new T.MeshBasicMaterial({ color: rf.color });
         const dot = new T.Mesh(unitSphereGeo, pm);
-        dot.position.set(px, 0, 0); dot.scale.setScalar(Math.max(0.03, rW));
-        refGroup.add(dot); refDisposables.push(pm);
+        dot.position.set(px, 0, 0);
+        dot.scale.set(rW, earth ? rW * EARTH_POLE_RATIO : rW, rW);
+        refGroup.add(dot);
+        if (!earth) refDisposables.push(pm);
         const bm = new T.LineBasicMaterial({ color: rf.color, transparent: true, opacity: 0.78, depthWrite: false, blending: T.AdditiveBlending });
         const br = new T.LineLoop(circleGeo, bm);
         br.position.set(px, 0, 0); br.rotation.x = Math.PI / 2; br.scale.setScalar(0.14);
@@ -1700,17 +1894,17 @@ export function buildScaleGiantsStage(lean, track) {
       refDisposables.push(lg, lm);
     }
 
-    // Hero label cleanly above hero (for Herc-CrB inside 93 Gly sphere, anchor directly above the central pink GRB patch!)
+    // The label follows the illustrated burst field inside the horizon.
     const isHerc = vk === 'web' && item.visual.wtype === 'hercrb';
     refLabels.push({
-      pos: new T.Vector3(isHerc ? -0.35 : 0, isHerc ? R + 0.56 : visualHalfH + 0.38, 0),
+      pos: new T.Vector3(isHerc ? cloud.points.position.x : 0, isHerc ? R + 0.56 : visualHalfH + 0.38, 0),
       id: `giant_hero_${item.id}`,
       name: item.name,
       sub: item.diamLabel,
       kind: 'sun'
     });
 
-    // Center camera midpoint cleanly on the entire lineup (hero + references)
+    // Centre the view on the subject and its comparisons.
     targetAimX = hasSideRef ? (minX + maxX) * 0.5 + (vk === 'condor_img' ? 0.35 : 0.14) : 0;
     targetAimY = isHerc ? -0.45 : -0.24;
     const halfSpan = Math.max((maxX - minX) * 0.5, maxExt, visualHalfH * 1.18);
@@ -1718,15 +1912,23 @@ export function buildScaleGiantsStage(lean, track) {
     if (vk === 'planet' && item.visual.palette === 'jupiter') targetDist = Math.max(targetDist, 10.6);
     if (vk === 'bh') targetDist = clamp((item.visual.rsWorld || 0.95) * (item.visual.jet > 0.5 ? 16.0 : 14.2), 11.2, 17.8);
     if (isHerc) targetDist = 25.2;
-    if (vk === 'radio') targetDist = 14.0;
+    if (vk === 'radio') targetDist = 12.6;
+    if (vk === 'web' && !isHerc) targetDist = 11.6;
     if (vk === 'condor_img') targetDist = clamp(halfSpan * 2.92, 12.6, 16.2);
     if (vk === 'jwst_nebula') targetDist = clamp(halfSpan * 2.58, 10.4, 13.8);
+
+    // Keep the main luminous disc and the comparison guides in the clear
+    // part of the screen. The far ends of long jets can extend beyond it.
+    frameW = vk === 'bh' ? Math.max(5.2 * R, 1.08 * maxX) : isHerc ? heroRulerHalf * 1.10 :
+      hasSideRef ? targetAimX + R : Math.max(R, maxX) * 1.03;
+    frameH = vk === 'bh' ? Math.max(4.2 * R, 0.755 * maxX) : vk === 'star' ? Math.max(1.04 * R, 0.62 * frameW) :
+      isHerc ? heroRulerHalf * 1.14 : vk === 'ic1101' ? R : Math.max(visualHalfH, 0.48 * R);
   }
 
   function setFocus(id) {
     const found = SCALE_GIANTS_LIST.find(g => g.id === id);
     if (!found) return activeItem.id;
-    applyItem(found);
+    if (activeItem !== found) applyItem(found);
     return found.id;
   }
 
@@ -1744,36 +1946,92 @@ export function buildScaleGiantsStage(lean, track) {
   const _rD = new T.Vector3();
   const _rRight = new T.Vector3();
   const _invQ = new T.Quaternion();
-  let lastT = null;
+  const framedAim = new T.Vector3();
+  const sheetLayout = globalThis.matchMedia?.('(max-width: 640px)');
+  const compactLayout = globalThis.matchMedia?.('(max-width: 960px)');
+  let lastT = null, lastPrepared = null;
+  let starPixelScale = 1;
+  framedAim.set(curAimX, curAimY, 0);
+
+  // The host applies the aspect correction after it has set the camera.
+  // Frame against that final field of view, including on high DPI phones.
+  function prepareCamera(time, width, height, wide = 1, state) {
+    const snap = lastT === null;
+    const dt = snap ? 0 : clamp(time - lastT, 0, 0.08);
+    lastPrepared = lastT = time;
+    const aspect = Math.max(0.1, width / Math.max(1, height));
+    const phone = sheetLayout?.matches ?? width <= 640;
+    const compact = compactLayout?.matches ?? width <= 960;
+    const zoom = state?.zoom || 1;
+    cam.fov = phone ? clamp(2 * Math.atan(0.31 * aspect) / DEG, 11, 40) : 40;
+    const baseTan = Math.tan(cam.fov * 0.5 * DEG);
+    const tanY = Math.tan(fitVerticalFov(cam.fov, aspect) * 0.5 * DEG);
+    const tanX = aspect * tanY;
+    starPixelScale = baseTan / tanY;
+
+    const shift = phone ? 0 : compact ? 0.465 : clamp(380 / (globalThis.innerWidth || width), 0.23, 0.39);
+    const lift = phone ? 0.465 : 0;
+    cam.shiftY = clamp((0.88 - aspect) / 0.42, 0, 1) * 0.44 - lift * tanY / baseTan;
+    cam.shiftX = shift * tanX / (Math.min(aspect, 2.2) * baseTan);
+    cam.elev = 0.22 + Math.atan(lift * tanY);
+    const marginX = phone ? 0.89 : 0.925 - shift;
+    const marginY = phone ? (aspect > 0.6 ? 0.26 : 0.295) : 0.79;
+    const scale = Math.max(frameW / (tanX * marginX), frameH / (tanY * marginY),
+      targetDist * (phone ? 0.31 : Math.tan(20 * DEG)) / tanY);
+    const kind = activeItem.visual.kind;
+    const corona = kind === 'star' && getGlobalStarFilter() === 'coronagraph';
+    const desired = scale * (corona ? (activeItem.visual.isSun ? 1.95 : 1.46) : 1);
+    const k = snap ? 1 : 1 - Math.exp(-5.5 * dt);
+    curDist += (desired - curDist) * k;
+    curAimX += (targetAimX - curAimX) * k;
+    curAimY += (targetAimY - curAimY) * k;
+    cam.dist = curDist;
+
+    // Solve the near limit along the actual orbit arm. This also covers
+    // a tilted view with a planet to one side of the centre of rotation.
+    const az = cam.az + (state?.yaw || 0) + Math.sin(time * 0.11) * cam.driftAz;
+    const radius = kind === 'bh' ? activeItem.heroR * 3.2 :
+      kind === 'planet' || kind === 'star' ? activeItem.heroR * 1.13 : 0;
+    if (radius && curDist * zoom < radius + Math.hypot(curAimX, curAimY)) {
+      const el = clamp(cam.elev + (state?.pitch || 0) + Math.cos(time * 0.085) * cam.driftEl, -1.18, 1.18);
+      const dx = shift * tanX, dy = -lift * tanY;
+      const armX = Math.cos(az) * dx + Math.sin(az) * (Math.cos(el) - dy * Math.sin(el));
+      const armY = Math.sin(el) + dy * Math.cos(el);
+      const a = 1 + dx * dx + dy * dy;
+      const b = curAimX * armX + curAimY * armY;
+      const c = curAimX * curAimX + curAimY * curAimY - radius * radius;
+      if (b * b > a * c) cam.dist = Math.max(cam.dist, (Math.sqrt(b * b - a * c) - b) / (a * zoom));
+    }
+
+    framedAim.set(curAimX, curAimY, 0);
+    // The side drawer remains on tablets even where the host tapers its
+    // horizontal offset. Complete the offset along the same right vector.
+    if (wide < 1 && shift) {
+      const correction = shift * (1 - wide) * cam.dist * zoom * tanX;
+      framedAim.x += correction * Math.cos(az);
+      framedAim.z -= correction * Math.sin(az);
+    }
+  }
 
   return {
     group,
     cam,
+    prepareCamera,
     lens: { bloom: 0.28, exposure: 0.98, knee: 0.72, sky: 0.28 },
     setFocus,
     getFocus: () => activeItem.id,
-    getAimOffset(out) { out.set(curAimX, curAimY, 0); },
+    getAimOffset(out) { out.set(framedAim.x, framedAim.y, framedAim.z); },
     configure(cs) {
       const startId = cs?.raw?.initialGiantId || cs?.initialGiantId || 'stephenson2_18';
       const found = SCALE_GIANTS_LIST.find(g => g.id === startId) || SCALE_GIANTS_LIST[7];
-      applyItem(found);
+      if (activeItem !== found) applyItem(found);
       curDist = targetDist; curAimX = targetAimX; curAimY = targetAimY;
       cam.dist = curDist;
-      lastT = null;
+      framedAim.set(curAimX, curAimY, 0);
+      lastPrepared = lastT = null;
     },
-    update(_p, time, _flux, camera, height) {
-      const dt = lastT === null ? 0.016 : clamp(time - lastT, 0, 0.08);
-      lastT = time;
-      const k = 1 - Math.exp(-5.5 * dt);
-      const isCorStar = activeItem.visual.kind === 'star' && getGlobalStarFilter() === 'coronagraph';
-      // Coronagraph pull-back: the Sun frames ~3 R_sun vertically (Proba-3 ASPIICS field ~1.1-3 R_sun) so the
-      // helmet-streamer cusps and polar plumes fit on screen; other stars keep the original framing.
-      const wantDist = targetDist * (isCorStar ? (activeItem.visual.isSun ? 1.95 : 1.46) : 1.0);
-      curDist += (wantDist - curDist) * k;
-      curAimX += (targetAimX - curAimX) * k;
-      curAimY += (targetAimY - curAimY) * k;
-      cam.dist = curDist;
-
+    update(_p, time, _flux, camera, height, width, wide, state) {
+      if (lastPrepared !== time) prepareCamera(time, width || 1280, height || 720, wide, state);
       jupMat.uniforms.uTime.value = time;
       earthMat.uniforms.uTime.value = time;
       if (hotJupGroup.visible) {
@@ -1781,34 +2039,35 @@ export function buildScaleGiantsStage(lean, track) {
         hotJupTail.material.uniforms.uTime.value = time;
       }
       if (starAsset.root.visible) {
+        starAsset.root.getWorldPosition(centre);
+        source.set(centre.x, centre.y, centre.z, 1);
         starAsset.body.rotation.y = time * (activeItem.visual.isSun ? 0.036 : 0.022);
         starAsset.bodyMat.uniforms.uIntensity.value = activeItem.visual.isSun ? 0.96 : 0.94;
         starAsset.coronaMat.uniforms.uIntensity.value = getGlobalStarFilter() === 'coronagraph' ? 1.05 : (activeItem.visual.isSun ? 0.78 : 0.74);
-        starAsset.update?.(time, camera, height || 1080);
+        starAsset.update?.(time, camera, (height || 1080) * starPixelScale);
         if (shellOuter.visible) {
           shellMat.uniforms.uTime.value = time;
-          shellOuter.rotation.y = time * 0.025;
-          shellInner.rotation.y = -time * 0.035;
+          shellOuter.rotation.y = activeItem.visual.shell === 'betel' ? 0.04 * Math.sin(time * 0.12) : time * 0.018;
         }
       }
       if (bhGroup.visible && camera) {
         const rs = activeItem.visual.rsWorld || 0.95;
-        bhTiltGroup.updateMatrixWorld(false);
         _invQ.copy(bhTiltGroup.quaternion).invert();
         bhMat.uniforms.uCamLocal.value.copy(camera.position).applyQuaternion(_invQ).divideScalar(rs);
+        bhRsRing.quaternion.multiplyQuaternions(_invQ, camera.quaternion).multiply(ringFace);
         bhMat.uniforms.uTime.value = time;
         bhJetMat.uniforms.uTime.value = time;
       }
-      if (icGroup.visible) {
-        gcPts.rotation.y = time * 0.018;
-        if (camera) {
-          icSprite.lookAt(camera.position);
-          icSprite2.visible = false;
-        }
+      if (camera) {
+        if (plate.visible) plate.quaternion.copy(camera.quaternion);
+        if (orionPlate?.visible) orionPlate.quaternion.copy(camera.quaternion);
+        if (icSprite.visible) icSprite.quaternion.copy(camera.quaternion);
       }
-      if (radioGroup.visible) radioMat.uniforms.uTime.value = time;
-      if (webGroup.visible) webGroup.rotation.y = Math.sin(time * 0.12) * 0.16;
-      if (pStarPts.visible) pStarPts.rotation.y = Math.sin(time * 0.08) * 0.05;
+      if (cloud?.points.visible) {
+        const u = cloud.points.material.uniforms;
+        u.uHeight.value = 0.5 * (height || 720) * activeItem.heroR;
+        u.uPhase.value = time * 1.1;
+      }
 
       for (const od of orbitingDots) {
         const a = od.phase + time * od.speed;
@@ -1829,12 +2088,28 @@ export function buildScaleGiantsStage(lean, track) {
     projectLabels(camera, width, height) {
       if (!camera || !width || !height) return [];
       const out = [];
+      let guide = 0;
+      const phone = sheetLayout?.matches ?? width <= 640;
       for (const rl of refLabels) {
         _proj.copy(rl.pos).project(camera);
         if (!Number.isFinite(_proj.x) || !Number.isFinite(_proj.y) || !Number.isFinite(_proj.z) || _proj.z < -1 || _proj.z > 1) continue;
-        const x = (_proj.x * 0.5 + 0.5) * width;
-        const y = (-_proj.y * 0.5 + 0.5) * height;
-        if (x < 16 || x > width - 356 || y < 60 || y > height - 108) continue;
+        let x = (_proj.x * 0.5 + 0.5) * width;
+        let y = (-_proj.y * 0.5 + 0.5) * height;
+        if (x < 0 || x > width || y < 0 || y > height) continue;
+        if (phone || rl.kind === 'sun') {
+          const labelWidth = Math.ceil(rl.name.length * 7.6 + (rl.sub ? rl.sub.length * 6.5 + 12 : 0) + 34);
+          x = clamp(x - 0.43 * labelWidth, 16, Math.max(16, width - labelWidth - 16));
+          if (rl.kind === 'sun') y = Math.max(60, y - 18);
+          // Keep the labels of the shorter guides clear of the subject
+          // when the bottom sheet takes up most of a phone screen.
+          if (phone && rl.kind === 'comet' && activeItem.layout === 'orbit') {
+            y = rl.id === 'giant_hercrb_obs' ? 64 : height * 0.45 - 28 - (guide++ * 24);
+          } else if (phone && rl.id === 'giant_tarantula_prox') {
+            y = Math.max(y, height * 0.45 - 34);
+          }
+        }
+        if (!phone && rl.id === 'giant_hercrb_sloan') y += 52;
+        if (y < 58 || y > height - 108) continue;
         out.push({ id: rl.id, name: rl.name, sub: rl.sub, kind: rl.kind, x, y, dist: 1, stopKey: '' });
       }
       return out;
@@ -1846,9 +2121,8 @@ export function buildScaleGiantsStage(lean, track) {
       camera.getWorldPosition(_rE);
       _rD.subVectors(_rC, _rE);
       const dist = _rD.length();
-      if ((vkR === 'star' || vkR === 'planet') && dist > heroRulerHalf * 1.05) {
-        // Spheres: span the true perspective silhouette (tangent rays in the camera-right plane), not the
-        // centre-plane diameter, so the caliper meets the visible limb even when the hero sits off-axis.
+      if ((vkR === 'star' || vkR === 'planet' || activeItem.id === 'hercrb') && dist > heroRulerHalf * 1.05) {
+        // Tangent rays match the apparent limb of an off-axis sphere.
         _rD.divideScalar(dist);
         _rRight.set(1, 0, 0).applyQuaternion(camera.quaternion);
         _rRight.addScaledVector(_rD, -_rRight.dot(_rD)).normalize();
@@ -1856,6 +2130,10 @@ export function buildScaleGiantsStage(lean, track) {
         const ca = Math.sqrt(Math.max(0, 1 - sa * sa));
         _pL.copy(_rE).addScaledVector(_rD, ca * dist).addScaledVector(_rRight, -sa * dist).project(camera);
         _pR.copy(_rE).addScaledVector(_rD, ca * dist).addScaledVector(_rRight, sa * dist).project(camera);
+      } else if (vkR === 'bh' || vkR === 'jwst_nebula' || vkR === 'condor_img' || vkR === 'ic1101') {
+        _rRight.set(1, 0, 0).applyQuaternion(camera.quaternion);
+        _pL.copy(_rC).addScaledVector(_rRight, -heroRulerHalf).project(camera);
+        _pR.copy(_rC).addScaledVector(_rRight, heroRulerHalf).project(camera);
       } else {
         _pL.set(-heroRulerHalf, 0, 0).add(_rC).project(camera);
         _pR.set(heroRulerHalf, 0, 0).add(_rC).project(camera);
@@ -1863,7 +2141,7 @@ export function buildScaleGiantsStage(lean, track) {
       if (!Number.isFinite(_pL.x) || !Number.isFinite(_pR.x)) return null;
       const x0 = (_pL.x * 0.5 + 0.5) * width;
       const x1 = (_pR.x * 0.5 + 0.5) * width;
-      const pxW = Math.max(40, Math.min(width - 456, Math.abs(x1 - x0)));
+      const pxW = clamp(Math.abs(x1 - x0), 48, Math.max(48, width - (width <= 820 ? 78 : 482)));
       return {
         pxW,
         span: activeItem.ruler?.span || activeItem.diamLabel,
@@ -1874,8 +2152,11 @@ export function buildScaleGiantsStage(lean, track) {
       };
     },
     dispose() {
+      disposed = true;
+      texCache.clear();
       clearRefs();
-      clearWeb();
+      cloud = null;
+      fields.clear();
     }
   };
 }

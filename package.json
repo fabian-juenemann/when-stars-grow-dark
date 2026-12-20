@@ -1,6 +1,6 @@
 {
   "name": "when-stars-grow-dark",
-  "version": "1.0.6",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
   "description": "Interactive 3D science documentary exploring the ESA Gaia DR4 dip candidate catalogue (v1.0.0-stage1-pk1896c, Zenodo v1.0.1 DOI 10.5281/zenodo.25384688). Source code Apache-2.0; embedded Gaia DR4 data files CC BY-NC 4.0.",
@@ -18,7 +18,11 @@
     "node": ">=22.12.0"
   },
   "scripts": {
-    "build": "node scripts/build-dist.mjs --allow-source-ids",
+    "preview": "node scripts/build-dist.mjs --allow-source-ids --serve",
+    "preview:check": "node scripts/build-dist.mjs --allow-source-ids --check",
+    "test": "node --test --test-concurrency=1 scripts/test-*.mjs",
+    "build": "node scripts/build-dist.mjs --allow-source-ids --export",
+    "verify:release": "node scripts/build-dist.mjs --allow-source-ids --verify-release",
     "set-release": "node scripts/set-release.mjs"
   },
   "dependencies": {

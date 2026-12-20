@@ -140,6 +140,7 @@ export function createInfographics(container) {
           </div>
           <div class="ig-sol-sun"><span>Sun ahead</span><b>0.0 AU</b></div>
           <p class="ig-subline" style="font-size:9.2px;margin:5px 0 0;color:rgba(242,240,234,0.48)">Planets &amp; Pluto: exact 1:1 NASA equatorial ratio. Sun (109× Earth) &amp; orbits compressed.</p>
+          <a class="ig-credit-link" href="#m-credits" data-open-credits aria-haspopup="dialog" aria-controls="methodsDialog">Solar System image credits</a>
         </div>
       `;
       refs.solRows = Array.from(slot.querySelectorAll('.ig-sol-row'));
@@ -178,6 +179,7 @@ export function createInfographics(container) {
             <div class="ig-stat"><b>Jul 2014</b><span>to Jan 2020 (d1666 to 3672)</span></div>
             <div class="ig-stat"><b>27 Mar 2025</b><span>Solar retirement orbit</span></div>
           </div>
+          <a class="ig-credit-link" href="#m-credits" data-open-credits aria-haspopup="dialog" aria-controls="methodsDialog">Sky image credits</a>
         </div>
       `;
       refs.spin = slot.querySelector('#igGaiaSpin');
@@ -354,10 +356,11 @@ export function createInfographics(container) {
       slot.innerHTML = `
         <div class="ig-panel ig-finale">
           <div class="ig-head">
-            <span class="ig-kicker">Open Dataset · CC BY-NC 4.0</span>
-            <span class="ig-tag">v1.0.0-stage1-pk1896c</span>
+            <span class="ig-kicker">Gaia DR4</span>
+            <button type="button" class="ig-credit-link" data-open-credits aria-haspopup="dialog" aria-controls="methodsDialog">Image credits</button>
           </div>
-          <h3 class="esa-title">Thousands left to examine</h3>
+          <h3 class="esa-title">The stars we studied</h3>
+          <div class="ig-tag">Open dataset · CC BY-NC 4.0 · v1.0.0-stage1-pk1896c</div>
           <p class="esa-lead">50 featured stories are highlighted here inside 1,914 AI-screened (+ 1 benchmark) walkable stars. One person cannot inspect tens of thousands of flagged objects. The real value of this release is that it stays open, curated, and pre-screened for research into our galactic home.</p>
           <div class="ig-grid">
             <div class="ig-stat"><b>46,337</b><span>Curated run list</span></div>
@@ -404,8 +407,8 @@ export function createInfographics(container) {
         const setHtml = (n, h) => { if (n && n._h !== h) { n._h = h; n.innerHTML = h; } };
         const scan = isStory ? clamp((u - 0.54) / 0.36, 0, 1) : clamp((u - 0.22) / 0.36, 0, 1);
         const bigH = isStory
-          ? (u < 0.09 ? '~2.0B<span>Gaia DR4 sources</span>'
-            : u < 0.29 ? '100s TB<span>full Gaia DR4 archive</span>'
+          ? (u < 0.09 ? '~2.0B<span>main catalogue sources</span>'
+            : u < 0.29 ? '~426 TB<span>all Gaia DR4 data products</span>'
             : u < 0.33 ? '7.075 TB<span>33,470 brightness files</span>'
             : u < 0.54 ? '1,788<span>HEALPix sky tiles</span>'
             : u < 0.67 ? '20<span>parallel cloud shards</span>'

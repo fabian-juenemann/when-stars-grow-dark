@@ -1,0 +1,70 @@
+/* Keep the optional camera selection beside the query, even in landscape. */
+#starIndex .dest-find:has(.index-view:not([hidden])) { gap: 7px; padding-right: 3px; }
+#starIndex .index-view {
+  flex: none; padding: 5px 11px; color: #b8dafa;
+  font-size: 13px; font-weight: 500; border-radius: 7px;
+}
+#starIndex .index-view[aria-pressed=true] {
+  color: var(--star-gold); background: #ffdb9615; box-shadow: inset 0 0 0 1px #ffdb9659;
+}
+#starIndex .index-view[aria-pressed=true]::before { content: '✓ '; }
+@media (max-width: 480px) {
+  #starIndex .index-view { padding-inline: 8px; font-size: 12.5px; }
+  #starIndex .dest-find:has(.index-view:not([hidden])) { padding-left: 9px; gap: 5px; }
+}
+@media (max-width: 350px) {
+  #starIndex .dest-find:has(.index-view:not([hidden])) svg { display: none; }
+}
+
+/* A single set of observed Gaia G samples in the active information card. */
+#pinReader.has-curve {
+  width: min(292px, calc(100vw - 20px));
+  max-height: min(calc(100dvh - 106px), var(--pin-space, 100dvh));
+  overflow: auto; overscroll-behavior: contain; scrollbar-width: thin;
+}
+#pinReader.is-study .pin-fly {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 40px; padding: 5px 16px; border-radius: 9px;
+  font: 600 13px/1.35 var(--font-sans); color: #14100a;
+  border: 1px solid #ffdf97; background: #ffda92;
+}
+#pinReader.is-study .pin-fly:is(:hover,:focus-visible) {
+  background: #ffe8bc; border-color: #fff3d3;
+}
+#pinReader.is-study .pin-fly:focus-visible { outline: 2px solid #fff3d3; outline-offset: 3px; }
+#pinReader .pin-curve { margin-top: 10px; }
+#pinReader .pin-curve svg {
+  display: block; width: 100%; height: auto; fill: none; stroke-linecap: round;
+}
+#pinReader .pin-curve path { stroke: #c1d4e4; stroke-width: 1.8; }
+#pinReader .pin-curve path + path { stroke: #ffdb96; stroke-width: 3; }
+#pinReader .pin-curve span {
+  display: block; margin-top: 4px; font: 11.5px/1.3 var(--font-sans); color: #bcc9d8;
+}
+#pinReader.has-curve .pin-actions { flex-wrap: wrap; }
+#pinReader.has-curve .pin-actions button { min-height: 40px; padding-inline: 10px; }
+@media (pointer: coarse) {
+  #pinReader.has-curve .pin-actions button { min-height: 44px; }
+}
+@media (max-height: 480px) {
+  #pinReader .pin-curve { margin-top: 5px; }
+  #pinReader .pin-curve svg { max-height: 30px; }
+  #pinReader.has-curve .pin-actions button { padding-inline: 7px; }
+}
+@media (forced-colors: active) {
+  #starIndex .index-view[aria-pressed=true] { border: 1px solid Highlight; }
+  #pinReader .pin-curve path { stroke: CanvasText; }
+  #pinReader .pin-curve path + path { stroke: Highlight; }
+}
+#starIndex .index-open i.index-photosphere {
+  width: 16px; height: 16px; border-radius: 50%; display: grid; place-items: center;
+  background: transparent; box-shadow: none; outline-offset: 2px;
+}
+.stellar-preview {
+  width: 16px; height: 16px; flex: none; display: block; border-radius: 50%;
+  box-shadow: 0 0 8px #f4d39535;
+  pointer-events: none;
+}
+#pinReader.is-study .pin-fly { gap: 7px; align-items: center; }
+#pinReader.is-study .pin-fly .stellar-preview { width: 21px; height: 21px; box-shadow: 0 0 0 1px #20160a54,0 1px 5px #1c120843; }
+@media (forced-colors:active) { .stellar-preview { outline: 1px solid CanvasText; } }

@@ -4,6 +4,7 @@
 
 import * as T from 'three';
 import { clamp, smooth } from '/saltkit/engine/math.js';
+import { LOCAL_SUN_GLSL, MOON_SHADOW_GLSL, SUN_POS, SUN_RADIUS } from './solar-light.js';
 
 const _UP = new T.Vector3(0, 1, 0);
 const _Q = new T.Quaternion();
@@ -107,84 +108,121 @@ export function makePlumeSystem(moonId, lean, track) {
   const group = new T.Group();
   group.name = `${moonId} plumes`;
   const timeUniforms = [];
+  const uSun = { value: new T.Vector3(1, 0, 0) };
+  const uSunVisibility = { value: 1 };
+  // The host supplies the uneclipsed fraction of sunlight. Test each vertex
+  // separately against its moon so a high plume can emerge from the dark.
+  const sunlight = `
+    uniform vec3 uSun;
+    uniform float uSunVisibility;
+    varying float vLight;
+    float directLight(vec3 p) {
+      vec3 sun = normalize(uSun * mat3(modelMatrix));
+      float t = min(dot(p, sun), 0.);
+      return uSunVisibility * smoothstep(.994, 1.012, dot(p, p) - t * t);
+    }
+  `;
 
   if (moonId === 'io') {
-    // Real pixel-verified coordinates on io.webp (USGS 1km Galileo+Voyager mosaic):
-    // Pele (giant red fallout ring), Tvashtar (iconic north-limb blue umbrella), Prometheus, Pillan.
+    // Gazetteer centres projected onto the Io mosaic. The activity is illustrative.
     const vents = [
-      { name: 'Pele',       u: 0.790, v: 0.604, h: 0.30, sp: 0.38, speed: 0.42, phase: 0.0, core: '#ff9638', canopy: '#9cc8ff', gain: 1.05 },
-      { name: 'Tvashtar',   u: 0.165, v: 0.155, h: 0.35, sp: 0.42, speed: 0.36, phase: 1.9, core: '#ffaa44', canopy: '#b0dcff', gain: 1.15 },
-      { name: 'Prometheus', u: 0.075, v: 0.510, h: 0.18, sp: 0.24, speed: 0.48, phase: 3.4, core: '#ff8a2a', canopy: '#d8e4ff', gain: 0.85 },
-      { name: 'Pillan',     u: 0.755, v: 0.768, h: 0.20, sp: 0.26, speed: 0.39, phase: 4.8, core: '#ff7a28', canopy: '#b8d0ff', gain: 0.88 }
+      { name: 'Pele',       u: 0.79089, v: 0.60394, h: 0.17, sp: 0.285, speed: 0.42, phase: 0.0, core: '#ff9638', canopy: '#9cc8ff', gain: 1.05 },
+      { name: 'Tvashtar',   u: 0.15686, v: 0.15133, h: 0.20, sp: 0.305, speed: 0.36, phase: 1.9, core: '#ffaa44', canopy: '#b0dcff', gain: 1.15 },
+      { name: 'Prometheus', u: 0.07239, v: 0.50844, h: 0.08, sp: 0.150, speed: 0.48, phase: 3.4, core: '#ff8a2a', canopy: '#d8e4ff', gain: 0.85 },
+      { name: 'Pillan',     u: 0.82431, v: 0.56856, h: 0.09, sp: 0.160, speed: 0.39, phase: 4.8, core: '#ff7a28', canopy: '#b8d0ff', gain: 0.88 }
     ];
     const shellVert = `
+      ${sunlight}
+      attribute vec4 aFlow;
+      attribute vec3 aCore;
+      attribute vec3 aCanopy;
+      varying vec3 vFlow;
+      varying vec3 vCore;
+      varying vec3 vCanopy;
       varying vec2 vUv;
       varying vec3 vN;
       varying vec3 vV;
       void main() {
         vUv = uv;
-        vec4 wp = modelMatrix * vec4(position, 1.0);
-        vN = normalize(mat3(modelMatrix) * normal);
+        vFlow = aFlow.xyz;
+        vCore = aCore;
+        vCanopy = aCanopy;
+        vec3 p = (instanceMatrix * vec4(position, 1.)).xyz;
+        // The narrow inner spray disperses before it reaches the canopy.
+        vLight = directLight(p) * (1. - aFlow.w * smoothstep(.04, .69, uv.y));
+        vec4 wp = modelMatrix * vec4(p, 1.);
+        mat3 frame = mat3(instanceMatrix);
+        vec3 scale2 = vec3(dot(frame[0], frame[0]), dot(frame[1], frame[1]), dot(frame[2], frame[2]));
+        vN = normalize(mat3(modelMatrix) * frame * (normal / scale2));
         vV = normalize(cameraPosition - wp.xyz);
         gl_Position = projectionMatrix * viewMatrix * wp;
       }
     `;
     const shellFrag = `
+      varying float vLight;
       uniform float uTime;
-      uniform float uSpeed;
-      uniform float uPhase;
-      uniform float uGain;
-      uniform vec3 uCore;
-      uniform vec3 uCanopy;
+      varying vec3 vFlow;
+      varying vec3 vCore;
+      varying vec3 vCanopy;
       varying vec2 vUv;
       varying vec3 vN;
       varying vec3 vV;
       void main() {
         float s = vUv.y;
         float a = vUv.x * 6.2831853;
-        float flow = s * 5.2 - uTime * uSpeed * 3.1 + uPhase;
-        float wisps = 0.58 + 0.42 * sin(a * 7.0 + sin(flow * 0.8) * 1.4) * cos(flow * 1.7 + a * 3.0);
-        float fine = 0.72 + 0.28 * sin(a * 17.0 - uTime * uSpeed * 2.2 + s * 9.0);
-        float pulse = 0.84 + 0.16 * sin(uTime * 1.15 + uPhase);
-        // Strong hot throat -> delicate backlit canopy -> soft feathered outer edge
+        float flow = s * 5.2 - uTime * vFlow.x * 3.1 + vFlow.y;
+        float wisps = 0.78 + 0.22 * sin(a * 7.0 + sin(flow * 0.8) * 1.4) * cos(flow * 1.7 + a * 3.0);
+        float pulse = 0.84 + 0.16 * sin(uTime * 1.15 + vFlow.y);
         float stalk = exp(-s * 4.6);
         float canopy = smoothstep(0.04, 0.28, s) * (1.0 - smoothstep(0.68, 1.0, s));
-        // Double-sided edge softening: bright at grazing silhouette (limb-brightened umbrella!)
         float ndv = abs(dot(normalize(vN), normalize(vV)));
-        float edge = mix(0.32, 1.0, pow(1.0 - ndv, 0.65)) * smoothstep(0.0, 0.14, ndv);
+        float feather = .32 + .24 * (1. - wisps);
+        float edge = (.90 - .58 * ndv * ndv) * smoothstep(.015, feather, ndv);
         float baseFade = smoothstep(0.0, 0.05, s);
-        vec3 col = mix(uCore, uCanopy, smoothstep(0.10, 0.48, s));
-        float alpha = (stalk * 0.68 + canopy * 0.34 * wisps * fine) * edge * baseFade * pulse * uGain;
+        vec3 col = mix(vCore, vCanopy, smoothstep(0.10, 0.48, s));
+        float alpha = (stalk * .55 + canopy * .42 * wisps) * edge * baseFade * pulse * vFlow.z * vLight;
         gl_FragColor = vec4(col * alpha, alpha);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }
     `;
     const ptVert = `
-      attribute vec3 aSeed; // x=angle, y=phase, z=speedMul
+      ${sunlight}
+      attribute vec4 aOrientation;
+      attribute vec4 aPath;
+      attribute vec3 aCore;
+      attribute vec3 aCanopy;
       uniform float uTime;
-      uniform float uH;
-      uniform float uSp;
-      uniform float uSpeed;
       varying float vLife;
+      varying float vGain;
+      varying vec3 vCore;
+      varying vec3 vCanopy;
       void main() {
-        float s = fract(aSeed.y + uTime * uSpeed * aSeed.z * 0.45);
+        vec3 aSeed = position;
+        vGain = aPath.w;
+        vCore = aCore;
+        vCanopy = aCanopy;
+        float s = fract(aSeed.y + uTime * aPath.z * aSeed.z * 0.45);
         vLife = s;
-        float r = (0.04 + pow(s, 1.32)) * uSp * (0.78 + 0.38 * fract(aSeed.x * 3.17));
+        float r = (0.04 + pow(s, 1.32)) * aPath.y * (0.78 + 0.38 * fract(aSeed.x * 3.17));
         float rise = sin(min(1.0, s * 1.18) * 1.5707963);
         float fall = s > 0.56 ? pow((s - 0.56) / 0.44, 1.85) * 0.52 : 0.0;
-        float y = max(0.0, rise - fall) * uH * (0.88 + 0.24 * fract(aSeed.z * 7.3));
-        vec3 p = vec3(cos(aSeed.x) * r, y, sin(aSeed.x) * r);
+        float y = max(0.0, rise - fall) * aPath.x * (0.88 + 0.24 * fract(aSeed.z * 7.3));
+        vec3 p = vec3(cos(aSeed.x) * r, y + .992, sin(aSeed.x) * r);
+        vec3 axis = aOrientation.xyz;
+        p += 2. * cross(axis, cross(axis, p) + aOrientation.w * p);
+        vLight = directLight(p);
         vec4 mv = modelViewMatrix * vec4(p, 1.0);
         float dist = max(0.25, -mv.z);
-        gl_PointSize = clamp((16.0 + 18.0 * s) / dist, 1.2, 6.5);
+        gl_PointSize = clamp((6. + 5. * s) / dist, 1., 2.8);
         gl_Position = projectionMatrix * mv;
       }
     `;
     const ptFrag = `
-      uniform vec3 uCore;
-      uniform vec3 uCanopy;
-      uniform float uGain;
+      varying float vLight;
+      varying vec3 vCore;
+      varying vec3 vCanopy;
+      varying float vGain;
       varying float vLife;
       void main() {
         vec2 q = gl_PointCoord * 2.0 - 1.0;
@@ -192,242 +230,292 @@ export function makePlumeSystem(moonId, lean, track) {
         if (r2 > 1.0) discard;
         float glow = exp(-r2 * 4.2);
         float fade = smoothstep(0.0, 0.12, vLife) * (1.0 - smoothstep(0.72, 1.0, vLife));
-        vec3 col = mix(uCore, uCanopy, smoothstep(0.08, 0.44, vLife));
-        float a = glow * fade * 0.62 * uGain;
+        vec3 col = mix(vCore, vCanopy, smoothstep(0.08, 0.44, vLife));
+        float a = glow * fade * .19 * vGain * vLight;
         gl_FragColor = vec4(col * a, a);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }
     `;
-    const rnd = makeSeededRand(40410);
-    for (const v of vents) {
-      const nrm = uvToSphereNormal(v.u, v.v);
-      const anchor = new T.Group();
-      anchor.position.copy(nrm).multiplyScalar(0.992);
-      anchor.quaternion.setFromUnitVectors(_UP, nrm);
-
-      const outerGeo = track(makeUmbrellaGeo(lean ? 14 : 22, lean ? 18 : 28, v.h, v.sp, 0.48, 0.06));
-      const innerGeo = track(makeUmbrellaGeo(lean ? 10 : 16, lean ? 14 : 20, v.h * 0.84, v.sp * 0.56, 0.22, 0.04));
-      const mat = track(new T.ShaderMaterial({
-        name: `Io plume ${v.name}`,
-        transparent: true, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide,
-        uniforms: {
-          uTime: { value: 0 }, uSpeed: { value: v.speed }, uPhase: { value: v.phase }, uGain: { value: v.gain },
-          uCore: { value: new T.Color(v.core) }, uCanopy: { value: new T.Color(v.canopy) }
-        },
-        vertexShader: shellVert, fragmentShader: shellFrag
-      }));
-      timeUniforms.push(mat.uniforms.uTime);
-      const mOut = new T.Mesh(outerGeo, mat);
-      const mIn = new T.Mesh(innerGeo, mat);
-      mOut.renderOrder = mIn.renderOrder = 4;
-      anchor.add(mOut, mIn);
-
-      // Soft radial glowing ember spot on the caldera floor (no hard circular edge!)
-      const ventGeo = track(new T.CircleGeometry(v.sp * 0.14, 20).rotateX(-Math.PI / 2));
-      const ventMat = track(new T.ShaderMaterial({
-        name: `Io vent ${v.name}`,
-        transparent: true, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide,
-        uniforms: { uColor: { value: new T.Color('#ff9d2e') } },
-        vertexShader: `varying vec2 vUv; void main() { vUv = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-        fragmentShader: `uniform vec3 uColor; varying vec2 vUv; void main() { float r2 = dot(vUv, vUv); if (r2 > 1.0) discard; float a = exp(-r2 * 5.8) * 0.85; gl_FragColor = vec4(mix(uColor, vec3(1.0, 0.92, 0.68), exp(-r2 * 14.0)) * a, a); }`
-      }));
-      const ventDisc = new T.Mesh(ventGeo, ventMat);
-      ventDisc.position.y = 0.011;
-      ventDisc.renderOrder = 3;
-      anchor.add(ventDisc);
-
-      // GPU-animated ballistic ejecta particles
-      const count = lean ? 26 : 56;
-      const pos = new Float32Array(count * 3);
-      const seed = new Float32Array(count * 3);
-      for (let i = 0; i < count; i++) {
-        seed[i * 3] = rnd() * Math.PI * 2;
-        seed[i * 3 + 1] = rnd();
-        seed[i * 3 + 2] = 0.75 + rnd() * 0.55;
-      }
-      const pg = track(new T.BufferGeometry());
-      pg.setAttribute('position', new T.BufferAttribute(pos, 3));
-      pg.setAttribute('aSeed', new T.BufferAttribute(seed, 3));
-      const pm = track(new T.ShaderMaterial({
-        name: `Io ejecta ${v.name}`,
-        transparent: true, depthWrite: false, blending: T.AdditiveBlending,
-        uniforms: {
-          uTime: { value: 0 }, uH: { value: v.h }, uSp: { value: v.sp }, uSpeed: { value: v.speed },
-          uGain: { value: v.gain }, uCore: { value: new T.Color(v.core) }, uCanopy: { value: new T.Color(v.canopy) }
-        },
-        vertexShader: ptVert, fragmentShader: ptFrag
-      }));
-      timeUniforms.push(pm.uniforms.uTime);
-      const pts = new T.Points(pg, pm);
-      pts.frustumCulled = false;
-      pts.renderOrder = 5;
-      anchor.add(pts);
-
-      group.add(anchor);
-    }
-  } else if (moonId === 'enceladus' || moonId === 'europa') {
-    const isEnc = moonId === 'enceladus';
-    const jetCount = isEnc ? (lean ? 5 : 8) : (lean ? 2 : 3);
-    const rnd = makeSeededRand(isEnc ? 77101 : 55209);
-    const jetVert = `
-      varying vec2 vUv;
-      varying vec3 vN;
-      varying vec3 vV;
-      void main() {
-        vUv = uv;
-        vec4 wp = modelMatrix * vec4(position, 1.0);
-        vN = normalize(mat3(modelMatrix) * normal);
-        vV = normalize(cameraPosition - wp.xyz);
-        gl_Position = projectionMatrix * viewMatrix * wp;
-      }
-    `;
-    const jetFrag = `
-      uniform float uTime;
-      uniform float uSpeed;
-      uniform float uPhase;
-      uniform float uGain;
-      uniform float uPulseFloor;
-      uniform vec3 uColor;
-      varying vec2 vUv;
-      varying vec3 vN;
-      varying vec3 vV;
-      void main() {
-        float s = vUv.y; // 0 = base fissure, 1 = tip
-        float a = vUv.x * 6.2831853;
-        float streak = 0.52 + 0.48 * sin(a * 9.0 + sin(s * 6.0 - uTime * uSpeed * 3.0 + uPhase));
-        float rush = 0.72 + 0.28 * cos(s * 14.0 - uTime * uSpeed * 6.2 + uPhase);
-        float pulse = mix(uPulseFloor, 1.0, 0.5 + 0.5 * sin(uTime * 0.62 + uPhase));
-        float ndv = abs(dot(normalize(vN), normalize(vV)));
-        float edge = pow(ndv, 0.85) * smoothstep(0.0, 0.22, ndv);
-        float axial = smoothstep(0.0, 0.08, s) * pow(1.0 - s, 1.55);
-        float alpha = axial * edge * streak * rush * pulse * uGain;
-        gl_FragColor = vec4(uColor * alpha, alpha);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
-      }
-    `;
-    for (let i = 0; i < jetCount; i++) {
-      const u = (i / jetCount) + (rnd() - 0.5) * 0.14;
-      const vImg = isEnc ? (0.90 + rnd() * 0.08) : (0.87 + rnd() * 0.09);
-      const nrm = uvToSphereNormal(u, vImg);
-      const h = isEnc ? (0.62 + rnd() * 0.44) : (0.36 + rnd() * 0.22);
-      const rTop = isEnc ? (0.14 + rnd() * 0.12) : (0.18 + rnd() * 0.12);
-      const rBot = isEnc ? 0.018 : 0.026;
-      // Cone geometry opens downward by default; use CylinderGeometry(rTop, rBot, h, segs, 8, true) translated +h/2
-      const geo = track(new T.CylinderGeometry(rTop, rBot, h, lean ? 12 : 18, 6, true));
-      geo.translate(0, h * 0.5, 0);
-      const mat = track(new T.ShaderMaterial({
-        name: `${moonId} jet ${i}`,
-        transparent: true, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide,
-        uniforms: {
-          uTime: { value: 0 },
-          uSpeed: { value: isEnc ? (0.55 + rnd() * 0.28) : (0.28 + rnd() * 0.14) },
-          uPhase: { value: rnd() * Math.PI * 2 },
-          uGain: { value: isEnc ? (0.60 + rnd() * 0.20) : (0.44 + rnd() * 0.14) },
-          uPulseFloor: { value: isEnc ? 0.80 : 0.52 }, // Europa plumes pulse gently/intermittently
-          uColor: { value: new T.Color(isEnc ? '#d0f0ff' : '#a8dcff') }
-        },
-        vertexShader: jetVert, fragmentShader: jetFrag
-      }));
-      timeUniforms.push(mat.uniforms.uTime);
-      const mesh = new T.Mesh(geo, mat);
-      mesh.position.copy(nrm).multiplyScalar(0.99);
-      // Slight natural fanning angle around south pole
-      const tiltDir = nrm.clone().add(new T.Vector3((rnd() - 0.5) * 0.28, -0.18, (rnd() - 0.5) * 0.28)).normalize();
-      mesh.quaternion.setFromUnitVectors(_UP, tiltDir);
+    // Each vent has its own pose and colours. Instance attributes leave
+    // the uniform budget independent of the number of active vents.
+    const shells = track(new T.ShaderMaterial({
+      name: 'Io plume canopies',
+      transparent: true, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide, forceSinglePass: true,
+      uniforms: { uSun, uSunVisibility, uTime: { value: 0 } },
+      vertexShader: shellVert, fragmentShader: shellFrag
+    }));
+    timeUniforms.push(shells.uniforms.uTime);
+    const canopy = (geo, name) => {
+      geo.setAttribute('aFlow', new T.InstancedBufferAttribute(new Float32Array(vents.length * 4), 4));
+      geo.setAttribute('aCore', new T.InstancedBufferAttribute(new Float32Array(vents.length * 3), 3));
+      geo.setAttribute('aCanopy', new T.InstancedBufferAttribute(new Float32Array(vents.length * 3), 3));
+      const mesh = track(new T.InstancedMesh(track(geo), shells, vents.length));
+      mesh.name = name;
       mesh.renderOrder = 4;
-      group.add(mesh);
-    }
+      return mesh;
+    };
+    const outer = canopy(makeUmbrellaGeo(lean ? 14 : 22, lean ? 18 : 28, 1, 1, .48, .06), 'Io outer plumes');
+    const inner = canopy(makeUmbrellaGeo(lean ? 10 : 16, lean ? 14 : 20, 1, 1, .22, .04), 'Io inner plumes');
 
-    // Sparkling streaming ice-crystal spray escaping south pole
-    const count = isEnc ? (lean ? 70 : 160) : (lean ? 28 : 64);
-    const pos = new Float32Array(count * 3);
-    const seed = new Float32Array(count * 3);
-    for (let i = 0; i < count; i++) {
-      seed[i * 3] = rnd() * Math.PI * 2;
-      seed[i * 3 + 1] = rnd();
-      seed[i * 3 + 2] = 0.65 + rnd() * 0.75;
-    }
-    const pg = track(new T.BufferGeometry());
-    pg.setAttribute('position', new T.BufferAttribute(pos, 3));
-    pg.setAttribute('aSeed', new T.BufferAttribute(seed, 3));
-    const pm = track(new T.ShaderMaterial({
-      name: `${moonId} ice spray`,
-      transparent: true, depthWrite: false, blending: T.AdditiveBlending,
-      uniforms: {
-        uTime: { value: 0 },
-        uMaxH: { value: isEnc ? 1.45 : 0.68 },
-        uSpread: { value: isEnc ? 0.58 : 0.38 },
-        uSpeed: { value: isEnc ? 0.34 : 0.22 },
-        uGain: { value: isEnc ? 0.72 : 0.48 },
-        uColor: { value: new T.Color(isEnc ? '#dcf4ff' : '#b8e2ff') }
-      },
+    // Incandescent lava remains visible during an eclipse.
+    const ventGeo = track(new T.CircleGeometry(1, 20).rotateX(-Math.PI / 2));
+    const ventMat = track(new T.ShaderMaterial({
+      name: 'Io vents',
+      transparent: true, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide, forceSinglePass: true,
+      uniforms: { uColor: { value: new T.Color('#ff9d2e') } },
       vertexShader: `
-        attribute vec3 aSeed;
-        uniform float uTime;
-        uniform float uMaxH;
-        uniform float uSpread;
-        uniform float uSpeed;
-        varying float vLife;
+        varying vec2 vUv;
         void main() {
-          float s = fract(aSeed.y + uTime * uSpeed * aSeed.z);
-          vLife = s;
-          float ang = aSeed.x + s * 0.25;
-          float r = 0.06 + s * uSpread * (0.45 + 0.85 * fract(aSeed.x * 5.13));
-          float y = -0.97 - s * uMaxH * (0.65 + 0.55 * fract(aSeed.z * 3.71));
-          vec3 p = vec3(cos(ang) * r, y, sin(ang) * r);
-          vec4 mv = modelViewMatrix * vec4(p, 1.0);
-          gl_PointSize = clamp((14.0 + 10.0 * (1.0 - s)) / max(0.25, -mv.z), 1.1, 5.2);
-          gl_Position = projectionMatrix * mv;
+          vUv = uv * 2. - 1.;
+          gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.);
         }
       `,
       fragmentShader: `
         uniform vec3 uColor;
-        uniform float uGain;
-        varying float vLife;
+        varying vec2 vUv;
         void main() {
-          vec2 q = gl_PointCoord * 2.0 - 1.0;
-          float r2 = dot(q, q);
-          if (r2 > 1.0) discard;
-          float a = exp(-r2 * 4.8) * smoothstep(0.0, 0.10, vLife) * pow(1.0 - vLife, 1.35) * uGain;
-          gl_FragColor = vec4(uColor * a, a);
+          float r2 = dot(vUv, vUv);
+          if (r2 > 1.) discard;
+          float a = exp(-r2 * 5.8) * .85;
+          gl_FragColor = vec4(mix(uColor, vec3(1., .92, .68), exp(-r2 * 14.)) * a, a);
+        }
+      `
+    }));
+    const lava = track(new T.InstancedMesh(ventGeo, ventMat, vents.length));
+    lava.renderOrder = 3;
+
+    // Retain every ballistic trajectory and its original seed order. The
+    // position attribute holds the initial angle, age and speed multiplier.
+    const rnd = makeSeededRand(40410);
+    const perVent = lean ? 26 : 56;
+    const count = perVent * vents.length;
+    const seeds = new T.BufferAttribute(new Float32Array(count * 3), 3);
+    const orientations = new T.BufferAttribute(new Float32Array(count * 4), 4);
+    const paths = new T.BufferAttribute(new Float32Array(count * 4), 4);
+    const cores = new T.BufferAttribute(new Float32Array(count * 3), 3);
+    const colours = new T.BufferAttribute(new Float32Array(count * 3), 3);
+    const pose = new T.Object3D();
+    let bound = 0;
+    for (let i = 0; i < vents.length; i++) {
+      const v = vents[i];
+      const nrm = uvToSphereNormal(v.u, v.v);
+      const core = new T.Color(v.core);
+      const col = new T.Color(v.canopy);
+      pose.position.copy(nrm).multiplyScalar(.992);
+      pose.quaternion.setFromUnitVectors(_UP, nrm);
+      for (const mesh of [outer, inner]) {
+        const radius = v.sp * (mesh === outer ? 1 : .56);
+        pose.scale.set(radius, v.h * (mesh === outer ? 1 : .84), radius);
+        pose.updateMatrix();
+        mesh.setMatrixAt(i, pose.matrix);
+        const attrs = mesh.geometry.attributes;
+        attrs.aFlow.setXYZW(i, v.speed, v.phase, v.gain, mesh === inner ? 1 : 0);
+        attrs.aCore.setXYZ(i, core.r, core.g, core.b);
+        attrs.aCanopy.setXYZ(i, col.r, col.g, col.b);
+      }
+      pose.position.addScaledVector(nrm, .011);
+      pose.scale.setScalar(v.sp * .14);
+      pose.updateMatrix();
+      lava.setMatrixAt(i, pose.matrix);
+      const q = pose.quaternion;
+      for (let j = i * perVent; j < (i + 1) * perVent; j++) {
+        seeds.setXYZ(j, rnd() * Math.PI * 2, rnd(), .75 + rnd() * .55);
+        orientations.setXYZW(j, q.x, q.y, q.z, q.w);
+        paths.setXYZW(j, v.h, v.sp, v.speed, v.gain);
+        cores.setXYZ(j, core.r, core.g, core.b);
+        colours.setXYZ(j, col.r, col.g, col.b);
+      }
+      bound = Math.max(bound, Math.hypot(.992 + v.h * 1.12, v.sp * 1.21));
+    }
+    for (const mesh of [lava, outer, inner]) mesh.computeBoundingSphere();
+    const pg = track(new T.BufferGeometry());
+    pg.setAttribute('position', seeds);
+    pg.setAttribute('aOrientation', orientations);
+    pg.setAttribute('aPath', paths);
+    pg.setAttribute('aCore', cores);
+    pg.setAttribute('aCanopy', colours);
+    pg.boundingSphere = new T.Sphere(new T.Vector3(), bound);
+    const pm = track(new T.ShaderMaterial({
+      name: 'Io ejecta',
+      transparent: true, depthWrite: false, blending: T.AdditiveBlending,
+      uniforms: { uSun, uSunVisibility, uTime: { value: 0 } },
+      vertexShader: ptVert, fragmentShader: ptFrag
+    }));
+    timeUniforms.push(pm.uniforms.uTime);
+    const pts = new T.Points(pg, pm);
+    pts.renderOrder = 5;
+    group.add(lava, outer, inner, pts);
+  } else if (moonId === 'enceladus' || moonId === 'europa') {
+    // Overlapping fans model the ice curtains seen above the south pole.
+    // Europa's candidate plume is intermittent and remains unconfirmed.
+    const isEnc = moonId === 'enceladus';
+    const jetCount = isEnc ? (lean ? 4 : 6) : 1;
+    const rnd = makeSeededRand(isEnc ? 77101 : 55209);
+    // Porco et al. (2014), Table 2. Latitude and west longitude in degrees
+    // for sources 90, 21, 34, 74, 02 and 49 on the four tiger stripes.
+    const sources = [
+      [-74.56, 153.20], [-76.17, 183.83], [-84.42, 17.36],
+      [-80.49, 283.19], [-75.93, 57.43], [-77.64, 228.12]
+    ];
+    const geo = track(new T.CylinderGeometry(1, .075, 1, lean ? 10 : 14, 5, true).translate(0, .5, 0));
+    const flow = new Float32Array(jetCount * 3);
+    geo.setAttribute('aFlow', new T.InstancedBufferAttribute(flow, 3));
+    const mat = track(new T.ShaderMaterial({
+      name: `${moonId} ice curtains`,
+      transparent: true, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide, forceSinglePass: true,
+      uniforms: {
+        uSun, uSunVisibility, uTime: { value: 0 },
+        uContinuous: { value: isEnc ? 1 : 0 }, uColor: { value: new T.Color('#dce5ef') }
+      },
+      vertexShader: `
+        ${sunlight}
+        attribute vec3 aFlow;
+        varying vec3 vFlow;
+        varying vec2 vShape;
+        void main() {
+          vec3 p = (instanceMatrix * vec4(position, 1.)).xyz;
+          vec4 wp = modelMatrix * vec4(p, 1.);
+          mat3 frame = mat3(instanceMatrix);
+          vec3 scale2 = vec3(dot(frame[0], frame[0]), dot(frame[1], frame[1]), dot(frame[2], frame[2]));
+          vec3 n = normalize(mat3(modelMatrix) * frame * (normal / scale2));
+          vec3 eye = normalize(cameraPosition - wp.xyz);
+          float backlight = max(0., -dot(eye, uSun));
+          vLight = directLight(p) * (.54 + .46 * backlight * backlight);
+          vFlow = aFlow;
+          vShape = vec2(uv.y, dot(n, eye));
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }
+      `,
+      fragmentShader: `
+        uniform float uTime;
+        uniform float uContinuous;
+        uniform vec3 uColor;
+        varying float vLight;
+        varying vec3 vFlow;
+        varying vec2 vShape;
+        void main() {
+          float s = vShape.x;
+          float pulse = .5 + .5 * sin(uTime * .17 + vFlow.y);
+          float activity = mix(smoothstep(.72, .98, pulse), .88 + .12 * pulse, uContinuous);
+          float ripple = .92 + .08 * sin(s * 6. - uTime * vFlow.x + vFlow.y);
+          float axial = smoothstep(.0, .06, s) * (1. - s) * (1. - s);
+          float alpha = vShape.y * vShape.y * axial * vLight * vFlow.z * activity * ripple;
+          gl_FragColor = vec4(uColor * alpha, alpha);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }
       `
     }));
-    timeUniforms.push(pm.uniforms.uTime);
-    const pts = new T.Points(pg, pm);
-    pts.frustumCulled = false;
-    pts.renderOrder = 5;
-    group.add(pts);
+    timeUniforms.push(mat.uniforms.uTime);
+    const jets = track(new T.InstancedMesh(geo, mat, jetCount));
+    const jet = new T.Object3D();
+    for (let i = 0; i < jetCount; i++) {
+      const [lat, west] = sources[i];
+      const nrm = isEnc ? uvToSphereNormal(1 - west / 360, .5 - lat / 180) : uvToSphereNormal(.03, .91);
+      const h = isEnc ? .62 + rnd() * .37 : .18;
+      const top = isEnc ? .16 + rnd() * .13 : .07;
+      jet.position.copy(nrm).multiplyScalar(.993);
+      const tilt = nrm.add(new T.Vector3((rnd() - .5) * .32, -.18, (rnd() - .5) * .32)).normalize();
+      jet.quaternion.setFromUnitVectors(_UP, tilt);
+      jet.scale.set(top, h, top * .72);
+      jet.updateMatrix();
+      jets.setMatrixAt(i, jet.matrix);
+      flow[i * 3] = 1.15 + rnd() * .75;
+      flow[i * 3 + 1] = rnd() * Math.PI * 2;
+      flow[i * 3 + 2] = isEnc ? .34 + rnd() * .18 : .23;
+    }
+    jets.computeBoundingSphere();
+    jets.renderOrder = 4;
+    group.add(jets);
+
+    if (isEnc) {
+      // The diffuse spray loses speed as it rises out of the fractures.
+      const count = lean ? 30 : 70;
+      const seed = new Float32Array(count * 3);
+      const origin = new T.BufferAttribute(new Float32Array(count * 3), 3);
+      for (let i = 0; i < count; i++) {
+        jets.getMatrixAt(i % jetCount, jet.matrix);
+        origin.setXYZ(i, jet.matrix.elements[12], jet.matrix.elements[13], jet.matrix.elements[14]);
+        seed[i * 3] = rnd() * Math.PI * 2;
+        seed[i * 3 + 1] = rnd();
+        seed[i * 3 + 2] = .65 + rnd() * .75;
+      }
+      const pg = track(new T.BufferGeometry());
+      pg.setAttribute('position', origin);
+      pg.setAttribute('aSeed', new T.BufferAttribute(seed, 3));
+      pg.boundingSphere = new T.Sphere(new T.Vector3(0, -1.5, 0), 1.3);
+      const pm = track(new T.ShaderMaterial({
+        name: 'Enceladus ice spray',
+        transparent: true, depthWrite: false, blending: T.AdditiveBlending,
+        uniforms: { uSun, uSunVisibility, uTime: { value: 0 }, uColor: mat.uniforms.uColor },
+        vertexShader: `
+          ${sunlight}
+          attribute vec3 aSeed;
+          uniform float uTime;
+          varying float vLife;
+          void main() {
+            float s = fract(aSeed.y + uTime * .34 * aSeed.z);
+            vLife = s;
+            float ang = aSeed.x + s * .13;
+            float r = .012 + s * .29 * (.45 + .85 * fract(aSeed.x * 5.13));
+            float h = s * (1.34 - .34 * s) * (.59 + .47 * fract(aSeed.z * 3.71));
+            vec3 p = position * (1. + h) + vec3(cos(ang) * r, 0., sin(ang) * r);
+            vLight = directLight(p);
+            vec4 mv = modelViewMatrix * vec4(p, 1.);
+            gl_PointSize = clamp((8. - 3. * s) / max(.25, -mv.z), 1., 2.3);
+            gl_Position = projectionMatrix * mv;
+          }
+        `,
+        fragmentShader: `
+          uniform vec3 uColor;
+          varying float vLight;
+          varying float vLife;
+          void main() {
+            vec2 q = gl_PointCoord * 2. - 1.;
+            float r2 = dot(q, q);
+            float a = exp(-r2 * 4.8) * smoothstep(0., .1, vLife) * (1. - vLife) * .16 * vLight;
+            gl_FragColor = vec4(uColor * a, a);
+            #include <tonemapping_fragment>
+            #include <colorspace_fragment>
+          }
+        `
+      }));
+      timeUniforms.push(pm.uniforms.uTime);
+      const pts = new T.Points(pg, pm);
+      pts.renderOrder = 5;
+      group.add(pts);
+    }
   } else if (moonId === 'triton') {
+    // Voyager recorded two dark columns bending west above the polar cap.
+    // Triton's mosaic is centred on zero longitude with east to the right.
     const geysers = [
-      { u: 0.28, v: 0.80, h: 0.18, bend: 0.28, phase: 0.4 },
-      { u: 0.56, v: 0.85, h: 0.15, bend: 0.24, phase: 2.3 },
-      { u: 0.78, v: 0.79, h: 0.20, bend: 0.30, phase: 4.1 }
-    ].slice(0, lean ? 2 : 3);
+      { name: 'Hili', lat: -57, east: 35, h: .018, bend: .08 },
+      { name: 'Mahilani', lat: -50.5, east: -.5, h: .018, bend: .11 }
+    ];
     const mat = track(new T.ShaderMaterial({
-      name: 'Triton nitrogen geysers',
-      transparent: true, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide,
-      uniforms: { uTime: { value: 0 }, uColor: { value: new T.Color('#d2e4ee') } },
+      name: 'Triton dark plumes',
+      transparent: true, depthWrite: false, blending: T.NormalBlending, side: T.DoubleSide, forceSinglePass: true,
+      uniforms: { uSun, uSunVisibility, uTime: { value: 0 }, uColor: { value: new T.Color('#45434a') } },
       vertexShader: `
+        ${sunlight}
         varying vec2 vUv;
         void main() {
           vUv = uv;
+          vLight = directLight(position + vec3(0., .994, 0.));
           gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
         }
       `,
       fragmentShader: `
+        varying float vLight;
         uniform float uTime;
         uniform vec3 uColor;
         varying vec2 vUv;
         void main() {
           float s = vUv.y;
           float wisp = 0.62 + 0.38 * sin(s * 12.0 - uTime * 2.2 + vUv.x * 6.28318);
-          float a = smoothstep(0.0, 0.12, s) * pow(1.0 - s, 1.45) * wisp * 0.46;
-          gl_FragColor = vec4(uColor * a, a);
+          float a = smoothstep(0.0, 0.12, s) * (1. - s) * wisp * .34 * vLight;
+          gl_FragColor = vec4(uColor, a);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }
@@ -435,12 +523,15 @@ export function makePlumeSystem(moonId, lean, track) {
     }));
     timeUniforms.push(mat.uniforms.uTime);
     for (const g of geysers) {
-      const nrm = uvToSphereNormal(g.u, g.v);
-      const geo = track(makeCurvedJetGeo(lean ? 10 : 16, 10, g.h, g.bend, 0.012, 0.055));
+      const u = .5 + g.east / 360;
+      const nrm = uvToSphereNormal(u, .5 - g.lat / 180);
+      const west = new T.Vector3(-Math.sin(u * Math.PI * 2), 0, -Math.cos(u * Math.PI * 2));
+      const north = new T.Vector3().crossVectors(west, nrm);
+      const geo = track(makeCurvedJetGeo(lean ? 10 : 16, 10, g.h, g.bend, 0.0025, 0.016));
       const mesh = new T.Mesh(geo, mat);
+      mesh.name = g.name;
       mesh.position.copy(nrm).multiplyScalar(0.994);
-      mesh.quaternion.setFromUnitVectors(_UP, nrm);
-      mesh.rotateY(g.phase * 0.3);
+      mesh.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(west, nrm, north));
       mesh.renderOrder = 4;
       group.add(mesh);
     }
@@ -451,6 +542,9 @@ export function makePlumeSystem(moonId, lean, track) {
   return {
     group,
     update(time) {
+      const host = group.parent?.material?.uniforms;
+      if (host?.uSun) uSun.value = host.uSun.value;
+      uSunVisibility.value = host?.uSunVisibility?.value ?? 1;
       for (let i = 0; i < timeUniforms.length; i++) timeUniforms[i].value = time;
     }
   };
@@ -522,10 +616,8 @@ function makeAuroraCrown({ flatten, latDeg = 76, height = 0.085, colorLow, color
       varying vec2 vUv;
       varying vec3 vDir;
       void main() {
-        // Visible-band auroral emission (~1e10-1e11 W) is swamped by sunlit cloud tops; Galileo SSI
-        // imaged it on the night side (Vasavada et al. 1999, JGR 104, 27133). Fade out across the
-        // terminator so no blue/violet curtain sits on the sunlit limb.
-        float night = smoothstep(0.12, -0.22, dot(normalize(vDir), normalize(uSun)));
+        // Suppress the faint visible emission over sunlit clouds.
+        float night = 1. - smoothstep(-.22, .12, dot(normalize(vDir), normalize(uSun)));
         if (night < 0.002) discard;
         float a = vUv.x * 6.2831853;
         float s = vUv.y;
@@ -553,9 +645,8 @@ function makeAuroraCrown({ flatten, latDeg = 76, height = 0.085, colorLow, color
   return { mesh, mat, setSun };
 }
 
-// Planetary close-up showstoppers: polar aurorae, Io plasma torus, Saturn hexagon & E-ring,
-// Pluto backlit blue haze dome, and Neptune drifting high-altitude methane cirrus wisps.
-export function makePlanetExtras({ lean, jupiter, saturn, plutoObj, neptune, uranus, track }) {
+// The ice giants keep their clouds in the surface material.
+export function makePlanetExtras({ lean, jupiter, saturn, plutoObj, sunPosition = null, track }) {
   const created = [];
   const addChild = (parent, obj) => { parent.add(obj); created.push(obj); return obj; };
 
@@ -622,31 +713,40 @@ export function makePlanetExtras({ lean, jupiter, saturn, plutoObj, neptune, ura
   addChild(saturn.root, satAurN.mesh);
   addChild(saturn.root, satAurS.mesh);
 
-  // North-polar hexagon spherical cap hugging Saturn's oblate sphere (theta = 0..24 deg)
+  // Share the illuminated ellipsoid with the main cloud layer and rings.
+  const uLocalSun = saturn.uniforms.uLocalSun ?? { value: new T.Vector4() };
+  const flatten = saturn.uniforms.flatten ?? { value: .902 };
+  const polarShadows = saturn.uniforms.uCasters ? MOON_SHADOW_GLSL
+    : LOCAL_SUN_GLSL + 'float moonVisibility(vec3 p) { return 1.; }';
+  const hasRings = !!saturn.uniforms.uProfile;
   const hexGeo = track(new T.SphereGeometry(1.0035, lean ? 40 : 64, 14, 0, Math.PI * 2, 0, 0.42));
   hexGeo.scale(1, 0.902, 1);
   const hexMat = track(new T.ShaderMaterial({
     name: 'Saturn north polar hexagon',
     transparent: true, depthWrite: false,
+    defines: hasRings ? { HAS_RING: 1 } : {},
     uniforms: {
-      uTime: { value: 0 },
-      uSun: { value: new T.Vector3(0.9, 0.3, 0.2).normalize() }
+      uRotation: saturn.uniforms.drift ?? { value: 0 }, uLocalSun, flatten,
+      ...(saturn.uniforms.uCasters && {
+        uCasters: saturn.uniforms.uCasters, uCasterCount: saturn.uniforms.uCasterCount
+      }),
+      ...(hasRings && { uProfile: saturn.uniforms.uProfile, uRingUV: saturn.uniforms.uRingUV })
     },
     vertexShader: `
       varying vec3 vLocal;
       varying vec3 vN;
       void main() {
         vLocal = position;
-        vN = normalize(position * vec3(1.0, 1.0 / 0.902, 1.0));
+        vN = normalize(position * vec3(1., 1. / (.902 * .902), 1.));
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
       }
     `,
     fragmentShader: `
-      uniform float uTime;
-      uniform vec3 uSun;
+      uniform float uRotation;
+      ${polarShadows}
       varying vec3 vLocal;
       varying vec3 vN;
-      // Exact signed-distance regular flat-sided hexagon (Inigo Quilez), not a wavy 6-petal flower!
+      // Regular hexagon distance function by Inigo Quilez.
       float sdHex(vec2 p) {
         const vec3 k = vec3(-0.866025404, 0.5, 0.577350269);
         p = abs(p);
@@ -655,17 +755,19 @@ export function makePlanetExtras({ lean, jupiter, saturn, plutoObj, neptune, ura
         return length(p) * sign(p.y);
       }
       void main() {
-        float c = cos(-uTime * 0.018), s = sin(-uTime * 0.018);
-        vec2 p = vec2(c * vLocal.x - s * vLocal.z, s * vLocal.x + c * vLocal.z);
+        float c = cos(6.2831853 * uRotation), s = sin(6.2831853 * uRotation);
+        vec2 p = mat2(c, -s, s, c) * vLocal.xz;
         float r = length(p);
         // Smooth true-flat-sided Cassini hexagon at ~78 deg N (inradius ~ 0.195), softly rounded corners
         float hd = sdHex(p / 0.195) * 0.195 + 0.195;
         float cap = 1.0 - smoothstep(0.21, 0.36, hd);
         if (cap < 0.004) discard;
         // Authentic muted Cassini dusty teal-slate eye & concentric golden-ochre bands
-        float eye = exp(-pow(r / 0.046, 2.0));
-        float band1 = 0.5 + 0.5 * sin(hd * 82.0);
-        float rimJet = exp(-pow((hd - 0.202) / 0.014, 2.0));
+        float core = r / .046;
+        float eye = exp(-core * core);
+        float band1 = .5 + .5 * sin(hd * 82.);
+        float rimDist = (hd - .202) / .014;
+        float rimJet = exp(-rimDist * rimDist);
         vec3 deepTeal = vec3(0.22, 0.31, 0.30);
         vec3 midSlate = vec3(0.38, 0.43, 0.37);
         vec3 warmGold = vec3(0.68, 0.62, 0.48);
@@ -673,10 +775,16 @@ export function makePlanetExtras({ lean, jupiter, saturn, plutoObj, neptune, ura
         col = mix(col, vec3(0.16, 0.22, 0.23), eye * 0.45);
         col = mix(col, warmGold, smoothstep(0.185, 0.26, hd) * 0.85);
         col = mix(col, vec3(0.56, 0.58, 0.48), rimJet * 0.28);
-        float ndl = dot(normalize(vN), normalize(uSun));
-        float lit = smoothstep(-0.12, 0.22, ndl) * (0.14 + 1.15 * max(0.0, ndl));
-        // Cassini shows the hexagon as a subtle hue/albedo boundary, not an opaque decal.
-        float a = cap * (0.30 + 0.12 * rimJet) * smoothstep(-0.18, 0.14, ndl);
+        vec3 toSun = uLocalSun.xyz - vLocal;
+        float invDist = inversesqrt(dot(toSun, toSun));
+        float ndl = dot(normalize(vN), toSun) * invDist;
+        float direct = solarCosine(ndl, uLocalSun.w * invDist);
+        float lit = smoothstep(-.12, .22, ndl) * (.14 + 1.15 * direct);
+        float light = moonVisibility(vLocal);
+        #ifdef HAS_RING
+          light *= ringVisibility(vLocal);
+        #endif
+        float a = cap * (.30 + .12 * rimJet) * smoothstep(-.18, .14, ndl) * light;
         gl_FragColor = vec4(col * (lit + 0.015), a);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -687,16 +795,13 @@ export function makePlanetExtras({ lean, jupiter, saturn, plutoObj, neptune, ura
   satHex.name = 'Saturn north polar hexagon';
   satHex.renderOrder = 2;
 
-  // Saturn's faint diffuse E ring (peaking at Enceladus orbit r = 2.68)
+  // Place the diffuse E ring around the compressed orbit of Enceladus.
   const eRingGeo = track(new T.RingGeometry(2.36, 4.18, lean ? 96 : 160, 1));
   eRingGeo.rotateX(-Math.PI / 2);
   const eRingMat = track(new T.ShaderMaterial({
     name: 'Saturn E ring',
-    transparent: true, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide,
-    uniforms: {
-      uSun: { value: new T.Vector3(0.9, 0.3, 0.2).normalize() },
-      uGain: { value: 0.0 }
-    },
+    transparent: true, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide, forceSinglePass: true,
+    uniforms: { uLocalSun, flatten, uGain: { value: 0 } },
     vertexShader: `
       varying vec3 vLocal;
       void main() {
@@ -705,20 +810,17 @@ export function makePlanetExtras({ lean, jupiter, saturn, plutoObj, neptune, ura
       }
     `,
     fragmentShader: `
-      uniform vec3 uSun;
+      ${LOCAL_SUN_GLSL}
       uniform float uGain;
       varying vec3 vLocal;
       void main() {
         float r = length(vLocal.xz);
-        float peak = exp(-pow((r - 2.68) / (r < 2.68 ? 0.18 : 0.72), 2.0));
-        float outer = 1.0 - smoothstep(3.65, 4.18, r);
-        // Oblate Saturn shadow cone cutout matching Giant
-        vec3 d = normalize(uSun * vec3(1.0, 1.0 / 0.902, 1.0));
-        float t = -dot(vLocal, d);
-        float edge = length(vLocal + d * max(0.0, t));
-        float shadow = smoothstep(0.96, 1.05, edge);
-        vec3 col = vec3(0.62, 0.84, 1.0);
-        float a = peak * outer * (0.04 + 0.96 * shadow) * 0.18 * uGain;
+        float dR = (r - 2.68) / (r < 2.68 ? .18 : .72);
+        float peak = exp(-dR * dR) * smoothstep(2.36, 2.58, r);
+        float outer = 1.0 - smoothstep(3.15, 4.18, r);
+        float shadow = globeVisibility(vLocal);
+        vec3 col = vec3(.75, .87, 1.);
+        float a = peak * outer * (0.04 + 0.96 * shadow) * .16 * uGain;
         gl_FragColor = vec4(col * a, a);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -729,38 +831,51 @@ export function makePlanetExtras({ lean, jupiter, saturn, plutoObj, neptune, ura
   satERing.name = 'Saturn E ring';
   satERing.renderOrder = -1;
 
-  // 3. Pluto: iconic New Horizons tenuous layered pale-blue atmospheric haze shell
-  const plutoHazeGeo = track(new T.SphereGeometry(1.13, 36, 24));
+  // New Horizons saw Pluto's blue haze most clearly in backlight. Project
+  // only the annulus beyond the limb with a bright base and a thin veil.
+  const plutoHazeGeo = track(new T.RingGeometry(1, 1.13, lean ? 64 : 96, 1));
+  const plutoSun = new T.Vector3();
+  const plutoSurface = plutoObj.children.find(child => child.material?.uniforms?.sun) ?? plutoObj;
+  const plutoUniforms = plutoSurface.material?.uniforms;
   const plutoHazeMat = track(new T.ShaderMaterial({
     name: 'Pluto blue haze',
-    transparent: true, depthWrite: false, blending: T.AdditiveBlending, side: T.BackSide,
+    transparent: true, depthWrite: false, blending: T.AdditiveBlending,
     uniforms: {
-      uSun: { value: new T.Vector3(-0.88, 0.20, 0.34).normalize() }
+      uSun: { value: plutoSun }, uSunVisibility: { value: 1 }
     },
     vertexShader: `
-      varying vec3 vN;
-      varying vec3 vV;
+      uniform vec3 uSun;
+      varying vec3 vAir;
       void main() {
-        vec4 wp = modelMatrix * vec4(position, 1.0);
-        vN = normalize(mat3(modelMatrix) * normal);
-        vV = normalize(cameraPosition - wp.xyz);
-        gl_Position = projectionMatrix * viewMatrix * wp;
+        vec3 centre = modelViewMatrix[3].xyz;
+        float radius = length(modelViewMatrix[0].xyz);
+        float invDist = 1. / max(radius, length(centre));
+        vec3 eye = -centre * invDist;
+        vec3 ref = abs(eye.y) > .98 ? vec3(1., 0., 0.) : vec3(0., 1., 0.);
+        vec3 right = normalize(cross(ref, eye));
+        vec3 up = cross(eye, right);
+        vec3 radial = right * position.x + up * position.y;
+        vec3 sun = mat3(viewMatrix) * uSun;
+        float s = min(.999, radius * invDist);
+        vec3 limb = s * eye + sqrt(1. - s * s) * radial;
+        float forward = max(0., -dot(eye, sun));
+        forward *= forward;
+        vAir = vec3(length(position.xy) - 1., dot(normalize(limb), sun), forward * forward * forward);
+        gl_Position = projectionMatrix * vec4(centre + radius * limb, 1.);
       }
     `,
     fragmentShader: `
-      uniform vec3 uSun;
-      varying vec3 vN;
-      varying vec3 vV;
+      uniform float uSunVisibility;
+      varying vec3 vAir;
       void main() {
-        float ndv = clamp(dot(-vN, vV), 0.0, 1.0);
-        // Solid Pluto limb sits at sin(theta) = 1.0 / 1.13 -> ndv ~ 0.466; peak sharply right at the horizon.
-        float rim = pow(clamp(ndv / 0.466, 0.0, 1.0), 3.4);
-        float ndl = dot(vN, uSun);
-        float fwd = pow(max(0.0, dot(-vV, uSun)), 2.2);
-        float lit = 0.24 + 0.62 * smoothstep(-0.35, 0.35, ndl) + 1.10 * fwd;
-        vec3 col = vec3(0.48, 0.80, 1.0);
-        float a = rim * lit * 0.68;
-        gl_FragColor = vec4(col * a, a);
+        float h = max(0., vAir.x);
+        float sunlit = smoothstep(-.16, .19, vAir.y);
+        float base = exp2(-98. * h);
+        float veil = exp2(-27. * h) * (1. - smoothstep(.074, .13, h));
+        float a = base * (.045 + .17 * sunlit)
+          + vAir.z * (.29 * base + .45 * veil) * (.65 + .35 * sunlit);
+        a *= uSunVisibility;
+        gl_FragColor = vec4(vec3(.29, .52, 1.) * a, a);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }
@@ -770,92 +885,15 @@ export function makePlanetExtras({ lean, jupiter, saturn, plutoObj, neptune, ura
   plutoHaze.name = 'Pluto blue haze';
   plutoHaze.renderOrder = 2;
 
-  // 4. Neptune: delicate drifting high-altitude white-cyan methane cirrus streaks
-  const nepWispGeo = track(new T.SphereGeometry(1.006, lean ? 40 : 64, lean ? 28 : 44));
-  nepWispGeo.scale(1, 0.983, 1);
-  const nepWispMat = track(new T.ShaderMaterial({
-    name: 'Neptune methane wisps',
-    transparent: true, depthWrite: false,
-    uniforms: {
-      uTime: { value: 0 },
-      uSun: { value: new T.Vector3(0.9, 0.22, 0.28).normalize() }
-    },
-    vertexShader: `
-      varying vec2 vUv;
-      varying vec3 vN;
-      void main() {
-        vUv = uv;
-        vN = normalize(position * vec3(1.0, 1.0 / 0.983, 1.0));
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-      }
-    `,
-    fragmentShader: `
-      uniform float uTime;
-      uniform vec3 uSun;
-      varying vec2 vUv;
-      varying vec3 vN;
-      float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-      float noise(vec2 p) {
-        vec2 i = floor(p), f = fract(p);
-        f = f * f * (3.0 - 2.0 * f);
-        return mix(mix(hash(i), hash(i + vec2(1,0)), f.x), mix(hash(i + vec2(0,1)), hash(i + vec2(1,1)), f.x), f.y);
-      }
-      void main() {
-        float lat = (vUv.y - 0.5) * 2.0;
-        float belt = exp(-pow((abs(lat) - 0.34) / 0.16, 2.0)) + 0.55 * exp(-pow((lat + 0.62) / 0.12, 2.0));
-        vec2 p = vec2(vUv.x * 13.0 - uTime * 0.010 * (1.0 - 0.3 * abs(lat)), vUv.y * 58.0);
-        float n = noise(p) * 0.55 + noise(p * 2.7 + vec2(4.1, 1.7)) * 0.30 + noise(p * 5.9 + vec2(1.3, 6.4)) * 0.15;
-        float patchMask = smoothstep(0.38, 0.72, noise(vec2(vUv.x * 4.5 - uTime * 0.005, vUv.y * 10.0)));
-        float streak = smoothstep(0.68, 0.90, n) * patchMask * belt;
-        float ndl = dot(normalize(vN), normalize(uSun));
-        float lit = smoothstep(-0.10, 0.25, ndl) * (0.25 + 0.95 * max(0.0, ndl));
-        float a = streak * 0.26 * smoothstep(-0.14, 0.18, ndl);
-        if (a < 0.004) discard;
-        gl_FragColor = vec4(vec3(0.84, 0.95, 1.0) * lit, a);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
-      }
-    `
-  }));
-  const nepWisp = addChild(neptune.root, new T.Mesh(nepWispGeo, nepWispMat));
-  nepWisp.name = 'Neptune methane wisps';
-  nepWisp.renderOrder = 2;
-
-  // 5. Uranus: subtle pale methane polar hood + delicate faint northern/southern aurora whisper
-  const uraHoodGeo = track(new T.SphereGeometry(1.005, lean ? 36 : 56, lean ? 24 : 36));
-  uraHoodGeo.scale(1, 0.977, 1);
-  const uraHoodMat = track(new T.ShaderMaterial({
-    name: 'Uranus polar hood',
-    transparent: true, depthWrite: false,
-    uniforms: { uSun: { value: new T.Vector3(-0.9, 0.2, 0.2).normalize() } },
-    vertexShader: `
-      varying vec3 vN;
-      void main() {
-        vN = normalize(position * vec3(1.0, 1.0 / 0.977, 1.0));
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-      }
-    `,
-    fragmentShader: `
-      uniform vec3 uSun;
-      varying vec3 vN;
-      void main() {
-        float hood = smoothstep(0.72, 0.98, abs(vN.y));
-        float band = 0.06 * sin(vN.y * 28.0);
-        float ndl = dot(normalize(vN), normalize(uSun));
-        float a = (hood * 0.22 + max(0.0, band)) * smoothstep(-0.10, 0.30, ndl);
-        if (a < 0.004) discard;
-        gl_FragColor = vec4(vec3(0.84, 0.97, 0.98) * (0.4 + 0.8 * max(0.0, ndl)), a);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
-      }
-    `
-  }));
-  const uraHood = addChild(uranus.root, new T.Mesh(uraHoodGeo, uraHoodMat));
-  uraHood.name = 'Uranus polar hood';
-  uraHood.renderOrder = 2;
-
   return {
     update(time, isFree, camera, ioMesh) {
+      if (plutoObj.visible) {
+        const localSun = plutoUniforms?.sun;
+        plutoHazeMat.uniforms.uSunVisibility.value = plutoUniforms?.uSunVisibility?.value ?? 1;
+        if (sunPosition) plutoSun.subVectors(sunPosition, plutoObj.position).normalize();
+        else if (localSun) plutoSun.copy(localSun.value).applyQuaternion(plutoObj.quaternion).normalize();
+        else plutoSun.copy(plutoObj.position).negate().normalize();
+      }
       // Night-side only now; overall gain trimmed so the ovals read as a faint glow, not neon.
       const aurGain = isFree ? 0.70 : 0.32;
       jupAurN.setSun(jupiter.uniforms.sun.value);
@@ -871,15 +909,22 @@ export function makePlanetExtras({ lean, jupiter, saturn, plutoObj, neptune, ura
       satAurN.mat.uniforms.uGain.value = aurGain;
       satAurS.mat.uniforms.uGain.value = aurGain;
 
-      satHex.material.uniforms.uTime.value = time;
-      satHex.material.uniforms.uSun.value.copy(saturn.uniforms.sun.value);
-      satERing.material.uniforms.uSun.value.copy(saturn.uniforms.sun.value);
-      satERing.material.uniforms.uGain.value = isFree ? 1.0 : 0.22;
-
-      nepWispMat.uniforms.uTime.value = time;
-      nepWispMat.uniforms.uSun.value.copy(neptune.uniforms.sun.value);
-      uraHoodMat.uniforms.uSun.value.copy(uranus.uniforms.sun.value);
-
+      // A sheet cannot represent the diffuse dust from inside the torus.
+      // Fade as the camera enters it and favour views towards the Sun.
+      const eye = saturn.uniforms.eye.value;
+      const sun = saturn.uniforms.sun.value;
+      if (!saturn.uniforms.uLocalSun) {
+        const scale = saturn.root.scale.x;
+        const d = saturn.root.position.distanceTo(sunPosition ?? SUN_POS) / scale;
+        uLocalSun.value.set(sun.x * d, sun.y * d, sun.z * d, SUN_RADIUS / scale);
+      }
+      const distance = Math.max(.001, eye.length());
+      const outside = smooth(3.05, 4.82, distance) * (1 - smooth(48, 122, distance));
+      const forward = Math.max(0, -eye.dot(sun) / distance);
+      const scatter = .56 - .17 * Math.abs(eye.y) / distance + .54 * forward ** 4;
+      const gain = outside * scatter * (isFree ? 1 : .45);
+      satERing.visible = gain > .005;
+      satERing.material.uniforms.uGain.value = gain;
       if (isFree && camera && jupiter.root.visible) {
         const dJup = camera.position.distanceTo(jupiter.root.position);
         let dIo = 999;
@@ -931,7 +976,8 @@ export function makeComet67P({ pos, sunPos, scale = 0.72, variant = '67p', lean,
         vL = position;
         vec4 wp = modelMatrix * vec4(position, 1.0);
         vP = wp.xyz;
-        vN = normalize(mat3(modelMatrix) * normal);
+        // The lobes are stretched independently along all three axes.
+        vN = transpose(mat3(viewMatrix)) * (normalMatrix * normal);
         gl_Position = projectionMatrix * viewMatrix * wp;
       }
     `,

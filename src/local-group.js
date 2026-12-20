@@ -1,873 +1,546 @@
-// Always-visible realistic 3D Local Group neighbor galaxies at true Galactic coordinates:
-// - Large Magellanic Cloud (LMC, ~163 kly)
-// - Small Magellanic Cloud (SMC, ~200 kly)
-// - Sagittarius Dwarf Spheroidal (Sgr dSph, ~65 kly)
-// - Andromeda Galaxy (M31, ~2.54 Mly) with dwarf elliptical companions M32 & M110
-// - Triangulum Galaxy (M33, ~2.73 Mly)
-//
-// Scale matches config.js: 1.0 unit = 50,000 ly, Sun at (+0.53, +0.0013, 0).
-
+// The same sky coordinates anchor the selectable landmarks and the stellar volumes.
+// Physical templates, catalogue references and limitations are listed in LOCAL-GROUP.md.
 import * as T from 'three';
-import { clamp, random } from '/saltkit/engine/math.js';
-import { equToGal, galToGalaxyUnits } from './config.js';
+import { buildStellarDisc } from '/saltkit/engine/galaxy-warped.js';
+import { random, smooth, clamp } from '/saltkit/engine/math.js';
+import { fitVerticalFov } from '/saltkit/engine/viewport.js';
+import { equToGal, galToGalaxyUnits, LY_PER_PC, GALAXY_RADIUS_LY, SOLAR_X, SOLAR_Y, SOLAR_Z, DEG2RAD } from './config.js';
+import { ESA_CONTEXT } from './esa-context.js';
+import { paintGalaxy } from './galaxy-atlas.js';
+import { LAST_SCATTER_RADIUS } from './cosmic-scale.js';
 
-function hms(h, m, s) { return (h + m / 60 + s / 3600) * 15; }
-function dms(sign, d, m, s) { return sign * (d + m / 60 + s / 3600); }
+const sun = new T.Vector3(SOLAR_X,SOLAR_Y,SOLAR_Z);
+const KPC = LY_PER_PC*1000/GALAXY_RADIUS_LY;
+const hms = (h,m,s) => 15*(h+m/60+s/3600);
+const dms = (d,m,s) => Math.sign(d)*(Math.abs(d)+m/60+s/3600);
+function direction(ra,dec) {
+  const [l,b] = equToGal(ra,dec);
+  return new T.Vector3(...galToGalaxyUnits(l,b,GALAXY_RADIUS_LY)).sub(sun).normalize();
+}
 
-function specToPos(raDeg, decDeg, distLy) {
-  const [l, b] = equToGal(raDeg, decDeg);
-  const pos = galToGalaxyUnits(l, b, distLy);
-  return { l: +l.toFixed(2), b: +b.toFixed(2), x: pos[0], y: pos[1], z: pos[2] };
+// Position angle runs east from equatorial north. X is the line of nodes,
+// Y towards the near side (NW in M31, W in M33, NE in the LMC).
+function orientation(ra,dec,pa,inc) {
+  const los = direction(ra,dec);
+  const east = direction(ra+90,0);
+  const north = new T.Vector3().crossVectors(los,east).normalize();
+  const x = north.multiplyScalar(Math.cos(pa*DEG2RAD)).addScaledVector(east,Math.sin(pa*DEG2RAD)).normalize();
+  const y = new T.Vector3().crossVectors(los,x).multiplyScalar(Math.cos(inc*DEG2RAD))
+    .addScaledVector(los,-Math.sin(inc*DEG2RAD)).normalize();
+  const z = new T.Vector3().crossVectors(x,y).normalize();
+  return {x,y,z,los};
+}
+
+function host(id,pa,inc,radiusKpc,options) {
+  const ref = ESA_CONTEXT.find(g=>g.id===id);
+  const centre = new T.Vector3(ref.x,ref.y,ref.z);
+  const basis = orientation(ref.ra_deg,ref.dec_deg,pa??0,inc??0);
+  const profile = { id, name:ref.publicId, distLy:ref.distLy, x:centre.x,y:centre.y,z:centre.z,
+    centre,basis,pa,inc,radiusKpc,radius:radiusKpc*KPC,...options };
+  if(id==='SMC') {
+    // The wing is projected towards the LMC. A thick, distorted volume is
+    // used here because the SMC has no single well-defined stellar plane.
+    const lmc=ESA_CONTEXT.find(g=>g.id==='LMC');
+    const toLmc=new T.Vector3(lmc.x,lmc.y,lmc.z).sub(centre);
+    basis.x.copy(toLmc).projectOnPlane(basis.los).normalize();
+    basis.y.crossVectors(basis.los,basis.x).normalize();
+    basis.z.copy(basis.los);
+  }
+  if(options.region){
+    const [ra,dec,width]=options.region;
+    // Intersect the ICRS sightline with the adopted plane. Depth and
+    // width of the luminous knot are illustrative.
+    const q=direction(ra,dec);
+    const depth=centre.clone().sub(sun).dot(basis.z)/q.dot(basis.z);
+    const delta=q.multiplyScalar(depth).add(sun).sub(centre);
+    profile.complex={x:delta.dot(basis.x)/profile.radius,y:delta.dot(basis.y)/profile.radius,width};
+  }
+  return profile;
 }
 
 export const LOCAL_GROUP_SPECS = [
-  {
-    id: 'LMC',
-    name: 'Large Magellanic Cloud',
-    short: 'LMC',
-    kind: 'irregular',
-    distLy: 163_000,
-    distLabel: '~163 kly',
-    radius: 0.68,
-    tilt: [0.62, -0.45, 0.35],
-    ...specToPos(hms(5, 23, 34), dms(-1, 69, 45, 22), 163_000)
-  },
-  {
-    id: 'SMC',
-    name: 'Small Magellanic Cloud',
-    short: 'SMC',
-    kind: 'irregular',
-    distLy: 200_000,
-    distLabel: '~200 kly',
-    radius: 0.44,
-    tilt: [-0.48, 0.52, -0.28],
-    ...specToPos(hms(0, 52, 45), dms(-1, 72, 49, 43), 200_000)
-  },
-  {
-    id: 'SGR_D',
-    name: 'Sagittarius Dwarf',
-    short: 'Sgr dSph',
-    kind: 'dwarf',
-    distLy: 65_000,
-    distLabel: '~65 kly',
-    radius: 0.24,
-    ...specToPos(hms(18, 55, 19.5), dms(-1, 30, 32, 43), 65_000)
-  },
-  {
-    id: 'M31',
-    name: 'Andromeda Galaxy (M31)',
-    short: 'M31',
-    kind: 'spiral',
-    distLy: 2_540_000,
-    distLabel: '~2.54 Mly',
-    radius: 2.8,
-    arms: 2,
-    twist: 5.4,
-    coreTint: [255, 236, 204],
-    armTint: [158, 188, 238],
-    dustStrength: 0.52,
-    tilt: [1.18, 0.62, -0.44],
-    companions: [
-      { offset: [0.18, 0.14, 0.28], size: 0.42, tint: 'rgba(255,232,196,0.72)' }, // M32
-      { offset: [-0.72, 0.42, -0.58], size: 0.78, tint: 'rgba(236,228,214,0.52)' } // M110
-    ],
-    ...specToPos(hms(0, 42, 44.3), dms(1, 41, 16, 9), 2_540_000)
-  },
-  {
-    id: 'M33',
-    name: 'Triangulum Galaxy (M33)',
-    short: 'M33',
-    kind: 'spiral',
-    distLy: 2_730_000,
-    distLabel: '~2.73 Mly',
-    radius: 1.38,
-    arms: 3,
-    twist: 3.6,
-    coreTint: [248, 240, 224],
-    armTint: [142, 188, 252],
-    dustStrength: 0.30,
-    tilt: [0.82, -0.52, 0.36],
-    ...specToPos(hms(1, 33, 50.9), dms(1, 30, 39, 36), 2_730_000)
-  }
+  host('LMC',122.5,34.7,9.0,{seed:16309,height:.059,bend:.083,bulge:0,tint:[1,.87,.77],
+    light:.86,size:512,stars:17600,region:[hms(5,38,42.4),dms(-69,6,3),.022]}),
+  host('SMC',null,null,5.25,{seed:20002,height:.157,bend:-.19,bulge:0,tint:[.91,.86,.84],
+    light:.73,size:384,stars:10500,region:[hms(0,59,5.1),dms(-72,10,33),.021]}),
+  host('M31',37.5,77.5,31,{seed:31041,height:.019,bend:.043,bulge:1.34,tint:[1,.78,.57],
+    light:.89,size:896,stars:39200,region:[hms(0,40,33.8),dms(40,44,22),.018]}),
+  host('M33',22,54,11.3,{seed:33030,height:.038,bend:-.068,bulge:.134,tint:[.96,.89,.83],
+    light:.85,size:704,stars:27000,region:[hms(1,34,33.2),dms(30,47,5),.020]})
 ];
 
-function makeSpiralTexture(spec, lean) {
-  const sz = lean ? 256 : 512;
-  const cv = document.createElement('canvas');
-  cv.width = cv.height = sz;
-  const ctx = cv.getContext('2d');
-  const img = ctx.createImageData(sz, sz);
-  const rnd = random(spec.id === 'M31' ? 31041 : 33030);
-  const [cr, cg, cb] = spec.coreTint;
-  const [ar, ag, ab] = spec.armTint;
-  const arms = spec.arms || 2;
-  const twist = spec.twist || 4.8;
-  const half = sz * 0.5;
-
-  for (let y = 0; y < sz; y++) {
-    const dy = (y - half) / half;
-    for (let x = 0; x < sz; x++) {
-      const dx = (x - half) / half;
-      const r = Math.hypot(dx, dy);
-      if (r >= 0.99) continue;
-      const ang = Math.atan2(dy, dx);
-      const logR = Math.log(r + 0.045);
-      const phase = ang * arms - logR * twist;
-      const armWave = 0.5 + 0.5 * Math.cos(phase);
-      const arm2 = 0.5 + 0.5 * Math.cos(phase * 2.0 + 0.9);
-      const clumpy = 0.72 + 0.28 * Math.sin(dx * 28 + dy * 19) * Math.cos(dx * 17 - dy * 31);
-      const spiral = (Math.pow(armWave, 2.2) * 0.78 + Math.pow(arm2, 3.0) * 0.28) * clumpy;
-      const dustPhase = Math.sin(phase - 0.55);
-      const dust = Math.max(0, dustPhase) * spec.dustStrength * Math.exp(-Math.pow((r - 0.36) / 0.28, 2));
-
-      const bulge = Math.exp(-r * r * (spec.id === 'M31' ? 42.0 : 58.0));
-      const disc = Math.exp(-r * (spec.id === 'M31' ? 3.1 : 3.4)) * (1 - clamp((r - 0.72) / 0.27, 0, 1));
-      const armGlow = disc * (0.24 + 0.95 * spiral) * (1 - dust);
-      const total = clamp(bulge * 1.45 + armGlow * 0.92, 0, 1.4);
-      const coreMix = clamp(bulge / (bulge + armGlow + 0.08), 0, 1);
-
-      let R = (ar * (1 - coreMix) + cr * coreMix) * total;
-      let G = (ag * (1 - coreMix) + cg * coreMix) * total;
-      let B = (ab * (1 - coreMix) + cb * coreMix) * total;
-      const a = clamp(bulge * 1.1 + armGlow * 0.88, 0, 1);
-      const o = (y * sz + x) * 4;
-      img.data[o]     = clamp(Math.round(R), 0, 255);
-      img.data[o + 1] = clamp(Math.round(G), 0, 255);
-      img.data[o + 2] = clamp(Math.round(B), 0, 255);
-      img.data[o + 3] = clamp(Math.round(a * 255), 0, 255);
+// Use the measured sightlines even when the illustrative warp moves the
+// diffuse light away from the nominal plane. No cluster tilt is assumed.
+function magellanicClusters(host){
+  if(host.id!=='LMC'&&host.id!=='SMC')return;
+  const {basis,radius,bend}=host,pc=1/(1000*host.radiusKpc);
+  const local=v=>new T.Vector3(v.dot(basis.x),v.dot(basis.y),v.dot(basis.z));
+  const origin=local(sun.clone().sub(host.centre)).multiplyScalar(1/radius);
+  function centreAt(ra,dec){
+    const ray=local(direction(ra,dec)),p=new T.Vector3();
+    let t=-origin.z/ray.z;
+    for(let i=0;i<5;i++){
+      p.copy(origin).addScaledVector(ray,t);
+      const z=bend*(p.x*p.x+p.y*p.y-.18)*(.74*p.x-.67*p.y);
+      t+=(z-p.z)/ray.z;
     }
+    return p;
   }
-  ctx.putImageData(img, 0, 0);
-
-  // Sprinkle delicate star-forming H II rose knots & bright OB star associations along the spiral arms.
-  const knots = lean ? 36 : 90;
-  for (let i = 0; i < knots; i++) {
-    const arm = i % arms;
-    const r = 0.14 + Math.pow(rnd(), 0.85) * 0.58;
-    const a = (arm * Math.PI * 2) / arms + Math.log(r + 0.045) * (twist / arms) + (rnd() - 0.5) * 0.28;
-    const px = half + Math.cos(a) * r * half;
-    const py = half + Math.sin(a) * r * half;
-    const rad = 1.5 + rnd() * (spec.id === 'M33' ? 5.5 : 4.2);
-    const isHii = rnd() < 0.34;
-    const g = ctx.createRadialGradient(px, py, 0, px, py, rad);
-    g.addColorStop(0, isHii ? 'rgba(242,148,176,0.42)' : 'rgba(188,218,255,0.38)');
-    g.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.arc(px, py, rad, 0, Math.PI * 2);
-    ctx.fill();
+  if(host.id==='LMC'){
+    // R136a1 and the surrounding 30 Doradus population (Doran et al.
+    // 2013, section 2 and table 9). Sabbi et al. (2012) find a second
+    // concentration within about 5.4 pc to the north-east. The extension
+    // models the projected reach of this ridge.
+    const ra=hms(5,38,42.39),dec=dms(-69,6,2.91),centre=centreAt(ra,dec);
+    const north=direction(ra,dec+90),east=direction(ra+90,0);
+    const extension=local(north.add(east)).setLength(5.4*pc);
+    return [
+      {centre,radius:2*pc,count:17,peak:.91},
+      {centre,radius:1.75*pc,count:10,peak:.73,extension},
+      {centre,radius:10*pc,count:13,peak:.74},
+      {centre,radius:20*pc,count:16,peak:.69},
+      {centre,radius:150*pc,count:34,peak:.64}
+    ];
   }
-
-  const tex = new T.CanvasTexture(cv);
-  tex.name = `${spec.short} spiral texture`;
-  tex.colorSpace = T.SRGBColorSpace;
-  tex.generateMipmaps = true;
-  tex.minFilter = T.LinearMipmapLinearFilter;
-  tex.needsUpdate = true;
-  return tex;
+  // Sabbi et al. (2007), table 3. Sc 1 to 15 are the young population.
+  // RA seconds after 00h59m, south declination minutes and seconds after
+  // 72 degrees, radius in pc, then illustrative point budget and light.
+  return [
+    [5.2,10,28,2.5,11,.86], [1.8,10,35,2.3,9,.77], [6.0,10,43,1.6,5,.70],
+    [2.5,10,7,.6,2,.48], [.3,10,4,1.1,2,.51], [-2.6,9,55,1.2,1,.42],
+    [5.4,10,57,1.5,3,.58], [7.7,10,48,1.9,4,.65], [12.5,11,8,1,2,.50],
+    [14.9,11,1,1.6,3,.57], [15.3,11,12,1.1,2,.52], [19.8,11,20,1.5,2,.46],
+    [11.3,10,0,1.9,4,.63], [13.9,9,27,.9,2,.47], [17.0,9,15,.6,2,.49]
+  ].map(([s,m,d,r,count,peak])=>({
+    centre:centreAt(hms(0,59,s),dms(-72,m,d)),radius:r*pc,count,peak
+  }));
 }
 
-// Gaia-mapped SB(s)m morphology for the Large Magellanic Cloud (~163 kly):
-// prominent off-center warm ivory-gold bar, single sweeping asymmetric northern/eastern
-// blue-white spiral arm, clumpy OB associations, subtle dust etching, and the bright
-// Tarantula Nebula (30 Doradus) starburst complex on the NE end of the bar.
-function makeLmcTexture(lean) {
-  const sz = lean ? 256 : 512;
-  const cv = document.createElement('canvas');
-  cv.width = cv.height = sz;
-  const ctx = cv.getContext('2d');
-  const img = ctx.createImageData(sz, sz);
-  const half = sz * 0.5;
-  const rnd = random(16301);
+// McConnachie (2012), tables 1 to 3. Distance, projected half-light
+// radius, ellipticity and PA. Adopted depths and display light are models.
+function satellite(id,name,ra,dec,kpc,errorKpc,halfPc,ellipticity,pa,light) {
+  const centre=direction(ra,dec).multiplyScalar(kpc*KPC).add(sun);
+  return {id,name,kpc,errorKpc,halfPc,pa,ellipticity,light,centre,basis:orientation(ra,dec,pa,0),
+    x:centre.x,y:centre.y,z:centre.z,distLy:kpc*1000*LY_PER_PC,radius:halfPc*.001*KPC};
+}
+export const DWARFS = [
+  satellite('M32','Messier 32',hms(0,42,41.8),dms(40,51,55),805,78,110,.25,159,.83),
+  satellite('M110','Messier 110',hms(0,40,22.1),dms(41,41,7),824,27,590,.43,28,.32),
+  satellite('NGC147','NGC 147',hms(0,33,12.1),dms(48,30,32),676,28,623,.41,25,.15),
+  satellite('NGC185','NGC 185',hms(0,38,58),dms(48,20,15),617,26,458,.15,35,.18),
+  satellite('SGR_D','Sagittarius Dwarf',hms(18,55,19.5),dms(-30,32,43),26,2,2587,.64,102,.034),
+  satellite('FORNAX_D','Fornax Dwarf',hms(2,39,59.3),dms(-34,26,57),147,12,710,.30,41,.048),
+  satellite('SCULPTOR_D','Sculptor Dwarf',hms(1,0,9.4),dms(-33,42,33),86,6,283,.32,99,.036)
+];
+export const NEIGHBOURS = new Map([...LOCAL_GROUP_SPECS,...DWARFS].map(g=>[g.id,g]));
 
-  const cosB = Math.cos(0.24), sinB = Math.sin(0.24);
-  // Real 2D value-noise helper (eliminates synthetic sin*cos checkerboard grids in LMC/SMC!)
-  const nGrid = new Float32Array(128 * 128);
-  const nRnd = random(16309);
-  for (let i = 0; i < nGrid.length; i++) nGrid[i] = nRnd();
-  const vn = (x, y) => {
-    const xi = Math.floor(x), yi = Math.floor(y);
-    const fx = x - xi, fy = y - yi;
-    const ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy);
-    const a = xi & 127, b = (xi + 1) & 127, c = (yi & 127) << 7, d = ((yi + 1) & 127) << 7;
-    return (nGrid[c + a] * (1 - ux) + nGrid[c + b] * ux) * (1 - uy) + (nGrid[d + a] * (1 - ux) + nGrid[d + b] * ux) * uy;
-  };
-  for (let y = 0; y < sz; y++) {
-    const dy = (y - half) / half; // -Y is north/top in canvas
-    for (let x = 0; x < sz; x++) {
-      const dx = (x - half) / half;
-      const r = Math.hypot(dx, dy);
-      if (r >= 0.99) continue;
+// The linear Local Group has its own centres and radii. These are never
+// survey rows. In particular a sky photograph supplies no target here.
+const home = {id:'HOME',name:'Milky Way',centre:new T.Vector3(),radius:1};
+const nearbyTargets = new Map([home,...NEIGHBOURS.values()].map(spec => {
+  const {id,centre,radius,name} = spec;
+  const {x,y,z} = centre;
+  return [id,{local:true,centre,radius,record:{id,name,x,y,z,nucleus:null}}];
+}));
+const localPoint = new T.Vector3();
 
-      // Multi-scale domain-warped organic fBm star-cloud texture (matches ESA Gaia velvety smoky LMC)
-      const wx0 = (vn(dx * 5.2 + 11, dy * 5.2 + 7) - 0.5) * 0.14;
-      const wy0 = (vn(dx * 5.2 - 19, dy * 5.2 + 23) - 0.5) * 0.14;
-      const u = dx + wx0, v = dy + wy0;
-      const n1 = vn(u * 6.5 + 31, v * 6.5 + 17);
-      const n2 = vn(u * 14.0 - 13, v * 14.0 + 41);
-      const n3 = vn(u * 30.0 + 53, v * 30.0 - 29);
-      const n4 = vn(dx * 68.0 + 7, dy * 68.0 - 11);
-      const clump = 0.44 + 0.24 * n1 + 0.20 * n2 + 0.18 * n3 + 0.14 * n4;
-
-      // Full continuous asymmetric stellar disc / irregular halo (fills the interior cleanly, NO hollow donut gap!)
-      const hx = (dx - 0.02) * 1.18;
-      const hy = (dy + 0.02) * 1.30;
-      const hr = Math.hypot(hx, hy);
-      const innerDisc = Math.exp(-hr * hr * 7.5) * (0.58 + 0.42 * n1);
-      const halo = Math.exp(-hr * hr * 3.0) * (1 - clamp((hr - 0.66) / 0.32, 0, 1)) * 0.34 * (0.72 + 0.36 * clump);
-
-      // Characteristic long, slightly off-center central bar (bright warm ivory-gold streak, shifted slightly SW)
-      const bx0 = dx + 0.03;
-      const by0 = dy - 0.07;
-      const bx = bx0 * cosB - by0 * sinB;
-      const by = bx0 * sinB + by0 * cosB;
-      const barW = 0.105 + 0.042 * Math.exp(-bx * bx * 11.0);
-      const bar = Math.exp(-(bx * bx) / (0.39 * 0.39) - (by * by) / (barW * barW)) * (0.78 + 0.32 * clump);
-
-      // Single sweeping asymmetric northern/eastern spiral arm (broader, softer, tightly attached to the disc & bar)
-      const ax = dx;
-      const ay = dy + 0.01;
-      const ar = Math.hypot(ax, ay);
-      let ang = Math.atan2(-ay, ax); // 0 = east (+X), +PI/2 = north (-Y), PI = west (-X)
-      if (ang < -0.6) ang += Math.PI * 2;
-      const armT = clamp((ang + 0.30) / 4.05, 0, 1);
-      const rArm = 0.18 + 0.28 * Math.pow(armT, 0.85);
-      const armWidth = 0.125 + 0.075 * armT;
-      const armEnv = Math.sin(clamp(armT, 0, 1) * Math.PI) * (ang >= -0.35 && ang <= 3.90 ? 1 : 0);
-      // Softly break the arm into irregular cloudy patches (never a crisp wireframe arc)
-      const armBreak = 0.55 + 0.45 * Math.sin(ang * 4.3 + 0.7) * Math.cos(ang * 2.1 - 0.4);
-      const armMain = Math.exp(-Math.pow((ar - rArm) / armWidth, 2)) * Math.pow(armEnv, 0.78) * armBreak * 0.54 * (0.60 + 0.55 * clump);
-
-      // Fainter fragmented southern/western tidal wisp
-      const spurT = clamp((ang - 3.35) / 1.75, 0, 1);
-      const rSpur = 0.28 + 0.22 * spurT;
-      const spurEnv = Math.sin(spurT * Math.PI) * (ang >= 3.30 && ang <= 5.15 ? 1 : 0);
-      const armSpur = Math.exp(-Math.pow((ar - rSpur) / 0.12, 2)) * spurEnv * 0.24 * clump;
-
-      // Delicate filamentous russet-brown dust streak hugging the northern flank of the bar (ESA Gaia LMC)
-      const dustN = 0.45 * n2 + 0.35 * n3 + 0.20 * n4;
-      const dustBand = Math.exp(-(bx * bx) / (0.29 * 0.29) - Math.pow((by + 0.048 + 0.022 * (n1 - 0.5) * 2.0) / 0.026, 2)) * clamp((dustN - 0.28) * 1.9, 0, 1);
-      const dustWisp = Math.exp(-(bx * bx) / (0.38 * 0.38) - Math.pow((by - 0.062) / 0.040, 2)) * 0.32 * clamp((n3 - 0.35) * 1.8, 0, 1);
-      const dustAmt = clamp(dustBand * 0.78 + dustWisp * 0.52, 0, 0.84);
-
-      // Restrained velvety ESA smoky-ivory & pale-slate-blue palette with crisp dust darkening
-      const grain = 0.86 + 0.28 * n4;
-      const warmPop = (bar * 0.96 + innerDisc * 0.38 + halo * 0.16) * grain;
-      const bluePop = (innerDisc * 0.20 + halo * 0.44 + armMain * 0.68 + armSpur * 0.58) * grain;
-      const dustR = 1.0 - dustAmt * 0.44;
-      const dustG = 1.0 - dustAmt * 0.66;
-      const dustB = 1.0 - dustAmt * 0.80;
-
-      const R = (warmPop * 212 + bluePop * 108) * dustR;
-      const G = (warmPop * 198 + bluePop * 130) * dustG;
-      const B = (warmPop * 178 + bluePop * 172) * dustB;
-      const a = clamp((warmPop * 0.84 + bluePop * 0.66) * (1 - clamp((r - 0.72) / 0.27, 0, 1)), 0, 0.90);
-      const o = (y * sz + x) * 4;
-      img.data[o]     = clamp(Math.round(R), 0, 255);
-      img.data[o + 1] = clamp(Math.round(G), 0, 255);
-      img.data[o + 2] = clamp(Math.round(B), 0, 255);
-      img.data[o + 3] = clamp(Math.round(a * 255), 0, 255);
-    }
+// Inputs are relative to the canvas in CSS pixels. A pin identifies a body
+// explicitly, including its caption. Otherwise favour the nearest visible
+// core on screen and leave the faint outer disc free for manual steering.
+export function galaxyAtPointer(camera,xCss,yCss,width,height,pinId=''){
+  if(!(width>0&&height>0&&xCss>=0&&xCss<width&&yCss>=0&&yCss<height))return null;
+  if(pinId&&!nearbyTargets.has(pinId))return null;
+  const range=camera.position.length();
+  // The Milky Way label remains a way home on the wider map, even
+  // beyond the disc renderer's range. A bare survey point stays a point.
+  const homePin=pinId==='HOME'&&range>=3.8&&range<=1.1*LAST_SCATTER_RADIUS;
+  if(!homePin&&!(range>.95&&range<205))return null;
+  const light=smooth(.95,2.15,range)*(1-smooth(112,205,range));
+  const focal=.5*height*camera.projectionMatrix.elements[5];
+  let nearest=null,best=Infinity;
+  for(const body of nearbyTargets.values()){
+    const id=body.record.id;
+    if(pinId&&pinId!==id)continue;
+    if(id==='HOME'?range<1.05||(range>=190&&!homePin):light<.01)continue;
+    const distance=camera.position.distanceTo(body.centre);
+    const apparent=focal*body.radius/Math.max(distance,1e-8);
+    if(!homePin&&apparent<=.38)continue;
+    const p=localPoint.copy(body.centre).applyMatrix4(camera.matrixWorldInverse);
+    if(p.z>=-camera.near)continue;
+    p.applyMatrix4(camera.projectionMatrix);
+    if(Math.max(Math.abs(p.x),Math.abs(p.y),Math.abs(p.z))>1)continue;
+    if(pinId)return body;
+    const dx=(p.x+1)*.5*width-xCss,dy=(1-p.y)*.5*height-yCss;
+    const miss=dx*dx+dy*dy;
+    const reach=clamp(.36*apparent,6,20);
+    if(miss<best&&miss<=reach*reach){nearest=body;best=miss}
   }
-  ctx.putImageData(img, 0, 0);
-
-  // Subtle fine micro-star-clusters & tiny delicate H II wisps (NO big blurry pink/blue polka-dot bubbles!)
-  const knots = lean ? 70 : 180;
-  for (let i = 0; i < knots; i++) {
-    let nx, ny;
-    if (i < knots * 0.34) {
-      const ang = -0.25 + Math.pow(rnd(), 0.85) * 4.0;
-      const t = clamp((ang + 0.30) / 4.05, 0, 1);
-      const rr = (0.18 + 0.28 * Math.pow(t, 0.85)) + (rnd() + rnd() - 1) * 0.11;
-      nx = Math.cos(ang) * rr;
-      ny = -0.01 - Math.sin(ang) * rr;
-    } else if (i < knots * 0.78) {
-      const u = (rnd() + rnd() - 1) * 0.38;
-      const v = (rnd() + rnd() - 1) * 0.095;
-      nx = -0.03 + u * cosB + v * sinB;
-      ny = 0.07 - u * sinB + v * cosB;
-    } else {
-      const a = rnd() * Math.PI * 2;
-      const rr = Math.pow(rnd(), 0.78) * 0.50;
-      nx = Math.cos(a) * rr * 0.98;
-      ny = Math.sin(a) * rr * 0.84;
-    }
-    const px = half + nx * half;
-    const py = half + ny * half;
-    const rad = (0.003 + Math.pow(rnd(), 2.2) * 0.013) * sz;
-    const isHii = rnd() < 0.08;
-    const g = ctx.createRadialGradient(px, py, 0, px, py, rad);
-    g.addColorStop(0, isHii ? 'rgba(204,112,142,0.22)' : 'rgba(196,210,236,0.18)');
-    g.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.arc(px, py, rad, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  // Tarantula Nebula (30 Doradus): compact jewel-like dusty rose-magenta H II knot + tiny R136 core
-  const tx = half + 0.22 * half;
-  const ty = half - 0.03 * half;
-  const tgOuter = ctx.createRadialGradient(tx, ty, 0, tx, ty, sz * 0.028);
-  tgOuter.addColorStop(0.0, 'rgba(218,122,156,0.58)');
-  tgOuter.addColorStop(0.42, 'rgba(178,76,118,0.22)');
-  tgOuter.addColorStop(1.0, 'rgba(0,0,0,0)');
-  ctx.fillStyle = tgOuter;
-  ctx.beginPath();
-  ctx.arc(tx, ty, sz * 0.028, 0, Math.PI * 2);
-  ctx.fill();
-  const tgCore = ctx.createRadialGradient(tx, ty, 0, tx, ty, sz * 0.009);
-  tgCore.addColorStop(0.0, 'rgba(218,236,252,0.82)');
-  tgCore.addColorStop(0.55, 'rgba(224,172,194,0.38)');
-  tgCore.addColorStop(1.0, 'rgba(0,0,0,0)');
-  ctx.fillStyle = tgCore;
-  ctx.beginPath();
-  ctx.arc(tx, ty, sz * 0.009, 0, Math.PI * 2);
-  ctx.fill();
-
-  const tex = new T.CanvasTexture(cv);
-  tex.name = 'LMC Gaia-mapped barred-spiral texture';
-  tex.colorSpace = T.SRGBColorSpace;
-  tex.generateMipmaps = true;
-  tex.minFilter = T.LinearMipmapLinearFilter;
-  tex.needsUpdate = true;
-  return tex;
+  return nearest;
 }
 
-// Gaia-mapped SB(s)m pec morphology for the Small Magellanic Cloud (~200 kly):
-// local +X axis is oriented toward the LMC so Shapley's eastern Wing reaches into the Magellanic Bridge.
-function makeSmcTexture(lean) {
-  const sz = lean ? 192 : 384;
-  const cv = document.createElement('canvas');
-  cv.width = cv.height = sz;
-  const ctx = cv.getContext('2d');
-  const img = ctx.createImageData(sz, sz);
-  const half = sz * 0.5;
-  const rnd = random(20002);
-
-  // Skewed elongated main bar (~3:1) angled slightly across the centre (classic SMC comma/peanut silhouette)
-  const cosS = Math.cos(0.46), sinS = Math.sin(0.46);
-  for (let y = 0; y < sz; y++) {
-    const dy = (y - half) / half;
-    for (let x = 0; x < sz; x++) {
-      const dx = (x - half) / half;
-      const r = Math.hypot(dx, dy);
-      if (r >= 0.99) continue;
-
-      const n1 = 0.5 + 0.5 * Math.sin(dx * 21.0 - dy * 15.0) * Math.cos(dx * 16.0 + dy * 23.0);
-      const n2 = 0.5 + 0.5 * Math.sin(dx * 42.0 + dy * 31.0) * Math.cos(dx * 29.0 - dy * 37.0);
-      const clump = 0.64 + 0.26 * n1 + 0.20 * n2;
-
-      const sx0 = dx + 0.14;
-      const sy0 = dy - 0.02;
-      const sx = sx0 * cosS - sy0 * sinS;
-      const sy = sx0 * sinS + sy0 * cosS;
-      // Slightly fuller SW lobe (sx < 0) and narrower NE lobe (sx > 0)
-      const lobe = 1.0 + 0.28 * Math.exp(-Math.pow((sx + 0.18) / 0.16, 2)) + 0.18 * Math.exp(-Math.pow((sx - 0.14) / 0.14, 2));
-      const bar = Math.exp(-(sx * sx) / (0.36 * 0.36) - (sy * sy) / (0.115 * 0.115)) * lobe * (0.76 + 0.32 * clump);
-
-      // Shapley's eastern Wing extending directly along +X toward the LMC & Magellanic Bridge
-      const wx = dx - 0.24;
-      const wy = dy + 0.03 * Math.sin(wx * 4.5);
-      const wingT = clamp((dx - 0.0) / 0.72, 0, 1);
-      const wingW = 0.14 * (1.0 - 0.45 * wingT) + 0.035;
-      const wing = dx > -0.08
-        ? Math.exp(-(wx * wx) / (0.36 * 0.36) - (wy * wy) / (wingW * wingW)) * (0.48 + 0.42 * clump) * (0.85 - 0.35 * wingT)
-        : 0;
-
-      // Irregular skewed outer envelope (never a symmetrical circle)
-      const ex = (dx + 0.02) * 1.05;
-      const ey = (dy - 0.02) * 1.55;
-      const er = Math.hypot(ex, ey);
-      const halo = Math.exp(-er * er * 4.8) * 0.20 * (0.7 + 0.4 * n1);
-
-      const warmPop = bar * 0.80 + halo * 0.34;
-      const bluePop = wing * 0.62 + bar * 0.24 + halo * 0.48;
-
-      const R = warmPop * 214 + bluePop * 118;
-      const G = warmPop * 202 + bluePop * 148;
-      const B = warmPop * 184 + bluePop * 198;
-      const a = clamp((warmPop * 0.78 + bluePop * 0.68) * (1 - clamp((r - 0.76) / 0.23, 0, 1)), 0, 0.86);
-      const o = (y * sz + x) * 4;
-      img.data[o]     = clamp(Math.round(R), 0, 255);
-      img.data[o + 1] = clamp(Math.round(G), 0, 255);
-      img.data[o + 2] = clamp(Math.round(B), 0, 255);
-      img.data[o + 3] = clamp(Math.round(a * 255), 0, 255);
+// The names sit above the canvas in a separate layer. Keep a single tap
+// native. Claim a pinch only when at least one finger starts on a local
+// galaxy. A second finger can land on either the sky or another local pin.
+export function bindLocalGalaxyPins(layer,{wheel,pointerenter,pointerleave,pinch,cancelTouch}){
+  if(!layer)return ()=>{};
+  const canvas=layer.ownerDocument.getElementById('view');
+  const touches=new Map(),blocked=new Set(),release=[];
+  let owner='',gap=0;
+  const pin=e=>e.target?.closest?.('.sky-pin[data-object]');
+  const idOf=b=>nearbyTargets.has(b?.dataset.object)?b.dataset.object:'';
+  function listen(node,type,callback,options=false){
+    if(!node)return;
+    node.addEventListener(type,callback,options);
+    release.push(()=>node.removeEventListener(type,callback,options));
+  }
+  // An unrelated pin can slide under the pointer during an existing
+  // wheel gesture. An empty id is for continuation only.
+  listen(layer,'wheel',e=>{
+    const b=pin(e);
+    if(b)wheel(e,idOf(b));
+  },{passive:false});
+  for(const [type,fn] of [['pointerenter',pointerenter],['pointerleave',pointerleave]]){
+    listen(layer,type,e=>{
+      const b=pin(e);
+      if(b&&e.target===b&&e.pointerType!=='touch')fn?.(e,idOf(b));
+    },true);
+  }
+  function updateGap(send){
+    if(touches.size!==2){gap=0;return}
+    const [a,b]=touches.values();
+    const d=Math.hypot(a.x-b.x,a.y-b.y);
+    if(send&&gap>8&&d>8&&gap!==d)pinch(clamp(gap/d,.72,1.38),(a.x+b.x)*.5,(a.y+b.y)*.5,owner);
+    gap=d;
+  }
+  function handle(e){
+    if(e.pointerType!=='touch'){
+      if(e.type==='pointerdown')blocked.clear();
+      return;
     }
-  }
-  ctx.putImageData(img, 0, 0);
-
-  // Young OB star-forming knots concentrated in the main bar and along Shapley's Wing (NGC 456/460/465)
-  const knots = lean ? 34 : 78;
-  for (let i = 0; i < knots; i++) {
-    let nx, ny;
-    if (i < knots * 0.62) {
-      const u = (rnd() + rnd() - 1) * 0.38;
-      const v = (rnd() + rnd() - 1) * 0.11;
-      nx = -0.14 + u * cosS + v * sinS;
-      ny = 0.02 - u * sinS + v * cosS;
-    } else {
-      nx = 0.06 + Math.pow(rnd(), 0.85) * 0.58;
-      ny = (rnd() + rnd() - 1) * 0.12 * (1 - 0.4 * nx);
-    }
-    const px = half + nx * half;
-    const py = half + ny * half;
-    const rad = (0.003 + Math.pow(rnd(), 2.2) * 0.012) * sz;
-    const isHii = rnd() < 0.06;
-    const g = ctx.createRadialGradient(px, py, 0, px, py, rad);
-    g.addColorStop(0, isHii ? 'rgba(204,114,146,0.20)' : 'rgba(188,208,236,0.16)');
-    g.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.arc(px, py, rad, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  // NGC 346: compact H II star-forming region in the NE main bar of the SMC
-  const nx346 = half + (-0.02) * half;
-  const ny346 = half + (-0.12) * half;
-  const ng = ctx.createRadialGradient(nx346, ny346, 0, nx346, ny346, sz * 0.024);
-  ng.addColorStop(0.0, 'rgba(216,236,252,0.72)');
-  ng.addColorStop(0.40, 'rgba(204,112,148,0.28)');
-  ng.addColorStop(1.0, 'rgba(0,0,0,0)');
-  ctx.fillStyle = ng;
-  ctx.beginPath();
-  ctx.arc(nx346, ny346, sz * 0.024, 0, Math.PI * 2);
-  ctx.fill();
-
-  const tex = new T.CanvasTexture(cv);
-  tex.name = 'SMC Gaia-mapped irregular texture';
-  tex.colorSpace = T.SRGBColorSpace;
-  tex.generateMipmaps = true;
-  tex.minFilter = T.LinearMipmapLinearFilter;
-  tex.needsUpdate = true;
-  return tex;
-}
-
-function makeGlowSpriteTexture(innerColor, midColor) {
-  const sz = 128;
-  const cv = document.createElement('canvas');
-  cv.width = cv.height = sz;
-  const ctx = cv.getContext('2d');
-  const h = sz * 0.5;
-  const g = ctx.createRadialGradient(h, h, 1, h, h, h);
-  g.addColorStop(0.0, innerColor);
-  g.addColorStop(0.28, midColor);
-  g.addColorStop(1.0, 'rgba(0,0,0,0)');
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, sz, sz);
-  const tex = new T.CanvasTexture(cv);
-  tex.colorSpace = T.SRGBColorSpace;
-  tex.needsUpdate = true;
-  return tex;
-}
-
-// Anisotropic 3D star-point clouds matching the PlaneGeometry orientation (XY plane, Z = out-of-plane depth;
-// note canvas +Y corresponds to PlaneGeometry -Y, so flip ny -> -ny).
-function makeMagellanicStarCloud(isLmc, radius, lean, dotTex) {
-  const count = lean ? (isLmc ? 950 : 520) : (isLmc ? 3200 : 1800);
-  const rnd = random(isLmc ? 7711 : 8822);
-  const pos = new Float32Array(count * 3);
-  const col = new Float32Array(count * 3);
-  const cosB = Math.cos(0.24), sinB = Math.sin(0.24);
-  const cosS = Math.cos(0.46), sinS = Math.sin(0.46);
-  for (let i = 0; i < count; i++) {
-    let nx = 0, ny = 0, nz = 0;
-    let rC = 0.85, gC = 0.88, bC = 0.96;
-    const p = i / count;
-    if (isLmc) {
-      if (p < 0.36) {
-        // Long offset warm ivory-gold central bar
-        const u = (rnd() + rnd() - 1) * 0.41;
-        const v = (rnd() + rnd() - 1) * 0.115;
-        nx = -0.03 + u * cosB + v * sinB;
-        ny = 0.07 - u * sinB + v * cosB;
-        nz = (rnd() + rnd() - 1) * 0.11;
-        const lum = 0.48 + Math.pow(rnd(), 1.8) * 0.44;
-        rC = 1.00 * lum; gC = 0.90 * lum; bC = 0.72 * lum;
-      } else if (p < 0.60) {
-        // Broad irregular northern/eastern spiral arm
-        const ang = -0.28 + Math.pow(rnd(), 0.86) * 4.02;
-        const t = clamp((ang + 0.30) / 4.05, 0, 1);
-        const rr = (0.18 + 0.28 * Math.pow(t, 0.85)) + (rnd() + rnd() - 1) * (0.12 + 0.05 * t);
-        nx = Math.cos(ang) * rr;
-        ny = -0.01 - Math.sin(ang) * rr;
-        nz = (rnd() + rnd() - 1) * 0.095;
-        const lum = 0.38 + Math.pow(rnd(), 2.0) * 0.48;
-        if (rnd() < 0.16) { rC = 0.96 * lum; gC = 0.50 * lum; bC = 0.70 * lum; }
-        else { rC = 0.68 * lum; gC = 0.84 * lum; bC = 1.00 * lum; }
-      } else if (p < 0.67) {
-        // Tarantula Nebula (30 Doradus) starburst knot
-        const a = rnd() * Math.PI * 2;
-        const rr = Math.pow(rnd(), 1.6) * 0.075;
-        nx = 0.23 + Math.cos(a) * rr;
-        ny = -0.03 + Math.sin(a) * rr;
-        nz = (rnd() + rnd() - 1) * 0.055;
-        const lum = 0.68 + rnd() * 0.32;
-        if (rnd() < 0.42) { rC = 0.80 * lum; gC = 0.96 * lum; bC = 1.00 * lum; }
-        else { rC = 1.00 * lum; gC = 0.48 * lum; bC = 0.72 * lum; }
-      } else {
-        // Continuous filled inner stellar disc & asymmetric outer tidal halo (eliminates hollow ring look)
-        const a = rnd() * Math.PI * 2;
-        const rr = Math.pow(rnd(), 0.76) * 0.68;
-        nx = 0.02 + Math.cos(a) * rr * 1.00;
-        ny = -0.02 + Math.sin(a) * rr * 0.86;
-        nz = (rnd() + rnd() - 1) * 0.15 * (0.55 + 0.55 * rr);
-        const lum = 0.26 + Math.pow(rnd(), 2.15) * 0.44;
-        if (rnd() < 0.45) { rC = 0.94 * lum; gC = 0.88 * lum; bC = 0.78 * lum; }
-        else { rC = 0.74 * lum; gC = 0.84 * lum; bC = 0.98 * lum; }
-      }
-    } else {
-      if (p < 0.52) {
-        // Skewed tidally-puffed main bar (deeper along Z matching Gaia line-of-sight depth)
-        const u = (rnd() + rnd() - 1) * 0.40;
-        const v = (rnd() + rnd() - 1) * 0.125;
-        nx = -0.14 + u * cosS + v * sinS;
-        ny = 0.02 - u * sinS + v * cosS;
-        nz = (rnd() + rnd() - 1) * 0.22;
-        const lum = 0.46 + Math.pow(rnd(), 1.9) * 0.44;
-        if (rnd() < 0.30) { rC = 0.68 * lum; gC = 0.84 * lum; bC = 1.00 * lum; }
-        else { rC = 1.00 * lum; gC = 0.90 * lum; bC = 0.74 * lum; }
-      } else if (p < 0.78) {
-        // Shapley's eastern Wing stretching along +X toward the LMC
-        const t = Math.pow(rnd(), 0.82);
-        nx = 0.04 + t * 0.70;
-        ny = (rnd() + rnd() - 1) * (0.14 * (1 - 0.45 * t) + 0.03) - 0.03 * Math.sin((nx - 0.24) * 4.5);
-        nz = (rnd() + rnd() - 1) * 0.14;
-        const lum = (0.38 + Math.pow(rnd(), 2.0) * 0.48) * (1.0 - 0.42 * t);
-        if (rnd() < 0.14) { rC = 0.96 * lum; gC = 0.54 * lum; bC = 0.72 * lum; }
-        else { rC = 0.66 * lum; gC = 0.84 * lum; bC = 1.00 * lum; }
-      } else {
-        // Irregular outer tidal envelope
-        const a = rnd() * Math.PI * 2;
-        const rr = 0.12 + Math.pow(rnd(), 0.80) * 0.64;
-        nx = Math.cos(a) * rr * 1.15;
-        ny = Math.sin(a) * rr * 0.70;
-        nz = (rnd() + rnd() - 1) * 0.26;
-        const lum = 0.22 + Math.pow(rnd(), 2.4) * 0.38;
-        rC = 0.82 * lum; gC = 0.86 * lum; bC = 0.96 * lum;
-      }
-    }
-    pos[i * 3] = nx * radius;
-    pos[i * 3 + 1] = -ny * radius;
-    pos[i * 3 + 2] = nz * radius;
-    col[i * 3] = rC; col[i * 3 + 1] = gC; col[i * 3 + 2] = bC;
-  }
-  const geo = new T.BufferGeometry();
-  geo.setAttribute('position', new T.BufferAttribute(pos, 3));
-  geo.setAttribute('color', new T.BufferAttribute(col, 3));
-  const mat = new T.PointsMaterial({
-    name: isLmc ? 'LMC 3D star cloud' : 'SMC 3D star cloud',
-    size: radius * (isLmc ? 0.015 : 0.019),
-    sizeAttenuation: true,
-    map: dotTex,
-    alphaTest: 0.02,
-    vertexColors: true,
-    transparent: true,
-    opacity: isLmc ? 0.44 : 0.40, // additive: 3200/1800 overlapping dots must not clip the bar to white
-    depthWrite: false,
-    blending: T.AdditiveBlending
-  });
-  const pts = new T.Points(geo, mat);
-  pts.frustumCulled = false;
-  return { pts, geo, mat };
-}
-
-function makeMagellanicBridge(lmcSpec, smcSpec, lean, dotTex) {
-  const count = lean ? 110 : 280;
-  const rnd = random(2026075);
-  const a = new T.Vector3(smcSpec.x, smcSpec.y, smcSpec.z);
-  const b = new T.Vector3(lmcSpec.x, lmcSpec.y, lmcSpec.z);
-  const mid = a.clone().lerp(b, 0.52);
-  // Subtle tidal bow slightly away from the Milky Way disc (real HI/stellar Magellanic Bridge curve)
-  mid.y -= 0.14;
-  mid.z -= 0.10;
-  const pos = new Float32Array(count * 3);
-  const col = new Float32Array(count * 3);
-  for (let i = 0; i < count; i++) {
-    const t = 0.12 + rnd() * 0.76;
-    const it = 1 - t;
-    const bx = it * it * a.x + 2 * it * t * mid.x + t * t * b.x;
-    const by = it * it * a.y + 2 * it * t * mid.y + t * t * b.y;
-    const bz = it * it * a.z + 2 * it * t * mid.z + t * t * b.z;
-    const spread = 0.11 + 0.09 * Math.sin(t * Math.PI);
-    pos[i * 3] = bx + (rnd() + rnd() - 1) * spread;
-    pos[i * 3 + 1] = by + (rnd() + rnd() - 1) * spread * 0.78;
-    pos[i * 3 + 2] = bz + (rnd() + rnd() - 1) * spread;
-    const env = Math.sin(t * Math.PI);
-    const lum = (0.18 + Math.pow(rnd(), 2.2) * 0.44) * (0.45 + 0.55 * env);
-    col[i * 3] = 0.66 * lum;
-    col[i * 3 + 1] = 0.82 * lum;
-    col[i * 3 + 2] = 1.00 * lum;
-  }
-  const geo = new T.BufferGeometry();
-  geo.setAttribute('position', new T.BufferAttribute(pos, 3));
-  geo.setAttribute('color', new T.BufferAttribute(col, 3));
-  const mat = new T.PointsMaterial({
-    name: 'Magellanic Bridge tidal stream',
-    size: 0.032,
-    sizeAttenuation: true,
-    map: dotTex,
-    alphaTest: 0.015,
-    vertexColors: true,
-    transparent: true,
-    opacity: 0.52,
-    depthWrite: false,
-    blending: T.AdditiveBlending
-  });
-  const pts = new T.Points(geo, mat);
-  pts.frustumCulled = false;
-  return { pts, geo, mat };
-}
-
-export function buildLocalGroup({ lean = false } = {}) {
-  const group = new T.Group();
-  group.name = 'Local Group Neighbor Galaxies';
-  const disposables = [];
-  const fadeMats = [];
-  const depthNodes = [];
-
-  const warmCoreTex = makeGlowSpriteTexture('rgba(255,244,222,0.92)', 'rgba(232,206,164,0.22)');
-  const coolCoreTex = makeGlowSpriteTexture('rgba(226,238,255,0.78)', 'rgba(156,184,232,0.18)');
-  const dwarfTex = makeGlowSpriteTexture('rgba(244,230,206,0.46)', 'rgba(186,168,148,0.12)');
-  const starDotTex = makeGlowSpriteTexture('rgba(255,255,255,0.95)', 'rgba(255,255,255,0.14)');
-  const mcHaloTex = makeGlowSpriteTexture('rgba(196,204,224,0.22)', 'rgba(132,148,184,0.06)');
-  disposables.push(warmCoreTex, coolCoreTex, dwarfTex, starDotTex, mcHaloTex);
-
-  // Additive disc gain: below 1.0 so M31's inclined disc (i = 77 deg) keeps its dust lanes and
-  // arm contrast instead of clipping to a white smear under ACES at Local Group distances.
-  const SPIRAL_DISC_GAIN = 0.74;
-  for (const spec of LOCAL_GROUP_SPECS) {
-    const node = new T.Group();
-    node.name = spec.name;
-    node.position.set(spec.x, spec.y, spec.z);
-
-    if (spec.kind === 'spiral') {
-      const tex = makeSpiralTexture(spec, lean);
-      disposables.push(tex);
-      const geo = new T.PlaneGeometry(spec.radius * 2, spec.radius * 2);
-      const mat = new T.MeshBasicMaterial({
-        name: `${spec.short} disc`,
-        map: tex,
-        transparent: true,
-        opacity: SPIRAL_DISC_GAIN,
-        side: T.DoubleSide,
-        depthWrite: false,
-        blending: T.AdditiveBlending
-      });
-      const disc = new T.Mesh(geo, mat);
-      disc.rotation.set(spec.tilt[0], spec.tilt[1], spec.tilt[2]);
-      disc.frustumCulled = false;
-      node.add(disc);
-      disposables.push(geo, mat);
-      fadeMats.push({ mat, base: SPIRAL_DISC_GAIN });
-
-      // Compact luminous bulge sprite so tilted spiral arms & dust lanes stay prominent
-      const bMat = new T.SpriteMaterial({
-        map: spec.id === 'M31' ? warmCoreTex : coolCoreTex,
-        transparent: true,
-        opacity: spec.id === 'M31' ? 0.42 : 0.36,
-        depthWrite: false,
-        blending: T.AdditiveBlending
-      });
-      const bulge = new T.Sprite(bMat);
-      bulge.scale.setScalar(spec.radius * (spec.id === 'M31' ? 0.56 : 0.48));
-      bulge.frustumCulled = false;
-      node.add(bulge);
-      disposables.push(bMat);
-      fadeMats.push({ mat: bMat, base: spec.id === 'M31' ? 0.42 : 0.36 });
-
-      // Companion dwarf ellipticals (M32 & M110 for Andromeda)
-      if (spec.companions) {
-        for (const c of spec.companions) {
-          const cMat = new T.SpriteMaterial({
-            map: warmCoreTex,
-            color: new T.Color(c.tint.startsWith('rgba(255') ? '#ffe8c4' : '#ece4d6'),
-            transparent: true,
-            opacity: 0.50,
-            depthWrite: false,
-            blending: T.AdditiveBlending
-          });
-          const sp = new T.Sprite(cMat);
-          sp.position.set(c.offset[0] * spec.radius, c.offset[1] * spec.radius, c.offset[2] * spec.radius);
-          sp.scale.set(c.size * spec.radius * 0.48, c.size * spec.radius * 0.34, 1);
-          sp.frustumCulled = false;
-          node.add(sp);
-          disposables.push(cMat);
-          fadeMats.push({ mat: cMat, base: 0.50 });
+    const key=e.pointerId;
+    if(e.type==='pointerdown'){
+      const button=pin(e),id=idOf(button);
+      if(e.target!==canvas&&!id)return;
+      if(!touches.size)blocked.clear();
+      touches.set(key,{button,id,x:e.clientX,y:e.clientY});
+      if(touches.size===2){
+        for(const p of touches.values()){
+          if(p.button){owner ||= p.id;blocked.add(p.button)}
+        }
+        if(owner){
+          for(const [k,p] of touches){
+            if(!p.button&&k!==key)cancelTouch({pointerId:k,clientX:p.x,clientY:p.y});
+            try{canvas.setPointerCapture(k)}catch{}
+          }
+          updateGap(false);
         }
       }
-    } else if (spec.kind === 'irregular') {
-      const isLmc = spec.id === 'LMC';
-      const tex = isLmc ? makeLmcTexture(lean) : makeSmcTexture(lean);
-      disposables.push(tex);
-      const rig = new T.Group();
-      rig.name = `${spec.short} oriented disc`;
-      const lmcSpec = LOCAL_GROUP_SPECS[0];
-      const smcSpec = LOCAL_GROUP_SPECS[1];
-      if (isLmc) {
-        // Tilt the LMC plane to Gaia's ~34.7 deg inclination relative to the Sun's line of sight
-        const toSun = new T.Vector3(0.53 - spec.x, 0.0013 - spec.y, -spec.z).normalize();
-        const refUp = new T.Vector3(0, 1, 0);
-        const east = new T.Vector3().crossVectors(refUp, toSun).normalize();
-        const north = new T.Vector3().crossVectors(toSun, east).normalize();
-        const inc = (34.7 * Math.PI) / 180;
-        const normal = toSun.clone().multiplyScalar(Math.cos(inc))
-          .addScaledVector(north, Math.sin(inc) * 0.72)
-          .addScaledVector(east, Math.sin(inc) * 0.69)
-          .normalize();
-        const xAxis = new T.Vector3().crossVectors(north, normal).normalize();
-        const yAxis = new T.Vector3().crossVectors(normal, xAxis).normalize();
-        const basis = new T.Matrix4().makeBasis(xAxis, yAxis, normal);
-        rig.quaternion.setFromRotationMatrix(basis);
-      } else {
-        // Orient SMC local +X directly toward the LMC so Shapley's eastern Wing points into the Magellanic Bridge
-        const toLmc = new T.Vector3(lmcSpec.x - smcSpec.x, lmcSpec.y - smcSpec.y, lmcSpec.z - smcSpec.z).normalize();
-        const toSun = new T.Vector3(0.53 - spec.x, 0.0013 - spec.y, -spec.z).normalize();
-        const yAxis = new T.Vector3().crossVectors(toSun, toLmc).normalize();
-        const zAxis = new T.Vector3().crossVectors(toLmc, yAxis).normalize();
-        const basis = new T.Matrix4().makeBasis(toLmc, yAxis, zAxis);
-        rig.quaternion.setFromRotationMatrix(basis);
-      }
-
-      // Layered soft volumetric cloud slices using NormalBlending so russet dust lanes truly darken
-      // (matching ESA's smoky LMC/SMC look instead of blown-out flat additive white cards!).
-      const pGeo = new T.PlaneGeometry(spec.radius * 2.05, spec.radius * 2.05);
-      disposables.push(pGeo);
-      const slices = isLmc
-        ? [
-            { z: 0, rx: 0, ry: 0, sc: 1.0, op: 0.88, blend: T.NormalBlending },
-            { z: -spec.radius * 0.045, rx: 0.09, ry: -0.06, sc: 0.96, op: 0.34, blend: T.NormalBlending },
-            { z: spec.radius * 0.045, rx: -0.09, ry: 0.07, sc: 0.96, op: 0.34, blend: T.NormalBlending }
-          ]
-        : [
-            { z: 0, rx: 0, ry: 0, sc: 1.0, op: 0.82, blend: T.NormalBlending },
-            { z: 0, rx: 0.42, ry: 0.14, sc: 0.92, op: 0.42, blend: T.NormalBlending },
-            { z: 0, rx: -0.38, ry: -0.18, sc: 0.90, op: 0.36, blend: T.NormalBlending }
-          ];
-      for (let si = 0; si < slices.length; si++) {
-        const sl = slices[si];
-        const pMat = new T.MeshBasicMaterial({
-          name: `${spec.short} Gaia-mapped slice ${si}`,
-          map: tex,
-          transparent: true,
-          opacity: sl.op,
-          side: T.DoubleSide,
-          depthWrite: false,
-          blending: sl.blend
-        });
-        const disc = new T.Mesh(pGeo, pMat);
-        disc.position.z = sl.z;
-        disc.rotation.set(sl.rx, sl.ry, 0);
-        disc.scale.setScalar(sl.sc);
-        disc.frustumCulled = false;
-        rig.add(disc);
-        disposables.push(pMat);
-        fadeMats.push({ mat: pMat, base: sl.op });
-      }
-      // Wide gossamer outer tidal mist sprite (view-independent softness even edge-on)
-      const hMat = new T.SpriteMaterial({
-        name: `${spec.short} tidal mist`,
-        map: mcHaloTex,
-        transparent: true,
-        opacity: isLmc ? 0.30 : 0.24,
-        depthWrite: false,
-        blending: T.AdditiveBlending
-      });
-      const hSp = new T.Sprite(hMat);
-      hSp.scale.setScalar(spec.radius * (isLmc ? 2.55 : 2.35));
-      hSp.frustumCulled = false;
-      rig.add(hSp);
-      disposables.push(hMat);
-      fadeMats.push({ mat: hMat, base: isLmc ? 0.30 : 0.24 });
-
-      const stars = makeMagellanicStarCloud(isLmc, spec.radius * 1.02, lean, starDotTex);
-      rig.add(stars.pts);
-      disposables.push(stars.geo, stars.mat);
-      fadeMats.push({ mat: stars.mat, base: isLmc ? 0.44 : 0.40 });
-      node.add(rig);
-    } else {
-      const dMat = new T.SpriteMaterial({
-        name: `${spec.short} glow`,
-        map: dwarfTex,
-        transparent: true,
-        opacity: 0.42,
-        depthWrite: false,
-        blending: T.AdditiveBlending
-      });
-      const sp = new T.Sprite(dMat);
-      sp.scale.set(spec.radius * 2.4, spec.radius * 1.5, 1);
-      sp.frustumCulled = false;
-      node.add(sp);
-      disposables.push(dMat);
-      fadeMats.push({ mat: dMat, base: 0.42 });
+    }else{
+      const p=touches.get(key);
+      if(!p)return;
+      if(e.type==='pointermove'){
+        p.x=e.clientX;p.y=e.clientY;
+        if(owner)updateGap(true);
+      }else touches.delete(key);
     }
-
-    const renderObjs = [];
-    const nodeMats = [];
-    node.traverse(o => {
-      if (o.isMesh || o.isSprite || o.isPoints) {
-        renderObjs.push(o);
-        const fm = fadeMats.find(x => x.mat === o.material);
-        if (fm) nodeMats.push(fm);
-      }
-    });
-    depthNodes.push({ x: spec.x, y: spec.y, z: spec.z, r: spec.radius || 0.5, objs: renderObjs, mats: nodeMats });
-    group.add(node);
+    if(!owner)return;
+    if(e.cancelable)e.preventDefault();
+    e.stopImmediatePropagation();
+    if(!touches.size){owner='';gap=0}
   }
+  for(const node of [layer,canvas]){
+    for(const type of ['pointerdown','pointermove','pointerup','pointercancel']){
+      listen(node,type,handle,{capture:true,passive:false});
+    }
+  }
+  listen(layer,'click',e=>{
+    if(e.detail&&blocked.delete(pin(e))){e.preventDefault();e.stopImmediatePropagation()}
+  },true);
+  return ()=>{
+    for(const remove of release)remove();
+    touches.clear();blocked.clear();
+  };
+}
 
-  // Delicate 3D Magellanic Bridge stellar tidal stream linking SMC's eastern Wing and the LMC
-  const bridge = makeMagellanicBridge(LOCAL_GROUP_SPECS[0], LOCAL_GROUP_SPECS[1], lean, starDotTex);
-  group.add(bridge.pts);
-  disposables.push(bridge.geo, bridge.mat);
-  fadeMats.push({ mat: bridge.mat, base: 0.52 });
+export function neighbourView(id,aspect=1,angle='sky'){
+  const host=NEIGHBOURS.get(id);
+  if(!host)return null;
+  const {basis,centre,radius}=host;
+  const outward=angle==='pole'?basis.z.clone().negate()
+    :angle==='edge'?basis.y.clone().addScaledVector(basis.z,-.092).normalize()
+    :basis.los.clone().negate();
+  // Preserve the solar line of sight. A close perspective cannot reproduce
+  // the Earth's nearly orthographic view of a highly inclined galaxy.
+  // Sagittarius lies almost directly behind the Galactic centre from the
+  // Sun. Approach across the disc from above it to clear the foreground.
+  if (id === 'SGR_D') {
+    // At narrow angles keep the Galactic centre in the corner, without
+    // changing the direction of the dwarf or its projected star density.
+    const blend = smooth(.6, 1.1, aspect);
+    outward.set(.34 + .02 * blend, -.93 + .18 * blend, .105 + .545 * blend).normalize();
+  }
+  const framing=host.kpc?8.7:id==='LMC'?2.08:id==='SMC'?2.34:id==='M31'?2.04:2.13;
+  const extra=Math.max(1,.50/Math.max(.22,aspect));
+  const camera=centre.clone().addScaledVector(outward,radius*framing*extra);
+  return [...camera.toArray(),...centre.toArray()];
+}
 
+// A Plummer surface density is the analytic integral of an ellipsoidal
+// population along a sightline. Evaluate the forward half-line if the
+// viewer enters the stellar body. The sky axes and half-light radius are
+// observational constraints. Depth, tint and radiance are illustrative.
+function spheroids(){
+  const geometry=new T.BoxGeometry(15,15,15);
+  const items=DWARFS.map(g=>{
+    const tint=g.id==='M32'?[1,.83,.63]:g.id==='M110'?[1,.86,.72]:
+      g.id==='SCULPTOR_D'?[.82,.88,1]:g.id==='SGR_D'?[1,.78,.62]:[1,.9,.82];
+    const density=g.id==='M32'?1.9:g.id==='M110'?.82:g.id==='SGR_D'?.29:g.kpc>500?.56:.35;
+    const eye=new T.Vector3(),colour=new T.Vector3(...tint).multiplyScalar(density);
+    const mat=new T.ShaderMaterial({
+      name:'Projected satellite starlight',transparent:true,side:T.BackSide,
+      blending:T.AdditiveBlending,depthWrite:false,
+      uniforms:{uEye:{value:eye},uTint:{value:colour},uStrength:{value:1}},
+      vertexShader:`
+        varying vec3 vLocal;
+        void main(){
+          vLocal=position;
+          gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+        }`,
+      fragmentShader:`
+        uniform vec3 uEye,uTint;
+        uniform float uStrength;
+        varying vec3 vLocal;
+        void main(){
+          vec3 ray=normalize(vLocal-uEye);
+          vec3 offset=cross(ray,uEye);
+          float r2=dot(offset,offset);
+          if(r2>49.)discard;
+          float s=1./(1.+r2);
+          float t=dot(ray,uEye)*inversesqrt(1.+dot(uEye,uEye));
+          float halfLine=.5-.75*t+.25*t*t*t;
+          float light=s*s*halfLine*(1.-smoothstep(20.,49.,r2));
+          gl_FragColor=vec4(uTint*(uStrength*light),1.);
+        }`
+    });
+    const m=new T.Mesh(geometry,mat);
+    const {basis:{x,y,z},radius}=g;
+    m.position.copy(g.centre);
+    m.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(x,y,z));
+    const depth=Math.max(.31,.77*(1-g.ellipticity));
+    m.scale.set(radius,(1-g.ellipticity)*radius,depth*radius);
+    m.name=g.name;
+    return {m,g,eye,mat,depth};
+  });
+  const rel=new T.Vector3();
+  return {meshes:items.map(it=>it.m),update(eyePos,focal,gain,inner){
+    for(const {m,g,eye,mat,depth} of items){
+      const {x,y,z}=g.basis;
+      rel.subVectors(eyePos,g.centre);
+      const distance=rel.length();
+      const apparent=focal*g.radius/Math.max(.000001,distance);
+      m.visible=apparent>.38;
+      if(!m.visible)continue;
+      eye.set(rel.dot(x)/g.radius,rel.dot(y)/m.scale.y,rel.dot(z)/m.scale.z);
+      // Sagittarius is extended but has very low surface brightness
+      // (McConnachie 2012, table 3). Keep the close view independent of DPR.
+      const close=g.id==='SGR_D'?1-smooth(8,16,distance/g.radius):smooth(7,44,apparent);
+      const fade=g.id==='SGR_D'?Math.max(gain,inner*close):gain;
+      mat.uniforms.uStrength.value=fade*smooth(.38,1.3,apparent)*
+        (g.kpc>500?.82+.18*close:.105+.895*close);
+    }
+  },dispose(){
+    geometry.dispose();for(const {mat} of items)mat.dispose();
+  }};
+}
+
+function companions(lean) {
+  // Both the resolved stars and the diffuse light use the satellite axes.
+  const n=lean?900:2300,bridgeCount=136;
+  let rnd=random(320110);
+  const bell=()=>rnd()+rnd()+rnd()+rnd()-2;
+  const geo=new T.BufferGeometry();
+  const blocks=[],bridgeStart=n*DWARFS.length,total=bridgeStart+bridgeCount;
+  const positions=new Float32Array(total*3), sizes=new Float32Array(total), light=new Uint8Array(4*total);
+  let i=0;
+  const p=new T.Vector3();
+  for(const g of DWARFS) {
+    const {basis,centre,radius}=g;
+    let extentSq=0;
+    // The tidal extent of Sagittarius should not enlarge its giant stars.
+    const starScale=Math.min(radius,KPC);
+    for(let k=0;k<n;k++,i++){
+      const extent=radius*(k%5===0?2.84:1.22);
+      p.copy(centre).addScaledVector(basis.x,bell()*extent).addScaledVector(basis.y,bell()*extent*(1-g.ellipticity))
+        .addScaledVector(basis.z,bell()*extent*.59);
+      p.toArray(positions,i*3);
+      extentSq=Math.max(extentSq,p.distanceToSquared(centre));
+      sizes[i]=starScale*(k%49===0?.139:k%5===0?.062:.033);
+      const colour=.69+.31*rnd();
+      const cool=k%7===0;
+      light[4*i]=Math.round((cool?175:255)*colour);light[4*i+1]=Math.round(222*colour);light[4*i+2]=Math.round((cool?255:189)*colour);
+      light[4*i+3]=Math.round((86+169*rnd())*(.62+g.light*.29));
+    }
+    // Include the outermost star and a margin for float camera transforms.
+    // The shader's nearby weight vanishes at squared view distance five.
+    const bound=Math.sqrt(extentSq)+.001;
+    blocks.push({centre,start:i-n,end:i,bound,reachSq:(Math.sqrt(5)+bound)**2});
+  }
+  // OGLE-IV (Skowron et al. 2014) locates two concentrations
+  // of young stars and a sparse extension towards the LMC. Gaia EDR3
+  // resolves a displaced evolved population. Depths, widths and light
+  // below are illustrative. Both quality settings sample the same field.
+  rnd=random(320111);
+  const [lmc,smc]=LOCAL_GROUP_SPECS;
+  const anchor=(ra,dec,u)=>direction(ra,dec)
+    .multiplyScalar((smc.distLy+(lmc.distLy-smc.distLy)*u)/GALAXY_RADIUS_LY).add(sun);
+  const wing=anchor(30,-74,.25),island=anchor(43.5,-73.5,.45),east=anchor(62,-73.5,.72);
+  const los=direction(43.5,-73.5),south=direction(43.5,16.5).negate();
+  const bridgeCentre=lmc.centre.clone().lerp(smc.centre,.5);
+  let bridgeSq=0,minSize=Infinity,maxSize=0;
+  for(let k=0;k<bridgeCount;k++,i++){
+    const evolved=k<32;
+    const u=(evolved||k>=82) ? .06+.87*rnd() : k<66 ? .25+.096*bell() : .45+.081*bell();
+    if(u<.25)p.lerpVectors(smc.centre,wing,u/.25);
+    else if(u<.45)p.lerpVectors(wing,island,(u-.25)/.20);
+    else if(u<.72)p.lerpVectors(island,east,(u-.45)/.27);
+    else p.lerpVectors(east,lmc.centre,(u-.72)/.28);
+    p.addScaledVector(south,evolved?.083+.125*bell():.068*bell())
+      .addScaledVector(los,(evolved?.19:.115)*bell());
+    p.toArray(positions,i*3);
+    // A negative diameter selects diffuse surface light in the same draw.
+    sizes[i]=-KPC*((evolved?2.45:1.04)+1.78*rnd());
+    bridgeSq=Math.max(bridgeSq,p.distanceToSquared(bridgeCentre));
+    minSize=Math.min(minSize,-sizes[i]);
+    maxSize=Math.max(maxSize,-sizes[i]);
+    light.set(evolved?[255,224,204,2]:[180,213,255,Math.round(1.5+2*rnd())],4*i);
+  }
+  geo.setAttribute('position',new T.BufferAttribute(positions,3));
+  geo.setAttribute('aSize',new T.BufferAttribute(sizes,1));
+  geo.setAttribute('aLight',new T.BufferAttribute(light,4,true));
+  const mat=new T.ShaderMaterial({
+    transparent:true,blending:T.AdditiveBlending,depthWrite:false,
+    uniforms:{uFocal:{value:1},uGain:{value:0},uStars:{value:1230/n}},
+    vertexShader:`
+      attribute float aSize;attribute vec4 aLight;
+      uniform float uFocal,uGain,uStars;
+      varying vec3 vLight;
+      void main(){
+        vec4 mv=modelViewMatrix*vec4(position,1.);
+        gl_Position=projectionMatrix*mv;
+        float px=uFocal*abs(aSize)/max(.001,-mv.z);
+        if(aSize<0.){
+          gl_PointSize=clamp(px,1.,52.);
+          float haze=smoothstep(3.,12.,px)*(1.-smoothstep(45.,128.,px));
+          vLight=aLight.rgb*aLight.a*uGain*haze;
+          return;
+        }
+        gl_PointSize=clamp(px,2.4,6.8);
+        float energy=clamp(px/gl_PointSize,.0,1.5);
+        // Resolve giant stars only during the final approach. A close
+        // projected dwarf should still be diffuse in a wide Galactic view.
+        float nearby=1.-smoothstep(1.,5.,dot(mv.xyz,mv.xyz));
+        float resolve=smoothstep(.72,4.7,px)*nearby;
+        vLight=aLight.rgb*aLight.a*energy*energy*uGain*uStars*resolve;
+      }`,
+    fragmentShader:`
+      varying vec3 vLight;
+      void main(){
+        vec2 uv=2.*gl_PointCoord-1.;
+        gl_FragColor=vec4(vLight*exp2(-7.3*dot(uv,uv)),1.);
+      }`
+  });
+  const points=new T.Points(geo,mat);
+  points.name='Satellite spheroidals and the Magellanic Bridge';
+  const bridgeBound=Math.sqrt(bridgeSq)+.001,rotation=new T.Quaternion();
+  // Test bounding spheres against the four side planes. Widen each plane
+  // by the largest point radius so a sprite crossing the rim is retained.
+  function inView(bound,tx,ty){
+    return p.z<=bound&&Math.abs(p.x)+p.z*tx<=bound*Math.sqrt(1+tx*tx)&&
+      Math.abs(p.y)+p.z*ty<=bound*Math.sqrt(1+ty*ty);
+  }
+  return {root:points,update(focal,opacity,eye,camera,height){
+    // The unparented camera receives its final aspect correction after this
+    // update. Use its current rotation and enclose both projections.
+    rotation.copy(camera.quaternion).conjugate();
+    const m=camera.projectionMatrix.elements;
+    const ty=Math.max(1/m[5],Math.tan(fitVerticalFov(camera.fov,camera.aspect)*DEG2RAD*.5)/camera.zoom);
+    const tx=Math.max(1/m[0],ty*camera.aspect);
+    const pad=Math.max(ty,tx/camera.aspect)/height;
+    const centred=camera.isPerspectiveCamera&&!camera.view?.enabled&&!camera.filmOffset&&!m[8]&&!m[9];
+    // Keep one contiguous range, including any intervening blocks.
+    let start=bridgeStart,end=0;
+    for(const block of blocks){
+      p.subVectors(block.centre,eye);
+      if(p.lengthSq()>block.reachSq)continue;
+      p.applyQuaternion(rotation);
+      if(centred?!inView(block.bound,tx+7*pad,ty+7*pad):p.z>block.bound)continue;
+      start=Math.min(start,block.start);
+      end=block.end;
+    }
+    // A Bridge patch has light only for a projected diameter of 3 to 128 px.
+    const depth=-p.subVectors(bridgeCentre,eye).applyQuaternion(rotation).z;
+    if(depth+bridgeBound>=focal*minSize/128&&depth-bridgeBound<=focal*maxSize/3&&
+       (!centred||inView(bridgeBound,tx+52*pad,ty+52*pad)))end=total;
+    points.visible=end>start;
+    geo.setDrawRange(start,Math.max(0,end-start));
+    mat.uniforms.uFocal.value=focal;
+    mat.uniforms.uGain.value=opacity;
+  },dispose(){geo.dispose();mat.dispose()}};
+}
+
+export const localAtlasSize = (spec,lean) => lean ? Math.round(spec.size*.625) : spec.size;
+
+// An optional startAtlasPreload() hands over completed RGBA8 buffers once.
+// Consume them before the load rehearsal and paint any missing host here.
+export function buildLocalGroup({lean=false,atlasPreload}={}) {
+  const atlases=atlasPreload?.finish();
+  const group=new T.Group();
+  group.name='Local Group';
+  const satellites=companions(lean),light=spheroids();
+  const hosts=LOCAL_GROUP_SPECS.map(spec=>{
+    const size=localAtlasSize(spec,lean);
+    const ready=atlases?.get(spec.id);
+    const disc=buildStellarDisc({
+      pixels:ready?.byteLength===4*size*size?ready:paintGalaxy(spec,size),
+      size,seed:spec.seed,height:spec.height,bend:spec.bend,
+      clusters:magellanicClusters(spec),
+      tint:spec.tint,bulge:spec.bulge,count:Math.round(spec.stars*(lean?.46:1)),samples:lean?26:38
+    });
+    const {x,y,z}=spec.basis;
+    disc.root.name=spec.name;
+    disc.root.position.copy(spec.centre);
+    disc.root.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(x,y,z));
+    disc.root.scale.setScalar(spec.radius);
+    group.add(disc.root);
+    return {disc,spec};
+  });
+  group.add(satellites.root,...light.meshes);
+  const eye=new T.Vector3(),v=new T.Vector3();
   return {
     group,
-    update(opacity, camX, camY, camZ, camDistGC) {
-      const a = clamp(opacity, 0, 1);
-      group.visible = a > 0.005;
-      if (!group.visible) return;
-      for (let i = 0; i < fadeMats.length; i++) {
-        fadeMats[i].mat.opacity = fadeMats[i].base * a;
-      }
-      // Attenuate neighbor galaxies smoothly when they lie BEHIND the Milky Way disc
-      // (since galaxy-warped.js renders in the opaque farDepth pass before transparent objects).
-      if (Number.isFinite(camDistGC)) {
-        for (let i = 0; i < depthNodes.length; i++) {
-          const dn = depthNodes[i];
-          const dx = dn.x - camX, dy = dn.y - camY, dz = dn.z - camZ;
-          const d = Math.hypot(dx, dy, dz);
-          let occ = 1.0;
-          if (d > camDistGC && camDistGC < 24 && Math.abs(dy) > 0.001) {
-            const tHit = -camY / dy;
-            if (tHit > 0.04 && tHit < 0.96) {
-              const hx = camX + dx * tHit;
-              const hz = camZ + dz * tHit;
-              const rHit = Math.hypot(hx, hz);
-              if (rHit < 1.14) {
-                const discBlock = 1.0 - clamp((rHit - 0.62) / (1.14 - 0.62), 0, 1);
-                occ = 1.0 - 0.96 * discBlock;
-              }
-            }
-          } else if (d > camDistGC && camDistGC < 24) {
-            // Grazing edge-on behind Milky Way
-            const projT = (-camX * dx - camY * dy - camZ * dz) / Math.max(1e-5, d * d);
-            if (projT > 0.05 && projT < 0.95) {
-              const bx = camX + dx * projT, by = camY + dy * projT, bz = camZ + dz * projT;
-              const rXZ = Math.hypot(bx, bz);
-              if (rXZ < 1.05 && Math.abs(by) < 0.16) occ = 0.08;
-            }
-          }
-          if (occ < 0.999) {
-            for (let j = 0; j < dn.mats.length; j++) dn.mats[j].mat.opacity = dn.mats[j].base * a * occ;
-          }
+    update(opacity,camX,camY,camZ,r,camera,height){
+      const gain=clamp(opacity)*(1-smooth(112,205,r));
+      group.visible=gain>.0002;
+      if(!group.visible)return;
+      eye.set(camX,camY,camZ);
+      const focal=.5*height*camera.projectionMatrix.elements[5];
+      for(const {disc,spec} of hosts) {
+        v.copy(spec.centre).sub(eye);
+        let through=1;
+        if(r<27&&Math.abs(v.y)>.00001){
+          const t=-eye.y/v.y;
+          const radial=Math.hypot(eye.x+v.x*t,eye.z+v.z*t);
+          through-=.94*(1-smooth(.36,1.04,radial))*smooth(.01,.06,t)*(1-smooth(.93,.99,t))*(1-smooth(18,27,r));
         }
+        disc.sample(eye,focal,gain*spec.light*through);
       }
+      light.update(eye,focal,gain,opacity);
+      satellites.update(focal,gain,eye,camera,height);
     },
-    dispose() {
+    dispose(){
       group.removeFromParent();
-      for (const d of disposables) d?.dispose?.();
+      for(const {disc} of hosts) disc.dispose();
+      satellites.dispose();light.dispose();group.clear();
     }
   };
 }

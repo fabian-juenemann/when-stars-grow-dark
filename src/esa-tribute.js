@@ -348,6 +348,7 @@ export function buildEuropeOverlay() {
       varying float vPhase;
       varying vec3 vWorldPos;
       varying vec3 vWorldNorm;
+      float ringProfile(float offset) { return exp(-offset * offset); }
       void main() {
         float r = length(vUv);
         if (r > 1.0) discard;
@@ -355,8 +356,8 @@ export function buildEuropeOverlay() {
         float hemi = smoothstep(0.02, 0.24, dot(vWorldNorm, viewDir));
         float pulse = fract(uTime * 0.28 + vPhase);
         float ringR = mix(0.24, 0.92, pulse);
-        float ring = exp(-pow((r - ringR) / 0.075, 2.0)) * (1.0 - pulse) * (0.48 + 0.34 * vHub);
-        float steadyRing = exp(-pow((r - 0.36) / 0.065, 2.0)) * (0.65 + 0.25 * vHub);
+        float ring = ringProfile((r - ringR) / 0.075) * (1.0 - pulse) * (0.48 + 0.34 * vHub);
+        float steadyRing = ringProfile((r - 0.36) / 0.065) * (0.65 + 0.25 * vHub);
         float core = exp(-r * r * (vHub > 0.5 ? 24.0 : 32.0));
         float halo = exp(-r * r * 5.2) * (0.34 + 0.22 * vHub);
         vec3 baseCol = mix(vec3(0.58, 0.80, 1.0), vec3(0.95, 0.80, 0.48), vHub);
@@ -449,7 +450,7 @@ export function buildEuropeOverlay() {
         uniform float uOffset;
         varying float vT;
         void main() {
-          float endFade = smoothstep(0.0, 0.12, vT) * smoothstep(1.0, 0.88, vT);
+          float endFade = smoothstep(0.0, 0.12, vT) * smoothstep(-1.0, -0.88, -vT);
           float head = fract(uTime * 0.22 + uOffset);
           float d = abs(vT - head);
           d = min(d, 1.0 - d);

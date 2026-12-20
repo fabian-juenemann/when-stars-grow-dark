@@ -1,0 +1,249 @@
+#lensObservation {
+  --lens-line: #d5e6ff2b;
+  --lens-gold: #ffdb96;
+  --lens-ink: #e4e9f1;
+  --lens-edge: max(10px, env(safe-area-inset-left), env(safe-area-inset-right));
+  --lens-h: calc(100dvh - max(10px, env(safe-area-inset-top)) - max(10px, env(safe-area-inset-bottom)));
+  --lens-w: calc(100vw - 2 * var(--lens-edge));
+  --lens-gap: clamp(14px, 2vw, 22px);
+  --lens-text: clamp(230px, 32vw, 344px);
+  --lens-size: min(568px, var(--lens-h) - 90px, var(--lens-w) - var(--lens-text) - 3 * var(--lens-gap) - 2px);
+  position: fixed;
+  inset: max(10px, env(safe-area-inset-top)) var(--lens-edge) max(10px, env(safe-area-inset-bottom));
+  margin: auto;
+  padding: 0;
+  width: min(var(--lens-w), var(--lens-size) + var(--lens-text) + 3 * var(--lens-gap) + 2px);
+  max-width: var(--lens-w);
+  max-height: var(--lens-h);
+  overflow: hidden;
+  color: #f2f0ea;
+  background: #090f19;
+  border: 1px solid var(--lens-line);
+  border-radius: 20px;
+  box-shadow: 0 16px 54px #0007;
+  font: 400 15px/1.5 var(--font-sans);
+  color-scheme: dark;
+}
+#lensObservation[open] { display: flex; flex-direction: column; }
+#lensObservation::backdrop { background: #02050ab8; }
+#lensObservation [hidden] { display: none; }
+#lensObservation header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content 44px;
+  align-items: center;
+  flex: none;
+  column-gap: var(--lens-gap);
+  padding: 9px calc(var(--lens-gap) - 8px) 9px var(--lens-gap);
+}
+#lensTitle {
+  margin: 0;
+  font: 450 clamp(20px, 2.2vw, 26px)/1.2 var(--font-sans);
+  text-wrap: balance;
+}
+#lensVantage {
+  color: var(--lens-gold);
+  font-size: 11px;
+  line-height: 1.4;
+  font-weight: 500;
+  letter-spacing: .11em;
+  text-transform: uppercase;
+}
+#lensObservation :is(button, summary, a) {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+#lensObservation :is(button, summary, a, #lensText):focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+#lensObservation button:is(:hover, :focus-visible), #lensObservation summary:hover { background-color: #dceaff0b; }
+#lensClose {
+  justify-content: center;
+  width: 44px;
+  padding: 0;
+  border-radius: 12px;
+  font-size: 24px;
+  line-height: 1;
+}
+#lensBody {
+  display: grid;
+  grid-template-columns: var(--lens-size) minmax(0, 1fr);
+  gap: var(--lens-gap);
+  padding: 0 var(--lens-gap) var(--lens-gap);
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+#lensFigure { margin: 0; }
+#lensView {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: 11px;
+  background: #05080c;
+}
+#lensPhoto, #lensMarks, #lensNotice {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+#lensMarks { pointer-events: none; }
+#lensMarks span {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 10.5%;
+  aspect-ratio: 1;
+  border: 1.6px solid #b5f7ff;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px #0416209e, inset 0 0 0 1px #04162080;
+}
+#lensScale {
+  position: absolute;
+  left: 6%;
+  bottom: 7%;
+  height: 7px;
+  border-bottom: 2px solid currentColor;
+  color: #fff;
+  filter: drop-shadow(0 1px 2px #030306);
+  pointer-events: none;
+}
+#lensScale::before, #lensScale::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  width: 2px;
+  height: 7px;
+  background: currentColor;
+  transform: translateX(-50%);
+}
+#lensScale::before { left: 0; }
+#lensScale::after { left: 100%; }
+#lensScale span {
+  position: absolute;
+  left: calc(100% + 9px);
+  bottom: -5px;
+  font: 600 13px/1 var(--font-mono);
+}
+#lensText {
+  align-self: center;
+  max-height: var(--lens-size);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #cad7e44d transparent;
+  user-select: text;
+  -webkit-user-select: text;
+  overflow-wrap: anywhere;
+}
+#lensIntro { margin: 0 0 14px; color: var(--lens-ink); font-size: 16px; }
+#lensTools { display: flex; flex-wrap: wrap; gap: 8px; }
+#lensTools button, #lensRetry {
+  gap: 8px;
+  padding: 6px 12px;
+  border: 1px solid var(--lens-line);
+  border-radius: 24px;
+  font-size: 14px;
+}
+#lensTools button::before {
+  content: "";
+  width: 13px;
+  height: 13px;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+}
+#lensTools #lensScaleToggle::before {
+  height: 7px;
+  border-width: 0 1.5px 1.5px;
+  border-radius: 0;
+}
+#lensTools button:disabled { cursor: default; opacity: .6; }
+#lensTools button[aria-pressed=true] {
+  background: #a4efff12;
+  color: #b5f7ff;
+  border-color: #b5f7ff80;
+}
+#lensToggle[aria-pressed=true]::before { background: currentColor; box-shadow: inset 0 0 0 2px #122334; }
+#lensScaleToggle[aria-pressed=true]::before { background: currentColor; }
+#lensCredit {
+  display: block;
+  margin-top: 20px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: #c3cfde;
+}
+#lensSources { display: flex; flex-wrap: wrap; column-gap: 16px; }
+#lensObservation a {
+  gap: 4px;
+  color: #aed6f6;
+  font-size: 13px;
+  line-height: 1.4;
+  text-underline-offset: 3px;
+}
+#lensObservation a::after { content: "↗"; text-decoration: none; }
+#lensDetails { border-top: 1px solid var(--lens-line); }
+#lensDetails summary {
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  color: var(--lens-ink);
+  list-style: none;
+}
+#lensDetails summary::-webkit-details-marker { display: none; }
+#lensDetails summary::after {
+  content: "";
+  margin: 0 9px 4px;
+  width: 7px;
+  height: 7px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+}
+#lensDetails[open] summary { color: var(--lens-gold); }
+#lensDetails[open] summary::after { transform: rotate(225deg); margin-block: 4px 0; }
+#lensDetails p { margin: 0 0 8px; color: #ccd6e2; font-size: 14px; }
+#lensNotice {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 12px;
+  text-align: center;
+}
+@media (max-width: 610px), (max-aspect-ratio: 1/1) {
+  #lensObservation { width: min(482px, var(--lens-w)); }
+  #lensObservation header { grid-template-columns: minmax(0, 1fr) 44px; }
+  #lensClose { grid-area: 1 / 2 / 3 / 3; }
+  #lensVantage { font-size: 10px; }
+  #lensBody { display: block; }
+  #lensFigure { width: min(100%, 43dvh); margin: 0 auto; }
+  #lensText { margin-top: 12px; max-height: none; overflow: visible; }
+  #lensIntro { margin-bottom: 8px; font-size: 15px; }
+  #lensCredit { margin-top: 12px; }
+}
+@media (max-height: 450px) and (min-width: 480px) {
+  #lensObservation {
+    --lens-gap: 10px;
+    --lens-size: min(var(--lens-h) - 65px, 45vw, var(--lens-w) - 236px);
+    width: min(var(--lens-w), var(--lens-size) + 340px);
+    border-radius: 14px;
+  }
+  #lensObservation header {
+    grid-template-columns: minmax(0, 1fr) max-content 44px;
+    padding-block: 3px;
+  }
+  #lensClose { grid-area: auto; }
+  #lensTitle { font-size: 17px; }
+  #lensVantage { font-size: 10px; letter-spacing: .06em; }
+  #lensBody { display: grid; }
+  #lensFigure { width: 100%; }
+  #lensText { margin-top: 0; max-height: var(--lens-size); overflow-y: auto; }
+  #lensIntro { margin-bottom: 6px; font-size: 14px; line-height: 1.4; }
+  #lensCredit { margin-top: 9px; font-size: 12px; }
+}

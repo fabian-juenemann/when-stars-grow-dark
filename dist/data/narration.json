@@ -38,7 +38,7 @@
       "end": 108,
       "showTitleFrom": 71,
       "showTitleTo": 80,
-      "leadStory": "Up to 20 cloud machines in parallel. About 46,000 candidates."
+      "leadStory": "How we searched Gaia’s observations for unusual stars."
     },
     {
       "id": "act4",
@@ -684,8 +684,8 @@
       "act": "act1",
       "start": 2.5,
       "end": 11.8,
-      "subtitle": "The observable universe. Ninety-three billion light-years across, ringed by the oldest light that has had time to reach Earth. It is a sphere because light has a finite speed: like a horizon at sea, not a wall, with every observer at the centre of their own. Vastly more may lie beyond that edge, yet without light arriving, it remains impossible to see or measure. Inside, galaxies weave across the cosmic web, gathering into vast clusters like frost in the dark. Each faint point holds billions of suns, burning in silence. Drifting inward, through the local group, past Andromeda, towards home.",
-      "spoken": "[hushed, reverent, unhurried documentary] The observable universe. [pause] Ninety-three billion light-years across, ringed by the oldest light that has had time to reach Earth. [pause] It is a sphere because light has a finite speed: like a horizon at sea, not a wall, with every observer at the centre of their own. [pause] Vastly more may lie beyond that edge, [0.4s] yet without light arriving, it remains impossible to see or measure. [long pause] Inside, galaxies weave across the cosmic web, gathering into vast clusters like frost in the dark. [pause] Each faint point holds billions of suns, burning in silence. [pause] Drifting inward, through the local group, past Andromeda, towards home.",
+      "subtitle": "The observable universe. Ninety-three billion light-years across, ringed by the oldest light that has had time to reach Earth. It is a sphere because light has a finite speed: like a horizon at sea, not a wall, with every observer at the centre of their own. Vastly more may lie beyond that edge, yet without light arriving, it remains impossible to see or measure. Inside, galaxies weave across the cosmic web, gathering into vast clusters like frost in the dark. Each faint point holds billions of suns, burning in silence. We cross the Local Group, our own neighbourhood of galaxies.",
+      "spoken": "[hushed, reverent, unhurried documentary] The observable universe. [pause] Ninety-three billion light-years across, ringed by the oldest light that has had time to reach Earth. [pause] It is a sphere because light has a finite speed: like a horizon at sea, not a wall, with every observer at the centre of their own. [pause] Vastly more may lie beyond that edge, [0.4s] yet without light arriving, it remains impossible to see or measure. [long pause] Inside, galaxies weave across the cosmic web, gathering into vast clusters like frost in the dark. [pause] Each faint point holds billions of suns, burning in silence. [pause] We cross the Local Group, our own neighbourhood of galaxies.",
       "voiceHint": "hushed, reverent, unhurried documentary wonder",
       "audio": "s01_01_story.mp3"
     },
@@ -710,14 +710,14 @@
       "audio": "c01_03.mp3"
     },
     {
-      "id": "c02_01",
+      "id": "s02_01",
       "act": "act2",
       "start": 29.5,
       "end": 42.2,
-      "subtitle": "To catch those shadows, we glide inward: past Neptune, Uranus, Saturn's rings, Jupiter, the asteroid belt, and Mars, toward Earth.",
-      "spoken": "[calm, unhurried documentary] To catch those shadows, we glide inward. Past Neptune... Uranus... Saturn's rings... Jupiter... the asteroid belt... and Mars... toward Earth.",
-      "voiceHint": "warm, grounded, gentle forward motion",
-      "audio": "c02_01.mp3"
+      "subtitle": "To catch those shadows, we turn towards home. We pass Mercury, the closest planet to the Sun. Then Venus. Its thick clouds hide the surface. Earth. The little blue world we all call home.",
+      "spoken": "[calm, thoughtful] To catch those shadows, we turn towards home. [pause] We pass Mercury, the closest planet to the Sun. [pause] Then Venus. Its thick clouds hide the surface. [pause] Earth. [0.4s] The little blue world we all call home.",
+      "voiceHint": "Let the piano carry the space between worlds.",
+      "audio": "s02_01_story.mp3"
     },
     {
       "id": "s02_02",
@@ -750,12 +750,22 @@
       "audio": "s02_04_story.mp3"
     },
     {
+      "id": "s02_05",
+      "act": "act2",
+      "start": 69.6,
+      "end": 70,
+      "subtitle": "To see the scale of Gaia's work, we fly past Mars. Beyond the asteroid belt, Jupiter and its moons. Sunlight catches the icy rings of Saturn. Uranus turns on its side. And there is Neptune, the outermost planet. One last look back at our Sun. One star in the Milky Way.",
+      "spoken": "To see the scale of Gaia's work, we fly past Mars. [pause] Beyond the asteroid belt, Jupiter and its moons. [pause] Sunlight catches the icy rings of Saturn. [pause] Uranus turns on its side. [pause] And there is Neptune, the outermost planet. [pause] One last look back at our Sun. One star in the Milky Way.",
+      "voiceHint": "Calm and spacious. Follow the passing planets.",
+      "audio": "s02_05_story.mp3"
+    },
+    {
       "id": "s03_01",
       "act": "act3",
       "start": 70.3,
       "end": 76.5,
-      "subtitle": "Gaia was built by thousands across Europe. Its full archive, covering about two billion stars, runs to hundreds of terabytes across all data products, far beyond any private setup.",
-      "spoken": "[calm, clear documentary] Gaia was built by thousands across Europe. Its full archive, covering about two billion stars, runs to hundreds of terabytes across all data products, far beyond any private setup.",
+      "subtitle": "Gaia was built by thousands across Europe. Its main catalogue lists two billion sources. In all, Gaia's fourth data release contains about 426 terabytes.",
+      "spoken": "[calm, clear documentary] Gaia was built by thousands across Europe. Its main catalogue lists two billion sources. In all, Gaia's fourth data release contains about four hundred and twenty-six terabytes.",
       "voiceHint": "calm, clear documentary",
       "audio": "s03_01_story.mp3"
     },
@@ -764,8 +774,8 @@
       "act": "act3",
       "start": 77,
       "end": 89.8,
-      "subtitle": "What comes next narrowed the scale in two steps. First, it kept only Gaia's published brightness files: just over seven terabytes, covering the whole sky in 1,788 tiles. The processing pipeline was engineered independently by one person, combining IT, critical-infrastructure experience, and AI agents so anyone can explore those stars.",
-      "spoken": "[warm, grounded documentary] What comes next narrowed the scale in two steps. [0.3s] First, it kept only Gaia's published brightness files: just over seven terabytes, covering the whole sky in one thousand seven hundred and eighty-eight tiles. [0.3s] The processing pipeline was engineered independently by one person, combining IT, critical-infrastructure experience, and AI agents so anyone can explore those stars.",
+      "subtitle": "What comes next narrowed the scale in two steps. First, it kept only Gaia's published brightness files: just over seven terabytes, covering the whole sky in 1,788 tiles. One person built the processing pipeline, drawing on experience in IT infrastructure, machine learning and AI agents. Now anyone can explore those stars.",
+      "spoken": "[warm, grounded documentary] What comes next narrowed the scale in two steps. [0.3s] First, it kept only Gaia's published brightness files: just over seven terabytes, covering the whole sky in one thousand seven hundred and eighty-eight tiles. [0.3s] One person built the processing pipeline, drawing on experience in I.T. infrastructure, machine learning and A.I. agents. Now anyone can explore those stars.",
       "voiceHint": "warm, grounded documentary",
       "audio": "s03_02_story.mp3"
     },
@@ -815,8 +825,8 @@
       "act": "act6",
       "start": 194.2,
       "end": 209.8,
-      "subtitle": "First, a star that dimmed by nearly half its light. Here is only what Gaia actually recorded: a shadow, not a guess. Together with a ground telescope, nineteen dips fell into a clean rhythm, every ninety-three days. One likely picture: two stars locked in a stretched orbit, though spectra are still needed. Wide pairs like this help astronomers weigh stars and trace how orbits evolve.",
-      "spoken": "[intrigued, clear documentary] First, a star that dimmed by nearly half its light. Here is only what Gaia actually recorded: a shadow, not a guess. Together with a ground telescope, nineteen dips fell into a clean rhythm, every ninety-three days. One likely picture: two stars locked in a stretched orbit, though spectra are still needed. Wide pairs like this help astronomers weigh stars and trace how orbits evolve.",
+      "subtitle": "Gaia caught this star at just over half its usual brightness. A survey on the ground recorded more dips. Together, the nineteen events reveal a pattern that repeats about every ninety-three days. One explanation is a pair of stars eclipsing each other in an elongated orbit. Measuring how fast they move could help us test that idea.",
+      "spoken": "[thoughtful, clear documentary] Gaia caught this star at just over half its usual brightness. A survey on the ground recorded more dips. Together, the nineteen events reveal a pattern that repeats about every ninety-three days. [pause] One explanation is a pair of stars eclipsing each other in an elongated orbit. Measuring how fast they move could help us test that idea.",
       "audio": "s06_01_story.mp3"
     },
     {
@@ -824,8 +834,8 @@
       "act": "act6",
       "start": 210.2,
       "end": 225.8,
-      "subtitle": "Next, a puzzle that broke its own clock. Gaia caught two matching, flat-bottomed dips four hundred fifty-five days apart. Then ground telescopes watched for six straight years, and saw nothing. One possible picture: a companion wrapped in vast, dusty rings on a far wider orbit. Shadows like that can preserve rare clues to how discs and planets take shape.",
-      "spoken": "[curious, hushed wonder] Next, a puzzle that broke its own clock. Gaia caught two matching, flat-bottomed dips four hundred fifty-five days apart. Then ground telescopes watched for six straight years, and saw nothing. One possible picture: a companion wrapped in vast, dusty rings on a far wider orbit. Shadows like that can preserve rare clues to how discs and planets take shape.",
+      "subtitle": "Two broad dips, about four hundred and fifty-five days apart. A ground telescope also saw the second. In the years that followed, it found no regular repeat. There are gaps in the observations. Could a companion carry dusty rings across the star? This is one possibility. The dips alone cannot tell us the shape of what passed in front.",
+      "spoken": "[thoughtful, clear documentary] Two broad dips, about four hundred and fifty-five days apart. A ground telescope also saw the second. In the years that followed, it found no regular repeat. There are gaps in the observations. [pause] Could a companion carry dusty rings across the star? This is one possibility. The dips alone cannot tell us the shape of what passed in front.",
       "audio": "s06_02_story.mp3"
     },
     {
@@ -833,8 +843,8 @@
       "act": "act6",
       "start": 226.2,
       "end": 241.8,
-      "subtitle": "Finally, far across the galaxy, a scorching blue-white star that faded smoothly for nearly a year and a half, then returned to full brightness. Maybe a swirling disc of its own gas and dust dimmed its light, or a vast companion disc. We do not know yet. Watching massive stars shed and clear material helps show how galaxies seed new generations of worlds.",
-      "spoken": "[quiet wonder, unhurried] Finally, far across the galaxy, a scorching blue-white star that faded smoothly for nearly a year and a half, then returned to full brightness. Maybe a swirling disc of its own gas and dust dimmed its light, or a vast companion disc. We do not know yet. Watching massive stars shed and clear material helps show how galaxies seed new generations of worlds.",
+      "subtitle": "Here, a blue star faded, then brightened again. Across nearly a year and a half, Gaia sampled the change in short glimpses. Perhaps a disc of gas around the star itself dimmed its light. Or we might be seeing dust around a companion. The same measurements can fit different stories. We need more observations to tell them apart.",
+      "spoken": "[thoughtful, clear documentary] Here, a blue star faded, then brightened again. Across nearly a year and a half, Gaia sampled the change in short glimpses. [pause] Perhaps a disc of gas around the star itself dimmed its light. Or we might be seeing dust around a companion. The same measurements can fit different stories. We need more observations to tell them apart.",
       "audio": "s06_03_story.mp3"
     },
     {

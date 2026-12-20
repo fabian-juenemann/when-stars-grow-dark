@@ -1,4 +1,4 @@
-name: Deploy GitHub Pages
+name: Verify and deploy GitHub Pages
 
 on:
   push:
@@ -7,28 +7,69 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
   group: "pages"
   cancel-in-progress: false
 
 jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out the experience
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: experience
+          persist-credentials: false
+      - name: Use the release toolchain
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24.19.0'
+          package-manager-cache: false
+      - name: Read the engine pin
+        id: engine
+        run: |
+          node -e "const {commit}=require('./experience/salt-engine.lock.json');if(!/^[a-f0-9]{40}$/.test(commit))process.exit(1);console.log('commit='+commit)" >> "$GITHUB_OUTPUT"
+      - name: Check out the pinned Salt Engine
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: fabian-juenemann/salt-engine
+          ref: ${{ steps.engine.outputs.commit }}
+          path: salt-engine
+          persist-credentials: false
+      - name: Test and compare all files with the committed site
+        working-directory: experience
+        run: |
+          npm ci --no-audit --no-fund --ignore-scripts
+          ln -sT "$PWD/node_modules" ../salt-engine/node_modules
+          npm test
+          npm run verify:release
+
   deploy:
+    needs: verify
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-      - name: Setup Pages
-        uses: actions/configure-pages@v5
-      - name: Upload dist artifact
-        uses: actions/upload-pages-artifact@v3
+      - name: Check out the verified revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Pages
+        uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+      - name: Upload the verified site
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: ./dist
+          include-hidden-files: true
       - name: Deploy to GitHub Pages
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

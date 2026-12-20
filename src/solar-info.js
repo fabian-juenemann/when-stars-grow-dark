@@ -1,6 +1,6 @@
-// Curated Solar System reference cards for interactive Free Flight orbit-focus.
-// Figures from NASA NSSDCA / JPL Planetary Fact Sheets & mission archives (context only,
-// not part of the ESA Gaia DR4 dip-candidate catalogue).
+// Explore reference cards. The linked observations and methods are in sky-reading.js.
+// Planet and satellite radii are rounded means from JPL. The Sun uses the IAU nominal radius.
+// Cosmic distances use CLUSTERS.md. M500 is the MCXC estimate for the marked cluster.
 
 export const SOLAR_PLANET_ORDER = [
   'sun', 'mercury', 'venus', 'earth_solar', 'mars', 'ceres',
@@ -13,23 +13,23 @@ export const COSMIC_CARD_ORDER = [
   'CL_CENTAURUS', 'CL_HYDRA', 'CL_LANIAKEA', 'CL_NORMA',
   'CL_PERSEUS', 'CL_LEO', 'CL_COMA',
   'CL_HERCULES', 'CL_SHAPLEY', 'CL_BOOTES_VOID', 'CL_HOROLOGIUM',
-  'CL_SLOAN', 'CL_CORONA_BOR', 'CL_BULLET', 'CL_PANDORA', 'CL_MACS0717'
+  'CL_SLOAN', 'CL_CORONA_BOR', 'CL_NGC6505', 'CL_BULLET', 'CL_PANDORA', 'CL_MACS0717'
 ];
 export const COSMIC_CARD_SET = new Set(COSMIC_CARD_ORDER);
 
 export const SOLAR_INFO = {
   sun: {
     name: 'The Sun',
-    badge: 'STAR · G2V YELLOW DWARF',
+    badge: 'STAR · G2 V',
     giantId: 'sun',
     stats: [
-      { k: 'Radius', v: '696,340 km' },
+      { k: 'Nominal radius', v: '695,700 km' },
       { k: 'Surface', v: '5,772 K' },
       { k: 'Mass share', v: '99.86%' }
     ],
-    tagline: 'True 5,772 K broadband white light (#ffede6) - switch filters below for H-alpha or Coronagraph.',
-    summary: 'Our home star holds nearly all the mass of the Solar System. From space its photosphere shines bright neutral white with a faint warm tint; steady granulation and dark sunspots provide our baseline against every Gaia DR4 dip candidate.',
-    highlight: 'In broadband visible light, prominences and the corona are drowned out by the photosphere. Switch to H-alpha (656.3 nm) for the chromosphere and prominences, or Corona to mask the disc and reveal the white-light corona.',
+    tagline: 'A nearby star with a changing surface.',
+    summary: 'Hot gas rises in bright patches, cools and sinks between them. Strong magnetic fields keep some patches cooler, creating dark sunspots.',
+    highlight: 'Use the hydrogen filter to see gas above the surface. Mask the bright disc to reveal the corona.',
     children: [
       { key: 'parker', label: 'Parker Probe', kind: 'mission' },
       { key: 'mercury', label: 'Mercury', kind: 'planet' },
@@ -41,37 +41,37 @@ export const SOLAR_INFO = {
     name: 'Mercury',
     badge: 'TERRESTRIAL PLANET · 0.39 AU',
     stats: [
-      { k: 'Radius', v: '2,440 km' },
+      { k: 'Mean radius', v: '2,439 km' },
       { k: 'Year', v: '88 days' },
       { k: 'Moons', v: '0' }
     ],
-    tagline: 'An iron-heavy, cratered world baked by a Sun three times wider in its sky.',
-    summary: 'With almost no atmosphere to hold heat, Mercury swings from roughly +430 C at noon to -180 C at night. Permanently shadowed polar craters still shelter pockets of water ice.',
-    highlight: 'Locked in a 3:2 spin-orbit resonance: three rotations every two orbits around the Sun.'
+    tagline: 'Ice survives in the shadows of this sunlit world.',
+    summary: 'Daytime temperatures can reach 430 °C. With almost no atmosphere to carry heat to the night side, the ground can cool to around minus 180 °C.',
+    highlight: 'Mercury turns three times in the time it takes to circle the Sun twice.'
   },
   venus: {
     name: 'Venus',
     badge: 'TERRESTRIAL PLANET · 0.72 AU',
     stats: [
-      { k: 'Radius', v: '6,052 km' },
+      { k: 'Mean radius', v: '6,052 km' },
       { k: 'Year', v: '225 days' },
-      { k: 'Surface', v: '~465 C' }
+      { k: 'Surface', v: '~465 °C' }
     ],
-    tagline: 'Earth\'s near-twin in size, trapped beneath a runaway carbon-dioxide greenhouse.',
-    summary: 'Thick sulfuric-acid clouds race around the planet in about four days while the rock below turns slowly backward. Surface pressure sits near 92 times Earth\'s sea-level air.',
-    highlight: 'Bright clouds reflect roughly 76% of incoming sunlight, making Venus the brightest planet in our night sky.'
+    tagline: 'A thick atmosphere traps heat on a planet much like Earth in size.',
+    summary: 'Sulphuric acid clouds reflect much of the sunlight that reaches Venus. Below them, carbon dioxide traps enough heat to melt lead.',
+    highlight: 'The cloud tops travel around Venus in about four Earth days. The rocky planet takes 243 days to turn once.'
   },
   earth_solar: {
     name: 'Earth',
     badge: 'TERRESTRIAL PLANET · 1.00 AU',
     stats: [
-      { k: 'Radius', v: '6,371 km' },
-      { k: 'Year', v: '365.25 d' },
+      { k: 'Mean radius', v: '6,371 km' },
+      { k: 'Year', v: '365.25 days' },
       { k: 'Moons', v: '1' }
     ],
-    tagline: 'The only known world with liquid surface oceans, plate tectonics, and life.',
-    summary: 'A thin nitrogen-oxygen atmosphere and global magnetic field shield the surface from harsh solar particles, lighting up green-violet auroral ovals around the night-side poles.',
-    highlight: 'Spin around to the night hemisphere for city lights, polar aurorae, and nearby spacecraft at Sun-Earth L2.',
+    tagline: 'A thin layer of air separates the oceans from space.',
+    summary: 'Water evaporates from the sea, forms clouds and returns to the surface as rain or snow. Rivers carry some of that water back to the oceans.',
+    highlight: 'Turn towards the night side to see city lights and the glow of the polar auroras.',
     children: [
       { key: 'moon', label: 'Moon', kind: 'moon' },
       { key: 'iss', label: 'ISS', kind: 'mission' },
@@ -84,13 +84,13 @@ export const SOLAR_INFO = {
     name: 'Mars',
     badge: 'TERRESTRIAL PLANET · 1.52 AU',
     stats: [
-      { k: 'Radius', v: '3,390 km' },
+      { k: 'Mean radius', v: '3,390 km' },
       { k: 'Year', v: '687 days' },
       { k: 'Moons', v: '2' }
     ],
-    tagline: 'A cold desert planet carved by ancient rivers, mega-canyons, and giant shield volcanoes.',
-    summary: 'Iron-oxide dust gives Mars its rust tint and pale peach haze. Its surface holds Olympus Mons, Valles Marineris, and layered polar caps of water and dry ice.',
-    highlight: 'Two tiny, irregular moons, Phobos and Deimos, circle close overhead.',
+    tagline: 'Iron in the dust gives Mars its rusty colour.',
+    summary: 'Dry channels and sediment in ancient lake beds show that water once flowed across Mars. Much of the water left near the surface is frozen.',
+    highlight: 'Look for Phobos and Deimos. Both moons are too small for gravity to have pulled them into spheres.',
     children: [
       { key: 'phobos', label: 'Phobos', kind: 'moon' },
       { key: 'deimos', label: 'Deimos', kind: 'moon' },
@@ -104,13 +104,13 @@ export const SOLAR_INFO = {
     badge: 'GAS GIANT · 5.20 AU',
     giantId: 'jupiter',
     stats: [
-      { k: 'Radius', v: '69,911 km' },
-      { k: 'Day', v: '9.9 h' },
-      { k: 'Major moons', v: '4 Galilean' }
+      { k: 'Mean radius', v: '69,911 km' },
+      { k: 'Day', v: '9.9 hours' },
+      { k: 'Large moons', v: '4 Galilean' }
     ],
-    tagline: 'More than twice as massive as every other planet in the Solar System combined.',
-    summary: 'Rapid 10-hour rotation stretches Jupiter visibly flat at the poles and drives counter-flowing ammonia cloud belts plus the centuries-old Great Red Spot.',
-    highlight: 'Turn to the night side and look near the poles for the faint aurora ovals (in visible light they only show against the dark hemisphere), and around Io\'s orbit for the faint ionized sulfur plasma torus.',
+    tagline: 'The largest planet spins once in less than ten hours.',
+    summary: 'Rapid rotation makes Jupiter bulge around its equator. Winds at different latitudes carry clouds in opposite directions, tracing the planet\'s stripes.',
+    highlight: 'Look south of the equator for the Great Red Spot, a storm wider than Earth.',
     children: [
       { key: 'io', label: 'Io', kind: 'moon' },
       { key: 'europa', label: 'Europa', kind: 'moon' },
@@ -123,13 +123,13 @@ export const SOLAR_INFO = {
     name: 'Saturn',
     badge: 'GAS GIANT · 9.54 AU',
     stats: [
-      { k: 'Radius', v: '58,232 km' },
-      { k: 'Day', v: '10.7 h' },
-      { k: 'Major moons', v: '7 rounded' }
+      { k: 'Mean radius', v: '58,232 km' },
+      { k: 'Day', v: '~10.7 hours' },
+      { k: 'Largest moon', v: 'Titan' }
     ],
-    tagline: 'Crowned by razor-thin water-ice rings spanning over 280,000 kilometres.',
-    summary: 'Despite its vast span, Saturn\'s average density is lower than liquid water. Its ring system divides cleanly into the C, B, Cassini, A, and braided F regions, sculpted by orbiting moons.',
-    highlight: 'Orbit over the north pole for the standing six-sided jet stream, plus the faint outer E ring fed by Enceladus.',
+    tagline: 'Countless pieces of ice orbit Saturn in thin rings.',
+    summary: 'Particles in the inner rings travel faster than those farther out. The gravity of nearby moons shapes some gaps and edges.',
+    highlight: 'Move below the rings. The dense B ring blocks much of the sunlight and looks dark from its unlit side.',
     children: [
       { key: 'mimas', label: 'Mimas', kind: 'moon' },
       { key: 'enceladus', label: 'Enceladus', kind: 'moon' },
@@ -145,13 +145,13 @@ export const SOLAR_INFO = {
     name: 'Uranus',
     badge: 'ICE GIANT · 19.2 AU',
     stats: [
-      { k: 'Radius', v: '25,362 km' },
-      { k: 'Axial tilt', v: '97.8 deg' },
-      { k: 'Major moons', v: '5 rounded' }
+      { k: 'Mean radius', v: '25,362 km' },
+      { k: 'Axial tilt', v: '97.8°' },
+      { k: 'Large moons', v: '5' }
     ],
-    tagline: 'An ice giant rolling sideways along its orbit with vertical, whisper-thin rings.',
-    summary: 'Methane in the upper hydrogen-helium atmosphere absorbs red sunlight, giving Uranus its calm pale-cyan glow. Its extreme tilt sends each pole into roughly 42 years of continuous light or darkness.',
-    highlight: 'All five major moons orbit in the planet\'s steeply tilted equatorial plane. (Voyager 2 maps cover mainly their southern hemispheres.)',
+    tagline: 'The rings of Uranus share the planet\'s extreme tilt.',
+    summary: 'Uranus takes 84 Earth years to travel around the Sun. Near each pole, one period of continuous daylight can last about 42 years.',
+    highlight: 'Follow the five large moons. Their orbits lie close to the same tilted plane as the rings.',
     children: [
       { key: 'miranda', label: 'Miranda', kind: 'moon' },
       { key: 'ariel', label: 'Ariel', kind: 'moon' },
@@ -164,13 +164,13 @@ export const SOLAR_INFO = {
     name: 'Neptune',
     badge: 'ICE GIANT · 30.1 AU',
     stats: [
-      { k: 'Radius', v: '24,622 km' },
-      { k: 'Year', v: '164.8 yr' },
-      { k: 'Winds', v: '>2,000 km/h' }
+      { k: 'Mean radius', v: '24,622 km' },
+      { k: 'Year', v: '164.8 years' },
+      { k: 'Winds', v: '2,000+ km/h' }
     ],
-    tagline: 'The outermost major planet, swept by the fastest sustained winds in the Solar System.',
-    summary: 'Radiating over twice the internal heat it receives from the distant Sun, Neptune powers supersonic methane-ice streaks across its azure haze. It was first predicted by mathematics from Uranus\'s orbital pull.',
-    highlight: 'Its largest moon Triton orbits backward and is likely a captured Kuiper Belt world.',
+    tagline: 'A distant ice giant with winds faster than a jet aircraft.',
+    summary: 'Methane absorbs some of the red light in the atmosphere. Pale clouds reveal the motion of the air above the blue haze.',
+    highlight: 'Neptune\'s large moon Triton moves around the planet in the opposite direction to its spin.',
     children: [
       { key: 'triton', label: 'Triton', kind: 'moon' }
     ]
@@ -179,46 +179,46 @@ export const SOLAR_INFO = {
     name: 'Pluto',
     badge: 'DWARF PLANET · 39.5 AU',
     stats: [
-      { k: 'Radius', v: '1,188 km' },
-      { k: 'Year', v: '248 yr' },
+      { k: 'Mean radius', v: '1,188 km' },
+      { k: 'Year', v: '248 years' },
       { k: 'Largest moon', v: 'Charon' }
     ],
-    tagline: 'A geologically active Kuiper Belt world crowned by a vast nitrogen-ice heart.',
-    summary: 'New Horizons revealed convecting glaciers in Sputnik Planitia, towering water-ice mountains, and reddish tholin plains, all wrapped in tenuous layered blue nitrogen haze.',
-    highlight: 'Pluto and Charon are mutually tidally locked: both keep the same face toward each other, orbiting a shared centre of mass that lies outside Pluto.',
+    tagline: 'Frozen nitrogen moves slowly across a bright plain.',
+    summary: 'New Horizons found mountains of water ice beside a glacier called Sputnik Planitia. Softer nitrogen ice flows around the mountains.',
+    highlight: 'Charon and Pluto keep the same faces towards one another. Their shared centre of mass lies outside Pluto.',
     children: [
       { key: 'charon', label: 'Charon', kind: 'moon' },
       { key: 'voyager', label: 'Voyager 1', kind: 'mission' }
     ]
   },
 
-  // --- Earth's Moon ---
+  // Earth's Moon
   moon: {
     name: 'The Moon',
     badge: 'NATURAL SATELLITE · EARTH',
     parent: 'earth_solar', parentLabel: 'Earth',
     stats: [
-      { k: 'Radius', v: '1,737 km' },
+      { k: 'Mean radius', v: '1,737 km' },
       { k: 'Orbit', v: '27.3 days' },
-      { k: 'Distance', v: '384,400 km' }
+      { k: 'Mean distance', v: '384,400 km' }
     ],
-    tagline: 'Unusually large for a rocky planet\'s moon, stabilizing Earth\'s axial tilt.',
-    summary: 'Likely forged from debris after a giant Mars-sized impact early in Solar System history. Dark basalt maria record ancient lava floods, while bright highlands preserve four billion years of craters.',
-    highlight: 'Rendered with real NASA LRO height-map crater relief and faint blue Earthshine on the night side.'
+    tagline: 'Ancient lava flows form the dark patches visible from Earth.',
+    summary: 'A large impact early in Earth\'s history probably supplied the debris from which the Moon formed. Later impacts left the craters that cover the highlands.',
+    highlight: 'The Moon spins at the same rate as it orbits Earth. This keeps nearly the same face towards Earth.'
   },
 
-  // --- Mars moons ---
+  // Mars moons
   phobos: {
     name: 'Phobos',
     badge: 'MOON · MARS (INNER)',
     parent: 'mars', parentLabel: 'Mars',
     stats: [
-      { k: 'Mean radius', v: '11.3 km' },
-      { k: 'Orbit', v: '7.7 hours' },
+      { k: 'Mean radius', v: '11.1 km' },
+      { k: 'Orbit', v: '7.65 hours' },
       { k: 'Stickney', v: '~9 km wide' }
     ],
-    tagline: 'Skims so low it laps Mars\'s rotation, rising in the west and setting in the east.',
-    summary: 'The larger and darker of Mars\'s two irregular moons, scarred by the huge Stickney crater and long parallel grooves. Tidal forces slowly pull it inward toward Mars over tens of millions of years.'
+    tagline: 'The larger moon of Mars rises in the west.',
+    summary: 'Phobos orbits faster than Mars turns beneath it. The grooves near its large crater, Stickney, are still the subject of debate.'
   },
   deimos: {
     name: 'Deimos',
@@ -227,323 +227,323 @@ export const SOLAR_INFO = {
     stats: [
       { k: 'Mean radius', v: '6.2 km' },
       { k: 'Orbit', v: '30.3 hours' },
-      { k: 'Distance', v: '23,463 km' }
+      { k: 'From Mars', v: '~23,500 km' }
     ],
-    tagline: 'A tiny, dusty outer moon blanketed in fine regolith that softens its craters.',
-    summary: 'Roughly half the width of Phobos and much farther from Mars, Deimos looks almost like a bright star from the Martian surface. Its gravity is so weak a fast bicycle leap could escape it.'
+    tagline: 'The smaller moon of Mars has a blanket of loose dust.',
+    summary: 'Dust partly fills old impact craters and softens their outlines. Deimos takes almost four times as long as Phobos to complete an orbit.'
   },
 
-  // --- Jupiter's 4 Galilean moons ---
+  // Jupiter's 4 Galilean moons
   io: {
     name: 'Io',
     badge: 'VOLCANIC MOON · JUPITER',
     parent: 'jupiter', parentLabel: 'Jupiter',
     stats: [
-      { k: 'Radius', v: '1,822 km' },
+      { k: 'Mean radius', v: '1,821.5 km' },
       { k: 'Orbit', v: '1.77 days' },
-      { k: 'Active vents', v: '400+' }
+      { k: 'Volcanoes', v: 'Hundreds' }
     ],
-    tagline: 'The most volcanically active world in the Solar System.',
-    summary: 'Caught in an orbital tug-of-war with Jupiter, Europa, and Ganymede, Io\'s rocky crust flexes by up to 100 metres each orbit. Tidal friction melts its interior, painting the globe in yellow-orange sulfur and dark silicate calderas.',
-    highlight: 'Animated umbrella plumes sit at real coordinates for Pele (~350 km), Tvashtar (~330 km), and Prometheus (~100 km), plus glowing night-side lava hotspots like Loki Patera.'
+    tagline: 'Tides inside this rocky moon power hundreds of volcanoes.',
+    summary: 'Europa and Ganymede keep Io\'s orbit slightly elongated. Jupiter\'s changing pull flexes the moon as it travels, generating heat inside.',
+    highlight: 'Sulphur compounds colour the ground yellow and orange. The moving plumes illustrate eruptions.'
   },
   europa: {
     name: 'Europa',
-    badge: 'OCEAN MOON · JUPITER',
+    badge: 'ICY MOON · JUPITER',
     parent: 'jupiter', parentLabel: 'Jupiter',
     stats: [
-      { k: 'Radius', v: '1,561 km' },
+      { k: 'Mean radius', v: '1,561 km' },
       { k: 'Orbit', v: '3.55 days' },
-      { k: 'Ocean depth', v: '~60-150 km' }
+      { k: 'Surface', v: 'Water ice' }
     ],
-    tagline: 'A fractured water-ice shell hiding a global salty ocean twice Earth\'s volume.',
-    summary: 'Almost free of impact craters, Europa\'s bright surface is crisscrossed by reddish-brown lineae where warm ice wells up and freezes. Its buried ocean likely rests directly on rocky seafloor, heated by Jupiter\'s tides.',
-    highlight: 'Faint, intermittent south-polar mist jets illustrate the tentative water-vapor plumes reported in Hubble ultraviolet observations (still under investigation by Europa Clipper & JUICE).'
+    tagline: 'Fractures crisscross a bright shell of water ice.',
+    summary: 'The way Europa responds to Jupiter\'s changing magnetic field points to a conducting layer beneath the ice. A salty ocean could explain it.',
+    highlight: 'Reports of water vapour escaping through the crust remain uncertain. Any mist shown here illustrates that possibility.'
   },
   ganymede: {
     name: 'Ganymede',
     badge: 'GIANT MOON · JUPITER',
     parent: 'jupiter', parentLabel: 'Jupiter',
     stats: [
-      { k: 'Radius', v: '2,634 km' },
+      { k: 'Mean radius', v: '2,631 km' },
       { k: 'Orbit', v: '7.15 days' },
-      { k: 'Rank', v: '#1 largest' }
+      { k: 'From Jupiter', v: '~1.07M km' }
     ],
-    tagline: 'Larger than Mercury and the only moon known to generate its own magnetic field.',
-    summary: 'A patchwork of ancient, dark, cratered plains and younger grooved bands of bright water ice. Beneath its crust lies a deep, likely layered salty ocean squeezed between high-pressure ice sheets.'
+    tagline: 'The largest moon in the Solar System has its own magnetic field.',
+    summary: 'Charged particles light up bands of gas near the poles. The movement of these auroras suggests that a salty ocean lies beneath the ice.'
   },
   callisto: {
     name: 'Callisto',
     badge: 'ANCIENT MOON · JUPITER',
     parent: 'jupiter', parentLabel: 'Jupiter',
     stats: [
-      { k: 'Radius', v: '2,410 km' },
+      { k: 'Mean radius', v: '2,410 km' },
       { k: 'Orbit', v: '16.69 days' },
-      { k: 'Valhalla basin', v: '~3,800 km' }
+      { k: 'From Jupiter', v: '~1.88M km' }
     ],
-    tagline: 'The oldest, most heavily cratered surface in the Solar System.',
-    summary: 'Orbiting outside Jupiter\'s orbital resonance and strongest radiation belts, Callisto escaped dramatic tidal resurfacing. Every bright white speck marks a crater punch exposing fresh subsurface water ice.'
+    tagline: 'Impacts have left a long record in the crust of Callisto.',
+    summary: 'Bright patches mark places where impacts exposed fresher material. The rings around the Valhalla basin spread across much of one side of the moon.'
   },
 
-  // --- Saturn's 7 major rounded moons ---
+  // Saturn's 7 major rounded moons
   mimas: {
     name: 'Mimas',
     badge: 'ICY MOON · SATURN',
     parent: 'saturn', parentLabel: 'Saturn',
     stats: [
-      { k: 'Radius', v: '198 km' },
+      { k: 'Mean radius', v: '198 km' },
       { k: 'Orbit', v: '0.94 days' },
-      { k: 'Herschel crater', v: '~130 km' }
+      { k: 'Herschel', v: '~130 km wide' }
     ],
-    tagline: 'Smallest body known to be rounded by its own gravity, dominated by Herschel crater.',
-    summary: 'An impact nearly a third as wide as Mimas itself left a bull\'s-eye basin with a 6-kilometre central peak. Orbital wobble clues from Cassini even hint at a young buried ocean beneath the ice.',
-    highlight: 'Mimas\'s gravity helps keep Saturn\'s wide Cassini Division swept clear of dense ring particles. (Cassini enhanced-color mosaic PIA18437.)'
+    tagline: 'One impact scar spans about a third of this moon.',
+    summary: 'The large crater is named Herschel. Cassini measurements of small changes in the moon\'s orbit suggest that an ocean may lie under the ice.',
+    highlight: 'The gravity of Mimas helps shape the inner edge of the Cassini Division in Saturn\'s rings.'
   },
   enceladus: {
     name: 'Enceladus',
     badge: 'OCEAN MOON · SATURN',
     parent: 'saturn', parentLabel: 'Saturn',
     stats: [
-      { k: 'Radius', v: '252 km' },
+      { k: 'Mean radius', v: '252 km' },
       { k: 'Orbit', v: '1.37 days' },
-      { k: 'Reflectivity', v: '~99%' }
+      { k: 'Jet region', v: 'South pole' }
     ],
-    tagline: 'Fresh-snow mirror spraying a confirmed global subsurface ocean straight into space.',
-    summary: 'Tidal heating fractures Enceladus\'s south pole into warm blue-tinted "tiger stripe" fissures. Over 100 supersonic geysers blast water ice, salts, silica grains, and organic molecules into orbit.',
-    highlight: 'Watch the south-polar cryovolcanic jets streaming outward - those exact icy grains continuously feed Saturn\'s faint outer E ring.'
+    tagline: 'Jets erupt from cracks near the south pole.',
+    summary: 'Cassini flew through the spray and sampled ice grains and water vapour. Salts in some of the grains point to liquid water in contact with rock.',
+    highlight: 'Some of the escaping grains supply Saturn\'s faint E ring.'
   },
   tethys: {
     name: 'Tethys',
     badge: 'ICY MOON · SATURN',
     parent: 'saturn', parentLabel: 'Saturn',
     stats: [
-      { k: 'Radius', v: '533 km' },
+      { k: 'Mean radius', v: '531 km' },
       { k: 'Orbit', v: '1.89 days' },
-      { k: 'Ithaca Chasma', v: '~2,000 km' }
+      { k: 'Density', v: '0.98 g/cm³' }
     ],
-    tagline: 'Nearly pure water ice slashed by a canyon stretching three-quarters around the globe.',
-    summary: 'Alongside the 450-kilometre Odysseus impact basin sits Ithaca Chasma, a vast rift valley up to 100 km wide and 3-5 km deep. Its low density points to a tiny rocky core wrapped in solid ice.'
+    tagline: 'A long valley cuts through a world made mostly of water ice.',
+    summary: 'The low average density of Tethys leaves little room for rock. The enormous impact crater Odysseus spans much of one hemisphere.'
   },
   dione: {
     name: 'Dione',
     badge: 'ICY MOON · SATURN',
     parent: 'saturn', parentLabel: 'Saturn',
     stats: [
-      { k: 'Radius', v: '561 km' },
+      { k: 'Mean radius', v: '561 km' },
       { k: 'Orbit', v: '2.74 days' },
-      { k: 'Ice cliffs', v: 'up to 1 km' }
+      { k: 'From Saturn', v: '~378,000 km' }
     ],
-    tagline: 'Dark trailing hemisphere woven with gleaming braided tectonic ice fractures.',
-    summary: 'Once mistaken for painted frost, Dione\'s wispy streaks turned out to be bright vertical ice cliffs hundreds of metres tall. Its leading side is dusted bright by fine ice grains from Enceladus.'
+    tagline: 'Bright ice cliffs trace fractures across darker ground.',
+    summary: 'From a distance, the cliffs look like pale streaks. Close views from Cassini showed places where the crust broke and exposed fresh ice.'
   },
   rhea: {
     name: 'Rhea',
     badge: 'ICY MOON · SATURN',
     parent: 'saturn', parentLabel: 'Saturn',
     stats: [
-      { k: 'Radius', v: '764 km' },
+      { k: 'Mean radius', v: '764 km' },
       { k: 'Orbit', v: '4.52 days' },
-      { k: 'Rank', v: '#2 at Saturn' }
+      { k: 'From Saturn', v: '~527,000 km' }
     ],
-    tagline: 'Saturn\'s second-largest moon, a crisp, heavily cratered "dirty snowball" world.',
-    summary: 'Composed roughly three-quarters of water ice and one-quarter rock, Rhea shows stark bright ray craters such as Inktomi beside an ultra-tenuous oxygen and carbon-dioxide exosphere.'
+    tagline: 'Saturn\'s second largest moon has an ancient, cratered surface.',
+    summary: 'Some younger impacts scattered bright material in rays across older craters. Cassini also detected a very thin envelope of oxygen and carbon dioxide.'
   },
   titan: {
     name: 'Titan',
-    badge: 'HAZY OCEAN MOON · SATURN',
+    badge: 'MOON WITH A DENSE ATMOSPHERE · SATURN',
     parent: 'saturn', parentLabel: 'Saturn',
     stats: [
-      { k: 'Radius', v: '2,575 km' },
+      { k: 'Mean radius', v: '2,575 km' },
       { k: 'Orbit', v: '15.95 days' },
-      { k: 'Air pressure', v: '1.45 bar N2' }
+      { k: 'Air pressure', v: '~1.5 bar' }
     ],
-    tagline: 'The only moon with a dense atmosphere and liquid rivers, rain, and seas on its surface.',
-    summary: 'Larger than Mercury, Titan runs a cryogenic weather cycle at -179 C using liquid methane and ethane over water-ice bedrock. Beneath the golden organic smog and dark equatorial dunes sits a deep water ocean.',
-    highlight: 'Note the subtle Cassini ISS infrared surface contrast peeking beneath golden smog and a razor-thin detached blue upper haze rim.'
+    tagline: 'Methane falls as rain and collects in rivers and lakes.',
+    summary: 'The dense atmosphere of Titan hides most of the landscape. Cassini used radar to map smooth lakes and long fields of dunes beneath the haze.',
+    highlight: 'The Huygens probe descended through the clouds and landed on an icy plain in 2005.'
   },
   iapetus: {
     name: 'Iapetus',
     badge: 'TWO-TONE MOON · SATURN',
     parent: 'saturn', parentLabel: 'Saturn',
     stats: [
-      { k: 'Radius', v: '735 km' },
+      { k: 'Mean radius', v: '734 km' },
       { k: 'Orbit', v: '79.3 days' },
-      { k: 'Ridge height', v: 'up to 20 km' }
+      { k: 'Ridge height', v: 'Up to 20 km' }
     ],
-    tagline: 'Saturn\'s walnut-shaped yin-yang moon: charcoal dark on one face, bright snow on the other.',
-    summary: 'Its leading hemisphere sweeps up dark reddish dust drifting inward from outer moon Phoebe; sunlight warms that dust and drives clean ice to freeze onto the blindingly bright trailing hemisphere.',
-    highlight: 'A dramatic equatorial mountain ridge up to 20 km tall wraps more than halfway around its waist.'
+    tagline: 'One side of this moon reflects much more sunlight than the other.',
+    summary: 'Dark dust warms in sunlight and helps ice turn directly into vapour. The vapour can settle as frost on colder ground and increase the contrast.',
+    highlight: 'Look along the equator for a ridge that rises as high as 20 kilometres in places.'
   },
 
-  // --- Uranus's 5 major rounded moons ---
+  // Uranus's 5 major rounded moons
   miranda: {
     name: 'Miranda',
     badge: 'ICY MOON · URANUS',
     parent: 'uranus', parentLabel: 'Uranus',
     stats: [
-      { k: 'Radius', v: '236 km' },
+      { k: 'Mean radius', v: '236 km' },
       { k: 'Orbit', v: '1.41 days' },
-      { k: 'Verona Rupes', v: '~20 km cliff' }
+      { k: 'From Uranus', v: '~130,000 km' }
     ],
-    tagline: 'A Frankenstein patchwork of giant grooved coronae and the Solar System\'s tallest cliff.',
-    summary: 'Tidal heating and tectonic upwelling tore Miranda\'s icy crust into bizarre racetrack-like terraces and Verona Rupes, a fault scarp roughly ten times deeper than Earth\'s Grand Canyon.'
+    tagline: 'Broad bands of ridges interrupt older cratered ground.',
+    summary: 'Voyager 2 photographed the illuminated southern regions during a single flyby. The ridges and long cliffs show where the icy crust moved.'
   },
   ariel: {
     name: 'Ariel',
     badge: 'ICY MOON · URANUS',
     parent: 'uranus', parentLabel: 'Uranus',
     stats: [
-      { k: 'Radius', v: '579 km' },
+      { k: 'Mean radius', v: '579 km' },
       { k: 'Orbit', v: '2.52 days' },
-      { k: 'Surface', v: 'Brightest (5)' }
+      { k: 'From Uranus', v: '~191,000 km' }
     ],
-    tagline: 'The brightest and youngest-looking of Uranus\'s five major moons.',
-    summary: 'Crisscrossed by vast intersecting canyon valleys (chasmata) with smooth, cryovolcanically flooded floors, Ariel shows strong signs of past internal warmth and resurfacing.'
+    tagline: 'Deep valleys cross some of the brightest ground around Uranus.',
+    summary: 'Smooth valley floors contain fewer craters than the plains beside them. They may record later flows of material from inside the moon.'
   },
   umbriel: {
     name: 'Umbriel',
     badge: 'ICY MOON · URANUS',
     parent: 'uranus', parentLabel: 'Uranus',
     stats: [
-      { k: 'Radius', v: '585 km' },
+      { k: 'Mean radius', v: '585 km' },
       { k: 'Orbit', v: '4.14 days' },
-      { k: 'Surface', v: 'Darkest (5)' }
+      { k: 'From Uranus', v: '~266,000 km' }
     ],
-    tagline: 'An ancient, soot-dark world punctuated by the mysterious glowing ring of Wunda crater.',
-    summary: 'Nearly the same size as Ariel yet reflecting far less sunlight, Umbriel\'s battered crust looks largely untouched since early formation - save for a bright band of fresh ice or frost inside Wunda.'
+    tagline: 'A pale ring stands out against a dark, cratered surface.',
+    summary: 'Voyager 2 photographed the ring in a crater called Wunda. The images leave the origin of the bright material uncertain.'
   },
   titania: {
     name: 'Titania',
     badge: 'ICY MOON · URANUS',
     parent: 'uranus', parentLabel: 'Uranus',
     stats: [
-      { k: 'Radius', v: '789 km' },
+      { k: 'Mean radius', v: '789 km' },
       { k: 'Orbit', v: '8.71 days' },
-      { k: 'Rank', v: '#1 at Uranus' }
+      { k: 'From Uranus', v: '~436,000 km' }
     ],
-    tagline: 'Uranus\'s largest moon, split by the 1,500-kilometre Messina Chasmata fault valley.',
-    summary: 'Built from roughly equal parts rock and water ice, Titania likely expanded slightly as its interior froze, cracking open towering global fault scarps alongside ancient basins like Gertrude.'
+    tagline: 'The largest moon of Uranus has a cracked outer shell.',
+    summary: 'Long faults cross ancient impact basins. They suggest that the icy crust stretched as the interior changed.'
   },
   oberon: {
     name: 'Oberon',
     badge: 'ICY MOON · URANUS',
     parent: 'uranus', parentLabel: 'Uranus',
     stats: [
-      { k: 'Radius', v: '761 km' },
+      { k: 'Mean radius', v: '761 km' },
       { k: 'Orbit', v: '13.46 days' },
-      { k: 'Peak limb', v: '~11 km tall' }
+      { k: 'From Uranus', v: '~584,000 km' }
     ],
-    tagline: 'The outermost major moon of Uranus, scarred by dark-floored craters.',
-    summary: 'Old, heavily cratered, and faintly reddish, Oberon spends part of its orbit outside Uranus\'s magnetosphere. Some large craters hold mysterious dark, carbonaceous-looking floor deposits.'
+    tagline: 'Dark patches fill the floors of some large craters.',
+    summary: 'The heavily cratered landscape records a long history of impacts. Voyager 2 also saw a high peak rising above the moon\'s curved outline.'
   },
 
-  // --- Neptune & Pluto moons ---
+  // Neptune & Pluto moons
   triton: {
     name: 'Triton',
-    badge: 'CAPTURED MOON · NEPTUNE',
+    badge: 'RETROGRADE MOON · NEPTUNE',
     parent: 'neptune', parentLabel: 'Neptune',
     stats: [
-      { k: 'Radius', v: '1,353 km' },
-      { k: 'Orbit', v: '5.88 d (retro)' },
-      { k: 'Surface', v: '~-235 C' }
+      { k: 'Mean radius', v: '1,353 km' },
+      { k: 'Orbit', v: '5.88 days' },
+      { k: 'From Neptune', v: '~355,000 km' }
     ],
-    tagline: 'A giant Kuiper Belt interloper orbiting Neptune backward, venting nitrogen geysers.',
-    summary: 'Triton\'s dimpled "cantaloupe terrain" and pinkish south-polar nitrogen-ice cap are remarkably young. In 1989 Voyager 2 spotted dark cryovolcanic plumes shooting ~8 km high before shearing sideways in thin wind.',
-    highlight: 'Look across the southern limb for faint wind-sheared nitrogen geyser streaks.'
+    tagline: 'This large moon moves against Neptune\'s spin.',
+    summary: 'An encounter with Neptune may have captured Triton from an independent orbit around the Sun. Frozen nitrogen covers parts of the surface.',
+    highlight: 'Voyager 2 saw plumes rising above the south polar region. Winds carried dark particles sideways.'
   },
   charon: {
     name: 'Charon',
-    badge: 'BINARY PARTNER · PLUTO',
+    badge: 'LARGEST MOON · PLUTO',
     parent: 'pluto', parentLabel: 'Pluto',
     stats: [
-      { k: 'Radius', v: '606 km' },
-      { k: 'Orbit', v: '6.39 d (locked)' },
-      { k: 'Size ratio', v: '51% of Pluto' }
+      { k: 'Mean radius', v: '606 km' },
+      { k: 'Orbit', v: '6.39 days' },
+      { k: 'Width', v: '51% of Pluto' }
     ],
-    tagline: 'Half Pluto\'s diameter, crowned by a rust-red polar cap stolen from Pluto\'s escaping air.',
-    summary: 'Charon\'s dark north pole, Mordor Macula, traps methane molecules drifting away from Pluto until sunlight bakes them into reddish tholins. A jagged equatorial canyon belt girdles the entire moon.'
+    tagline: 'Pluto\'s largest moon is about half as wide as Pluto.',
+    summary: 'A long belt of canyons crosses the equatorial region. The fractures may have opened as a buried ocean froze and expanded.'
   },
 
-  // --- 9 NASA spacecraft & asteroid landmarks ---
+  // Spacecraft, observatories and Bennu
   parker: {
     name: 'Parker Solar Probe',
-    badge: 'SPACECRAFT · NASA · 2018-PRESENT',
+    badge: 'NASA · SOLAR PROBE',
     parent: 'sun', parentLabel: 'Sun',
-    stats: [{ k: 'Shield', v: '11.4 cm carbon' }, { k: 'Perihelion', v: '~6.1M km' }, { k: 'Top speed', v: '~690,000 km/h' }],
-    tagline: 'The fastest human-made object ever built, flying directly through the Sun\'s corona.',
-    summary: 'Using repeated Venus gravity assists to dive closer to the Sun, Parker studies how the corona heats to millions of degrees and accelerates the solar wind.'
+    stats: [{ k: 'Heat shield', v: '11.4 cm' }, { k: 'Above Sun', v: '~6.1M km' }, { k: 'Peak speed', v: '~690,000 km/h' }],
+    tagline: 'A thick carbon shield protects instruments close to the Sun.',
+    summary: 'Flybys of Venus helped the probe move into tighter orbits. It sampled the solar wind close to its source in the Sun\'s outer atmosphere.'
   },
   iss: {
     name: 'International Space Station',
-    badge: 'ORBITAL LAB · LEO · 1998-PRESENT',
+    badge: 'LABORATORY · LOW EARTH ORBIT',
     parent: 'earth_solar', parentLabel: 'Earth',
-    stats: [{ k: 'Altitude', v: '~420 km' }, { k: 'Speed', v: '7.66 km/s' }, { k: 'Span', v: '109 m' }],
-    tagline: 'Humanity\'s continuously crewed microgravity laboratory circling Earth 16 times a day.',
-    summary: 'Built by five partner agencies, the ISS orbits just above Earth\'s atmosphere for astronomy, Earth observation, materials, and human-spaceflight research.'
+    stats: [{ k: 'Altitude', v: '~400 km' }, { k: 'Orbit', v: '~90 minutes' }, { k: 'Span', v: '109 m' }],
+    tagline: 'A laboratory in free fall above Earth.',
+    summary: 'Astronauts study how plants, fluids and the human body respond to weightlessness. A little atmospheric drag still slows the station, so engines lift its orbit from time to time.'
   },
   tess: {
     name: 'TESS',
-    badge: 'SPACE TELESCOPE · NASA · 2018-PRESENT',
+    badge: 'NASA · SPACE TELESCOPE',
     parent: 'earth_solar', parentLabel: 'Earth',
-    stats: [{ k: 'Cameras', v: '4 wide-field' }, { k: 'Orbit', v: '13.7 days' }, { k: 'Focus', v: 'Bright transits' }],
-    tagline: 'All-sky transit hunter watching hundreds of thousands of bright nearby stars for dips.',
-    summary: 'While Gaia monitors two billion stars sparsely over years, TESS stares continuously at sky sectors for 27 days at a time - a key companion catalogue for cross-checking periodic dip candidates.'
+    stats: [{ k: 'Cameras', v: '4' }, { k: 'Orbit', v: '13.7 days' }, { k: 'Per sector', v: '~27 days' }],
+    tagline: 'Four cameras watch for planets passing in front of stars.',
+    summary: 'TESS typically watches one area of sky for about 27 days. A repeating dip in brightness can reveal how long a planet takes to orbit its star.'
   },
   jwst: {
     name: 'James Webb (JWST)',
-    badge: 'SPACE TELESCOPE · NASA/ESA/CSA',
+    badge: 'SPACE TELESCOPE · NASA, ESA AND CSA',
     parent: 'earth_solar', parentLabel: 'Earth',
-    stats: [{ k: 'Mirror', v: '6.5 m gold' }, { k: 'Station', v: 'Sun-Earth L2' }, { k: 'Band', v: 'Infrared' }],
-    tagline: 'Observing the early cosmos, exoplanet atmospheres, and dusty stars from Sun-Earth L2.',
-    summary: 'Orbiting near Sun-Earth L2, where ESA\'s Gaia also worked until its retirement in March 2025, Webb\'s tennis-court-sized sunshield keeps its infrared instruments cold enough to peer straight through cosmic dust.'
+    stats: [{ k: 'Mirror', v: '6.5 m' }, { k: 'Orbit', v: 'Near L2' }, { k: 'Light', v: 'Infrared' }],
+    tagline: 'A large sunshield helps Webb detect faint infrared light.',
+    summary: 'The mirror has 18 gold-coated segments. Together they collect light from objects as varied as forming stars, distant galaxies and planets passing in front of their stars.'
   },
   roman: {
     name: 'Nancy Grace Roman',
-    badge: 'SPACE TELESCOPE · NASA',
+    badge: 'NASA · INFRARED SPACE TELESCOPE',
     parent: 'earth_solar', parentLabel: 'Earth',
-    stats: [{ k: 'Mirror', v: '2.4 m' }, { k: 'Station', v: 'Sun-Earth L2' }, { k: 'Field', v: '100x Hubble' }],
-    tagline: 'Wide-field infrared observatory, launched in August 2026 toward Sun-Earth L2 to map dark energy and exoplanets.',
-    summary: 'With Hubble-class sharpness across a field of view roughly 100 times wider, Roman surveys billions of galaxies and monitors the Galactic bulge for microlensing and transit events.'
+    stats: [{ k: 'Mirror', v: '2.4 m' }, { k: 'Orbit', v: 'Near L2' }, { k: 'Launch', v: 'August 2026' }],
+    tagline: 'Roman can survey large areas of the infrared sky.',
+    summary: 'NASA launched the telescope on 30 August 2026. Its surveys will study the expansion of the Universe and search for planets through brief changes in starlight.'
   },
   bennu: {
     name: '101955 Bennu',
-    badge: 'ASTEROID · OSIRIS-REX TARGET',
+    badge: 'NEAR-EARTH ASTEROID · OSIRIS-REx',
     parent: 'mars', parentLabel: 'Mars',
-    stats: [{ k: 'Diameter', v: '~490 m' }, { k: 'Sample', v: '121.6 g returned' }, { k: 'Type', v: 'B-type rubble pile' }],
-    tagline: 'A loosely bound carbon-rich rubble pile preserving pristine early Solar System chemistry.',
-    summary: 'In 2020 NASA\'s OSIRIS-REx touched down on Bennu and delivered 121.6 grams of water-bearing clay and organic-rich asteroid dust back to Earth in September 2023.'
+    stats: [{ k: 'Diameter', v: '~490 m' }, { k: 'Sample', v: '121.6 g' }, { k: 'Return', v: '2023' }],
+    tagline: 'Gravity holds this loose collection of rocks together.',
+    summary: 'OSIRIS-REx briefly touched the asteroid in 2020. A capsule returned 121.6 grams of rock and dust to Earth three years later.'
   },
   juno: {
     name: 'Juno',
-    badge: 'ORBITER · NASA · AT JUPITER SINCE 2016',
+    badge: 'NASA · JUPITER ORBITER',
     parent: 'jupiter', parentLabel: 'Jupiter',
-    stats: [{ k: 'Solar span', v: '20 m' }, { k: 'Orbit', v: 'Polar' }, { k: 'Target', v: 'Jupiter & moons' }],
-    tagline: 'Solar-powered polar explorer peering beneath Jupiter\'s cloud tops and skimming Io.',
-    summary: 'Juno mapped Jupiter\'s colossal polar cyclones, auroral ovals, and deep gravitational structure, plus close extended-mission flybys past Ganymede, Europa, and volcanic Io.'
+    stats: [{ k: 'Arrival', v: 'July 2016' }, { k: 'Orbit', v: 'Polar' }, { k: 'Power', v: 'Solar panels' }],
+    tagline: 'A polar orbit gave Juno a view of both ends of Jupiter.',
+    summary: 'The spacecraft found groups of huge storms at the poles. Changes in its radio signal also helped measure how far the winds extend below the clouds.'
   },
   cassini: {
     name: 'Cassini-Huygens',
-    badge: 'ORBITER · NASA/ESA/ASI · 1997-2017',
+    badge: 'SATURN ORBITER · NASA, ESA AND ASI',
     parent: 'saturn', parentLabel: 'Saturn',
-    stats: [{ k: 'At Saturn', v: '13 years' }, { k: 'Orbits', v: '294' }, { k: 'Lander', v: 'Huygens on Titan' }],
-    tagline: 'Captured the global moon mosaics, ring dynamics, and Enceladus plumes shown here.',
-    summary: 'Over 13 years in Saturn orbit, Cassini imaged Enceladus\'s south-polar geysers, landed ESA\'s Huygens probe on Titan, and ended with a deliberate plunge into Saturn to protect its ocean moons.'
+    stats: [{ k: 'At Saturn', v: '13 years' }, { k: 'Orbits', v: '294' }, { k: 'Lander', v: 'Huygens' }],
+    tagline: 'Cassini explored Saturn and its moons for 13 years.',
+    summary: 'The spacecraft flew through the spray from Enceladus and mapped lakes on Titan. The Huygens probe it carried landed on Titan in 2005.'
   },
   voyager: {
     name: 'Voyager 1',
-    badge: 'INTERSTELLAR PROBE · NASA · 1977',
+    badge: 'NASA · INTERSTELLAR PROBE',
     parent: 'pluto', parentLabel: 'Pluto',
-    stats: [{ k: 'Distance', v: '~173 AU' }, { k: 'Light time', v: '~1 day (Nov 2026)' }, { k: 'Launch', v: 'Sep 1977' }],
-    tagline: 'The farthest human-made object from Earth, cruising beyond the heliosphere.',
-    summary: 'After flybys of Jupiter and Saturn - and turning back in 1990 for the Pale Blue Dot portrait - Voyager 1 crossed into interstellar space in August 2012.'
+    stats: [{ k: 'Launch', v: '1977' }, { k: 'Last flyby', v: 'Saturn' }, { k: 'Signal time', v: '~1 day' }],
+    tagline: 'Voyager 1 has crossed into interstellar space.',
+    summary: 'After visiting Jupiter and Saturn, the probe continued outwards. In 2012 it crossed the boundary where the solar wind gives way to the surrounding interstellar material.'
   },
   ceres: {
     name: '1 Ceres',
     badge: 'DWARF PLANET · ASTEROID BELT · 2.77 AU',
-    stats: [{ k: 'Radius', v: '470 km' }, { k: 'Year', v: '4.60 yr' }, { k: 'Belt mass', v: '~39%' }],
-    tagline: 'The largest body in the main asteroid belt, spotted with dazzling bright salt flats.',
-    summary: 'Visited by NASA\'s Dawn orbiter (2015-2018), Ceres is a dark, cratered rock-and-ice world holding nearly 40% of the entire asteroid belt\'s mass. Inside Occator Crater, gleaming white faculae mark salty sodium-carbonate brine left behind by past cryovolcanism.',
-    highlight: 'NASA Dawn HAMO global imagery (PIA20354). Occator Crater\'s bright white salt deposits (Cerealia Facula) glint on the sunlit northern face.',
+    stats: [{ k: 'Mean radius', v: '470 km' }, { k: 'Year', v: '4.60 years' }, { k: 'Day', v: '~9 hours' }],
+    tagline: 'The largest object in the asteroid belt is a dwarf planet.',
+    summary: 'The Dawn spacecraft found bright deposits of salt in Occator Crater. They give clues to the movement of salty water beneath the surface.',
+    highlight: 'Look for the bright spots against the much darker floor of Occator.',
     children: [
       { key: 'mars', label: 'Mars', kind: 'planet' },
       { key: 'bennu', label: 'Bennu', kind: 'mission' },
@@ -553,11 +553,11 @@ export const SOLAR_INFO = {
   },
   comet67p: {
     name: 'Comet 67P',
-    badge: 'COMET · JUPITER FAMILY · ROSETTA',
-    stats: [{ k: 'Size', v: '~4.3 x 4.1 km' }, { k: 'Orbit', v: '6.44 yr' }, { k: 'Escort', v: 'ESA Rosetta' }],
-    tagline: 'Churyumov-Gerasimenko: the double-lobed comet orbited and landed on by ESA.',
-    summary: 'From 2014 to 2016 ESA\'s Rosetta spacecraft flew alongside 67P and deployed the Philae lander onto its dark, porous "rubber-duck" nucleus. Sunlight boils off trapped water, CO2, and dust into two distinct tails whenever it swings into the inner Solar System.',
-    highlight: 'The straight pale-blue ion tail is pushed strictly away from the Sun by the solar wind; the wider golden dust tail curves slightly behind the comet\'s path. (Tail and nucleus enlarged for visibility.)',
+    badge: 'COMET · CHURYUMOV-GERASIMENKO',
+    stats: [{ k: 'Length', v: '~4 km' }, { k: 'Orbit', v: '~6.4 years' }, { k: 'Lander', v: 'Philae' }],
+    tagline: 'A narrow neck connects two lobes of ice and dust.',
+    summary: 'As sunlight heats comet 67P, ice turns directly into gas and carries dust away from the surface. The two kinds of material form different tails.',
+    highlight: 'The ion tail generally points away from the Sun. Dust spreads out along a curved path.',
     children: [
       { key: 'rosetta', label: 'ESA Rosetta', kind: 'mission' },
       { key: 'halley', label: 'Comet Halley', kind: 'mission' },
@@ -567,11 +567,11 @@ export const SOLAR_INFO = {
   },
   rosetta: {
     name: 'ESA Rosetta',
-    badge: 'SPACECRAFT · ESA · 2004-2016',
-    stats: [{ k: 'Span', v: '32 m wings' }, { k: 'Lander', v: 'Philae (2014)' }, { k: 'At 67P', v: '786 days' }],
-    tagline: 'Humanity\'s first mission to orbit a comet and set a lander gently on its nucleus.',
-    summary: 'Launched in 2004, ESA\'s Rosetta chased Comet 67P across 6.4 billion kilometres before arriving in August 2014. Its huge 32-metre solar wings powered 11 science instruments as it escorted 67P past perihelion, deployed the Philae lander in November 2014, and ended with a controlled touchdown in September 2016.',
-    highlight: 'Official NASA 3D Resources spacecraft model orbiting right alongside Comet 67P (scale enlarged for visibility).',
+    badge: 'ESA · COMET MISSION',
+    stats: [{ k: 'Launch', v: '2004' }, { k: 'Arrival', v: '2014' }, { k: 'Final descent', v: '2016' }],
+    tagline: 'Rosetta accompanied a comet as it travelled around the Sun.',
+    summary: 'The spacecraft reached 67P in August 2014 and released the Philae lander in November. The mission ended with a controlled descent in September 2016.',
+    highlight: 'The view enlarges the spacecraft so it remains visible beside the comet.',
     children: [
       { key: 'comet67p', label: 'Comet 67P', kind: 'mission' },
       { key: 'halley', label: 'Comet Halley', kind: 'mission' },
@@ -582,10 +582,10 @@ export const SOLAR_INFO = {
   halley: {
     name: 'Comet 1P/Halley',
     badge: 'SHORT-PERIOD COMET · RETROGRADE',
-    stats: [{ k: 'Orbit', v: '75-79 yr' }, { k: 'Nucleus', v: '~15 x 8 km' }, { k: 'Next pass', v: 'July 2061' }],
-    tagline: 'The most famous periodic comet in history, seen from Earth since at least 240 BCE.',
-    summary: 'Named after Edmond Halley, who linked repeated sightings in 1531, 1607, and 1682 to a single orbiting body, Halley swings backwards (162.3 deg tilt) from 0.59 AU inside Venus\'s orbit out to 35.1 AU beyond Neptune. In 1986 ESA\'s Giotto probe flew within 596 km, revealing a jet-black, potato-shaped nucleus erupting with bright sunlit gas jets.',
-    highlight: 'Passed its farthest point (aphelion) in December 2023 and is now heading slowly back inward. Shown with active sunlit jets and full dual tail as seen near the inner Solar System (enlarged for visibility).',
+    stats: [{ k: 'Period', v: '~76 years' }, { k: 'Nucleus', v: '~15 by 8 km' }, { k: 'Next visit', v: '2061' }],
+    tagline: 'Halley travels around the Sun in the opposite direction to the planets.',
+    summary: 'Edmond Halley linked sightings in 1531, 1607 and 1682 to the same returning comet. Gravitational encounters with planets change the interval between visits.',
+    highlight: 'The tails show the comet when it is active near the Sun. They fade as it travels outwards.',
     children: [
       { key: 'comet67p', label: 'Comet 67P', kind: 'mission' },
       { key: 'rosetta', label: 'ESA Rosetta', kind: 'mission' },
@@ -595,10 +595,10 @@ export const SOLAR_INFO = {
   },
   earth: {
     name: 'ESA Europe',
-    badge: 'MISSION HOME · 23 MEMBER STATES',
-    stats: [{ k: 'Launch', v: 'Dec 2013' }, { k: 'Operations', v: 'ESOC · Darmstadt' }, { k: 'Science', v: 'ESAC · Madrid' }],
-    tagline: 'Thousands of engineers, scientists, and data-processing teams across Europe.',
-    summary: 'ESA\'s Gaia mission was built and operated across Europe, with spacecraft control at ESOC in Germany, science operations at ESAC in Spain, and the Data Processing and Analysis Consortium (DPAC) spanning hundreds of European institutes.',
+    badge: 'ESA · GAIA MISSION CENTRES',
+    stats: [{ k: 'Gaia launch', v: 'Dec 2013' }, { k: 'Operations', v: 'Darmstadt' }, { k: 'Science', v: 'Near Madrid' }],
+    tagline: 'Two centres in Europe helped run the Gaia mission.',
+    summary: 'Teams in Darmstadt controlled the spacecraft. The science operations team near Madrid worked with researchers across Europe to turn the observations into a catalogue.',
     children: [
       { key: 'gaia', label: 'Gaia L2', kind: 'mission' },
       { key: 'earth_solar', label: 'Earth (Solar)', kind: 'planet' },
@@ -607,11 +607,11 @@ export const SOLAR_INFO = {
   },
   gaia: {
     name: 'ESA Gaia',
-    badge: 'SPACE OBSERVATORY · RETIRED MARCH 2025',
-    stats: [{ k: 'Station', v: 'L2 until 2025' }, { k: 'Sunshield', v: '10 m wide' }, { k: 'DR4 span', v: '66 months' }],
-    tagline: 'Europe\'s billion-star surveyor behind every light curve in this documentary.',
-    summary: 'Stationed at the Sun-Earth L2 Lagrange point behind Earth, Gaia spun steadily for over a decade with twin silicon-carbide telescopes and a gigapixel camera, measuring positions, motions, and repeated G/BP/RP brightness of roughly two billion objects.',
-    highlight: 'Kept shielded from the Sun and Earth\'s glare by a 10-metre deployable sunshield to stay thermally stable near -110 C.',
+    badge: 'SPACE OBSERVATORY · RETIRED IN 2025',
+    stats: [{ k: 'Launch', v: 'Dec 2013' }, { k: 'Sunshield', v: '10 m wide' }, { k: 'DR4 span', v: '66 months' }],
+    tagline: 'Gaia measured the positions, motions and brightness of stars.',
+    summary: 'During its survey, Gaia circled the L2 region about 1.5 million kilometres beyond Earth. The spacecraft retired in March 2025.',
+    highlight: 'The orbit shown here represents Gaia\'s observing years.',
     children: [
       { key: 'earth', label: 'ESA Europe', kind: 'planet' },
       { key: 'jwst', label: 'JWST (L2)', kind: 'mission' },
@@ -620,14 +620,14 @@ export const SOLAR_INFO = {
     ]
   },
 
-  // Clickable Cosmic Web, Supercluster & Local Group info cards (context only, NOT in Gaia DR4 dip dataset)
+  // Local Group galaxies and the wider survey map
   LMC: {
     name: 'Large Magellanic Cloud',
     badge: 'SATELLITE GALAXY · LOCAL GROUP',
-    stats: [{ k: 'Distance', v: '~163 kly' }, { k: 'Stars', v: '~30 billion' }, { k: 'Diameter', v: '~32 kly' }],
-    tagline: 'Our brightest neighbouring galaxy, twisted into a single-arm spiral by the Milky Way.',
-    summary: 'The Large Magellanic Cloud (LMC) is the Milky Way\'s largest satellite galaxy, visible to the naked eye from the southern hemisphere. Tidal encounters with both the Milky Way and the Small Magellanic Cloud pulled its gas into a warped off-centre bar and fuelled the Tarantula Nebula, the fiercest starburst region in the Local Group.',
-    highlight: 'Gaia tracked millions of individual LMC stars across the sky, mapping its internal rotation and showing it is likely on its first high-speed infall past the Milky Way.',
+    stats: [{ k: 'Map distance', v: '~163 kly' }, { k: 'Shape', v: 'Barred' }, { k: 'Bright cloud', v: 'Tarantula' }],
+    tagline: 'A bright bar cuts across this nearby galaxy.',
+    summary: 'The bar lies off centre. A little way from it, massive young stars light up the gas of the Tarantula Nebula.',
+    highlight: 'The adopted distance represents the galaxy as a whole. Individual stars lie closer or farther away.',
     children: [
       { key: 'SMC', label: 'Small Magellanic Cloud', kind: 'planet' },
       { key: 'galaxy', label: 'Milky Way', kind: 'planet' },
@@ -637,10 +637,10 @@ export const SOLAR_INFO = {
   SMC: {
     name: 'Small Magellanic Cloud',
     badge: 'DWARF GALAXY · LOCAL GROUP',
-    stats: [{ k: 'Distance', v: '~200 kly' }, { k: 'Stars', v: '~3 billion' }, { k: 'Diameter', v: '~19 kly' }],
-    tagline: 'A stretched, irregular dwarf galaxy connected to the LMC by a bridge of stars and gas.',
-    summary: 'Orbiting closely around the Large Magellanic Cloud, the Small Magellanic Cloud (SMC) has been torn into an elongated wing-and-bar shape by repeated tidal brushes. A faint ribbon of hydrogen and young stars, the Magellanic Bridge, still links the pair across roughly 75,000 light-years.',
-    highlight: 'Gaia proper motions reveal stars in the SMC\'s outer eastern Wing actively being stripped away toward the LMC. Its lower metal content makes it a nearby laboratory for studying the early universe.',
+    stats: [{ k: 'Map distance', v: '~200 kly' }, { k: 'Shape', v: 'Irregular' }, { k: 'Neighbour', v: 'Large Cloud' }],
+    tagline: 'A faint bridge of gas and stars links the two Magellanic Clouds.',
+    summary: 'The Small Cloud stretches along the line of sight. Some stars that seem close together in the sky lie far apart in depth.',
+    highlight: 'The wing of the Small Cloud points towards its larger neighbour.',
     children: [
       { key: 'LMC', label: 'Large Magellanic Cloud', kind: 'planet' },
       { key: 'galaxy', label: 'Milky Way', kind: 'planet' },
@@ -650,10 +650,10 @@ export const SOLAR_INFO = {
   M31: {
     name: 'Andromeda Galaxy (M31)',
     badge: 'SPIRAL GALAXY · LOCAL GROUP',
-    stats: [{ k: 'Distance', v: '~2.54 Mly' }, { k: 'Stars', v: '~1 trillion' }, { k: 'Diameter', v: '~150-220 kly' }],
-    tagline: 'The largest spiral galaxy in the Local Group and the farthest object easily seen without a telescope.',
-    summary: 'Lying 2.54 million light-years away, Andromeda holds roughly twice as many stars as the Milky Way, encircled by dozens of dwarf companions (including M32 and M110) and hundreds of ancient globular clusters. Its light left before modern humans walked Earth.',
-    highlight: 'Approaching the Milky Way at roughly 110 km/s. Combined Hubble and Gaia proper-motion studies point to a slow grazing pass or eventual merger in roughly 4.5 to 5 billion years, with newer simulations putting a direct collision near 50/50.',
+    stats: [{ k: 'Map distance', v: '~2.54 Mly' }, { k: 'Disc tilt', v: '77.5°' }, { k: 'Companions', v: 'M32 and M110' }],
+    tagline: 'Andromeda is the nearest large spiral galaxy to the Milky Way.',
+    summary: 'Dust lanes cross the bright disc. A steep viewing angle makes the disc look narrow from Earth. M32 and M110 are two of its smaller companions.',
+    highlight: 'Try looking down on the disc to see the model\'s rings and spiral arms.',
     children: [
       { key: 'M33', label: 'Triangulum (M33)', kind: 'planet' },
       { key: 'CL_LOCAL_GRP', label: 'Local Group', kind: 'mission' },
@@ -663,10 +663,10 @@ export const SOLAR_INFO = {
   M33: {
     name: 'Triangulum Galaxy (M33)',
     badge: 'SPIRAL GALAXY · LOCAL GROUP',
-    stats: [{ k: 'Distance', v: '~2.73 Mly' }, { k: 'Stars', v: '~40 billion' }, { k: 'Diameter', v: '~61 kly' }],
-    tagline: 'A crisp, face-on spiral galaxy and the third-largest member of our Local Group.',
-    summary: 'Smaller than both the Milky Way and Andromeda, Triangulum lacks a huge central bulge or a bright supermassive black hole at its core, yet forms new stars much faster per unit volume than Andromeda. Its sweeping arms are packed with glowing ionized-hydrogen nurseries such as NGC 604.',
-    highlight: 'Gaia measured M33\'s tiny sideways motion across the sky, matching its 3D orbit as a likely first-infall companion of Andromeda rather than a veteran of repeated close collisions.',
+    stats: [{ k: 'Map distance', v: '~2.73 Mly' }, { k: 'Disc tilt', v: '54°' }, { k: 'Bright cloud', v: 'NGC 604' }],
+    tagline: 'Young stars trace the open spiral arms of Triangulum.',
+    summary: 'M33 has a much less prominent central bulge than Andromeda. One of its largest bright clouds, NGC 604, contains many hot young stars.',
+    highlight: 'Compare the view from Earth with the reconstructed view from above the disc.',
     children: [
       { key: 'M31', label: 'Andromeda (M31)', kind: 'planet' },
       { key: 'CL_LOCAL_GRP', label: 'Local Group', kind: 'mission' },
@@ -675,11 +675,11 @@ export const SOLAR_INFO = {
   },
   CL_LOCAL_GRP: {
     name: 'Local Group',
-    badge: 'GALAXY GROUP · 1:1 INNER SCALE',
-    stats: [{ k: 'MW-M31 gap', v: '~2.54 Mly' }, { k: 'Galaxies', v: '80+' }, { k: 'Total mass', v: '~2-3 trillion M☉' }],
-    tagline: 'Our gravitationally bound island of galaxies, anchored by the Milky Way and Andromeda.',
-    summary: 'Shaped like a loose dumbbell roughly 10 million light-years wide, the Local Group contains more than 80 known galaxies. Almost all of its mass sits in two dark-matter hubs centred on the Milky Way and Andromeda (M31), joined by Triangulum (M33), the Magellanic Clouds, and dozens of faint dwarfs.',
-    highlight: 'Inside the Local Group, distances are 1:1 with the Milky Way (M31 sits 50.8 Milky Way radii away). Beyond ~3 Mly, radial distance is logarithmically compressed so Virgo through the CMB remain reachable in one continuous flight.',
+    badge: 'GALAXY GROUP · LOCAL MAP',
+    stats: [{ k: 'M31 distance', v: '~2.54 Mly' }, { k: 'Group span', v: '~10 Mly' }, { k: 'Marker', v: 'Midpoint' }],
+    tagline: 'The Milky Way and Andromeda dominate this group of galaxies.',
+    summary: 'Smaller companions include Triangulum, the Magellanic Clouds and many faint dwarf galaxies. The marker lies halfway between the two large spirals.',
+    highlight: 'The local view uses a linear distance scale. The survey view compresses distances along the line of sight.',
     children: [
       { key: 'galaxy', label: 'Milky Way', kind: 'planet' },
       { key: 'M31', label: 'Andromeda (M31)', kind: 'planet' },
@@ -689,12 +689,12 @@ export const SOLAR_INFO = {
   },
   CL_VIRGO: {
     name: 'Virgo Cluster',
-    badge: 'MCXC X-RAY CLUSTER · SUPERCLUSTER CORE',
+    badge: 'X-RAY CLUSTER · VIRGO A',
     giantId: 'm87',
-    stats: [{ k: 'Distance', v: '~54 Mly' }, { k: 'M500 (MCXC)', v: '1.21e14 M☉' }, { k: 'Galaxies', v: '~1,300-2,000' }],
-    tagline: 'The massive heart of our local supercluster, gently braking the Milky Way\'s outward drift.',
-    summary: 'Roughly 54 million light-years away toward l = 283.8 deg, b = +74.4 deg, the Virgo Cluster packs over a thousand galaxies into a dense swarm steeped in ten-million-degree X-ray gas. At its core sits giant elliptical M87, whose 6.5-billion-solar-mass black hole was imaged by the Event Horizon Telescope in 2019.',
-    highlight: 'Anchored directly to real Cosmicflows-4, 2MRS, and MCXC X-ray measurements (with Virgo infall-cone redshift smear damped). Toggle "Survey Only" to hide the subtle illustrative background web completely.',
+    stats: [{ k: 'Distance', v: '~54 Mly' }, { k: 'Redshift', v: '0.0036' }, { k: 'M500 (Suns)', v: '~121 trillion' }],
+    tagline: 'More than a thousand galaxies gather in Virgo.',
+    summary: 'The marker follows the X-ray glow of hot gas near the giant galaxy M87. A black hole at the centre of M87 casts a shadow visible to radio telescopes.',
+    highlight: 'Hubble observations give the distance. The map uses the slightly different estimate from the cluster\'s redshift.',
     children: [
       { key: 'CL_LOCAL_GRP', label: 'Local Group', kind: 'mission' },
       { key: 'CL_FORNAX', label: 'Fornax Cluster', kind: 'mission' },
@@ -704,11 +704,11 @@ export const SOLAR_INFO = {
   },
   CL_FORNAX: {
     name: 'Fornax Cluster',
-    badge: 'MCXC X-RAY CLUSTER · SOUTHERN SKY',
-    stats: [{ k: 'Distance', v: '~62 Mly' }, { k: 'M500 (MCXC)', v: '1.9e13 M☉' }, { k: 'Bright members', v: '~60+' }],
-    tagline: 'The second-richest galaxy cluster within 100 million light-years, shining in the southern sky.',
-    summary: 'Only slightly farther than Virgo yet far more compact and quiescent (l = 236.7 deg, b = -53.6 deg), Fornax sits opposite Virgo in the southern constellation Fornax. Its core is anchored by giant elliptical NGC 1399, flanked by barred spiral NGC 1365 and radio galaxy Fornax A (NGC 1316).',
-    highlight: 'Positioned at true Galactic coordinates on the compressed logarithmic radial scale (traced by real 2MRS, 6dFGS, CF4, and MCXC data; toggle "Survey Only" for pure catalog points).',
+    badge: 'X-RAY CLUSTER · SOUTHERN SKY',
+    stats: [{ k: 'Distance', v: '~65 Mly' }, { k: 'Redshift', v: '0.0051' }, { k: 'M500 (Suns)', v: '~19 trillion' }],
+    tagline: 'A compact cluster surrounds the giant galaxy NGC 1399.',
+    summary: 'A faint halo of stars extends far beyond the bright centre. Some of these stars may travel through the cluster between galaxies.',
+    highlight: 'The distance from Hubble is about 65 million light-years. The redshift used for the marker gives about 74 million.',
     children: [
       { key: 'CL_VIRGO', label: 'Virgo Cluster', kind: 'mission' },
       { key: 'CL_LOCAL_GRP', label: 'Local Group', kind: 'mission' },
@@ -717,11 +717,11 @@ export const SOLAR_INFO = {
   },
   CL_CENTAURUS: {
     name: 'Centaurus Cluster',
-    badge: 'MCXC ABELL 3526 · HYDRA-CENTAURUS',
-    stats: [{ k: 'Distance', v: '~165 Mly' }, { k: 'Redshift', v: 'z = 0.0114' }, { k: 'M500 (MCXC)', v: '1.62e14 M☉' }],
-    tagline: 'A rich southern cluster bridging our Milky Way toward the heart of the Great Attractor.',
-    summary: 'Located at l = 302.4 deg, b = +21.6 deg, Abell 3526 contains two colliding galaxy subgroups separated by ~1,500 km/s in radial velocity, dominated by massive elliptical NGC 4696. Together with Hydra, it anchors the Hydra-Centaurus wall inside Laniakea.',
-    highlight: 'Traced by real all-sky 2MRS, 6dFGS, and MCXC X-ray catalog positions. Golden dots in 2MRS mark real measured elliptical/S0 galaxies; ice-blue dots mark spirals.',
+    badge: 'ABELL 3526 · HYDRA-CENTAURUS',
+    stats: [{ k: 'Distance', v: '~165 Mly' }, { k: 'Redshift', v: '0.0114' }, { k: 'M500 (Suns)', v: '~162 trillion' }],
+    tagline: 'A galaxy near the centre has blown cavities in the hot gas.',
+    summary: 'Astronomers see ripples and gaps in X-ray images near NGC 4696. Jets powered by its central black hole may have pushed the gas aside in repeated bursts.',
+    highlight: 'The marker follows the X-ray position of Abell 3526. The colours of nearby survey dots cannot identify galaxy shapes reliably.',
     children: [
       { key: 'CL_HYDRA', label: 'Hydra Cluster', kind: 'mission' },
       { key: 'CL_LANIAKEA', label: 'Laniakea', kind: 'mission' },
@@ -731,11 +731,11 @@ export const SOLAR_INFO = {
   },
   CL_HYDRA: {
     name: 'Hydra Cluster',
-    badge: 'MCXC ABELL 1060 · HYDRA-CENTAURUS',
-    stats: [{ k: 'Distance', v: '~182 Mly' }, { k: 'Redshift', v: 'z = 0.0126' }, { k: 'M500 (MCXC)', v: '9.9e13 M☉' }],
-    tagline: 'A remarkably round, spiral-rich cluster sharing the Hydra-Centaurus supercluster with Abell 3526.',
-    summary: 'Standing at l = 269.6 deg, b = +26.5 deg, Abell 1060 spans about 10 million light-years and hosts over 150 bright galaxies around its giant ellipticals NGC 3309 and NGC 3311, plus the strikingly flat edge-on barred spiral NGC 3312.',
-    highlight: 'Its smooth, relaxed X-ray halo contrasts with merging neighbours like Centaurus and Norma. Toggle "Survey Only" to isolate the pure 2MRS/6dFGS/MCXC points on the compressed outer scale.',
+    badge: 'ABELL 1060 · HYDRA-CENTAURUS',
+    stats: [{ k: 'Distance', v: '~182 Mly' }, { k: 'Redshift', v: '0.0126' }, { k: 'M500 (Suns)', v: '~99 trillion' }],
+    tagline: 'The outskirts of a giant galaxy merge into a sea of stars.',
+    summary: 'Near NGC 3311, the spread in stellar speeds grows rapidly with distance from the centre. The gravity of the wider cluster helps explain those motions.',
+    highlight: 'The marker follows the hot gas of Abell 1060, also known as the Hydra Cluster.',
     children: [
       { key: 'CL_CENTAURUS', label: 'Centaurus', kind: 'mission' },
       { key: 'CL_LANIAKEA', label: 'Laniakea', kind: 'mission' },
@@ -744,11 +744,11 @@ export const SOLAR_INFO = {
   },
   CL_LANIAKEA: {
     name: 'Laniakea Basin',
-    badge: 'SUPERCLUSTER WATERSHED · HOME BASIN',
-    stats: [{ k: 'Core dist.', v: '~220 Mly' }, { k: 'Span', v: '~520 Mly' }, { k: 'Galaxies', v: '~100,000' }],
-    tagline: 'Hawaiian for "immense heaven": the gravitational watershed that includes our Milky Way.',
-    summary: 'Defined in 2014 from galaxy-velocity flows (Cosmicflows), Laniakea spans roughly 520 million light-years and gathers around 100,000 galaxies - including the Milky Way, Virgo, Hydra, and Centaurus - all streaming along cosmic rivers toward the Great Attractor near the Norma Cluster.',
-    highlight: 'Laniakea is a velocity watershed rather than a single bound cluster; dark energy will slowly stretch its outskirts apart. Its sparse center sits near the Milky Way\'s dusty Zone of Avoidance.',
+    badge: 'SUPERCLUSTER · GALAXY MOTIONS',
+    stats: [{ k: 'Marker', v: '~210 Mly' }, { k: 'Model span', v: '~520 Mly' }, { k: 'Flow model', v: '2014' }],
+    tagline: 'The motion of nearby galaxies reveals a large region of shared flow.',
+    summary: 'Laniakea includes the Milky Way in a model published in 2014. Its boundary depends on how astronomers reconstruct galaxy motions from measurements of distance and speed.',
+    highlight: 'The marker represents an early estimate of the Great Attractor, a concentration of matter within this region.',
     children: [
       { key: 'CL_NORMA', label: 'Norma Cluster', kind: 'mission' },
       { key: 'CL_CENTAURUS', label: 'Centaurus', kind: 'mission' },
@@ -758,11 +758,11 @@ export const SOLAR_INFO = {
   },
   CL_NORMA: {
     name: 'Norma Cluster',
-    badge: 'MCXC ABELL 3627 · GREAT ATTRACTOR CORE',
-    stats: [{ k: 'Distance', v: '~227 Mly' }, { k: 'Redshift', v: 'z = 0.0157' }, { k: 'M500 (MCXC)', v: '2.14e14 M☉' }],
-    tagline: 'The massive, dust-shrouded galaxy cluster sitting right at the heart of the Great Attractor.',
-    summary: 'Hiding just 7.1 degrees below the Milky Way\'s dense galactic plane (l = 325.3 deg, b = -7.1 deg), Abell 3627 was long obscured by interstellar dust in the Zone of Avoidance. Deep infrared and X-ray surveys revealed a rich cluster comparable in mass to a huge chunk of Coma, stripping dramatic gas tails from infalling spirals like ESO 137-001.',
-    highlight: 'Notice how few optical/infrared survey galaxies appear right behind it - that gap is real dust extinction from our own Milky Way disc.',
+    badge: 'ABELL 3627 · GREAT ATTRACTOR REGION',
+    stats: [{ k: 'Distance', v: '~227 Mly' }, { k: 'Redshift', v: '0.0157' }, { k: 'M500 (Suns)', v: '~214 trillion' }],
+    tagline: 'Dust in the Milky Way partly hides this cluster.',
+    summary: 'A galaxy called ESO 137-001 is moving through hot gas in the cluster. Pressure strips gas from the galaxy and leaves a long tail behind it.',
+    highlight: 'Gaps in galaxy surveys near the plane of the Milky Way can reflect dust and incomplete coverage.',
     children: [
       { key: 'CL_LANIAKEA', label: 'Laniakea', kind: 'mission' },
       { key: 'CL_CENTAURUS', label: 'Centaurus', kind: 'mission' },
@@ -771,11 +771,11 @@ export const SOLAR_INFO = {
   },
   CL_PERSEUS: {
     name: 'Perseus-Pisces Supercluster',
-    badge: 'MCXC ABELL 426 · SUPERCLUSTER WALL',
-    stats: [{ k: 'Distance', v: '~259 Mly' }, { k: 'Redshift', v: 'z = 0.0179' }, { k: 'M500 (A426)', v: '6.15e14 M☉' }],
-    tagline: 'A sweeping 300-million-light-year chain of dense galaxy clusters anchored by Abell 426.',
-    summary: 'Standing on the opposite side of the Milky Way from Laniakea (anchored here at the Perseus Cluster, l = 150.6 deg, b = -13.3 deg), Perseus-Pisces is one of the largest continuous walls in the nearby universe. Abell 426 is the brightest galaxy cluster in the X-ray sky, powered by hot gas and giant radio galaxy NGC 1275.',
-    highlight: 'All-sky 2MRS galaxies clearly trace the entire Perseus-Pisces ridge curving away from Abell 426. Toggle "Survey Only" to view the pure measured wall.',
+    badge: 'SUPERCLUSTER · ABELL 426',
+    stats: [{ k: 'Marker', v: '~259 Mly' }, { k: 'Redshift', v: '0.0179' }, { k: 'M500 (Suns)', v: '~615 trillion' }],
+    tagline: 'A long ridge of galaxies stretches from Perseus towards Pisces.',
+    summary: 'The marker sits on the Perseus Cluster, also called Abell 426. Hot gas between its galaxies makes the cluster especially bright in X-rays.',
+    highlight: 'The numbers describe Abell 426. Other parts of the ridge lie at different distances.',
     children: [
       { key: 'CL_LANIAKEA', label: 'Laniakea', kind: 'mission' },
       { key: 'CL_COMA', label: 'Coma Cluster', kind: 'mission' },
@@ -784,11 +784,11 @@ export const SOLAR_INFO = {
   },
   CL_LEO: {
     name: 'Leo Cluster',
-    badge: 'MCXC ABELL 1367 · COMA SUPERCLUSTER',
-    stats: [{ k: 'Distance', v: '~309 Mly' }, { k: 'Redshift', v: 'z = 0.0214' }, { k: 'M500 (MCXC)', v: '2.14e14 M☉' }],
-    tagline: 'A young, actively merging galaxy cluster forming the western twin of the Coma Cluster.',
-    summary: 'At l = 235.1 deg, b = +73.0 deg, Abell 1367 contains a far higher fraction of blue spiral galaxies than its neighbour Coma, connected by a long bridge of galaxies across the Coma Supercluster and the CfA2 Great Wall (mapped in 1989).',
-    highlight: 'Anchored to real MCXC X-ray coordinates and traced by 2MRS + SDSS DR18 spectroscopic galaxies. Fly between Leo and Coma to see the CfA2 Great Wall filament linking them.',
+    badge: 'ABELL 1367 · COMA SUPERCLUSTER',
+    stats: [{ k: 'Distance', v: '~309 Mly' }, { k: 'Redshift', v: '0.0214' }, { k: 'M500 (Suns)', v: '~214 trillion' }],
+    tagline: 'The Leo Cluster lies along a filament that leads towards Coma.',
+    summary: 'This cluster, Abell 1367, contains galaxies rich in hydrogen. Radio telescopes can trace gas that extends beyond the visible starlight.',
+    highlight: 'Choose Coma to follow the same part of the cosmic web farther across the sky.',
     children: [
       { key: 'CL_COMA', label: 'Coma Cluster', kind: 'mission' },
       { key: 'CL_VIRGO', label: 'Virgo Cluster', kind: 'mission' },
@@ -797,11 +797,11 @@ export const SOLAR_INFO = {
   },
   CL_COMA: {
     name: 'Coma Cluster',
-    badge: 'MCXC ABELL 1656 · CfA2 GREAT WALL',
-    stats: [{ k: 'Distance', v: '~333 Mly' }, { k: 'Redshift', v: 'z = 0.0231' }, { k: 'M500 (MCXC)', v: '4.28e14 M☉' }],
-    tagline: 'The ultra-dense cluster near the North Galactic Pole where Fritz Zwicky inferred dark matter in 1933.',
-    summary: 'Sitting almost directly above the North Galactic Pole (l = 57.2 deg, b = +88.0 deg), Abell 1656 packs well over a thousand galaxies - dominated by golden ellipticals and lenticulars around NGC 4874 and NGC 4889. In 1933, Zwicky found its galaxies moving far too fast for visible stars alone to hold them bound, coining the term "dunkle Materie" (dark matter).',
-    highlight: 'One of the sharpest real peaks in the entire 2MRS + SDSS DR18 dataset - toggle "Survey Only" to see its dense measured swarm and the CfA2 Great Wall.',
+    badge: 'ABELL 1656 · NORTHERN SKY',
+    stats: [{ k: 'Distance', v: '~333 Mly' }, { k: 'Redshift', v: '0.0231' }, { k: 'M500 (Suns)', v: '~428 trillion' }],
+    tagline: 'The speeds of Coma\'s galaxies revealed a puzzle about gravity.',
+    summary: 'In 1933 Fritz Zwicky found that the visible galaxies seemed to contain too little mass to keep the cluster together. This became an early clue to dark matter.',
+    highlight: 'Coma lies close to the north Galactic pole. Relatively little dust in the Milky Way blocks the view.',
     children: [
       { key: 'CL_LEO', label: 'Leo Cluster', kind: 'mission' },
       { key: 'CL_HERCULES', label: 'Hercules', kind: 'mission' },
@@ -811,11 +811,11 @@ export const SOLAR_INFO = {
   },
   CL_HERCULES: {
     name: 'Hercules Supercluster',
-    badge: 'MCXC ABELL 2151 · SPIRAL-RICH COMPLEX',
-    stats: [{ k: 'Distance', v: '~532 Mly' }, { k: 'Redshift', v: 'z = 0.0370' }, { k: 'M500 (A2151a)', v: '1.32e14 M☉' }],
-    tagline: 'A lively supercluster forming part of the CfA2 Great Wall, bursting with interacting spiral galaxies.',
-    summary: 'Anchored by Abell 2151 (l = 31.5 deg, b = +44.7 deg) alongside Abell 2147 and Abell 2152, Hercules spans over 300 million light-years. Unlike Coma\'s older elliptical core, Abell 2151 is full of gas-rich spirals in the middle of ongoing mergers.',
-    highlight: 'Anchored to exact MCXC X-ray coordinates and traced by real 2MRS + SDSS DR18 galaxies on the compressed logarithmic cosmic-web scale.',
+    badge: 'SUPERCLUSTER · ABELL 2151a',
+    stats: [{ k: 'Marker', v: '~532 Mly' }, { k: 'Redshift', v: '0.0370' }, { k: 'M500 (Suns)', v: '~132 trillion' }],
+    tagline: 'The Hercules Supercluster contains several smaller clusters.',
+    summary: 'Abell 2147, Abell 2151 and Abell 2152 are among its members. Positions and velocities reveal smaller groups even within Abell 2151.',
+    highlight: 'The marker and the measurements refer to Abell 2151a, a component of the larger complex.',
     children: [
       { key: 'CL_COMA', label: 'Coma Cluster', kind: 'mission' },
       { key: 'CL_CORONA_BOR', label: 'Corona Borealis', kind: 'mission' },
@@ -824,11 +824,11 @@ export const SOLAR_INFO = {
   },
   CL_SHAPLEY: {
     name: 'Shapley Supercluster',
-    badge: 'MCXC ABELL 3558 · LOCAL MASS GIANT',
-    stats: [{ k: 'Distance', v: '~688 Mly' }, { k: 'Redshift', v: 'z = 0.0480' }, { k: 'M500 (A3558)', v: '3.97e14 M☉' }],
-    tagline: 'The heaviest known concentration of galaxies within a billion light-years of Earth.',
-    summary: 'First noted by Harlow Shapley in 1930 in Centaurus, this supercluster stacks dozens of rich X-ray clusters behind the Great Attractor - anchored by Abell 3558 (l = 312.0 deg, b = +30.7 deg), Abell 3562, and Abell 3571 - totaling over ten quadrillion suns.',
-    highlight: 'Real 6dFGS southern galaxies, 2MRS, and multiple glowing MCXC X-ray clusters light up its entire three-dimensional spine here.',
+    badge: 'SUPERCLUSTER · ABELL 3558',
+    stats: [{ k: 'Marker', v: '~688 Mly' }, { k: 'Redshift', v: '0.0480' }, { k: 'M500 (Suns)', v: '~397 trillion' }],
+    tagline: 'Several rich clusters form a chain in the heart of Shapley.',
+    summary: 'Abell 3558 lies between Abell 3556 and Abell 3562. Redshift surveys help distinguish their galaxies from others that happen to lie in the same direction.',
+    highlight: 'The distance and mass refer to Abell 3558. The wider supercluster includes many other concentrations of matter.',
     children: [
       { key: 'CL_NORMA', label: 'Norma Cluster', kind: 'mission' },
       { key: 'CL_LANIAKEA', label: 'Laniakea', kind: 'mission' },
@@ -838,11 +838,11 @@ export const SOLAR_INFO = {
   },
   CL_BOOTES_VOID: {
     name: 'Bootes Void',
-    badge: 'COSMIC SUPER-VOID · ~330 MLY CAVITY',
-    stats: [{ k: 'Distance', v: '~700 Mly' }, { k: 'Diameter', v: '~330 Mly' }, { k: 'Known galaxies', v: '~60' }],
-    tagline: 'Nicknamed the "Great Nothing": a vast, eerily underdense bubble in the cosmic web.',
-    summary: 'Identified in 1981 (l = 60 deg, b = +46 deg), the Bootes Void spans roughly 330 million light-years - nearly 0.35% of the observable universe\'s diameter - yet holds only about 60 known galaxies instead of the ~2,000 expected in an average slice of space that size.',
-    highlight: 'Shown here as a faint hollow wireframe sphere (not a bright cluster). Toggle "Survey Only" to compare its quiet interior with surrounding 2MRS and SDSS DR18 walls.',
+    badge: 'COSMIC VOID · HISTORICAL CENTRE',
+    stats: [{ k: 'Centre', v: '~740 Mly' }, { k: 'Model width', v: '~300 Mly' }, { k: 'Survey', v: '1987' }],
+    tagline: 'Galaxies are unusually sparse in this region of the sky.',
+    summary: 'Astronomers found the gap by measuring the distances of galaxies in several directions. Later searches found galaxies inside the region as well.',
+    highlight: 'The marker is the centre of a sphere fitted to the survey in 1987. The actual boundary is uneven.',
     children: [
       { key: 'CL_CORONA_BOR', label: 'Corona Borealis', kind: 'mission' },
       { key: 'CL_HERCULES', label: 'Hercules', kind: 'mission' },
@@ -851,11 +851,11 @@ export const SOLAR_INFO = {
   },
   CL_HOROLOGIUM: {
     name: 'Horologium-Reticulum',
-    badge: 'MCXC ABELL 3266 · SOUTHERN GIANT',
-    stats: [{ k: 'Distance', v: '~842 Mly' }, { k: 'Redshift', v: 'z = 0.0589' }, { k: 'M500 (A3266)', v: '4.56e14 M☉' }],
-    tagline: 'A colossal southern supercluster rivaling Shapley, packed with massive colliding X-ray clusters.',
-    summary: 'Anchored here at Abell 3266 (l = 272.1 deg, b = -40.1 deg) beside Abell 3158 and Abell 3112, Horologium-Reticulum stretches roughly 550 million light-years across the deep southern sky and holds around 5,000 galaxy groups and roughly 30,000 giant galaxies.',
-    highlight: 'Previously invisible in SDSS-only northern maps; now directly traced by our uniform 6dFGS southern survey and MCXC X-ray cluster catalog.',
+    badge: 'SUPERCLUSTER · ABELL 3266',
+    stats: [{ k: 'Marker', v: '~842 Mly' }, { k: 'Redshift', v: '0.0589' }, { k: 'M500 (Suns)', v: '~456 trillion' }],
+    tagline: 'This southern supercluster contains a cluster caught in a merger.',
+    summary: 'The marker sits at Abell 3266. Groups of galaxies within it move at different speeds, offering clues to how the cluster is coming together.',
+    highlight: 'The quoted distance and mass apply to Abell 3266, one part of a much larger structure.',
     children: [
       { key: 'CL_FORNAX', label: 'Fornax Cluster', kind: 'mission' },
       { key: 'CL_SHAPLEY', label: 'Shapley', kind: 'mission' },
@@ -864,12 +864,12 @@ export const SOLAR_INFO = {
   },
   CL_SLOAN: {
     name: 'Sloan Great Wall',
-    badge: 'GALAXY FILAMENT · ~1.38 GLY WALL',
+    badge: 'GALAXY WALL · ABELL 1750',
     giantId: 'sloan',
-    stats: [{ k: 'Distance', v: '~1.0 Gly' }, { k: 'Length', v: '~1.38 Gly' }, { k: 'Mapped', v: 'SDSS · 2003' }],
-    tagline: 'A colossal ribbon of galaxies stretching more than a billion light-years across space.',
-    summary: 'Mapped in 2003 from the Sloan Digital Sky Survey (centred here on its real SDSS density peak near l = 320 deg, b = +60 deg), the Sloan Great Wall arcs across roughly 1.38 billion light-years - nearly three times longer than the earlier CfA2 Great Wall, led by supercluster SCl 126.',
-    highlight: 'Toggle "Survey Only" to see the dense real SDSS DR18 & 2MRS measurements tracing the filamentary wall with the illustrative background hidden.',
+    stats: [{ k: 'To A1750', v: '~1.21 Gly' }, { k: 'Path length', v: '~1.47 Gly' }, { k: 'Redshift', v: '0.0852' }],
+    tagline: 'Several strands of galaxies form a broad wall in the Sloan survey.',
+    summary: 'A curved path along the wall measures about 1.47 billion light-years on today\'s distance scale. Its length depends on where that path begins and ends.',
+    highlight: 'The marker follows Abell 1750, one cluster in the wall. Other parts lie closer to Earth.',
     children: [
       { key: 'CL_SHAPLEY', label: 'Shapley', kind: 'mission' },
       { key: 'CL_COMA', label: 'Coma Cluster', kind: 'mission' },
@@ -879,50 +879,62 @@ export const SOLAR_INFO = {
   },
   CL_CORONA_BOR: {
     name: 'Corona Borealis',
-    badge: 'MCXC ABELL 2065 · NORTHERN SUPERCLUSTER',
-    stats: [{ k: 'Distance', v: '~1.03 Gly' }, { k: 'Redshift', v: 'z = 0.0723' }, { k: 'M500 (A2065)', v: '3.51e14 M☉' }],
-    tagline: 'The textbook dense northern supercluster - tight enough that its core may actually be collapsing.',
-    summary: 'Centred on Abell 2065 (l = 42.8 deg, b = +56.6 deg) alongside Abell 2061, 2067, 2079, and 2089, Corona Borealis packs seven rich Abell clusters into a relatively compact region roughly 330 million light-years wide - right beside the far rim of the Bootes Void.',
-    highlight: 'One of the classic dense knots in SDSS DR18 and MCXC X-ray data. Radial distances here use the Planck 2018 compressed logarithmic scale.',
+    badge: 'SUPERCLUSTER · ABELL 2065',
+    stats: [{ k: 'Marker', v: '~1.03 Gly' }, { k: 'Redshift', v: '0.0723' }, { k: 'M500 (Suns)', v: '~351 trillion' }],
+    tagline: 'Several clusters gather in the Northern Crown.',
+    summary: 'The marker follows Abell 2065. Its neighbours include Abell 2061 and Abell 2067. Gravity may be drawing some of these clusters towards one another.',
+    highlight: 'The distance and mass refer to Abell 2065. Identifying which clusters will stay together requires a model of their motion.',
     children: [
       { key: 'CL_BOOTES_VOID', label: 'Bootes Void', kind: 'mission' },
       { key: 'CL_HERCULES', label: 'Hercules', kind: 'mission' },
       { key: 'CL_SLOAN', label: 'Sloan Great Wall', kind: 'mission' }
     ]
   },
+  CL_NGC6505: {
+    name: 'NGC 6505',
+    badge: 'EINSTEIN RING · EUCLID',
+    stats: [{ k: 'Map position', v: '~614 Mly' }, { k: 'Lens redshift', v: '0.04243' }, { k: 'Ring radius', v: '2.50″' }],
+    tagline: 'One distant galaxy appears four times around a nearer one.',
+    summary: 'From Earth, two galaxies line up almost perfectly. Gravity bends the light of the more distant one into a ring. Look for its four bright patches in Euclid’s photograph.',
+    highlight: 'The map uses the 2MRS survey position. The ring is much too small to see at this scale and depends on the viewing direction.',
+    children: [
+      { key: 'CL_PANDORA', label: "Pandora’s Cluster", kind: 'mission' },
+      { key: 'CL_BULLET', label: 'Bullet Cluster', kind: 'mission' }
+    ]
+  },
   CL_BULLET: {
     name: 'Bullet Cluster',
-    badge: 'MCXC 1E 0657-558 · DARK MATTER MERGER',
-    stats: [{ k: 'Comoving dist.', v: '~3.99 Gly' }, { k: 'Redshift', v: 'z = 0.2965' }, { k: 'M500 (MCXC)', v: '1.04e15 M☉' }],
-    tagline: 'Two galaxy clusters caught smashing through each other at ~4,500 km/s - direct evidence for dark matter.',
-    summary: 'At l = 266.0 deg, b = -21.2 deg (lookback time ~3.45 billion years), a smaller "bullet" cluster tore straight through a massive partner. Chandra X-ray images show their hot normal gas slammed together and lagged behind, while gravitational lensing shows most of the mass sailed straight through unimpeded alongside the galaxies.',
-    highlight: 'Anchored directly to its MCXC X-ray catalog position (one of the hottest, most massive merging clusters known, >1e15 solar masses).',
+    badge: 'COLLIDING CLUSTERS · 1E 0657-558',
+    stats: [{ k: 'Marker', v: '~3.99 Gly' }, { k: 'Redshift', v: '0.2965' }, { k: 'M500 (Suns)', v: '~1.04 quadrillion' }],
+    tagline: 'A collision separated hot gas from most of the cluster\'s mass.',
+    summary: 'Gas slowed down as the two clusters passed through each other. The galaxies continued ahead. Gravity bends light most strongly near the galaxies, providing evidence for dark matter.',
+    highlight: 'X-rays trace the gas. Distortions in images of more distant galaxies reveal how the mass is distributed.',
     children: [
       { key: 'CL_PANDORA', label: "Pandora's Cluster", kind: 'mission' },
-      { key: 'CL_HOROLOGIUM', label: 'Horologium', kind: 'mission' },
+      { key: 'CL_NGC6505', label: 'NGC 6505', kind: 'mission' },
       { key: 'CL_MACS0717', label: 'MACS J0717', kind: 'mission' }
     ]
   },
   CL_PANDORA: {
     name: "Pandora's Cluster",
-    badge: 'MCXC ABELL 2744 · JWST MEGA-LENS',
-    stats: [{ k: 'Comoving dist.', v: '~4.11 Gly' }, { k: 'Redshift', v: 'z = 0.3066' }, { k: 'M500 (MCXC)', v: '7.36e14 M☉' }],
-    tagline: 'A chaotic pile-up of at least four galaxy clusters acting as a giant natural telescope for JWST.',
-    summary: 'Located near the South Galactic Pole (l = 8.9 deg, b = -81.2 deg), Abell 2744\'s combined gravity bends and magnifies light from background galaxies over 13 billion light-years away - including some of the earliest galaxies ever imaged by the James Webb Space Telescope (UNCOVER survey).',
-    highlight: 'Anchored to its exact MCXC X-ray coordinates on the Planck 2018 compressed logarithmic scale (ambient deep-space web around it is illustrative; nearby dots are SDSS quasars and MCXC clusters).',
+    badge: 'GRAVITATIONAL LENS · ABELL 2744',
+    stats: [{ k: 'Marker', v: '~4.11 Gly' }, { k: 'Redshift', v: '0.3066' }, { k: 'M500 (Suns)', v: '~736 trillion' }],
+    tagline: 'Gravity turns this cluster into a natural telescope.',
+    summary: 'A galaxy behind Abell 2744 can appear brighter, stretched or even repeated in several places. Astronomers use these images to study galaxies too faint to see otherwise.',
+    highlight: 'Each apparent copy follows a different path through the cluster\'s gravitational field.',
     children: [
       { key: 'CL_BULLET', label: 'Bullet Cluster', kind: 'mission' },
       { key: 'CL_MACS0717', label: 'MACS J0717', kind: 'mission' },
-      { key: 'observable', label: 'Observable Universe', kind: 'planet' }
+      { key: 'CL_NGC6505', label: 'NGC 6505', kind: 'mission' }
     ]
   },
   CL_MACS0717: {
     name: 'MACS J0717.5+3745',
-    badge: 'MCXC · QUADRUPLE CLUSTER MERGER',
-    stats: [{ k: 'Comoving dist.', v: '~6.86 Gly' }, { k: 'Redshift', v: 'z = 0.546' }, { k: 'M500 (MCXC)', v: '1.30e15 M☉' }],
-    tagline: 'A titanic four-way collision of galaxy clusters - one of the most massive lenses ever mapped.',
-    summary: 'Sitting at l = 180.2 deg, b = +21.0 deg (lookback time ~5.5 billion years), four distinct galaxy clusters are crashing into the same node fed by a 13-million-light-year-long cosmic filament. Its mass exceeds a quadrillion suns and bends background light into sweeping Einstein arcs.',
-    highlight: 'Anchored directly to its MCXC X-ray catalog position. At z = 0.546, the surrounding deep background web is illustrative while the outer red/magenta dots mark real SDSS DR18 quasars.',
+    badge: 'CLUSTER MERGER · X-RAY SOURCE',
+    stats: [{ k: 'Marker', v: '~6.86 Gly' }, { k: 'Redshift', v: '0.5460' }, { k: 'M500 (Suns)', v: '~1.30 quadrillion' }],
+    tagline: 'Four clusters meet where a long filament feeds the growing system.',
+    summary: 'X-ray observations reveal hot gas in the collision. The motions of galaxies help astronomers reconstruct how the different parts of the cluster approached one another.',
+    highlight: 'The marker follows the combined X-ray source. The surrounding glow illustrates the larger pattern of matter.',
     children: [
       { key: 'CL_BULLET', label: 'Bullet Cluster', kind: 'mission' },
       { key: 'CL_PANDORA', label: "Pandora's Cluster", kind: 'mission' },

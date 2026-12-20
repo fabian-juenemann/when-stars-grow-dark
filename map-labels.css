@@ -1,0 +1,109 @@
+/* Map labels share the stars' actual projections. Keep the centre clear so
+   the photometric point or the reference image remains visible underneath. */
+#starPins .map-target {
+  --marker: #ffda91;
+  position: absolute;
+  width: 26px;
+  height: 26px;
+  margin: -13px;
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: 50%;
+  color: var(--marker);
+  pointer-events: auto;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+@media (pointer: coarse) {
+  #starPins .map-target { width: 44px; height: 44px; margin: -22px; }
+}
+/* In a dense field let the canvas pick the nearest centre, even through
+   the edge of a neighbouring button. Captions keep their own click action. */
+#starPins .map-target.is-crowded { pointer-events: none; }
+#starPins .map-target.is-crowded span { pointer-events: auto; }
+#starPins .map-target.is-ctx { --marker: #d3e2ec; }
+#starPins .map-target.is-sun { --marker: #ffdf97; }
+#starPins .map-target.is-art { --marker: #f3b4a1; }
+#starPins .map-target::before,
+#starPins .map-target::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  pointer-events: none;
+}
+#starPins .map-target::before {
+  box-sizing: border-box;
+  width: 13px;
+  height: 13px;
+  border: 1px solid currentColor;
+  opacity: .73;
+  box-shadow: 0 0 2px #000b, inset 0 0 2px #000b;
+}
+#starPins .map-target::after {
+  width: 3px;
+  height: 3px;
+  background: #fff9e8;
+  box-shadow: 0 0 6px 1px #ffcb7499;
+}
+#starPins .map-target.is-ctx:not(.is-sun)::after { display: none; }
+#starPins .map-target.is-ctx:not(.is-sun)::before { width: 10px; height: 10px; opacity: .62; }
+#starPins .map-target.is-art::before { border-style: dashed; }
+#starPins .map-target span {
+  position: absolute;
+  display: block;
+  top: 50%;
+  left: calc(50% + 12px);
+  transform: translateY(-50%);
+  width: max-content;
+  padding: 3px 0;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  font: 500 12px/1.3 var(--font-sans);
+  letter-spacing: .01em;
+  color: #fff4dc;
+  text-shadow: 0 1px 3px #000, 0 0 6px #000, 0 0 12px #020508;
+}
+#starPins .map-target.is-ctx span, #starPins .map-target.is-art span { color: currentColor; }
+#starPins .map-target[data-side="left"] span { left: auto; right: calc(50% + 12px); }
+#starPins .map-target[data-side="none"] span { display: none; }
+#starPins .map-target:is(:focus-visible,.is-reading,.is-active):not([hidden])::before {
+  opacity: 1;
+  width: 17px;
+  height: 17px;
+  box-shadow: 0 0 0 3px #ffe4ab27, 0 0 5px #000c;
+}
+#starPins .map-target:focus-visible { outline: 2px solid #fff4d0; outline-offset: 1px; }
+#starPins.has-tip .map-target span { opacity: .52; }
+#starPins.has-tip .map-target.is-reading span { opacity: 1; color: #ffdf97; }
+#starHoverTip {
+  position: fixed;
+  inset: 0 auto auto 0;
+  pointer-events: none;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(268px, calc(100vw - 24px));
+  padding: 11px 14px;
+  font: 400 13px/1.4 var(--font-sans);
+  color: #fff4dc;
+  overflow-wrap: anywhere;
+  border-radius: 10px;
+  border: 1px solid rgba(255,230,178,.26);
+  background: rgba(8,13,22,.97);
+  box-shadow: 0 4px 20px #0006;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+#starHoverTip strong { display: block; font-size: 13px; font-weight: 600; }
+#starHoverTip span { display: block; margin-top: 3px; font: inherit; color: #d8dfe8; }
+#starHoverTip span:empty { display: none; }
+#starHoverTip small { display: block; margin-top: 6px; font-size: 12px; color: #ffda91; }
+@media (forced-colors: active) {
+  #starPins .map-target::before { border-color: ButtonText; opacity: 1; }
+  #starPins .map-target span { color: ButtonText; background: Canvas; text-shadow: none; }
+}

@@ -316,9 +316,11 @@ test('a hardware-only volume control does not break the mute button', async t =>
   const audio = setup(t);
   audio.setFilmRate(1.5);
   audio.playCueVoice(cue);
-  Object.defineProperty(audio.voiceEl, 'volume', { set() { throw new TypeError('Read only'); } });
+  const previous = audio.voiceEl;
+  Object.defineProperty(previous, 'volume', { set() { throw new TypeError('Read only'); } });
   audio.setMix({ voiceEnabled: false });
-  assert.equal(audio.voiceEl.paused, true);
+  assert.equal(previous.paused, true);
+  assert.equal(audio.voiceEl, null);
 });
 
 test('desktop look-ahead is consumed by the corresponding media element', async t => {

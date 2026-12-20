@@ -1,23 +1,18 @@
 import { BufferedNarration, isAppleTouchDevice, loadNarration } from './narration.js';
+import { musicChapter } from './story-score.js';
+import { OUTWARD_LINE, OUTWARD_START, OUTWARD_RATE, OUTWARD_SECONDS, outwardProgress,
+  SOLAR_LINE, SOLAR_RATE } from './solar-clock.js';
+import { createFlightSound } from './flight-sound.js';
+import { createArrivalSound } from './arrival-sound.js';
 
-// Documentary 3-bus audio engine for "When Stars Grow Dark":
-//  1. Voice bus: ElevenLabs eleven_v4 cue-synced narration on <audio>, with next-cue preloading,
-//     playbackRate sync, and smooth voice-aware film timeline dilation. On same-origin http(s)
-//     the element is routed through the master (per-clip BS.1770 trim, true-peak-safe
-//     limiter, click-free fades); standalone file:// keeps the direct element path so it never
-//     hits CORS silence, with the music/SFX trim compensated so the balance stays identical.
-//  2. Music bus: 3 cohesive acoustic piano+string ambient stems (wonder / precision / stellarAwe),
-//     normalized to measured mid-region RMS (~-20 dBFS), pre-rendered once into equal-power trimmed
-//     native-loop AudioBuffers (zero seam dip, zero setTimeout drift), handed off via long
-//     dip-crossfades (only 2 switches across the full documentary: wonder -> precision -> stellarAwe,
-//     then continuing smoothly into Map & Case), with Act 3 intimate trim, map-mode breathing rests,
-//     case-mode low-end handoff (HP -> 105 Hz), and voice ducking with hold-before-release & a
-//     2.3 kHz vocal-pocket EQ dip.
-//  3. SFX bus: 10 RMS-calibrated documentary MP3 transitions/chimes + pre-rendered seamless
-//     helioseismic star/black-hole ambience loops snapped to consonant just-intonation ratios
-//     (with laptop-friendly >=600 Hz LP, 75 Hz HP & subtle parallel tanh warmth saturation) +
-//     speed-mapped free-flight air wash + normalized hysteresis phenomenon triggers (never during
-//     scrubbing or active speech) + true-peak-safe limiter on master.
+// Each planetary pass has a fixed duration independent of the length of the take.
+const journeyRate = id => id === OUTWARD_LINE ? OUTWARD_RATE : id === SOLAR_LINE ? SOLAR_RATE : 0;
+
+// The voice has a direct route to the master. Music and effects share a trim
+// that compensates for narration played outside Web Audio. At normal speed
+// on Apple touch devices the narration and score share the same audio clock.
+// The film and Explore use the same three original piano and string recordings.
+// Stellar ambience is separate from the optional sonification of observations.
 
 // Stem gains calibrated against measured active mid-region RMS (target ~-20.0 dBFS):
 //   wonder -18.0, precision -19.7, cosmosPulse -18.2, mystery -18.1, stellarAwe -17.4 dBFS.
@@ -28,29 +23,55 @@ const STEM_DEFS = {
   mystery:     { file: 'score-mystery.mp3',      gain: 0.77, fadeSec: 5.0, minStart: 0.8, pulsed: true,  warmSat: 0.00 },
   stellarAwe:  { file: 'score-stellar-awe.mp3',  gain: 0.74, fadeSec: 5.0, minStart: 0.8, pulsed: true,  warmSat: 0.14 }
 };
-// Only preload the 3 cohesive piano+string stems used in the documentary & exploration
-// (score-mystery.mp3 and score-cosmos-pulse.mp3 remain on disk unused to avoid jarring style breaks).
-const ACTIVE_STEMS = ['wonder', 'precision', 'stellarAwe'];
+const ARRIVAL_KINDS = new Set(['star', 'planet', 'galaxy', 'horizon', 'blackhole']);
 
-// SFX gains calibrated against measured file RMS (with sfxGain default 0.65):
-//   warp-in -22.5, warp-out -8.2 (pk 0.0!), act-breath -20.1, star-focus -34.4,
-//   filter-soft -50.6 (pk -38.8), flare-surge -26.8, eclipse-hush -41.2, pulse-wave -38.8 dBFS.
+// These recordings belong only to flights to specific destinations. Keep
+// them out of the Story preload and take just one for the current approach.
+const ARRIVAL_TEXTURES = {
+  galaxy:    { file: 'sfx-parallax-a.mp3', gain: 0.70, rate: 1,   hp: 100, lp: 5000, attack: 0.16, release: 1.00, length: 3.5 },
+  horizon:   { file: 'sfx-umbra-a.mp3',    gain: 0.68, rate: 1,   hp: 0,   lp: 4400, attack: 0.20, release: 1.55, length: 4.3 },
+  blackhole: { file: 'sfx-veil-b.mp3',     gain: 0.07, rate: 1.5, hp: 58,  lp: 0,    attack: 0.25, release: 0.70, length: 3.1 }
+};
+
+// The standard routed effects path adds about 3.6 dB including master gain.
+// Keep a single arrival below the foreground even before the narration fade.
 const SFX_DEFS = {
-  warpIn:       { file: 'sfx-warp-in.mp3',       gain: 0.26, cooldown: 0.35, jitter: true  },
-  warpOut:      { file: 'sfx-warp-out.mp3',      gain: 0.05, cooldown: 0.35, jitter: true  },
+  warpIn:       { file: 'sfx-warp-in.mp3',       gain: 0.205, cooldown: 0.50, jitter: true  },
+  warpOut:      { file: 'sfx-warp-out.mp3',      gain: 0.040, cooldown: 0.50, jitter: true  },
   act:          { file: 'sfx-act-breath.mp3',    gain: 0.20, cooldown: 4.00, jitter: false },
-  focus:        { file: 'sfx-star-focus.mp3',    gain: 0.78, cooldown: 0.25, jitter: false },
+  focus:        { file: 'sfx-star-focus.mp3',    gain: 0.57, cooldown: 0.60, jitter: false },
   filter:       { file: 'sfx-filter-soft.mp3',   gain: 2.60, cooldown: 0.10, jitter: true  },
-  flareSurge:   { file: 'sfx-flare-surge.mp3',   gain: 0.40, cooldown: 10.0, jitter: true  },
+  flareSurge:   { file: 'sfx-flare-surge.mp3',   gain: 0.31, cooldown: 10.0, jitter: true  },
   eclipseHush:  { file: 'sfx-eclipse-hush.mp3',  gain: 1.40, cooldown: 10.0, jitter: true  },
   pulseWave:    { file: 'sfx-pulse-wave.mp3',    gain: 1.15, cooldown: 10.0, jitter: true  },
-  starRumble:   { file: 'sfx-star-rumble.mp3',   gain: 0.28, cooldown: 0.00, jitter: false },
-  blackholeHum: { file: 'sfx-blackhole-hum.mp3', gain: 0.26, cooldown: 0.00, jitter: false }
+  starRumble:   { file: 'sfx-star-rumble.mp3',   gain: 0.042, cooldown: 0.00, jitter: false },
+  blackholeHum: { file: 'sfx-blackhole-hum.mp3', gain: 0.042, cooldown: 0.00, jitter: false }
 };
+
+// The 75 Hz filter passes more energy as a loop is pitched up. Compensate
+// each musical interval for a similar level across the six sound colours.
+const TONES = {
+  ordinary:  { rate: 1,     cutoff: 820,  trim: 1 },
+  red:       { rate: 8 / 9, cutoff: 700,  trim: 1.24 },
+  giant:     { rate: 3 / 4, cutoff: 600,  trim: 1.72 },
+  blue:      { rate: 4 / 3, cutoff: 1250, trim: 0.70 },
+  compact:   { rate: 3 / 2, cutoff: 1650, trim: 0.65 },
+  blackHole: { rate: 5 / 6, cutoff: 620,  trim: 1 }
+};
+
+function stellarTone(star) {
+  const colour = Number.isFinite(star.bp_rp) ? star.bp_rp : 1;
+  const magnitude = Number.isFinite(star.abs_g) ? star.abs_g : 3.5;
+  if (star.stageType === 'black-hole') return TONES.blackHole;
+  if (magnitude > 8.2 || star.stageType === 'white-dwarf-debris') return TONES.compact;
+  if (colour < 0.35) return TONES.blue;
+  if (magnitude < 1.2 && colour >= 1) return TONES.giant;
+  return colour >= 1.65 ? TONES.red : TONES.ordinary;
+}
 
 // Narration loudness (ITU-R BS.1770-4: K-weighted, 400 ms blocks, -70 LUFS absolute and -10 LU
 // relative gates), measured offline on every shipped narration MP3 decoded by Chrome at 48 kHz.
-// 86 mono clips: mean -27.6 LUFS, sd 0.49 LU, range -28.7..-26.3 LUFS, max true peak -3.5 dBTP.
+// The seven guided Story takes have been measured separately at 44.1 kHz.
 // When the voice is routed through the master bus, each mono clip is trimmed to -23 LUFS. Played as
 // dual-mono on a stereo output (+3.0 LU) through master x0.94 and the limiter makeup, the delivered
 // dialog renders offline at -17.5 LUFS integrated (sd 0.04 LU) with true peak <= -1.3 dBTP: the
@@ -89,10 +110,10 @@ const VOICE_LUFS = {
   'case_6019852967002069760': -27.4, 'case_6056825656062924800': -26.5,
   'case_6069294328383249408': -28.2, 'case_6239951825929022720': -27.6,
   'case_6427641282587712128': -28.0, 'case_6436057941023190784': -27.1,
-  's01_01_story': -28.3, 's02_02_story': -27.6, 's02_03_story': -27.6, 's02_04_story': -27.3,
-  's03_01_story': -27.3, 's03_02_story': -27.4, 's03_03_story': -27.3, 's04_01_story': -27.5,
-  's05_01_story': -28.3, 's05_02_story': -26.9, 's06_01_story': -27.8, 's06_02_story': -28.2,
-  's06_03_story': -27.1, 's07_01_story': -27.1
+  's01_01_story': -28.8, 's02_01_story': -28.7, 's02_02_story': -27.6, 's02_03_story': -27.6, 's02_04_story': -27.3, 's02_05_story': -27.8,
+  's03_01_story': -27.5, 's03_02_story': -28, 's03_03_story': -27.3, 's04_01_story': -27.5,
+  's05_01_story': -28.3, 's05_02_story': -26.9, 's06_01_story': -28.5, 's06_02_story': -28.5,
+  's06_03_story': -28.2, 's07_01_story': -27.1
 };
 
 // Master stage. The Web Audio DynamicsCompressorNode applies an automatic makeup gain derived
@@ -170,32 +191,8 @@ function planSeamlessLoop(buf, { fadeSec = 5.0, minStart = 0.4, endTrim = 0.4, a
   return { startIdx, outLen: span - fadeN, fadeN };
 }
 
-/**
- * Pre-render the planned equal-power loop so native BufferSource.loop=true wraps with zero click,
- * zero -3 dB dip, and zero setTimeout drift. Synchronous version for short buffers.
- */
-function buildSeamlessLoop(ctx, buf, opts = {}) {
-  const plan = ctx ? planSeamlessLoop(buf, opts) : null;
-  if (!plan) return buf;
-  const { startIdx, outLen, fadeN } = plan;
-  const nch = buf.numberOfChannels;
-  const out = ctx.createBuffer(nch, outLen, buf.sampleRate);
-  const invFade = (Math.PI * 0.5) / Math.max(1, fadeN);
-  for (let ch = 0; ch < nch; ch++) {
-    const src = buf.getChannelData(ch);
-    const dst = out.getChannelData(ch);
-    for (let i = 0; i < fadeN; i++) {
-      const a = i * invFade;
-      dst[i] = src[startIdx + i] * Math.sin(a) + src[startIdx + outLen + i] * Math.cos(a);
-    }
-    if (outLen > fadeN) dst.set(src.subarray(startIdx + fadeN, startIdx + outLen), fadeN);
-  }
-  return out;
-}
-
-// Same loop, rendered in small slices across macrotasks. A 67 s stereo music stem is ~26 MB of
-// float samples: crossfading and copying it in one go blocked the main thread for 10..45 ms right
-// at the start of Act 1 (decodeAudioData continuations). Each slice now stays well under 2 ms.
+// Render the loop in slices so a long stereo recording need not be copied
+// in one task on the main thread during the opening scene.
 const LOOP_FADE_SLICE = 32768;
 const LOOP_COPY_SLICE = 1 << 19;
 const loopYield = () => new Promise(r => setTimeout(r, 0));
@@ -205,19 +202,26 @@ async function buildSeamlessLoopAsync(ctx, buf, opts = {}) {
   const { startIdx, outLen, fadeN } = plan;
   const nch = buf.numberOfChannels;
   await loopYield();
-  const out = ctx.createBuffer(nch, outLen, buf.sampleRate);
+  const offset = opts.limits ? startIdx : 0;
+  if (opts.limits) {
+    opts.limits.start = startIdx / buf.sampleRate;
+    opts.limits.end = (startIdx + outLen) / buf.sampleRate;
+  }
+  const out = opts.limits ? buf : ctx.createBuffer(nch, outLen, buf.sampleRate);
   const invFade = (Math.PI * 0.5) / Math.max(1, fadeN);
   for (let ch = 0; ch < nch; ch++) {
     for (let a0 = 0; a0 < fadeN; a0 += LOOP_FADE_SLICE) {
       await loopYield();
+      if (opts.signal?.aborted) return null;
       const src = buf.getChannelData(ch);
       const dst = out.getChannelData(ch);
       const a1 = Math.min(fadeN, a0 + LOOP_FADE_SLICE);
       for (let i = a0; i < a1; i++) {
         const a = i * invFade;
-        dst[i] = src[startIdx + i] * Math.sin(a) + src[startIdx + outLen + i] * Math.cos(a);
+        dst[offset + i] = src[startIdx + i] * Math.sin(a) + src[startIdx + outLen + i] * Math.cos(a);
       }
     }
+    if (out === buf) continue;
     for (let c0 = fadeN; c0 < outLen; c0 += LOOP_COPY_SLICE) {
       await loopYield();
       const c1 = Math.min(outLen, c0 + LOOP_COPY_SLICE);
@@ -227,17 +231,91 @@ async function buildSeamlessLoopAsync(ctx, buf, opts = {}) {
   return out;
 }
 
+// The two shipped bass loops carry over 98% of their energy in the stereo
+// difference. Check for opposing polarity before reversing the right channel.
+// A common trim also leaves room for decoded peaks above full scale. Work in
+// place on the final loop so no extra recording or playback nodes are needed.
+async function centreAmbience(buffer) {
+  if (buffer.numberOfChannels !== 2) return;
+  const left = buffer.getChannelData(0);
+  const right = buffer.getChannelData(1);
+  let mid = 0, side = 0;
+  for (let i = 0; i < left.length; i += 32) {
+    mid += (left[i] + right[i]) ** 2;
+    side += (left[i] - right[i]) ** 2;
+  }
+  const rightTrim = side > 9 * mid ? -0.625 : 0.625;
+  for (let start = 0; start < left.length; start += LOOP_FADE_SLICE) {
+    await loopYield();
+    const end = Math.min(left.length, start + LOOP_FADE_SLICE);
+    for (let i = start; i < end; i++) {
+      left[i] *= 0.625;
+      right[i] *= rightTrim;
+    }
+  }
+}
+
+// The focus chime has 9.48 dB more energy on the right. Move a measured
+// share across once on decode. The two channels still sum to the original
+// mono signal and retain a little movement during the decay.
+function centreFocus(buffer) {
+  if (buffer.numberOfChannels !== 2) return;
+  const left = buffer.getChannelData(0);
+  const right = buffer.getChannelData(1);
+  for (let i = 0; i < right.length; i++) {
+    const share = right[i] * 0.434;
+    left[i] += share;
+    right[i] -= share;
+  }
+}
+
 function rampDiscrete(param, target, now, tau) {
   if (!param) return;
   try {
     if (typeof param.cancelAndHoldAtTime === 'function') {
       param.cancelAndHoldAtTime(now);
     } else {
+      const current = param.value;
       param.cancelScheduledValues(now);
-      param.setValueAtTime(param.value, now);
+      param.setValueAtTime(current, now);
     }
   } catch {}
   param.setTargetAtTime(target, now, Math.max(0.015, tau));
+}
+
+function releaseAmbience(amb, now, tau = 0, onEnd = null) {
+  const disconnect = () => {
+    amb.src.onended = null;
+    for (const node of amb.nodes) node.disconnect();
+    onEnd?.();
+  };
+  if (tau > 0) {
+    rampDiscrete(amb.gain.gain, 0, now, tau);
+    amb.src.onended = disconnect;
+    amb.src.stop(now + 8 * tau);
+  } else {
+    amb.src.stop();
+    disconnect();
+  }
+}
+
+const ease = t => t * t * (3 - 2 * t);
+
+// Complementary fades keep a shallow dip between different harmonies.
+// Start from the level on the audio clock so even a reversed seek is smooth.
+function fadeDeck(param, target, now, duration) {
+  const from = param.value;
+  try {
+    if (param.cancelAndHoldAtTime) param.cancelAndHoldAtTime(now);
+    else param.cancelScheduledValues(now);
+    param.setValueAtTime(from, now);
+    for (let i = 1; i <= 8; i++) {
+      const t = i / 8;
+      param.linearRampToValueAtTime(from + (target - from) * ease(t), now + duration * t);
+    }
+  } catch {
+    rampDiscrete(param, target, now, duration * 0.3);
+  }
 }
 
 export class DocAudio {
@@ -247,19 +325,22 @@ export class DocAudio {
     this.master = null;
     this.limiter = null;
     this.bedGain = null;      // Music bus gain (ducked under voice)
-    this.fallbackGain = null; // Bridges the ~0.3 s decode window of the first real stem
     this.sfxGain = null;
+    this._cueGain = null;
+    this._sideGain = null;
+    this._musicFade = null;
     this._musicHp = null;
     this._musicLp = null;
     this._voiceDip = null;
     this._satCurve = null;
 
     this.enabled = false;
+    this._soundRevision = 0;
     this.voiceEnabled = true;
     this.musicEnabled = true;
     this.sfxEnabled = true;
-    this.voiceVolume = 1.0;
-    this.musicVolume = 0.78;
+    this.voiceVolume = 0.84;
+    this.musicVolume = 0.90;
     this.sfxVolume = 0.65;
     this.rate = 1.0;
 
@@ -286,7 +367,12 @@ export class DocAudio {
     this.manifestMeta = null;
     this._manifestPromise = null;
 
-    // Keep one seamless loop per track. Playback decks share these buffers.
+    // A prepared loop is shared with its playback source, never copied.
+    this._stemBounds = new WeakMap();
+    this._primedStem = null;
+    this._stemTimer = null;
+    this._waitingStem = null;
+    this._retryStemAt = Infinity;
     this._stemLoop = new Map();
     this._stemLoading = new Map();
     this._stemDecks = new Map(); // key -> { bus, src, extras }
@@ -296,18 +382,21 @@ export class DocAudio {
     this._sfxBuffers = new Map();
     this._sfxLoading = false;
     this._sfxLastMs = new Map();
-    this._ambience = null; // { kind: 'star'|'bh', src, hp, lp, dry, sat, wet, gain }
+    this._ambience = null;
+    this._fadingAmbience = null;
+    this._overtoneCurve = null;
 
     // Normalized flux-threshold hysteresis state (re-armed per case & cycle)
     this._lastCaseId = null;
     this._fluxArmedHigh = false;
     this._fluxArmedLow = false;
 
-    // Ducking hold-before-release (prevents pumping in 0.5-1.5 s pauses between sentences)
-    this._lastSpokeMs = 0;
+    // Keep the music steady through short gaps between narration clips.
+    this._lastSpeech = -Infinity;
 
-    // Map-mode gentle breathing rests (prevents loop fatigue during 5-15 min browsing)
-    this._mapRest = { inMap: false, resting: false, phaseEndsMs: 0 };
+    this._mapSince = null;
+    this._pendingStem = null;
+    this._flightScale = 0;
 
     // Cached discrete param targets so per-frame updates avoid spamming Chrome's scheduler
     this._t = {};
@@ -326,26 +415,17 @@ export class DocAudio {
 
     this.lastAct = -1;
     this.lastMode = null;
-    this._lastSeekMs = 0;
-
-    // Fallback pad kept strictly inside A minor / C major (no F# / C# clash during fade-out)
-    this._padFreqs = [55.00, 82.41, 110.00, 164.81, 220.00];
-    this._actChords = [
-      [55.00, 82.41, 110.00, 164.81, 220.00], // A minor open fifth
-      [65.41, 98.00, 130.81, 196.00, 261.63], // C major open fifth
-      [55.00, 82.41, 110.00, 164.81, 196.00], // Am7 intimate
-      [73.42, 110.00, 146.83, 220.00, 261.63], // Dm7
-      [55.00, 82.41, 130.81, 164.81, 220.00], // Am
-      [82.41, 123.47, 164.81, 220.00, 246.94], // Em open (matches score-stellar-awe)
-      [65.41, 98.00, 130.81, 164.81, 261.63]  // C major warm close
-    ];
-    this._oscs = [];
-    this._padLfo = null;
-    this._padRetired = false;
-    this._padRetireTimer = null;
-    this._filter = null;
-    this._shimmerGain = null;
-    this._windFilter = null;
+    this._lastSeekMs = -Infinity;
+    this._flight = null;
+    this._arrival = null;
+    this._lastArrival = -Infinity;
+    this._preparedArrival = null;
+    this._transition = null;
+    this._accent = null;
+    this._dipVisit = null;
+    this._sonifying = false;
+    this._rehearsal = false;
+    this._sonificationRoute = null;
     this._onVisChange = null;
 
     // Voice routing through the master (same-origin http(s) only) & mastering helpers
@@ -355,7 +435,6 @@ export class DocAudio {
     this._voiceNode = null;   // { el, src, trim } for the current routed element
     this._deferredStart = null;
     this._meter = null;
-    this._ambRetireTimer = null;
   }
 
   /** Same-origin http(s) media can feed a MediaElementAudioSourceNode without CORS silence. */
@@ -425,37 +504,12 @@ export class DocAudio {
     }
   }
 
-  /** Stop the synth bridge pad for good once the first real stem has taken over. */
-  _retireFallbackPad() {
-    if (this._padRetired) return;
-    this._padRetired = true;
-    if (this._padRetireTimer) { clearTimeout(this._padRetireTimer); this._padRetireTimer = null; }
-    for (const o of this._oscs) {
-      try { o.o1.stop(); o.o2.stop(); o.o1.disconnect(); o.o2.disconnect(); o.g.disconnect(); } catch {}
-    }
-    this._oscs = [];
-    if (this._padLfo) {
-      try { this._padLfo.osc.stop(); this._padLfo.osc.disconnect(); this._padLfo.gain.disconnect(); } catch {}
-      this.nodes = this.nodes.filter(n => n !== this._padLfo.osc && n !== this._padLfo.gain);
-      this._padLfo = null;
-    }
-    try { this._filter?.disconnect(); this.fallbackGain?.disconnect(); } catch {}
-  }
-
-  /** Stop a faded-out stem deck after it has been inaudible for a while (restarts on demand). */
-  _scheduleDeckRetire(key, deck, active) {
-    deck.retireToken = (deck.retireToken || 0) + 1;
-    if (deck.retireTimer) { clearTimeout(deck.retireTimer); deck.retireTimer = null; }
-    if (active) return;
-    const token = deck.retireToken;
-    deck.retireTimer = setTimeout(() => {
-      deck.retireTimer = null;
-      if (deck.retireToken !== token || this.activeStemKey === key || this._stemDecks.get(key) !== deck) return;
-      this._stemDecks.delete(key);
-      try { deck.src.stop(); deck.src.disconnect(); } catch {}
-      for (const n of deck.extras || []) { try { n.disconnect(); } catch {} }
-      try { deck.bus.disconnect(); } catch {}
-    }, 14000);
+  _releaseDeck(key, deck) {
+    this._stemDecks.delete(key);
+    this._forgetStem(key);
+    try { deck.src.stop(); deck.src.disconnect(); } catch {}
+    for (const n of deck.extras) { try { n.disconnect(); } catch {} }
+    try { deck.bus.disconnect(); } catch {}
   }
 
   /** Live output meter (post-limiter) for QA: sample peak & RMS of the last ~85 ms in dBFS. */
@@ -488,7 +542,8 @@ export class DocAudio {
       voiceTrim: this._voiceNode ? this._voiceNode.trim.gain.value : null,
       decks: [...this._stemDecks.keys()],
       activeStem: this.activeStemKey,
-      padRunning: this._oscs.length > 0,
+      musicBuffers: this._stemLoop.size,
+      padRunning: false,
       ambience: this._ambience ? this._ambience.kind : null,
       voice: v ? { kind: this.voiceKind, cue: this.activeCueId, paused: v.paused, ended: v.ended, t: v.currentTime } : null
     };
@@ -497,14 +552,19 @@ export class DocAudio {
   _setSmooth(tag, param, target, now, tau) {
     if (!param) return;
     const prev = this._t[tag];
-    if (prev !== undefined && Math.abs(prev - target) <= Math.max(0.0005, Math.abs(target) * 0.008)) return;
+    if (prev === target || (prev !== undefined && target !== 0 &&
+        Math.abs(prev - target) <= Math.max(0.0005, Math.abs(target) * 0.008))) return;
     this._t[tag] = target;
     param.setTargetAtTime(target, now, tau);
   }
 
   _pickStem(mode, actIndex) {
     if (mode === 'case' || mode === 'map') return 'stellarAwe';
-    if (mode === 'free') return 'wonder';
+    if (mode === 'free') {
+      // Hold the current harmony when hovering near the edge of the Galaxy.
+      const threshold = this.activeStemKey === 'stellarAwe' ? 0.36 : 0.46;
+      return this._flightScale >= threshold ? 'stellarAwe' : 'wonder';
+    }
     if (actIndex >= 5) return 'stellarAwe'; // Acts 6-7 -> flows seamlessly into Map & Case
     if (actIndex >= 2) return 'precision';  // Acts 3-5 (Machine, Sieve, Going Deeper)
     return 'wonder';                        // Acts 1-2 (Observable Universe, Solar System, Europe & Gaia)
@@ -553,7 +613,6 @@ export class DocAudio {
     this._musicHp.type = 'highpass';
     this._musicHp.frequency.value = 32;
     this._musicHp.Q.value = 0.7;
-
     this._musicLowShelf = this.ctx.createBiquadFilter();
     this._musicLowShelf.type = 'lowshelf';
     this._musicLowShelf.frequency.value = 135;
@@ -577,51 +636,48 @@ export class DocAudio {
 
     this.bedGain = this.ctx.createGain();
     this.bedGain.gain.value = 0.0001;
+    // Keep brief musical fades independent of speech and the listener's mix.
+    this._musicFade = this.ctx.createGain();
+    this.nodes.push(this._musicFade);
 
     this._musicHp
       .connect(this._musicLowShelf)
       .connect(this._voiceDip)
       .connect(this._musicAirShelf)
       .connect(this._musicLp)
+      .connect(this._musicFade)
       .connect(this.bedGain)
       .connect(this._mixTrim);
 
-    // Keep startup completely silent until the real piano stem (score-wonder.mp3) blooms in;
-    // the legacy 55/82 Hz detuned fallback synth pad caused an audible low hum right on click.
-    this.fallbackGain = this.ctx.createGain();
-    this.fallbackGain.gain.value = 0.0001;
-    this._padRetired = true;
+    // Add a small amount of the score's existing stereo difference above
+    // the bass. The left and right additions are opposite, so a mono speaker
+    // retains the original mix. No delay or processing touches the voice.
+    const centre = this.ctx.createGain();
+    centre.channelCount = 1;
+    centre.channelCountMode = 'explicit';
+    centre.gain.value = -1;
+    const side = this.ctx.createBiquadFilter();
+    side.type = 'highpass';
+    side.frequency.value = 330;
+    side.Q.value = -3;
+    this._sideGain = this.ctx.createGain();
+    this._sideGain.gain.value = 0;
+    this.bedGain.connect(centre).connect(side);
+    this.bedGain.connect(side).connect(this._sideGain).connect(this._mixTrim);
+    this.nodes.push(centre, side, this._sideGain);
 
     // Dedicated SFX bus
     this.sfxGain = this.ctx.createGain();
     this.sfxGain.gain.value = this.sfxEnabled ? this.sfxVolume : 0;
     this.sfxGain.connect(this._mixTrim);
+    // Keep a separate fader for transitions that can ring into a spoken line.
+    this._cueGain = this.ctx.createGain();
+    this._cueGain.connect(this.sfxGain);
+    this.nodes.push(this._cueGain);
 
-    // Soft airy pink-noise wash for high-speed Free Flight (bandpass mapped 200..700 Hz by speed)
-    const len = this.ctx.sampleRate * 4;
-    const rawNoise = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
-    const data = rawNoise.getChannelData(0);
-    let b0 = 0, b1 = 0, b2 = 0;
-    for (let i = 0; i < len; i++) {
-      const w = Math.random() * 2 - 1;
-      b0 = 0.997 * b0 + w * 0.029;
-      b1 = 0.985 * b1 + w * 0.032;
-      b2 = 0.950 * b2 + w * 0.048;
-      data[i] = (b0 + b1 + b2) * 0.35;
-    }
-    const noiseBuf = buildSeamlessLoop(this.ctx, rawNoise, { fadeSec: 0.8, minStart: 0.1, endTrim: 0.1, autoTrim: false });
-    const noise = this.ctx.createBufferSource();
-    noise.buffer = noiseBuf;
-    noise.loop = true;
-    this._windFilter = this.ctx.createBiquadFilter();
-    this._windFilter.type = 'bandpass';
-    this._windFilter.frequency.value = 220;
-    this._windFilter.Q.value = 0.65;
-    this._shimmerGain = this.ctx.createGain();
-    this._shimmerGain.gain.value = 0.0001;
-    noise.connect(this._windFilter).connect(this._shimmerGain).connect(this.sfxGain);
-    noise.start();
-    this.nodes.push(noise, this._windFilter, this._shimmerGain);
+    // The flight controller allocates its textures only on the first flight.
+    this._flight = createFlightSound(this.ctx, this.sfxGain);
+    this._arrival = createArrivalSound(this.ctx, this._cueGain);
 
     if (typeof document !== 'undefined' && !this._onVisChange) {
       this._onVisChange = () => this.setHidden(document.hidden);
@@ -632,6 +688,7 @@ export class DocAudio {
         if (!this.ctx) return;
         const st = this.ctx.state;
         if (st !== 'running') {
+          this._stopTravel();
           if (this._voiceNode && this.voiceEl && !this.voiceEl.paused && !this.voiceEl.ended) {
             this._voicePausedByCtx = true;
             try { this.voiceEl.pause(); } catch {}
@@ -657,25 +714,49 @@ export class DocAudio {
     return true;
   }
 
+  prepareScore() {
+    if (!this.ctx) this.prepare();
+    if (!this.ctx || !this.musicEnabled || !this.musicVolume || this.enabled) return Promise.resolve(false);
+    return this._primeStem('wonder') ?? Promise.resolve(false);
+  }
+
   prepare() {
-    if (!this.ctx && this._createContext() && !this.enabled) this._suspendWhileOff(1500);
+    if (!this.ctx && this._createContext() && !this.enabled) {
+      this._suspendWhileOff(1500);
+      if (this.musicEnabled && this.musicVolume > 0) this._primeStem('wonder');
+    }
     return !!this.ctx;
   }
 
-  // While sound is off the graph (with its looping wind noise) has nothing to play: suspend the context
-  // so the audio thread sleeps. enable(true) resumes it.
+  // Suspend the audio thread while sound is off. enable(true) resumes it.
   _suspendWhileOff(delayMs = 0) {
     if (this._idleSuspendTimer) clearTimeout(this._idleSuspendTimer);
     this._idleSuspendTimer = setTimeout(() => {
       this._idleSuspendTimer = null;
-      if (!this.enabled && this.ctx && this.ctx.state === 'running') this.ctx.suspend().catch(() => {});
+      if (this.enabled || !this.ctx) return;
+      // Switching all sound off can stop the clock just before the last
+      // fade deadline. The unused opening preload has no playing source.
+      if (this._stemDecks.size) {
+        clearTimeout(this._stemTimer);
+        this._stemTimer = null;
+        for (const [key, deck] of this._stemDecks) this._releaseDeck(key, deck);
+      }
+      if (this.ctx.state === 'running') this.ctx.suspend().catch(() => {});
     }, delayMs);
   }
 
   async enable(flag = true) {
+    // Mute and disposal supersede both possible waits, including the first
+    // activation on a suspended mobile audio context.
+    const request = ++this._soundRevision;
     if (!flag) {
       const keepCase = this.voiceKind === 'case' ? this._activeCueObj : this.pendingCaseCue;
       this.enabled = false;
+      this._quietStems();
+      this._stopTravel();
+      this._lastSpeech = -Infinity;
+      this._pendingStem = null;
+      this._mapSince = null;
       this._voicePausedByHide = false;
       this.stopVoice();
       this._dropPreload();
@@ -698,28 +779,29 @@ export class DocAudio {
     if (this.ctx.state === 'suspended' || this.ctx.state === 'interrupted') {
       // Bounded: a context built before the first gesture starts suspended, and the film start waits on
       // this; an output device that never answers must not hold the film back.
-      await Promise.race([this.ctx.resume().catch(() => {}), new Promise(r => setTimeout(r, 500))]);
+      const ctx = this.ctx;
+      const resumed = ctx.resume().then(() => {
+        // The device may wake after both the activation timeout and mute.
+        // Leave room for a newer activation before checking the idle state.
+        if (ctx === this.ctx && request !== this._soundRevision && !this.enabled && ctx.state === 'running') {
+          this._suspendWhileOff(550);
+        }
+      }).catch(() => {});
+      await Promise.race([resumed, new Promise(r => setTimeout(r, 500))]);
     }
+    if (!this.ctx || request !== this._soundRevision) return false;
     this.enabled = true;
     this._playBlocked = false;
     this._t = {};
-    rampDiscrete(this.master.gain, this._hidden ? 0.0001 : MASTER_LEVEL, this.ctx.currentTime, 0.45);
+    rampDiscrete(this.master.gain, this._rehearsal || this._hidden ? 0 : MASTER_LEVEL, this.ctx.currentTime, 0.45);
     await this._ensureManifest();
+    if (!this.ctx || !this.enabled || request !== this._soundRevision) return false;
     void this._loadAllSfx();
 
-    // Start the current track immediately and stagger the other two decodes
-    // to minimise interruptions during the opening scenes.
-    const initStem = this._pickStem(this.lastMode || 'film', Math.max(0, this.lastAct));
-    void this._activateStem(initStem);
-    const otherStems = ACTIVE_STEMS.filter(k => k !== initStem);
-    otherStems.forEach((k, idx) => {
-      setTimeout(() => {
-        if (!this.enabled) return;
-        const run = () => { if (this.enabled) void this._ensureStemBuffer(k); };
-        if (typeof requestIdleCallback === 'function') requestIdleCallback(run, { timeout: 2000 });
-        else run();
-      }, 3000 + idx * 4500);
-    });
+    if (this.musicEnabled && this.musicVolume > 0) {
+      const first = this._pickStem(this.lastMode || 'film', Math.max(0, this.lastAct));
+      void this._activateStem(first);
+    }
 
     if (this.pendingCaseCue && this.voiceEnabled && !this._hidden) {
       const cc = this.pendingCaseCue;
@@ -735,10 +817,12 @@ export class DocAudio {
    * (~-26 dB), direct elements pause at once; both resume exactly where they stopped.
    */
   setHidden(hidden) {
-    this._hidden = !!hidden;
+    this._tabHidden = !!hidden;
+    this._hidden = this._tabHidden || !!this._rendererLost;
     if (!this.ctx || !this.enabled) return;
     const now = this.ctx.currentTime;
     if (this._hidden) {
+      this._stopTravel();
       rampDiscrete(this.master.gain, 0.0001, now, 0.06);
       const el = this.voiceEl;
       const pauseVoice = () => {
@@ -759,7 +843,10 @@ export class DocAudio {
       if (this._suspendTimer) { clearTimeout(this._suspendTimer); this._suspendTimer = null; }
       const restore = () => {
         if (!this.ctx || !this.enabled || this._hidden) return;
-        rampDiscrete(this.master.gain, MASTER_LEVEL, this.ctx.currentTime, 0.25);
+        // The retiring deck may have stopped while this tab was fading
+        // out. A resting scene need not produce a frame on return.
+        if (this._waitingStem || this._stemDecks.size) this._retireStems();
+        rampDiscrete(this.master.gain, this._rehearsal ? 0 : MASTER_LEVEL, this.ctx.currentTime, 0.25);
         // The system can restore the audio clock before the page is visible.
         // In that order the statechange handler deliberately stays silent.
         if ((this._voicePausedByHide || this._voicePausedByCtx) && this.voiceEl && this.voiceEnabled && !this.voiceEl.ended) {
@@ -782,15 +869,18 @@ export class DocAudio {
 
   notifySeek() {
     this._lastSeekMs = performance.now();
+    if (this._retryStemAt !== Infinity) this._retryStemAt = 0;
   }
 
   setMix({ voice, music, sfx, voiceEnabled, musicEnabled, sfxEnabled } = {}) {
-    if (typeof voice === 'number') this.voiceVolume = Math.max(0, Math.min(1, voice));
-    if (typeof music === 'number') this.musicVolume = Math.max(0, Math.min(1, music));
-    if (typeof sfx === 'number') this.sfxVolume = Math.max(0, Math.min(1, sfx));
+    if (Number.isFinite(voice)) this.voiceVolume = Math.max(0, Math.min(1, voice));
+    if (Number.isFinite(music)) this.musicVolume = Math.max(0, Math.min(1, music));
+    if (Number.isFinite(sfx)) this.sfxVolume = Math.max(0, Math.min(1, sfx));
     if (typeof voiceEnabled === 'boolean') this.voiceEnabled = voiceEnabled;
     if (typeof musicEnabled === 'boolean') this.musicEnabled = musicEnabled;
     if (typeof sfxEnabled === 'boolean') this.sfxEnabled = sfxEnabled;
+    if (!this.sfxEnabled || this.sfxVolume === 0) this._stopTravel();
+    if (!this.musicEnabled || this.musicVolume === 0) this._quietStems();
     if (this.voiceEl) {
       if (this._voiceNode?.el !== this.voiceEl) {
         try { this.voiceEl.volume = this.voiceVolume; } catch { /* Hardware volume only. */ }
@@ -798,6 +888,9 @@ export class DocAudio {
       if (!this.voiceEnabled && !this.voiceEl.paused) this.voiceEl.pause();
     }
     if (!this.voiceEnabled) {
+      // The film keeps moving while the narrator is off. Re-enter at the
+      // current shot, even if the same long clip is still on the timeline.
+      if(this.voiceKind==='film')this.stopVoice();
       this._dropPreload();
       this.onNarrationBlocked?.(false);
     } else if (voiceEnabled) {
@@ -811,10 +904,15 @@ export class DocAudio {
     if (this.sfxGain && this.ctx) {
       rampDiscrete(this.sfxGain.gain, this.sfxEnabled ? this.sfxVolume : 0, this.ctx.currentTime, 0.08);
     }
-    if (this.bedGain && this.ctx && !this.musicEnabled) {
-      this._t.bed = 0.0001;
-      rampDiscrete(this.bedGain.gain, 0.0001, this.ctx.currentTime, 0.18);
+    if (this.bedGain && this.ctx && (!this.musicEnabled || this.musicVolume === 0)) {
+      this._t.bed = 0;
+      rampDiscrete(this.bedGain.gain, 0, this.ctx.currentTime, 0.08);
     }
+  }
+
+  setRendererLost(lost) {
+    this._rendererLost=!!lost;
+    this.setHidden(this._tabHidden ?? (typeof document!=='undefined'&&document.hidden));
   }
 
   getMix() {
@@ -830,41 +928,123 @@ export class DocAudio {
     };
   }
 
-  async _ensureStemBuffer(key) {
-    if (!this.ctx || !STEM_DEFS[key]) return null;
-    const def = STEM_DEFS[key];
-    if (this.availableStems.size > 0 && !this.availableStems.has(def.file)) return null;
-    if (this._stemLoop.has(key)) return this._stemLoop.get(key);
-    if (this._stemLoading.has(key)) return this._stemLoading.get(key);
-    const p = fetch(this._resolveUrl(def.file))
-      .then(r => { if (!r.ok) throw new Error(String(r.status)); return r.arrayBuffer(); })
-      .then(ab => this.ctx ? this.ctx.decodeAudioData(ab) : null)
-      .then(async raw => {
-        if (raw && this.ctx) {
-          // Retain only the seamless loop. No cue plays the untrimmed recording.
-          const loopBuf = await buildSeamlessLoopAsync(this.ctx, raw, {
-            fadeSec: def.fadeSec,
-            minStart: def.minStart,
-            endTrim: 0.5,
-            autoTrim: true
-          });
-          if (!this.ctx) { this._stemLoading.delete(key); return null; }
-          this._stemLoop.set(key, loopBuf);
-          this._stemLoading.delete(key);
-          return loopBuf;
-        }
-        this._stemLoading.delete(key);
-        return null;
-      })
-      .catch(() => {
-        this._stemLoading.delete(key);
-        return null;
-      });
-    this._stemLoading.set(key, p);
-    return p;
+  _effectsAudible() {
+    return this.enabled && this.sfxEnabled && this.sfxVolume > 0 && !this._hidden && !this._rehearsal
+      && this.ctx?.state === 'running' && !!this.sfxGain;
   }
 
-  _startStemDeck(key, buf, { startOffset = 0 } = {}) {
+  _voicePending() {
+    const voice = this.voiceEl;
+    return this.voiceEnabled && !this._playBlocked && (!!this._voiceLoad ||
+      (!!voice && !voice.ended && (!this._startedOnce || (!voice.paused && voice.readyState < 2))));
+  }
+
+  _voiceBusy() {
+    return this.isVoiceSpeaking() || this._voicePending();
+  }
+
+  // The caller can check the same route during playback to stop a sonification
+  // if the tab hides, narration starts or the listener mutes the effects.
+  getSonificationOutput() {
+    if (!this._effectsAudible() || this._voiceBusy()) return null;
+    return this._sonificationRoute ??= { context: this.ctx, output: this.sfxGain };
+  }
+
+  // A single advance request is enough for the next transition. The
+  // current and outgoing sources hold their buffers until the fade ends.
+  _primeStem(key) {
+    const previous = this._primedStem;
+    if (previous !== key) {
+      this._primedStem = key;
+      if (previous) this._forgetStem(previous);
+      if (key) return this._ensureStemBuffer(key);
+    }
+    return this._stemLoading.get(key) || this._stemLoop.get(key) || null;
+  }
+
+  _forgetStem(key) {
+    if (key === this._primedStem || key === this.activeStemKey || this._stemDecks.has(key)) return;
+    this._stemLoop.delete(key);
+    const task = this._stemLoading.get(key);
+    if (task) {
+      this._stemLoading.delete(key);
+      task.controller.abort();
+    }
+  }
+
+  _ensureStemBuffer(key) {
+    const ctx = this.ctx, def = STEM_DEFS[key];
+    if (!ctx || !def || (this.availableStems.size && !this.availableStems.has(def.file))) return null;
+    const ready = this._stemLoop.get(key) || this._stemLoading.get(key);
+    if (ready) return ready;
+    const controller = new AbortController();
+    const current = () => ctx === this.ctx && !controller.signal.aborted;
+    const promise = (async () => {
+      const response = await fetch(this._resolveUrl(def.file), { signal: controller.signal });
+      if (!current() || !response.ok) return null;
+      const bytes = await response.arrayBuffer();
+      if (!current()) return null;
+      const raw = await ctx.decodeAudioData(bytes);
+      if (!current() || !raw || raw.duration < 15) return null;
+      // Only the overlap changes. Play the remaining samples straight from
+      // the decoded track to avoid a second full stereo allocation.
+      const limits = {};
+      const loop = await buildSeamlessLoopAsync(ctx, raw, {
+        fadeSec: def.fadeSec, minStart: def.minStart, endTrim: 0.5,
+        autoTrim: true, limits, signal: controller.signal
+      });
+      if (!current() || !loop || !limits.end) return null;
+      this._stemBounds.set(loop, limits);
+      this._stemLoop.set(key, loop);
+      return loop;
+    })().catch(() => null).finally(() => {
+      if (this._stemLoading.get(key) === promise) this._stemLoading.delete(key);
+    });
+    promise.controller = controller;
+    this._stemLoading.set(key, promise);
+    return promise;
+  }
+
+  _quietStems() {
+    this._waitingStem = null;
+    this._pendingStem = null;
+    this._primeStem(null);
+    const key = this.activeStemKey;
+    this.activeStemKey = null;
+    if (key) this._forgetStem(key);
+    if (!this.ctx || !this._stemDecks.size) return;
+    const now = this.ctx.currentTime;
+    for (const deck of this._stemDecks.values()) {
+      if (deck.retireAt <= now + .4) continue;
+      deck.retireAt = now + .4;
+      rampDiscrete(deck.bus.gain, .0001, now, .05);
+    }
+    this._retireStems();
+  }
+
+  // A parked scene does not run update(). Use one timer for the next
+  // retirement, always verifying the audio clock after a suspended tab.
+  _retireStems() {
+    clearTimeout(this._stemTimer);
+    this._stemTimer = null;
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    let next = Infinity;
+    for (const [key, deck] of this._stemDecks) {
+      if (deck.retireAt <= now) this._releaseDeck(key, deck);
+      else next = Math.min(next, deck.retireAt);
+    }
+    if (this._waitingStem && this._stemDecks.size < 2 && !this._hidden) {
+      const key = this._waitingStem;
+      this._waitingStem = null;
+      if (key === this.activeStemKey) void this._activateStem(key);
+    }
+    if (next < Infinity && !this._hidden && this.ctx.state === 'running') {
+      this._stemTimer = setTimeout(() => this._retireStems(), Math.max(50, (next - now) * 1000 + 20));
+    }
+  }
+
+  _startStemDeck(key, buf) {
     if (!this.ctx || !buf || this._stemDecks.has(key)) return;
     const def = STEM_DEFS[key];
     const bus = this.ctx.createGain();
@@ -889,86 +1069,64 @@ export class DocAudio {
     const src = this.ctx.createBufferSource();
     src.buffer = buf;
     src.loop = true;
+    const limits = this._stemBounds.get(buf);
+    if (limits) {
+      src.loopStart = limits.start;
+      src.loopEnd = limits.end;
+    }
     const trim = this.ctx.createGain();
     trim.gain.value = def.gain;
     src.connect(trim).connect(bus);
     extras.push(trim);
-    const off = Math.max(0, Math.min(Math.max(0, buf.duration - 1), startOffset));
-    src.start(this.ctx.currentTime, off);
+    src.start(this.ctx.currentTime, src.loopStart);
     this._stemDecks.set(key, { bus, src, extras });
   }
 
-  /** Restart a stem deck at a fresh offset (e.g. after a map-mode rest) while silent. */
-  _restartDeckRandom(key) {
-    const deck = this._stemDecks.get(key);
-    const buf = this._stemLoop.get(key);
-    if (!deck || !buf || !this.ctx) return;
-    try { deck.src.stop(); deck.src.disconnect(); } catch {}
-    const trim = deck.extras[deck.extras.length - 1];
-    const src = this.ctx.createBufferSource();
-    src.buffer = buf;
-    src.loop = true;
-    src.connect(trim || deck.bus);
-    const off = Math.random() * Math.max(1, buf.duration - 8);
-    src.start(this.ctx.currentTime, off);
-    deck.src = src;
-  }
-
-  async _activateStem(key, { randomOffset = false } = {}) {
+  async _activateStem(key, retry = false) {
     if (!this.ctx || !STEM_DEFS[key]) return;
-    const prevKey = this.activeStemKey;
+    if (key === this.activeStemKey && this._stemDecks.has(key)) return;
+    this._waitingStem = null;
+    const previous = this.activeStemKey;
     this.activeStemKey = key;
-    const loopBuf = await this._ensureStemBuffer(key);
-    if (!this.ctx || !loopBuf || this.activeStemKey !== key) return;
-
+    this._retryStemAt = Infinity;
+    if (previous && previous !== key) this._forgetStem(previous);
+    this._primeStem(null);
+    if (!this._stemDecks.has(key) && this._stemDecks.size >= 2) {
+      // A third chapter can be requested while two others are still fading.
+      // Settle the quieter side before decoding another long stereo track.
+      const now = this.ctx.currentTime;
+      let keep = null;
+      for (const deck of this._stemDecks.values()) {
+        if (!keep || deck.bus.gain.value > keep.bus.gain.value) keep = deck;
+      }
+      for (const deck of this._stemDecks.values()) {
+        deck.retireAt = deck === keep ? Infinity : now + .15;
+        fadeDeck(deck.bus.gain, deck === keep ? 1 : 0, now, .14);
+      }
+      this._waitingStem = key;
+      this._retireStems();
+      return;
+    }
+    const work = this._ensureStemBuffer(key);
+    const loopBuf = await work;
+    // Leaving and returning to the same piece can outlive a decoder job.
+    if (work?.controller?.signal.aborted || !this.ctx || this.activeStemKey !== key) return;
     const now = this.ctx.currentTime;
-    // Fade out fallback synth bridge promptly (0.4 s tau) to avoid harmonic overlap
-    if (this.fallbackGain) {
-      rampDiscrete(this.fallbackGain.gain, 0.0001, now, 0.40);
-      // ~10 tau later the pad sits ~-87 dB down: stop its 11 oscillators instead of idling forever
-      if (!this._padRetired && !this._padRetireTimer) {
-        this._padRetireTimer = setTimeout(() => this._retireFallbackPad(), 4000);
-      }
+    if (!loopBuf) {
+      // Retry a transient network failure once. A seek may request it again.
+      this._retryStemAt = retry ? Number.MAX_VALUE : now + 8;
+      return;
     }
-
-    const startOffset = randomOffset ? Math.random() * Math.max(1, loopBuf.duration - 8) : 0;
-    this._startStemDeck(key, loopBuf, { startOffset });
-
-    // True dip-crossfade between distinct stems: recede the outgoing track first, hold the
-    // incoming deck near silence briefly so two keys never clash on top of each other, then
-    // bloom the new stem in smoothly. On initial boot (no prevKey) or rapid scrub-back into
-    // an already-audible deck, bloom straight in without stalling.
-    const isSwitch = !!(prevKey && prevKey !== key);
-    const isSeek = (performance.now() - this._lastSeekMs) < 1000;
-    const outTau = isSeek ? 0.90 : 1.65;
-    const holdSec = isSeek ? 0.65 : 2.10;
-    const inTau = isSwitch ? (isSeek ? 1.40 : 3.20) : 2.80;
-    for (const [k, deck] of this._stemDecks.entries()) {
-      const active = k === this.activeStemKey;
-      const g = deck.bus.gain;
-      this._scheduleDeckRetire(k, deck, active);
-      if (active) {
-        const cur = Math.max(0.0001, g.value);
-        if (isSwitch && cur < 0.15) {
-          try {
-            if (typeof g.cancelAndHoldAtTime === 'function') {
-              g.cancelAndHoldAtTime(now);
-            } else {
-              g.cancelScheduledValues(now);
-              g.setValueAtTime(cur, now);
-            }
-            g.setValueAtTime(cur, now + holdSec);
-            g.setTargetAtTime(1.0, now + holdSec, inTau);
-          } catch {
-            rampDiscrete(g, 1.0, now, inTau);
-          }
-        } else {
-          rampDiscrete(g, 1.0, now, isSwitch ? 1.8 : inTau);
-        }
-      } else {
-        rampDiscrete(g, 0.0001, now, outTau);
-      }
+    const first = this._stemDecks.size === 0;
+    this._startStemDeck(key, loopBuf);
+    const duration = performance.now() - this._lastSeekMs < 1000 ? 2.8 : 9;
+    for (const [k, deck] of this._stemDecks) {
+      const active = k === key;
+      deck.retireAt = active ? Infinity : now + duration + 0.1;
+      if (first) rampDiscrete(deck.bus.gain, 1, now, 2.1);
+      else fadeDeck(deck.bus.gain, active ? 1 : 0, now, duration);
     }
+    this._retireStems();
   }
 
   async _loadAllSfx() {
@@ -984,45 +1142,224 @@ export class DocAudio {
         if (!this.ctx) return;
         const buf = await this.ctx.decodeAudioData(ab);
         if (!this.ctx) return;
-        this._sfxBuffers.set(name, buf);
+        // Do not let a visit during decoding start a permanent untrimmed loop.
         if (name === 'starRumble' || name === 'blackholeHum') {
           const loopBuf = await buildSeamlessLoopAsync(this.ctx, buf, {
             fadeSec: 1.6, minStart: 0.4, endTrim: 0.4, autoTrim: false
           });
-          // Use the raw ambience only while the seamless loop is being prepared.
+          await centreAmbience(loopBuf);
           if (this.ctx) this._sfxBuffers.set(name, loopBuf);
+        } else {
+          if (name === 'focus') centreFocus(buf);
+          this._sfxBuffers.set(name, buf);
         }
       } catch {}
     }));
+    this._sfxLoading = false;
   }
 
-  playSfx(name, mult = 1.0, { duckUnderVoice = true } = {}) {
-    if (!this.enabled || !this.sfxEnabled || !this.ctx || !this.sfxGain || this._hidden) return;
-    const def = SFX_DEFS[name];
-    if (!def) return;
-    const nowMs = performance.now();
-    const last = this._sfxLastMs.get(name) || 0;
-    if (nowMs - last < def.cooldown * 1000) return;
-    const buf = this._sfxBuffers.get(name);
+  _fadeTransition(immediate = false) {
+    const current = this._transition;
+    if (!current) return;
+    this._transition = null;
+    if (immediate || this.ctx.state !== 'running') {
+      current.src.stop();
+      current.release();
+      return;
+    }
+    const now = this.ctx.currentTime;
+    rampDiscrete(current.gain.gain, 0, now, 0.025);
+    current.src.stop(now + 0.16);
+  }
+
+  _endAccent() {
+    if (!this._accent) return;
+    if (this._accent.arrival) {
+      this._arrival?.stop();
+      this._fadeTransition();
+    }
+    this._accent = null;
+    rampDiscrete(this._musicFade?.gain, 1, this.ctx.currentTime, 0.16);
+  }
+
+  _stopTravel() {
+    this._flight?.stop();
+    this._dropArrival();
+    this._endAccent();
+    this._fadeTransition();
+    if (this._dipVisit) this._dipVisit.armed = false;
+  }
+
+  _easeScore(arrival, level, hold) {
+    const now = this.ctx.currentTime;
+    this._accent = { arrival, end: now + hold + 4 };
+    if (!this.musicEnabled || !this.musicVolume || !this._musicFade) return;
+    const gain = this._musicFade.gain;
+    rampDiscrete(gain, level, now, arrival ? 0.12 : 0.16);
+    gain.setTargetAtTime(1, now + hold, 0.72);
+  }
+
+  _dropArrival() {
+    const slot = this._preparedArrival;
+    if (!slot) return;
+    this._preparedArrival = null;
+    clearTimeout(slot.expiry);
+    slot.load?.cancel();
+    slot.buffer = null;
+  }
+
+  cancelArrival() {
+    this._dropArrival();
+    if (this._accent?.arrival) this._endAccent();
+  }
+
+  // Start without awaiting the result. Reuse the abortable audio loader but
+  // keep its request, buffer and lifetime independent of narration.
+  prepareArrival(kind) {
+    if (!ARRIVAL_KINDS.has(kind)) return Promise.resolve(false);
+    if (this._preparedArrival?.kind === kind) return this._preparedArrival.ready;
+    this.cancelArrival();
+    const texture = ARRIVAL_TEXTURES[kind];
+    if (!texture || !this._effectsAudible() || this._sonifying || this._voiceBusy() ||
+        this.lastMode === 'film') return Promise.resolve(false);
+    const load = loadNarration(this.ctx, this._resolveUrl(texture.file));
+    const slot = { kind, load, buffer: null };
+    this._preparedArrival = slot;
+    // The longest planned camera flight takes just over four seconds.
+    slot.expiry = setTimeout(() => {
+      if (this._preparedArrival === slot) this._dropArrival();
+    }, 9000);
+    slot.ready = load.result.then(buffer => {
+      if (this._preparedArrival !== slot) return false;
+      slot.load = null;
+      if (!buffer || !this._effectsAudible() || this._sonifying || this._voiceBusy()) {
+        this._dropArrival();
+        return false;
+      }
+      slot.buffer = buffer;
+      return true;
+    });
+    return slot.ready;
+  }
+
+  // Call once when the camera actually reaches an Explore destination.
+  // Never start a late texture after the musical phrase has begun.
+  arrive(kind, intensity = 1) {
+    const prepared = this._preparedArrival;
+    const texture = prepared && prepared.kind === kind ? prepared.buffer : null;
+    this._dropArrival();
+    if (!ARRIVAL_KINDS.has(kind) || !Number.isFinite(intensity) || intensity <= 0 ||
+        !this._effectsAudible() || this._sonifying ||
+        (this.lastMode !== 'free' && this.lastMode !== 'map' && this.lastMode !== 'case') ||
+        this._voiceBusy()) return false;
+    const now = this.ctx.currentTime;
+    if (now - this._lastArrival < 5 || (this.voiceEnabled && now - this._lastSpeech < 1.6)) return false;
+    const strength = Math.min(1, intensity);
+    if (!this._arrival?.play(kind, strength)) return false;
+    this._lastArrival = now;
+    const recent = this._transition && now - this._transition.start < 0.95;
+    this._fadeTransition();
+    this._easeScore(true, 1 - 0.18 * strength, 0.85);
+    if (!recent && texture) this._playEffect(kind, ARRIVAL_TEXTURES[kind].gain * strength, true, texture);
+    return true;
+  }
+
+  // A single, brief reduction in the score at a substantial observed dip.
+  // No note is generated and the model curve cannot arm this transition.
+  _observeDip(star, flux, blocked) {
+    const depth = Number.isFinite(star?.markedDepth) ? star.markedDepth : star?.g_depth;
+    const eligible = Number.isFinite(depth) && depth >= 0.09 && !star.isContext && !star.is_artefact &&
+      star.event_sign !== 'brightening' && star.stageType !== 'brightening' &&
+      star.stageType !== 'instrument-artefact' && star.stageType !== 'artefact-epsl';
+    const id = eligible ? (star.id ?? star.source_id ?? star) : null;
+    if ((this._dipVisit?.id ?? null) !== id) {
+      if (this._accent && !this._accent.arrival) this._endAccent();
+      this._dipVisit = eligible ? { id, armed: false, played: false } : null;
+    }
+    const visit = this._dipVisit;
+    if (!visit || visit.played) return;
+    if (blocked || !this.musicEnabled || !this.musicVolume || !Number.isFinite(flux) || flux <= 0 || this._accent) {
+      visit.armed = false;
+      return;
+    }
+    const threshold = Math.min(0.45, Math.max(0.09, depth * 0.65));
+    if (1 - flux < threshold * 0.3) visit.armed = true;
+    if (visit.armed && 1 - flux >= threshold) {
+      visit.played = true;
+      this._easeScore(false, 0.68, 0.72);
+    }
+  }
+
+  _playEffect(name, level, transition, texture = null) {
+    const buf = texture || this._sfxBuffers.get(name);
     if (!buf) return;
-    this._sfxLastMs.set(name, nowMs);
+    if (transition) this._fadeTransition();
     const now = this.ctx.currentTime;
     const src = this.ctx.createBufferSource();
+    const gain = this.ctx.createGain();
+    const nodes = [src, gain];
     src.buffer = buf;
-    if (def.jitter) {
-      src.playbackRate.value = 0.97 + Math.random() * 0.06;
+    let out = src;
+    let duration = 0;
+    if (texture) {
+      const def = ARRIVAL_TEXTURES[name];
+      src.playbackRate.value = def.rate;
+      for (const [type, frequency] of [['highpass', def.hp], ['lowpass', def.lp]]) {
+        if (!frequency) continue;
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = type;
+        filter.frequency.value = frequency;
+        filter.Q.value = -3;
+        out = out.connect(filter);
+        nodes.push(filter);
+      }
+      duration = Math.min(buf.duration / def.rate, def.length);
+      const rise = Math.min(duration * 0.25, def.attack);
+      const fall = Math.min(duration * 0.5, def.release);
+      gain.gain.setValueAtTime(0, now);
+      for (let i = 1; i <= 4; i++) gain.gain.linearRampToValueAtTime(level * ease(i / 4), now + rise * i / 4);
+      gain.gain.setValueAtTime(level, now + duration - fall);
+      for (let i = 1; i <= 4; i++) gain.gain.linearRampToValueAtTime(level * ease(1 - i / 4), now + duration - fall + fall * i / 4);
+    } else {
+      if (SFX_DEFS[name].jitter) src.playbackRate.value = 0.97 + Math.random() * 0.06;
+      gain.gain.value = level;
     }
-    const g = this.ctx.createGain();
-    const duck = (duckUnderVoice && this.isVoiceSpeaking()) ? 0.55 : 1.0;
-    g.gain.setValueAtTime(Math.max(0.0001, def.gain * mult * duck), now);
-    src.connect(g).connect(this.sfxGain);
+    out.connect(gain).connect(this._cueGain);
+    const release = () => {
+      src.onended = null;
+      if (this._transition?.src === src) this._transition = null;
+      for (const node of nodes) node.disconnect();
+    };
+    if (transition) this._transition = { src, gain, release, start: now };
+    src.onended = release;
     src.start(now);
-    src.onended = () => { try { src.disconnect(); g.disconnect(); } catch {} };
+    if (duration) src.stop(now + duration);
+  }
+
+  playSfx(name, mult = 1.0) {
+    const def = SFX_DEFS[name];
+    if (!def || !this._effectsAudible() || this._sonifying || !this._sfxBuffers.has(name)) return;
+    // A delayed focus chime may fall inside the first spoken sentence.
+    if (name === 'focus' && this._voiceBusy()) return;
+    const nowMs = performance.now();
+    const last = this._sfxLastMs.get(name) ?? -Infinity;
+    if (nowMs - last < def.cooldown * 1000) return;
+    const transition = name === 'warpIn' || name === 'warpOut' || name === 'focus';
+    if (transition) {
+      const elapsed = this.ctx.currentTime - this._lastArrival;
+      if (elapsed < 1.6) {
+        if (name !== 'focus' && elapsed > 0.2) this._endAccent();
+        return;
+      }
+      this._endAccent();
+    }
+    this._sfxLastMs.set(name, nowMs);
+    this._playEffect(name, Math.max(0, def.gain * mult), transition);
   }
 
   /** Subtle warm chime when warping to a star (uses real glass-harmonic SFX once decoded). */
   pulse(freq = 440, level = 0.032) {
-    if (!this.enabled || !this.sfxEnabled || !this.ctx || !this.sfxGain || this._hidden) return;
+    if (!this._effectsAudible() || this._sonifying || this._accent?.arrival || this._voiceBusy()) return;
     if (this._sfxBuffers.has('focus')) {
       this.playSfx('focus', Math.min(1.15, level / 0.04));
       return;
@@ -1032,11 +1369,10 @@ export class DocAudio {
     const g = this.ctx.createGain();
     osc.type = 'sine';
     osc.frequency.setValueAtTime(freq, now);
-    const peak = this.isVoiceSpeaking() ? level * 0.5 : level;
     g.gain.setValueAtTime(0.0001, now);
-    g.gain.exponentialRampToValueAtTime(Math.max(0.0002, peak), now + 0.08);
+    g.gain.exponentialRampToValueAtTime(Math.max(0.0002, level), now + 0.08);
     g.gain.exponentialRampToValueAtTime(0.0001, now + 1.8);
-    osc.connect(g).connect(this.sfxGain);
+    osc.connect(g).connect(this._cueGain);
     osc.start(now);
     osc.stop(now + 1.9);
   }
@@ -1146,6 +1482,21 @@ export class DocAudio {
     const slot = Math.max(0.5, (cue.end ?? 0) - (cue.start ?? 0));
     const remSlot = Math.max(0, (cue.end ?? 0) - time);
 
+    // The solar clock applies the full step once. Only hold for a bounded
+    // interruption. The usual 80 ms end guard would cost six seconds here.
+    if (journeyRate(cue.id)) {
+      if (this.voiceKind !== 'film' || this.activeCueId !== cue.id || this._playBlocked || this.voiceEl?.ended) return 1;
+      const live = this.isVoiceSpeaking('film');
+      if (!live || Math.abs(this.voiceEl.currentTime - this._lastAudioTime) < .002) {
+        this._stallSec += dtSec;
+        return this._stallSec <= 2.5 && (!live || this._stallSec > .22 / this.rate) ? 0 : 1;
+      }
+      if (this._stallSec > 2.5) this._alignJourneyVoice();
+      this._lastAudioTime = this.voiceEl.currentTime;
+      this._stallSec = 0;
+      return 1;
+    }
+
     if (this.voiceKind !== 'film' || this.activeCueId !== cue.id) {
       if (this.available?.has(baseName) && !this._playBlocked && time - (cue.start ?? 0) < 0.25) {
         const dur = this.getCueDuration(cue);
@@ -1207,155 +1558,116 @@ export class DocAudio {
     return vc.t;
   }
 
-  _updateStarAmbience(active, caseObj, speaking, now, levelScale = 1.0) {
+  _updateStarAmbience(active, caseObj, speaking, now, levelScale = 1) {
     if (!this.ctx || !this.sfxGain) return false;
-    if (!active || !caseObj) {
-      if (this._ambience) {
-        this._setSmooth('ambGain', this._ambience.gain.gain, 0.0001, now, 0.55);
-        // ~11 tau after the fade the loop is inaudible: stop it instead of idling forever
-        if (!this._ambRetireTimer) {
-          const amb = this._ambience;
-          this._ambRetireTimer = setTimeout(() => {
-            this._ambRetireTimer = null;
-            if (this._ambience !== amb) return;
-            this._ambience = null;
-            try {
-              amb.src.stop(); amb.src.disconnect(); amb.hp.disconnect(); amb.lp.disconnect();
-              amb.dry.disconnect(); amb.sat.disconnect(); amb.wet.disconnect(); amb.gain.disconnect();
-            } catch {}
-          }, 6000);
-        }
-      }
+    const tone = active && caseObj ? stellarTone(caseObj) : null;
+    const isBh = tone === TONES.blackHole;
+    const key = isBh ? 'blackholeHum' : 'starRumble';
+    const buf = tone && this._sfxBuffers.get(key);
+    const previous = this._ambience;
+    if (previous && (!buf || previous.tone !== tone)) {
+      // Only the most recent note needs its full release. Shorten an older
+      // tail on rapid star changes so dozens of filter chains cannot pile up.
+      const running = this.ctx.state === 'running';
+      if (this._fadingAmbience) releaseAmbience(this._fadingAmbience, now, running ? 0.015 : 0);
+      this._fadingAmbience = previous;
+      releaseAmbience(previous, now, !running ? 0 : this._sonifying ? 0.025 : 0.42, () => {
+        if (this._fadingAmbience === previous) this._fadingAmbience = null;
+      });
+      this._ambience = null;
+    }
+    if (!buf) {
       this._lastCaseId = null;
       this._fluxArmedHigh = false;
       this._fluxArmedLow = false;
       return false;
     }
-    const st = caseObj.stageType || '';
-    const isBh = st === 'black-hole';
-    const wantKind = isBh ? 'bh' : 'star';
-    const sfxKey = isBh ? 'blackholeHum' : 'starRumble';
-    const buf = this._sfxBuffers.get(sfxKey);
-    if (!buf) return false;
-    if (this._ambRetireTimer) { clearTimeout(this._ambRetireTimer); this._ambRetireTimer = null; }
 
-    if (!this._ambience || this._ambience.kind !== wantKind) {
-      if (this._ambience) {
-        const old = this._ambience;
-        try {
-          rampDiscrete(old.gain.gain, 0.0001, now, 0.35);
-          setTimeout(() => {
-            try {
-              old.src.stop(); old.src.disconnect();
-              old.hp.disconnect(); old.lp.disconnect();
-              old.dry.disconnect(); old.sat.disconnect(); old.wet.disconnect();
-              old.gain.disconnect();
-            } catch {}
-          }, 1500);
-        } catch {}
-      }
+    const cutoff = speaking ? Math.min(tone.cutoff, 620) : tone.cutoff;
+    if (!this._ambience) {
       const src = this.ctx.createBufferSource();
       src.buffer = buf;
-      src.loop = true; // Seam-free pre-rendered equal-power buffer
+      src.loop = true;
+      src.playbackRate.value = tone.rate;
 
       const hp = this.ctx.createBiquadFilter();
       hp.type = 'highpass';
       hp.frequency.value = 75;
       hp.Q.value = 0.7;
+      const dry = this.ctx.createGain();
+      dry.gain.value = 0.76;
+
+      // A quiet upper register derived from the same recording gives small
+      // speakers some of the texture without doubling the bass.
+      const sat = this.ctx.createWaveShaper();
+      this._overtoneCurve ??= makeSoftSatCurve(6);
+      sat.curve = this._overtoneCurve;
+      sat.oversample = 'none';
+      const upper = this.ctx.createBiquadFilter();
+      upper.type = 'highpass';
+      upper.frequency.value = 155;
+      upper.Q.value = -3;
+      const wet = this.ctx.createGain();
+      wet.gain.value = 0.24;
 
       const lp = this.ctx.createBiquadFilter();
       lp.type = 'lowpass';
-      lp.frequency.value = 800;
+      lp.frequency.value = cutoff;
       lp.Q.value = 0.65;
-
-      // Parallel warmth saturation (18%) so tiny laptop speakers infer the fundamental
-      const dry = this.ctx.createGain();
-      dry.gain.value = 0.82;
-      const sat = this.ctx.createWaveShaper();
-      sat.curve = this._satCurve || makeSoftSatCurve(2.2);
-      sat.oversample = 'none';
-      const wet = this.ctx.createGain();
-      wet.gain.value = 0.18;
-
       const gain = this.ctx.createGain();
-      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.value = 0;
+      src.connect(hp).connect(dry).connect(lp);
+      src.connect(sat).connect(upper).connect(wet).connect(lp);
+      lp.connect(gain).connect(this.sfxGain);
+      src.start(now, (now * tone.rate) % buf.duration);
 
-      src.connect(hp).connect(lp);
-      lp.connect(dry).connect(gain);
-      lp.connect(sat).connect(wet).connect(gain);
-      gain.connect(this.sfxGain);
-      src.start(now);
-
-      this._ambience = { kind: wantKind, src, hp, lp, dry, sat, wet, gain };
+      this._ambience = { kind: isBh ? 'bh' : 'star', tone, src, lp, gain,
+        nodes: [src, hp, dry, sat, upper, wet, lp, gain] };
       delete this._t.ambGain;
-      delete this._t.ambRate;
-      delete this._t.ambLp;
+      this._t.ambLp = cutoff;
     }
 
-    // Consonant just-intonation ratios against score-stellar-awe (measured tonic A):
-    //   blackhole-hum measured tonic C -> 0.8333 (5/6) locks C down to A unison!
-    //   star-rumble measured broadband/G -> 0.75 (D), 0.8889 (F), 1.0 (G), 1.3333 (C), 1.5 (D).
-    const bp = Number.isFinite(caseObj.bp_rp) ? caseObj.bp_rp : 1.0;
-    const mg = Number.isFinite(caseObj.abs_g) ? caseObj.abs_g : 3.5;
-    let rate = 1.0;
-    let lp = 820;
-    if (isBh) {
-      rate = 0.8333; // C -> A unison
-      lp = 620;
-    } else if (mg > 8.2 || st === 'white-dwarf-debris') {
-      rate = 1.5;
-      lp = 1650;
-    } else if (bp < 0.35) {
-      rate = 1.3333;
-      lp = 1250;
-    } else if (mg < 1.2 && bp >= 1.0) {
-      rate = 0.75;
-      lp = 600;
-    } else if (bp >= 1.65) {
-      rate = 0.8889;
-      lp = 700;
-    }
-    this._setSmooth('ambRate', this._ambience.src.playbackRate, rate, now, 0.55);
-    this._setSmooth('ambLp', this._ambience.lp.frequency, speaking ? Math.min(lp, 620) : lp, now, 0.45);
-    const base = SFX_DEFS[sfxKey].gain * levelScale;
-    this._setSmooth('ambGain', this._ambience.gain.gain, speaking ? base * 0.44 : base, now, 1.15);
+    const level = SFX_DEFS[key].gain * tone.trim * levelScale * (speaking ? 0.44 : 1);
+    const tau = this._t.ambGain > level ? 0.085 : previous && previous !== this._ambience ? 0.42 : 1.15;
+    this._setSmooth('ambLp', this._ambience.lp.frequency, cutoff, now, speaking ? 0.12 : 0.6);
+    this._setSmooth('ambGain', this._ambience.gain.gain, level, now, tau);
     return true;
   }
 
-  _updateMapRest(inMap, nowMs) {
-    const mr = this._mapRest;
+  _mapRest(inMap, now) {
     if (!inMap) {
-      mr.inMap = false;
-      mr.resting = false;
-      return false;
+      this._mapSince = null;
+      return 0;
     }
-    if (!mr.inMap) {
-      mr.inMap = true;
-      mr.resting = false;
-      // Play ~3.2-4.2 min before taking a gentle 35-50 s documentary rest
-      mr.phaseEndsMs = nowMs + (195 + Math.random() * 55) * 1000;
-      return false;
-    }
-    if (nowMs >= mr.phaseEndsMs) {
-      mr.resting = !mr.resting;
-      if (mr.resting) {
-        mr.phaseEndsMs = nowMs + (35 + Math.random() * 15) * 1000;
-      } else {
-        mr.phaseEndsMs = nowMs + (195 + Math.random() * 55) * 1000;
-        this._restartDeckRandom(this._pickStem('map', 0));
-      }
-    }
-    return mr.resting;
+    // A quieter phrase every few minutes. The piano keeps playing through
+    // it and a suspended tab cannot skip to another point in the phrase.
+    this._mapSince ??= now;
+    const phase = (now - this._mapSince) % 250;
+    return phase < 190 ? 0 : ease(1 - Math.abs(phase - 220) / 30);
   }
 
   update({
     actIndex = 0, speedNorm = 0, paused = false, cue = null, nextCue = null,
     time = 0, rate = 1, mode = 'film', caseObj = null, caseFlux = null,
-    caseFluxRange = null, caseScrubbing = false, caseFromFilm = false
+    edition = 'story',
+    caseFluxRange = null, caseScrubbing = false, caseFromFilm = false,
+    flightMotion = speedNorm, flightScale = 0, flightTurn = 0,
+    observedFlux = null, sonifying = false, rehearsal = false
   } = {}) {
+    if (rehearsal !== this._rehearsal) {
+      this._rehearsal = rehearsal;
+      if (rehearsal) this._stopTravel();
+      if (this.enabled && this.ctx && !this._hidden) {
+        rampDiscrete(this.master.gain, rehearsal ? 0 : MASTER_LEVEL, this.ctx.currentTime, rehearsal ? 0.02 : 0.25);
+      }
+    }
+    if (rehearsal) return;
+    if (sonifying && !this._sonifying) this._stopTravel();
+    this._sonifying = sonifying;
     const prevMode = this.lastMode;
     this.lastMode = mode;
     this._filmPaused = paused && mode === 'film';
+    this._flightScale = Number.isFinite(flightScale) ? Math.min(1, Math.max(0, flightScale)) : 0;
     if (!this.enabled || !this.ctx || this._hidden) {
       this.lastAct = actIndex;
       return;
@@ -1363,32 +1675,32 @@ export class DocAudio {
     if (rate !== this.rate) this.setFilmRate(rate);
     const now = this.ctx.currentTime;
     const nowMs = performance.now();
-    const chord = this._actChords[Math.max(0, Math.min(this._actChords.length - 1, actIndex))];
-    if (actIndex !== this.lastAct) {
-      this.lastAct = actIndex;
-      for (let i = 0; i < this._oscs.length; i++) {
-        this._oscs[i].o1.frequency.setTargetAtTime(chord[i], now, 2.0);
-        this._oscs[i].o2.frequency.setTargetAtTime(chord[i] * (1 + (i % 2 ? 0.0021 : -0.0018)), now, 2.0);
-      }
-    }
+    this.lastAct = actIndex;
 
-    // Cinema J-cut lookahead in film mode: begin dip-crossfade ~4.5 s BEFORE the two score
-    // handoffs (Acts 3 & 6) so the outgoing track settles and the incoming track blooms across
-    // the visual boundary without clashing or snapping.
-    let musicAct = actIndex;
-    if (mode === 'film' && !paused) {
-      const lookT = time + 4.5;
-      if (lookT >= 242) musicAct = 6;
-      else if (lookT >= 194) musicAct = 5;
-      else if (lookT >= 158) musicAct = 4;
-      else if (lookT >= 108) musicAct = 3;
-      else if (lookT >= 70) musicAct = 2;
-      else if (lookT >= 28) musicAct = 1;
-    }
-    const desiredStem = this._pickStem(mode, musicAct);
-    // Acts 6 and 7 share a continuous track with the map.
-    if (desiredStem !== this.activeStemKey) {
-      void this._activateStem(desiredStem, { randomOffset: mode === 'map' && prevMode !== 'map' });
+    // Centre each crossfade on the chapter boundary in playback seconds.
+    // In particular, the last 0.4 units before Act 3 take 30 seconds.
+    if (!this._stemTimer && (this._waitingStem || this._stemDecks.size > 1 || (!this.activeStemKey && this._stemDecks.size)) &&
+        this.ctx.state === 'running') this._retireStems();
+    if (this.musicEnabled && this.musicVolume > 0) {
+      const film = mode === 'film';
+      const musicAct = film ? musicChapter(time, actIndex, edition, rate) : actIndex;
+      const desired = this._pickStem(mode, musicAct);
+      if (desired === this.activeStemKey) {
+        this._pendingStem = null;
+        if (now >= this._retryStemAt) void this._activateStem(desired, true);
+      } else if (film || !this._stemDecks.size ||
+          (this._pendingStem?.key === desired && now >= this._pendingStem.after)) {
+        this._pendingStem = null;
+        void this._activateStem(desired);
+      } else if (this._pendingStem?.key !== desired) {
+        // Brief changes of scale in Explore keep the existing harmony.
+        this._pendingStem = { key: desired, after: now + 2.5 };
+      }
+      // After a seek the sole deck can still belong to the old chapter.
+      const next = film && !paused && this._stemDecks.size === 1 && this._stemDecks.has(desired)
+        ? this._pickStem(mode, musicChapter(time, actIndex, edition, rate, 13)) : null;
+      const warm = next === desired ? null : next;
+      if (warm !== this._primedStem) this._primeStem(warm);
     }
 
     // Mode-aware cue synchronization
@@ -1400,13 +1712,21 @@ export class DocAudio {
       if (paused || !this.voiceEnabled) {
         if (this.voiceEl && !this.voiceEl.paused) this.voiceEl.pause();
       } else if (cue && cue.audio) {
+        const pace = journeyRate(cue.id);
+        const elapsed = pace ? Math.max(0, time - cue.start) / pace : 0;
+        if (pace && cue.id === this.activeCueId && (this._playBlocked || this._stallSec > 2.5)) {
+          // A delayed decode or retry must join the current scene.
+          this._voiceOffset = elapsed;
+        }
         if (cue.id !== this.activeCueId || this.voiceKind !== 'film') {
           const slot = Math.max(0.5, (cue.end ?? 0) - (cue.start ?? 0));
           const rawOff = Math.max(0, time - (cue.start ?? 0));
           const dur = this.getCueDuration(cue);
           // A frame crossing the cue boundary must not trim the first syllable.
-          const offsetSec = rawOff <= 0.25 ? 0 : (rawOff > 0.65 && dur > 0) ? (rawOff / slot) * dur : rawOff;
-          const tailLimit = dur > 0 ? dur - 0.35 : slot - 0.35;
+          const offsetSec = pace ? (elapsed < .075 * this.rate ? 0 : elapsed) :
+            cue.id === 's01_01' && dur > 0 ? (rawOff < .075 ? 0 : rawOff * dur / slot) :
+            rawOff <= 0.25 ? 0 : (rawOff > 0.65 && dur > 0) ? (rawOff / slot) * dur : rawOff;
+          const tailLimit = (dur || (pace ? (cue.end - cue.start) / pace : slot)) - 0.35;
           if (offsetSec < tailLimit) {
             this.playCueVoice(cue, offsetSec, 'film');
           }
@@ -1423,7 +1743,7 @@ export class DocAudio {
         if (nextCue) this.preloadCue(nextCue);
       } else {
         if (nextCue) this.preloadCue(nextCue);
-        if (this.voiceKind === 'film' && (this._playBlocked || this._voiceLoad)) this.stopVoice();
+        if (this.voiceKind === 'film' && (journeyRate(this.activeCueId) || this._playBlocked || this._voiceLoad)) this.stopVoice();
         if (this.voiceKind === 'film' && (!this.voiceEl || this.voiceEl.ended)) {
           this.activeCueId = null;
         }
@@ -1432,62 +1752,66 @@ export class DocAudio {
       if (this.voiceKind === 'film') this.stopVoice();
     }
 
-    // Smooth auto-ducking with 1.4 s hold-before-release (eliminates pumping between sentences).
-    // Pre-duck while a cue is loading (typically 50-300 ms) so the first syllable already lands
-    // on the settled bed instead of riding a half-finished duck.
+    // Make space before a line starts. Bridge short gaps between clips
+    // instead of letting the music rise briefly between two sentences.
     const speaking = this.isVoiceSpeaking();
-    if (speaking) this._lastSpokeMs = nowMs;
-    const voiceImminent = !!(this.voiceEl || this._voiceLoad) && this.voiceEnabled && !this._startedOnce
-      && !this._playBlocked && (nowMs - this._loadStartMs) < 1500;
-    const duckActive = speaking || voiceImminent || (nowMs - this._lastSpokeMs) < 1400;
+    if (speaking) this._lastSpeech = now;
+    const sinceSpeech = now - this._lastSpeech;
+    const lead = mode === 'film' && !paused && nextCue?.audio && this.voiceEnabled &&
+      !this._playBlocked && !this.missing.has(nextCue.audio) ? (nextCue.start - time + (nextCue.id === 's03_01' && time < 70 ?
+          (1 - outwardProgress(time)) * (OUTWARD_SECONDS - (70 - OUTWARD_START)) : 0)) / this.rate : Infinity;
+    const approaching = lead >= 0 && (lead < 0.45 || (sinceSpeech < 4 && lead < 2.2));
+    const pending = this._voicePending();
+    const loading = pending && nowMs - this._loadStartMs < 2500;
+    const duckActive = speaking || approaching || loading || (this.voiceEnabled && sinceSpeech < 1.6);
+    const effects = this._effectsAudible() && !sonifying;
+    if (this._preparedArrival && (!effects || speaking || pending || mode === 'film')) this._dropArrival();
+    const quiet = duckActive || pending || !effects || paused;
+    this._setSmooth('cues', this._cueGain.gain, sonifying ? 0 : duckActive ? 0.36 : 1, now, sonifying ? 0.025 : duckActive ? 0.055 : 1.1);
+    if (this._accent && (quiet || mode === 'film' || now >= this._accent.end ||
+        (caseScrubbing && !this._accent.arrival) ||
+        (mode === 'free' && flightMotion > 0.5 && now - this._lastArrival > 0.5))) this._endAccent();
+    this._observeDip(mode === 'case' && !caseFromFilm ? caseObj : null, observedFlux, quiet || caseScrubbing);
 
-    // Helioseismic star / black-hole ambience (full in case mode, subtle 0.40x in Act 6 film preview)
-    const wantAmb = (mode === 'case' || (mode === 'film' && caseFromFilm)) && !!caseObj;
-    const ambScale = (mode === 'film' && caseFromFilm) ? 0.40 : 1.0;
-    const ambActive = this._updateStarAmbience(wantAmb, caseObj, speaking, now, ambScale);
+    const wantAmb = effects && !!caseObj && (mode === 'case' || (mode === 'film' && caseFromFilm));
+    const ambScale = mode === 'film' ? 0.40 : 1;
+    const ambActive = this._updateStarAmbience(wantAmb, caseObj, duckActive, now, ambScale);
 
-    // Narrative arc shaping: Act 3 ("The Machine") more intimate/private; Act 7 ("Your Turn") more open
-    const isIntimateAct3 = mode === 'film' && actIndex === 2;
-    const isFinaleAct7 = mode === 'film' && actIndex === 6;
-    const arcGain = isIntimateAct3 ? 0.79 : (isFinaleAct7 ? 1.19 : 1.0);
-    const mapResting = this._updateMapRest(mode === 'map', nowMs);
+    // Keep the intimate third act and the broader finale. In Explore, widen
+    // the upper strings as the view opens and leave space around a close star.
+    const intimate = mode === 'film' && actIndex === 2;
+    const finale = mode === 'film' && actIndex === 6;
+    const rest = this._mapRest(mode === 'map', now);
+    const space = mode === 'free' ? ease(this._flightScale) : mode === 'case' ? 0.12 :
+      mode === 'map' ? 0.74 - 0.35 * rest : intimate ? 0.07 : finale ? 0.86 : 0.52;
+    const openLevel = mode === 'case' ? 0.116 : mode === 'map' ? 0.129 :
+      mode === 'free' ? 0.128 + 0.017 * space : 0.145;
+    const arcGain = intimate ? 0.79 : finale ? 1.19 : 1 - 0.32 * rest;
+    // Retain orchestral detail between phrases in a long narration file.
+    // The vocal band EQ still leaves room for quiet consonants.
+    const dialogueLevel = mode==='film' ? .065 : .056;
+    const baseLevel = (paused ? 0.072 : duckActive ? dialogueLevel : sonifying ? 0.068 : openLevel) * arcGain;
+    const bed = this.musicEnabled ? baseLevel * this.musicVolume : 0;
+    this._setSmooth('bed', this.bedGain.gain, bed, now, paused ? 0.65 : duckActive || sonifying ? 0.08 : 1.65);
+    this._setSmooth('width', this._sideGain.gain, (0.03 + 0.2 * space) * (duckActive ? 0.35 : 1), now, 1.6);
 
-    const musicScale = (this.musicEnabled && !mapResting) ? this.musicVolume : 0;
-    // Gentler music bed (-3.2 dB overall, -4.3 dB quieter under voice) plus a -5.4/-6.2 dB 2.3 kHz pocket;
-    // attack tau 120 ms, release tau 1.25 s after the hold.
-    const baseLevel = (paused ? 0.072 : duckActive ? 0.044 : 0.145) * arcGain;
-    this._setSmooth('bed', this.bedGain.gain, Math.max(0.0001, baseLevel * musicScale), now, mapResting ? 2.8 : (duckActive ? 0.12 : 1.25));
-
-    const dipDb = duckActive ? (isIntimateAct3 ? -6.2 : -5.4) : -0.6;
-    this._setSmooth('dip', this._voiceDip.gain, dipDb, now, duckActive ? 0.12 : 1.0);
-
-    if (this._musicLowShelf) {
-      this._setSmooth('lowShelf', this._musicLowShelf.gain, ambActive ? 0.5 : (isIntimateAct3 ? 1.2 : 2.2), now, 0.8);
-    }
-    if (this._musicAirShelf) {
-      this._setSmooth('airShelf', this._musicAirShelf.gain, duckActive ? 0.2 : (isIntimateAct3 ? 0.6 : 1.8), now, 0.8);
-    }
-
-    let lpTarget = paused ? 7200 : duckActive ? 9800 : 16500;
-    if (isIntimateAct3) lpTarget = Math.min(lpTarget, 7600);
-    if (isFinaleAct7 && !duckActive) lpTarget = 16500;
-    this._setSmooth('lp', this._musicLp.frequency, lpTarget, now, duckActive ? 0.30 : 1.0);
-
-    // Give the sub-105 Hz band to the star/black hole when ambience is playing (zero bass mud)
+    const dipDb = duckActive ? (intimate ? -6.2 : -5.4) : -0.6;
+    this._setSmooth('dip', this._voiceDip.gain, dipDb, now, duckActive ? 0.09 : 1.1);
+    const bass = ambActive ? 0.5 : intimate ? 1.2 : 2.2;
+    const air = duckActive ? 0.2 : intimate ? 0.6 : 1 + 1.25 * space;
+    this._setSmooth('lowShelf', this._musicLowShelf.gain, bass, now, 0.8);
+    this._setSmooth('airShelf', this._musicAirShelf.gain, air, now, 1.4);
+    const cutoff = paused ? 7200 : intimate ? 7600 : duckActive ? 9800 :
+      mode === 'film' ? 16500 : 12600 + 3900 * space;
+    this._setSmooth('lp', this._musicLp.frequency, cutoff, now, duckActive ? 0.3 : 1.4);
     this._setSmooth('hp', this._musicHp.frequency, ambActive ? 105 : 32, now, 0.9);
 
-    // Fallback synth filter breathing & speed-mapped Free-Flight airy wash (200..700 Hz)
-    const cutoff = paused ? 220 : (duckActive ? 280 : 340) + Math.min(1, speedNorm) * (duckActive ? 140 : 300);
-    if (!this._padRetired) this._setSmooth('fbCut', this._filter.frequency, cutoff, now, 0.5);
-    const freeT = (mode === 'free' && speedNorm > 0.22) ? Math.min(1, (speedNorm - 0.22) / 0.62) : 0;
-    this._setSmooth('windGain', this._shimmerGain.gain, Math.max(0.0001, freeT * 0.072), now, 0.35);
-    if (this._windFilter) {
-      this._setSmooth('windFreq', this._windFilter.frequency, 200 + freeT * 500, now, 0.35);
-    }
+    if (mode === 'free' && !paused && effects) {
+      this._flight?.update({ active: true, motion: flightMotion, scale: flightScale, turn: flightTurn, speaking: duckActive });
+    } else if (prevMode === 'free') this._flight?.stop();
 
-    // Normalized per-star flux threshold SFX with 70%/30% hysteresis:
-    //   - never during Act 6 film previews, manual scrubber drags, or active narration
-    //   - at most once per cycle (10 s cooldown), single clean gain stage (no double-ducking)
+    // Only trigger a phenomenon after a full crossing outside narration or
+    // manual scrubbing. A second crossing must return through the inner band.
     if (mode === 'case' && !caseFromFilm && caseObj && Number.isFinite(caseFlux) && !paused) {
       const cid = caseObj.id ?? caseObj.source_id ?? caseObj.publicId ?? '';
       if (cid !== this._lastCaseId) {
@@ -1495,7 +1819,10 @@ export class DocAudio {
         this._fluxArmedHigh = false;
         this._fluxArmedLow = false;
       }
-      if (!caseScrubbing) {
+      if (caseScrubbing || quiet || this._accent) {
+        this._fluxArmedHigh = false;
+        this._fluxArmedLow = false;
+      } else {
         const st = caseObj.stageType || '';
         const upSpan = (caseFluxRange && Number.isFinite(caseFluxRange.max)) ? (caseFluxRange.max - 1.0) : 0;
         const downSpan = (caseFluxRange && Number.isFinite(caseFluxRange.min)) ? (1.0 - caseFluxRange.min) : 0;
@@ -1505,12 +1832,10 @@ export class DocAudio {
           if (normUp <= 0.30) this._fluxArmedHigh = true;
           else if (this._fluxArmedHigh && normUp >= 0.70) {
             this._fluxArmedHigh = false;
-            if (!speaking) {
-              if (st === 'brightening-outburst' || st === 'flare-star') {
-                this.playSfx('flareSurge', 0.85, { duckUnderVoice: false });
-              } else if (st === 'pulsating-star') {
-                this.playSfx('pulseWave', 0.80, { duckUnderVoice: false });
-              }
+            if (st === 'brightening-outburst' || st === 'flare-star') {
+              this.playSfx('flareSurge', 0.85);
+            } else if (st === 'pulsating-star') {
+              this.playSfx('pulseWave', 0.80);
             }
           }
         }
@@ -1520,12 +1845,24 @@ export class DocAudio {
           if (normDown <= 0.30) this._fluxArmedLow = true;
           else if (this._fluxArmedLow && normDown >= 0.70) {
             this._fluxArmedLow = false;
-            if (!speaking) {
-              this.playSfx('eclipseHush', 0.80, { duckUnderVoice: false });
-            }
+            this.playSfx('eclipseHush', 0.80);
           }
         }
       }
+    }
+  }
+
+  _alignJourneyVoice() {
+    const el = this.voiceEl;
+    if (!journeyRate(this.activeCueId) || !el || el.readyState < 1 || !Number.isFinite(el.duration) ||
+        !(this._voiceOffset > el.currentTime + .25)) return;
+    const offset = Math.min(this._voiceOffset, el.duration);
+    if (el instanceof BufferedNarration) {
+      // A paused one-shot source resumes on a fresh node at its saved offset.
+      if (!el.paused) el.pause();
+      el.offset = offset;
+    } else {
+      try { el.currentTime = offset; } catch {}
     }
   }
 
@@ -1537,6 +1874,8 @@ export class DocAudio {
       this._voicePausedByCtx = true;
       return;
     }
+    this._alignJourneyVoice();
+    if (el.ended) return;
     const generation = this._voiceGeneration;
     const failed = error => {
       if (this.voiceEl !== el || generation !== this._voiceGeneration || error?.name === 'AbortError') return;
@@ -1581,7 +1920,7 @@ export class DocAudio {
     const file = cue.audio.split('/').pop();
     if (!this.available) {
       this._ensureManifest().then(() => {
-        if (generation === this._voiceGeneration) this.playCueVoice(cue, offsetSec, kind);
+        if (generation === this._voiceGeneration) this.playCueVoice(cue, this._voiceOffset, kind);
       });
       return;
     }
@@ -1614,7 +1953,7 @@ export class DocAudio {
         const trim = this.ctx.createGain();
         trim.gain.value = this._voiceClipTrim(cue.audio);
         trim.connect(this.voiceBus);
-        const el = new BufferedNarration(this.ctx, buffer, trim, offsetSec);
+        const el = new BufferedNarration(this.ctx, buffer, trim, this._voiceOffset);
         this._voiceNode = { el, trim };
         this.voiceEl = el;
         this._syncMixTrim(true);
@@ -1665,7 +2004,9 @@ export class DocAudio {
     const seek = () => {
       if (!current()) return;
       try {
-        if (offsetSec > 0.25 && Number.isFinite(el.duration) && offsetSec < el.duration - 0.12) el.currentTime = offsetSec;
+        if (journeyRate(cue.id)) {
+          if (this._voiceOffset > 0 && Number.isFinite(el.duration)) el.currentTime = Math.min(this._voiceOffset, el.duration);
+        } else if (offsetSec > 0.25 && Number.isFinite(el.duration) && offsetSec < el.duration - 0.12) el.currentTime = offsetSec;
       } catch {}
     };
     if (el.readyState >= 1) seek();
@@ -1705,6 +2046,20 @@ export class DocAudio {
   }
 
   dispose() {
+    this._soundRevision++;
+    this.enabled = false;
+    this._primedStem = this.activeStemKey = this._waitingStem = null;
+    clearTimeout(this._stemTimer);
+    this._stemTimer = null;
+    for (const task of this._stemLoading.values()) task.controller.abort();
+    this._stemLoading.clear();
+    this._fadeTransition(true);
+    this._stopTravel();
+    this._arrival?.dispose();
+    this._arrival = null;
+    this._flight?.dispose();
+    this._flight = null;
+    this._sonificationRoute = null;
     if (this._onVisChange && typeof document !== 'undefined') {
       document.removeEventListener('visibilitychange', this._onVisChange);
       this._onVisChange = null;
@@ -1721,36 +2076,24 @@ export class DocAudio {
     }
     if (this._idleSuspendTimer) { clearTimeout(this._idleSuspendTimer); this._idleSuspendTimer = null; }
     if (this._suspendTimer) { clearTimeout(this._suspendTimer); this._suspendTimer = null; }
-    if (this._ambRetireTimer) { clearTimeout(this._ambRetireTimer); this._ambRetireTimer = null; }
     this.stopVoice();
     this._dropPreload();
     if (this._directVoice) {
       try { this._directVoice.removeAttribute('src'); this._directVoice.load(); } catch {}
       this._directVoice = null;
     }
-    for (const deck of this._stemDecks.values()) {
-      if (deck.retireTimer) { clearTimeout(deck.retireTimer); deck.retireTimer = null; }
-      try { deck.src.stop(); deck.src.disconnect(); } catch {}
-      for (const n of deck.extras || []) { try { n.disconnect(); } catch {} }
-      try { deck.bus.disconnect(); } catch {}
-    }
+    for (const [key, deck] of this._stemDecks) this._releaseDeck(key, deck);
     if (this._ambience) {
-      try {
-        this._ambience.src.stop(); this._ambience.src.disconnect();
-        this._ambience.hp.disconnect(); this._ambience.lp.disconnect();
-        this._ambience.dry.disconnect(); this._ambience.sat.disconnect(); this._ambience.wet.disconnect();
-        this._ambience.gain.disconnect();
-      } catch {}
+      releaseAmbience(this._ambience, 0);
       this._ambience = null;
     }
-    this._stemDecks.clear();
+    if (this._fadingAmbience) {
+      releaseAmbience(this._fadingAmbience, 0);
+      this._fadingAmbience = null;
+    }
+    this._overtoneCurve = null;
     this._stemLoop.clear();
     this._sfxBuffers.clear();
-    for (const o of this._oscs) {
-      try { o.o1.stop(); o.o2.stop(); o.o1.disconnect(); o.o2.disconnect(); o.g.disconnect(); } catch {}
-    }
-    this._oscs = [];
-    if (this._padRetireTimer) { clearTimeout(this._padRetireTimer); this._padRetireTimer = null; }
     for (const n of this.nodes) {
       try { n.stop?.(); n.disconnect?.(); } catch {}
     }
