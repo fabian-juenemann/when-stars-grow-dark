@@ -12,7 +12,6 @@ export function bindControlsUi() {
   const guide = byId('exploreIntro');
   const guideButton = byId('btnFreeGuide');
   const guideBody = byId('eiBody');
-  const leaveCinema = byId('btnLeaveCinema');
   const chapters = byId('actNav');
   const narrow = matchMedia('(max-width: 640px)');
   const tools = document.createElement('div');
@@ -108,8 +107,7 @@ export function bindControlsUi() {
     }
   });
   guide.addEventListener('click', event => {
-    if (guide.hidden) (leaveCinema.hidden ? guideButton : leaveCinema).focus({ preventScroll: true });
-    else if (!event.detail && event.target.hidden) byId('btnEiNext').focus({ preventScroll: true });
+    if (!guide.hidden && !event.detail && event.target.hidden) byId('btnEiNext').focus({ preventScroll: true });
   });
 
   // The HUD centres a chapter when it changes. Rotation can move that same

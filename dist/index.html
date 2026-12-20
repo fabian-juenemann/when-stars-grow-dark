@@ -14,17 +14,20 @@
   <meta property="og:title" content="When Stars Grow Dark · Gaia DR4">
   <meta property="og:description" content="Explore Europe's Gaia DR4 sky survey in 3D: from the observable universe and warped Milky Way to 1,915 measured light curves and 50 voiced featured stories.">
   <meta property="og:url" content="https://fabian-juenemann.github.io/when-stars-grow-dark/">
-  <meta property="og:image" content="https://fabian-juenemann.github.io/when-stars-grow-dark/assets/og-preview.jpg">
-  <meta property="og:image:width" content="1200">
-  <meta property="og:image:height" content="630">
+  <meta property="og:image" content="https://fabian-juenemann.github.io/when-stars-grow-dark/assets/og-preview.jpg?v=1.1.1">
+  <meta property="og:image:type" content="image/jpeg">
+  <meta property="og:image:width" content="1672">
+  <meta property="og:image:height" content="941">
+  <meta property="og:image:alt" content="When Stars Grow Dark. A golden star partly hidden by a dark cloud of dust.">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="When Stars Grow Dark · Gaia DR4">
   <meta name="twitter:description" content="Interactive 3D science documentary exploring 1,915 real ESA Gaia DR4 light curves and 50 voiced featured stories.">
-  <meta name="twitter:image" content="https://fabian-juenemann.github.io/when-stars-grow-dark/assets/og-preview.jpg">
+  <meta name="twitter:image" content="https://fabian-juenemann.github.io/when-stars-grow-dark/assets/og-preview.jpg?v=1.1.1">
+  <meta name="twitter:image:alt" content="When Stars Grow Dark. A golden star partly hidden by a dark cloud of dust.">
   <title>When Stars Grow Dark · Gaia DR4</title>
   <link rel="icon" type="image/png" sizes="192x192" href="./assets/app-icon.png">
   <link rel="apple-touch-icon" href="./assets/app-icon.png">
-  <link rel="stylesheet" href="./style.css?v=37edfa22">
+  <link rel="stylesheet" href="./style.css?v=71c1ab7f">
 
 
 
@@ -38,7 +41,8 @@
 
 
 
-    <meta name="cosmos-build" content="When Stars Grow Dark 1.1.0, Salt 2.2.0">
+
+    <meta name="cosmos-build" content="When Stars Grow Dark 1.1.1, Salt 2.2.0">
 </head>
 <body data-standalone="1" class="loading">
   <!-- Mandatory themed loading overlay -->
@@ -55,17 +59,34 @@
     </div>
   </div>
 
+  <section id="prologue" class="opening" hidden role="dialog" aria-modal="true" tabindex="-1"
+      aria-label="Opening sequence" aria-describedby="openingTranscript">
+    <div id="openingField" aria-hidden="true">
+      <canvas id="openingSky" width="1" height="1"></canvas>
+      <div id="openingLights"></div>
+    </div>
+    <div id="openingWords" aria-hidden="true"></div>
+    <h2 id="openingTitle">When Stars <span>Grow Dark</span></h2>
+    <span id="openingTranscript" hidden></span>
+    <div class="opening-tools">
+      <button id="openingSound" type="button" aria-keyshortcuts="M" data-audible="false">Play with sound</button>
+      <button id="openingPause" type="button">Pause</button>
+      <button id="openingSkip" type="button">Skip intro</button>
+    </div>
+    <span id="openingNotice" role="status"></span>
+  </section>
+
   <!-- Serene first-visit start gate (unlocks browser audio cleanly over the live Cosmic Web) -->
   <div id="startGate" class="start-gate" hidden inert role="dialog" tabindex="-1" aria-modal="true" aria-labelledby="gateTitle">
     <div class="gate-inner">
       <div class="gate-kicker">ESA Gaia DR4</div>
       <h2 class="gate-title" id="gateTitle">WHEN STARS<br><span>GROW DARK</span></h2>
-      <p class="gate-meta">Two billion stars. Some grew dark.</p>
+      <p class="gate-meta">Three stars. What dimmed their light?</p>
       <div class="gate-actions">
         <button id="btnStartStory" class="gate-btn is-primary" type="button">
           <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg>
           <span>Story</span>
-          <small>~8 min</small>
+          <small>9 min</small>
         </button>
         <button id="btnStartExplore" class="gate-btn is-secondary" type="button">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="9"/><polygon points="15.5,8.5 13.6,13.6 8.5,15.5 10.4,10.4" fill="currentColor" stroke="none"/></svg>
@@ -86,6 +107,10 @@
           <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" stroke-linecap="round" stroke-linejoin="round"/></svg>
           <span>Fullscreen</span><kbd>F</kbd>
         </button>
+      </div>
+      <div class="gate-extras">
+        <button id="btnGateIntro" type="button" hidden>Replay intro</button>
+        <button id="btnGateMusic" type="button" hidden>Play music</button>
       </div>
       <p id="gateViewHint" class="gate-view-hint" hidden role="status"></p>
       <div id="gatePrepWrap" class="gate-prep-wrap" hidden aria-live="off">
@@ -163,23 +188,26 @@
           <button type="button" class="mini-btn" id="solDaylight" title="Advance the orbital model until this moon is in sunlight">Jump to daylight</button>
         </div>
         <div class="sol-tagline" id="solTagline"></div>
-        <div class="sol-stats" id="solStats"></div>
-        <p class="sol-summary" id="solSummary"></p>
-        <p class="sol-highlight" id="solHighlight" hidden></p>
-        <button id="seeLens" class="learn-button" type="button" aria-haspopup="dialog" hidden>See the lens</button>
-        <button id="readSolar" class="learn-button" type="button" aria-haspopup="dialog">How we know</button>
-        <div class="sf-bar is-sol" id="solStarFilter" hidden role="group" aria-label="Spectral filter" title="True colour: broadband visible light (Harre &amp; Heller 2021). H-alpha: 656.3 nm narrowband (chromosphere &amp; prominences). Coronagraph: occulted disc revealing the white-light K-corona &amp; CMEs.">
-          <span class="sf-lbl">FILTER</span>
-          <div class="sf-seg">
-            <button type="button" class="sf-btn is-active" data-sfilter="true" aria-pressed="true" title="Broadband visible light (Harre &amp; Heller 2021)">True colour</button>
-            <button type="button" class="sf-btn is-ha" data-sfilter="halpha" aria-pressed="false" title="656.3 nm narrowband H-alpha (chromosphere, filaments &amp; prominences)">H-alpha</button>
-            <button type="button" class="sf-btn is-cor" data-sfilter="coronagraph" aria-pressed="false" title="Occulted disc (ESA Proba-3 / SOHO LASCO style): white-light corona, dust shells &amp; CMEs">Corona</button>
+        <button id="btnSolDetails" type="button" class="learn-button" aria-expanded="false" aria-controls="solExtras">Details</button>
+        <div id="solExtras">
+          <div class="sol-stats" id="solStats"></div>
+          <p class="sol-summary" id="solSummary"></p>
+          <p class="sol-highlight" id="solHighlight" hidden></p>
+          <button id="seeLens" class="learn-button" type="button" aria-haspopup="dialog" hidden>See the lens</button>
+          <button id="readSolar" class="learn-button" type="button" aria-haspopup="dialog">How we know</button>
+          <div class="sf-bar is-sol" id="solStarFilter" hidden role="group" aria-label="Spectral filter" title="True colour: broadband visible light (Harre &amp; Heller 2021). H-alpha: 656.3 nm narrowband (chromosphere &amp; prominences). Coronagraph: occulted disc revealing the white-light K-corona &amp; CMEs.">
+            <span class="sf-lbl">FILTER</span>
+            <div class="sf-seg">
+              <button type="button" class="sf-btn is-active" data-sfilter="true" aria-pressed="true" title="Broadband visible light (Harre &amp; Heller 2021)">True colour</button>
+              <button type="button" class="sf-btn is-ha" data-sfilter="halpha" aria-pressed="false" title="656.3 nm narrowband H-alpha (chromosphere, filaments &amp; prominences)">H-alpha</button>
+              <button type="button" class="sf-btn is-cor" data-sfilter="coronagraph" aria-pressed="false" title="Occulted disc (ESA Proba-3 / SOHO LASCO style): white-light corona, dust shells &amp; CMEs">Corona</button>
+            </div>
+            <span class="sf-tag" hidden></span>
           </div>
-          <span class="sf-tag" hidden></span>
-        </div>
-        <div class="sol-children-wrap" id="solChildrenWrap" hidden>
-          <span class="sol-children-lbl" id="solChildrenLbl">IN THIS SYSTEM</span>
-          <div class="sol-children" id="solChildren"></div>
+          <div class="sol-children-wrap" id="solChildrenWrap" hidden>
+            <span class="sol-children-lbl" id="solChildrenLbl">IN THIS SYSTEM</span>
+            <div class="sol-children" id="solChildren"></div>
+          </div>
         </div>
         <div class="sol-foot">
           <button id="btnSolPrev" class="mini-btn" type="button">← Prev</button>
@@ -272,7 +300,7 @@
             <button id="btnHelp" class="icon-btn" title="Controls & quick glossary (?)" aria-pressed="false" aria-expanded="false" aria-controls="helpPopover" aria-label="Controls and glossary">?</button>
             <div id="helpPopover" class="help-popover" hidden role="dialog" aria-label="Controls and quick glossary">
               <div class="hp-sec">
-                <div class="hp-title">How to explore</div>
+                <div class="hp-title">How to explore <button id="btnHelpGuide" type="button" aria-controls="exploreIntro" aria-haspopup="dialog" aria-keyshortcuts="G" hidden>Open guide</button></div>
                 <p><span class="hint-ptr"><b>Drag</b> to look around. In Explore, hold <b>WASD</b> or the <b>arrow keys</b> to fly, <b>Shift</b> to boost and <b>Space / Q</b> to rise or descend. In the Cosmic Web, <b>click a galaxy</b> to fly inside or point at it and hold <b>W</b>. Go back with <b>S</b>. You can also scroll with two fingers. <b>Shift and click</b> for details. <b>T</b> centres the target.</span><span class="hint-touch"><b>Drag</b> to look around. In Explore, <b>spread</b> two fingers to fly forwards or <b>pinch</b> to go back. <b>Tap a galaxy</b> in the Cosmic Web to fly there. Tap its name for details or choose <b>Previous view</b> to return.</span></p>
                 <p>Tip: Open <b>Explore → Solar System</b> for all 8 planets, Pluto, moons &amp; 9 NASA spacecraft.<span class="hint-ptr"> Press <b>P</b> for a PNG screenshot or <b>H</b> to hide the UI.</span></p>
               </div>
@@ -317,6 +345,7 @@
       <span id="dockExpandLabel">Stars · 426</span>
     </button>
 
+    <div id="mapGuideSlot"></div>
     <aside id="mapDock" class="map-dock" hidden aria-label="Star map">
       <div class="map-summary" role="status" aria-atomic="true">
         <h2>Stars</h2>
@@ -491,6 +520,7 @@
           <span class="metric-unit" id="caseMetricUnit">G-band light loss</span>
         </div>
 
+        <div id="caseGuideSlot"></div>
         <div id="caseEvidence" class="case-reading" hidden>
           <p id="caseIntro"></p>
           <div class="study-actions">
@@ -713,14 +743,40 @@
       <p id="subtitleText" class="subtitle-text"></p>
     </div>
 
-    <!-- Compact, skippable 3-step Explore onboarding card -->
+    <!-- The lit opening follows an actual button or star in the scene. -->
+    <section id="flightTutorial" hidden role="dialog" aria-modal="false" aria-labelledby="flightTitle" aria-describedby="flightInstruction" tabindex="-1">
+      <div id="flightSpot" aria-hidden="true"></div>
+      <div id="flightCard">
+        <div class="flight-head">
+          <div class="flight-count"><span>First flight</span><span id="flightNumber"></span></div>
+          <button type="button" id="endFlight" title="End tutorial (Esc)">End tutorial <span aria-hidden="true">&#215;</span></button>
+        </div>
+        <div class="flight-task">
+          <div id="flightIcon" aria-hidden="true"></div>
+          <div>
+            <h3 id="flightTitle"></h3>
+            <p id="flightInstruction"></p>
+          </div>
+        </div>
+        <div class="flight-foot">
+          <div id="flightProgress" aria-hidden="true"></div>
+          <button type="button" id="skipFlightStep">Skip step</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- The same guide is available in flight, on the map and at a star. -->
     <div id="exploreIntro" class="explore-intro" hidden role="dialog" aria-modal="false" aria-labelledby="eiTitle">
       <div class="ei-head">
         <span id="eiKicker" class="ei-kicker">Explore · 1 / 3</span>
-        <button id="btnEiClose" class="ft-close" type="button" aria-label="Close Explore guide" title="Close guide (Esc)">&#215;</button>
+        <button id="btnEiClose" class="ft-close" type="button" aria-label="Close guide" title="Close guide (Esc)">&#215;</button>
       </div>
       <h3 id="eiTitle" class="ei-title" aria-live="polite" aria-atomic="true">Choose a star</h3>
       <div id="eiBody" class="ei-body"></div>
+      <div id="eiPractice" hidden>
+        <button id="btnPractise" class="ft-btn" type="button">Practise flying</button>
+        <button id="btnEiRoutes" class="ft-btn" type="button">Where next?</button>
+      </div>
       <div class="ei-foot">
         <button id="btnEiSkip" class="ei-skip" type="button">Skip</button>
         <div id="eiDots" class="ei-dots" aria-hidden="true">
@@ -780,12 +836,19 @@
         <p class="dest-empty" id="destEmpty" role="status" hidden>No matches here. Choose All places to browse by type.</p>
       </div>
     </dialog>
+    <div id="guideStatus" class="sr-only" role="status" aria-atomic="true"></div>
     <div id="freeBar" class="free-bar" hidden>
-      <aside id="exploreHint" hidden aria-label="Explore tip">
-        <span id="exploreHintMessage" role="status"></span>
-        <button id="btnExploreHint" type="button" aria-haspopup="dialog" aria-controls="exploreIntro">How to fly</button>
-        <button id="btnDismissExploreHint" type="button" aria-label="Dismiss Explore tip">&#215;</button>
-      </aside>
+      <div id="freeGuideSlot">
+        <aside id="exploreHint" hidden aria-labelledby="tipTitle">
+          <div class="tip-head">
+            <h3 id="tipTitle"></h3>
+            <button id="btnExploreHint" type="button" aria-haspopup="dialog" aria-controls="exploreIntro">Full guide</button>
+            <button id="btnDismissExploreHint" type="button" aria-label="Close this tip" title="Close this tip (Esc)">&#215;</button>
+          </div>
+          <p id="exploreHintMessage"></p>
+          <div id="tipRoutes" class="guide-routes"></div>
+        </aside>
+      </div>
       <div id="surveyLegend" class="survey-legend" hidden aria-live="polite">
         <span><i style="background:#6bd6ff"></i>2MRS + CF4 (all-sky)</span>
         <span><i style="background:#6ef2c2"></i>6dFGS (south)</span>
@@ -870,6 +933,6 @@
   </dialog>
 
   <script>window.__GAIA_MEDIA_ROOT__="./media/";window.__GAIA_MAT_ROOT__="./media/materials/";window.__GAIA_STANDALONE__=true;</script>
-  <script type="module" src="./app.js?v=686456c5"></script>
+  <script type="module" src="./app.js?v=a4fc15aa"></script>
 </body>
 </html>

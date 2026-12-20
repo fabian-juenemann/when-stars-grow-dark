@@ -29,7 +29,7 @@ export async function catalogueJourney(page, shot) {
   await $('#btnStartExplore').waitFor();
   await use('#btnStartExplore');
   await wait(() => window.__GAIA_DOKU__.engine.mode === 'free' && !window.__GAIA_DOKU__.engine.inFlight);
-  if (await $('#btnEiSkip').isVisible()) await use('#btnEiSkip');
+  await use('#endFlight');
   async function quasars() {
     await use('#chooseStop');
     await use('#destKinds [data-kind="quasars"]');

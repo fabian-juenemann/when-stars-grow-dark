@@ -6,6 +6,7 @@ import { resolve } from 'node:path';
 import { chromium } from 'playwright-core';
 
 const entry=new URL(process.argv[2]);
+entry.searchParams.set('intro', '0');
 assert(['127.0.0.1','localhost'].includes(entry.hostname)&&['http:','https:'].includes(entry.protocol));
 const out=resolve(process.argv[3]),tiny=process.argv.includes('--tiny'),touch=tiny||process.argv.includes('--touch');
 const viewport=tiny?{width:320,height:568}:touch?{width:393,height:852}:{width:1280,height:720};
@@ -155,7 +156,7 @@ try {
   assert.equal(await page.evaluate(()=>!!E.getStarView()),false);
   await click('#btnStartExplore');
   await page.waitForFunction(()=>E.mode==='free');
-  if(await $('#exploreIntro').isVisible())await press('Escape');
+  await click('#endFlight');
   await settle();
   if(touch)assert(await page.evaluate(()=>navigator.maxTouchPoints>0));
   await $('.sky-pin.is-star:visible').first().waitFor();

@@ -43,6 +43,7 @@ if (args.length === 1 && args[0] === '--fixtures') {
   console.log('Reading fixtures passed');
 } else {
   const entry = new URL(args.shift());
+  entry.searchParams.set('intro', '0');
   assert.ok(['http:', 'https:'].includes(entry.protocol) && ['127.0.0.1', 'localhost', '[::1]'].includes(entry.hostname),
     'Use a local compiled build');
   const profiles = args.includes('--both') ? [false, true] : [args.includes('--touch')];
@@ -204,7 +205,7 @@ async function check(browser, entry, out, touch) {
     await page.waitForFunction(() => window.__GAIA_DOKU__ && !document.body.classList.contains('loading'), null, { timeout: 85000 });
     await click('#btnStartExplore');
     await settle();
-    if (await $('#exploreIntro').isVisible()) await escape();
+    await click('#endFlight');
     assert.equal(await page.evaluate(() => innerWidth), viewport.width);
     await openReading('#scaleRibbon', skyReading('discover'));
     await inspect('scale', '#readingDialog');
@@ -212,7 +213,17 @@ async function check(browser, entry, out, touch) {
     await focus('#scaleRibbon');
 
     await visit('view:M31', 'M31', 'M31');
-    await openReading('#readSolar', skyReading('M31'));
+    // The light travel note shares a distance reference with the disc.
+    // Expect one additional section and no duplicate source link.
+    const m31 = skyReading('M31');
+    await openReading('#readSolar', {
+      ...m31,
+      sections: [...m31.sections, {
+        heading: 'Light travel time',
+        text: 'Light from Andromeda takes about 2.54 million years to reach Earth. ' +
+          'That estimate refers to the centre. Light from the far side takes a little longer.'
+      }]
+    });
     assert.equal(await $('#readingTitle').textContent(), await $('#solTitle').textContent());
     await inspect('andromeda', '#readingDialog', true);
     await detail();

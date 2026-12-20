@@ -714,10 +714,57 @@ export class DocAudio {
     return true;
   }
 
+  // A sound gesture can unlock this output before Story is enabled. The
+  // title chord and the menu overlap briefly. Only the last release can
+  // put the shared device back to sleep.
+  openScoreChannel() {
+    if (this.enabled || !this.prepare()) return null;
+    const context = this.ctx;
+    if (navigator.userActivation?.isActive || context.state === 'running' || context.currentTime > 0 ||
+        !navigator.userActivation) {
+      try {
+        const session = navigator.audioSession;
+        if (session && session.type !== 'playback') session.type = 'playback';
+      } catch {}
+    }
+    clearTimeout(this._idleSuspendTimer);
+    this._idleSuspendTimer = null;
+    const resume = context.state === 'running' ? Promise.resolve() : context.resume();
+    this._openingUsers = (this._openingUsers || 0) + 1;
+    let active = true;
+    return {
+      context, resume,
+      menuLoop: buffer => {
+        if (!active || context !== this.ctx || this.enabled) return null;
+        return this._loopSource(buffer);
+      },
+      release: () => {
+        if (!active) return;
+        active = false;
+        if (--this._openingUsers === 0 && context === this.ctx && !this.enabled) {
+          this._suspendWhileOff(160);
+        }
+      }
+    };
+  }
+
+  _loopSource(buf) {
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    src.loop = true;
+    const limits = this._stemBounds.get(buf);
+    if (limits) {
+      src.loopStart = limits.start;
+      src.loopEnd = limits.end;
+    }
+    return src;
+  }
+
   prepareScore() {
     if (!this.ctx) this.prepare();
     if (!this.ctx || !this.musicEnabled || !this.musicVolume || this.enabled) return Promise.resolve(false);
-    return this._primeStem('wonder') ?? Promise.resolve(false);
+    // A previous fetch may have failed while the device was preparing.
+    return this._primeStem('wonder') ?? this._ensureStemBuffer('wonder') ?? Promise.resolve(false);
   }
 
   prepare() {
@@ -1066,14 +1113,7 @@ export class DocAudio {
       bus.connect(this._musicHp);
     }
 
-    const src = this.ctx.createBufferSource();
-    src.buffer = buf;
-    src.loop = true;
-    const limits = this._stemBounds.get(buf);
-    if (limits) {
-      src.loopStart = limits.start;
-      src.loopEnd = limits.end;
-    }
+    const src = this._loopSource(buf);
     const trim = this.ctx.createGain();
     trim.gain.value = def.gain;
     src.connect(trim).connect(bus);

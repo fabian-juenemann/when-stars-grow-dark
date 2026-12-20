@@ -196,7 +196,7 @@ async function main() {
   });
 
   // 2. Copy static HTML (rewritten to load hashed ./app.js & ./style.css & ./media/ directly with zero importmap or stale cache)
-  const styles = ['style.css', 'controls.css', 'stars.css', 'star-view.css', 'star-map.css', 'map-labels.css', 'field-notes.css', 'reading.css', 'planck-window.css', 'lens-observation.css', 'study.css', 'faintest.css', 'chart-controls.css', 'galaxy-observation.css'];
+  const styles = ['style.css', 'controls.css', 'stars.css', 'star-view.css', 'star-map.css', 'map-labels.css', 'field-notes.css', 'reading.css', 'planck-window.css', 'lens-observation.css', 'study.css', 'faintest.css', 'chart-controls.css', 'galaxy-observation.css', 'prologue.css'];
   writeFileSync(join(DIST, 'style.css'), styles.map(file=>readFileSync(join(APP_DIR,file),'utf8')).join('\n'));
   writeFileSync(join(DIST, 'app.webmanifest'), readFileSync(join(APP_DIR, 'app.webmanifest')));
   if (REFRESH_APP) writeFileSync(join(DIST, 'assets/app-icon.png'), readFileSync(join(APP_DIR, 'assets/app-icon.png')));
@@ -214,7 +214,7 @@ async function main() {
     `<script>window.__GAIA_MEDIA_ROOT__="./media/";window.__GAIA_MAT_ROOT__="./media/materials/";window.__GAIA_STANDALONE__=true;</script>\n  <script type="module" src="./app.js?v=${jsHash}"></script>`
   );
   // Hide the "Studio" back-link in standalone export via data attribute
-  html = html.replace('</head>', '  <meta name="cosmos-build" content="When Stars Grow Dark 1.1.0, Salt 2.2.0">\n</head>');
+  html = html.replace('</head>', '  <meta name="cosmos-build" content="When Stars Grow Dark 1.1.1, Salt 2.2.0">\n</head>');
   html = html.replace('<body ', '<body data-standalone="1" ');
   writeFileSync(join(DIST, 'index.html'), html);
   for (const key of ['landmarks', 'images', 'ideas']) {
@@ -366,6 +366,10 @@ function exportAssets() {
     '',
     'Major moon & dwarf-planet textures (`assets/planets/moons/*.webp`, 21 bodies including Ceres & Pluto plus Earth\'s Moon in `media/space/`) and lazy-loaded 3D spacecraft/asteroid models (`assets/spacecraft/*.glb`): derived from public-domain / CC0 NASA, JPL-Caltech, USGS, LPI, and ESA/DLR mission archives (no copyright): Io, Ganymede, and Callisto global mosaics from USGS Astrogeology Science Center (Voyager/Galileo SSI); Europa global color mosaic (Wikimedia Commons `File:Moon Europa color map.jpg`, CC0, derived from NASA/USGS Voyager/Galileo); Mimas, Enceladus, Tethys, Dione, Rhea, and Iapetus Cassini enhanced-color global mosaics (NASA/JPL-Caltech/SSI/LPI, P. Schenk, PIA18434-PIA18439, color-balanced for natural rendering); Titan global ISS surface mosaic (NASA/JPL-Caltech/SSI, veiled beneath stylized golden haze); Triton Voyager 2 global mosaic (NASA/JPL/USGS/LPI, P. Schenk); Pluto and Charon New Horizons global mosaics (NASA/JHUAPL/SwRI/LPI); Phobos Viking global mosaic (NASA/JPL/DLR); 1 Ceres Dawn HAMO global mosaic (NASA/JPL-Caltech/UCLA/MPS/DLR/IDA, PIA20354, converted to natural grayscale); Deimos and Uranus\'s five major moons (Miranda, Ariel, Umbriel, Titania, Oberon) plus the 10 spacecraft/asteroid GLBs (including ESA Rosetta) from NASA 3D Resources (`github.com/nasa/NASA-3D-Resources`, public domain; Rosetta fallback PNG copies stripped while preserving embedded WebP textures and Draco geometry). Comets 67P/Churyumov-Gerasimenko and 1P/Halley and the Alpha Centauri triple-star & exoplanet showcase (context only, referencing published NASA/JWST/ESO/Gaia figures including Beichman & Sanghi 2025 for candidate S1) are rendered procedurally. Unimaged polar winter caps on Pluto, Charon, Triton, and Uranus\'s moons are softly feathered with low-detail fill solely to avoid hard mosaic borders. Textures resized, seam-wrapped, and converted to WebP for web delivery.',
     '',
+    '## Cover artwork',
+    '',
+    'The cover image (`assets/og-preview.jpg`) is an illustration of starlight passing through dust, created with OpenAI image generation. Gaia measured changes in brightness. Those measurements alone cannot identify what caused a star to fade.',
+    '',
     '## Telescope images',
     '',
     imageChanges,
@@ -397,6 +401,7 @@ function exportAssets() {
     '',
     '## Narration, Score & Sound Design (`audio/`)',
     '- [The film music](SCORE.md) uses the three original piano and string recordings from v1.0.6.',
+    '- The opening uses an original cue generated with Eleven Music. See [the music terms](https://elevenlabs.io/music-terms) and [the cue notes](SCORE.md).',
     `- ${shippedMp3Count} MP3 files (English documentary narration, ambient score stems, and transition sound effects) generated via ElevenLabs (elevenlabs.io). Attribution: elevenlabs.io. Non-commercial educational presentation; redistribution terms are subject to the creator's ElevenLabs plan and Terms of Service (https://elevenlabs.io/terms-of-use).`,
     ''
   ].join('\n');

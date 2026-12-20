@@ -34,6 +34,7 @@ function flightModule(source) {
       const keys = {f:1, b:0, r:0, l:0, u:0, d:0, boost:0};
       const chart = {current:null, aim:{current:null}};
       const course=null, courseKeys=()=>{}, steerCourse=()=>{};
+      const hud = {flightPractice: null};
       const cosmic = {}, mountScene = () => {}, focusNebula = null, locatedStar = null;
       const solar = {update(){}, bodies:[{c:new T.Vector3(), r:1}]}, earthGaia = solar;
       const lens = {}, glare = {}, sky = {}, dimensions = {}, renderer = {}, GAL_TO_ECLIPTIC_QUAT = {};
@@ -43,7 +44,7 @@ function flightModule(source) {
       let movingCloser = false;
       const realGalaxiesVisible = false, focusNeighbour = null, solarFocus = null;
       function pinch(ratio) {
-        const chartAim = chart.aim;
+        const chartAim = chart.aim, lesson = hud.flightPractice;
   ` + block('            const h=focusNebula||locatedStar||focusNeighbour;',
       '          }\n        }\n      } else {\n        pinchDist = curD;') + `
       }

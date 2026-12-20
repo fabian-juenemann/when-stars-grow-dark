@@ -26,6 +26,7 @@ function inputModule(source) {
 
     export function simulate(chart,chartUI,canvas,camera,cw,ch) {
       const mode='free',freeDomain='cosmic',activeSceneKey='cosmic';
+      const hud={flightPractice:null};
       const chartAim=chart.aim,trail=[],cosmic={realGalaxiesInfo:{desi:true}};
       const freePos=camera.position.clone();
       const freeEuler=new T.Euler().setFromQuaternion(camera.quaternion,'YXZ');
@@ -57,7 +58,7 @@ function inputModule(source) {
       }
       refresh();
       return {
-        chart,camera,keys,pos:freePos,frame,trail,
+        chart,camera,keys,pos:freePos,frame,trail,hud,
         sync(){
           freeEuler.setFromQuaternion(camera.quaternion,'YXZ');
           camera.updateMatrixWorld(true);refresh();
@@ -71,6 +72,7 @@ function inputModule(source) {
         },
         pinch:coursePinch,
         drag(dx,dy){
+          const lesson=hud.flightPractice;
           ${block('          if(dx||dy){\n            releaseDiscoveryView();',"        }\n      } else if (mode === 'film') {")}
         }
       };
@@ -248,6 +250,23 @@ test('fractional wheel events and Ctrl-pinch preserve total motion',t=>{
   assert.ok(whole.distanceTo(move(1,(a,x,y)=>a.wheel(-7.5,x,y,false,1)))<1e-8);
   const spread=move(1,(a,x,y)=>a.pinch(.25,x,y));
   assert.ok(spread.distanceTo(move(500,(a,x,y)=>a.wheel(-100*Math.log(4)/500,x,y,true)))<1e-8);
+});
+
+test('a practice turn leaves its subject in sight and W ignores a passing hover',t=>{
+  const app=fixture(t),[x,y]=app.point('RGAL:91');
+  const turns=[];
+  app.hud.flightPractice={turn:(x,y)=>turns.push([x,y])};
+  assert.ok(app.hover(x,y));
+  app.keys.f=1;
+  app.frame(1/60);
+  assert.ok(!app.course);
+  app.keys.f=0;
+  app.drag(720,0);
+  assert.ok(Math.abs(turns[0][0]+.14)<1e-8);
+  assert.equal(turns[0][1],0);
+  app.hud.flightPractice=null;
+  app.drag(720,0);
+  assert.equal(turns.length,1);
 });
 
 test('a drag, lateral input, an empty pointer or Survey Only cannot steer to a new source',t=>{

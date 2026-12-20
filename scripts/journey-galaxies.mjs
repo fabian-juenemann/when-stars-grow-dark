@@ -88,7 +88,7 @@ export async function galaxyJourney(page, shot) {
   await use('#btnStartExplore');
   const ready = await page.waitForFunction(() => window.__GAIA_DOKU__.engine.mode === 'free');
   await ready.dispose();
-  if (await $('#exploreIntro').isVisible()) await use('#btnEiSkip');
+  await use('#endFlight');
   await settled('discover');
   await choose('Observable Universe', 'observable');
   const sky = await pose();

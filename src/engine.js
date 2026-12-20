@@ -34,6 +34,7 @@ import {
 import { surveyPose, isSurveyRow } from './charted-galaxies.js';
 import { createNucleusRehearsal } from './survey-nucleus.js';
 import { rehearseBlackHoleApproach } from './black-hole-stage.js';
+import { flightLesson } from './explore-guide.js';
 import { createChartControls, surveyName } from './chart-controls.js';
 import { planFlight, sampleFlight, planChartFlight, chartModelGain } from './cosmic-flight.js';
 import { SOLAR_INFO } from './solar-info.js';
@@ -1695,6 +1696,7 @@ export async function createEngine(canvas, {
 
   // Free-flight state (supports 'cosmic', 'solar', 'earthGaia' domains)
   let freeDomain = 'cosmic';
+  let lastFlightLesson = null;
   const freePos = new T.Vector3(0.53, 0.08, 0.28);
   const freeVel = new T.Vector3();
   const freeEuler = new T.Euler(-0.22, 0.0, 0, 'YXZ');
@@ -1848,7 +1850,7 @@ export async function createEngine(canvas, {
     }
     if(next!=='case'){openCaseReqId++;enteringStar=false}
     const seamless = !!opts?.seamless;
-    const showTutorial = !!opts?.showTutorial;
+    lastFlightLesson = null;
     const changed = mode !== next;
     cancelPassage();
     motionYaw=null;
@@ -1957,7 +1959,7 @@ export async function createEngine(canvas, {
         void ensureFullLightcurves?.();
         void ensureZtfLightcurves?.();
       }
-      if(showTutorial)hud.showExploreIntro?.({force:true});
+      if (opts.showTutorial) hud.showExploreIntro?.({ force: true });
     }
     stage.continuous = true;
     stage.request(2);
@@ -3046,7 +3048,7 @@ export async function createEngine(canvas, {
     }
     if (which === 'discover') {
       moveCosmic(...discoveryView(camera.aspect));
-      if (opts.offerGuide) hud.showExploreHint?.();
+      if (opts.offerGuide) hud.enableExploreTips?.();
     } else if (which === 'study') {
       // Separate all three measured sightlines in the usable area above the dock.
       if(camera.aspect<.93)moveCosmic(.72,1.57,1.04,.32,0,-.025);
@@ -3401,11 +3403,12 @@ export async function createEngine(canvas, {
             finalePullSec = Math.min(FINALE_PULL_DUR, finalePullSec + sec*rate);
             time = duration;
           } else {
-            // Retain the last frame. Guidance is available from the help button.
+            // Keep the final camera pose. Only a completed film gets the handover.
             finalePullSec = -1;
             setMode('free',{seamless:true});
             freeStopKey='discover';
             hud.setActiveFreeStop?.(freeStopKey);
+            hud.enableExploreTips?.(true);
             return;
           }
         } else {
@@ -4264,7 +4267,9 @@ export async function createEngine(canvas, {
         if (webTravel > 0) base = lerp(base, Math.min(720, radius * .74), webTravel);
         // Only a selected or deliberately sighted galaxy affects travel.
         // Leave unmarked survey points out of the speed calculation.
-        courseKeys();
+        // Keep the first lesson on the current line of sight. A stray hover
+        // over another galaxy must not steer a beginner away from the disc.
+        if (!hud.flightPractice) courseKeys();
         const localTarget=course&&!course.home&&course.target.local?course.target:null;
         const candidate = localTarget||chart.aim?.current;
         let target = chart.current;
@@ -4469,6 +4474,9 @@ export async function createEngine(canvas, {
       camera.far = far;
       _freeStepDir.subVectors(freePos, _prevFreePos);
       const stepUnits = _freeStepDir.length();
+      if (stepUnits && hasMoveKey && !wasGliding && hud.flightPractice) {
+        hud.flightPractice.travel(_freeStepDir.dot(_fwd) / Math.max(.044, freePos.length()));
+      }
       // Scale travel against the same local speed used by the controls.
       // Station keeping beside a moving planet does not count as a flight.
       if(audio.enabled){
@@ -4753,6 +4761,16 @@ export async function createEngine(canvas, {
     } else {
       hud.updateMwBeacon?.(null);
     }
+    // Only the destination can teach a new control. Never consume a tip in
+    // mid flight, during loading or on a scale crossed along the way.
+    if (mode === 'free') {
+      const lesson = freeGlide || chart.waiting || transitionVeil > .15 || activeSceneKey !== freeDomain
+        ? null : flightLesson(freeStopKey, freeDomain, solarFocus, chart.current || chartAim.model, realGalaxiesVisible, chooseHere);
+      if (lesson !== lastFlightLesson) {
+        lastFlightLesson = lesson;
+        hud.showFlightLesson?.(lesson);
+      }
+    }
     hud.setWarpLegendVisible?.(warpLegendVisible);
 
     hud.setWarpVeil(veil, veilTint);
@@ -5001,7 +5019,7 @@ export async function createEngine(canvas, {
     }
     const wasDragging = dragging;
     dragging = false;
-    if (allowTap && wasDragging && dragDist < 6 && !warp) {
+    if (allowTap && wasDragging && dragDist < 6 && !warp && !hud.flightPractice) {
       if (mode === 'map' || (mode === 'free' && freeDomain === 'cosmic')) {
         if(mode==='free'){
           const star=!realGalaxiesVisible&&hud.exploreLabels&&!freeGlide&&!chart.current&&
@@ -5060,7 +5078,8 @@ export async function createEngine(canvas, {
           caseOrbit.tZoom = clamp(caseOrbit.tZoom * Math.pow(ratio, 1.25), 0.48, maxZ);
           if (caseAutoTrack && Math.abs(ratio - 1) > 0.02) { caseAutoTrack = false; hud.setPhaseTrackState?.(false); }
         } else if (mode === 'free') {
-          if(coursePinch(rawRatio,pinchX,pinchY))return;
+          const lesson = hud.flightPractice;
+          if (lesson ? !lesson.acceptsPinch(rawRatio) : coursePinch(rawRatio,pinchX,pinchY)) return;
           if (freeDomain === 'solar' && solarFocus && !freeGlide) {
             solarFocus.tDist = clamp(solarFocus.tDist * Math.pow(ratio, 1.25), solarFocus.minDist, solarFocus.maxDist);
           } else {
@@ -5077,6 +5096,7 @@ export async function createEngine(canvas, {
               : reach*.81*(1-ratio);
             _fwd.set(0, 0, -1).applyQuaternion(camera.quaternion);
             freePos.addScaledVector(_fwd, step);
+            lesson?.travel(step / reach);
             if(target){
               movingCloser=step>0;
               freeVel.setScalar(0);freeBaseSmooth=-1;
@@ -5106,6 +5126,8 @@ export async function createEngine(canvas, {
           if (caseAutoTrack) { caseAutoTrack = false; hud.setPhaseTrackState?.(false); }
         }
       } else if (mode === 'free') {
+        const lesson = hud.flightPractice;
+        if (lesson && !lesson.turning) return;
         if (freeGlide) {
           if (dragDist < 4) return;
           const arriveKey = freeGlide.focusOnArrive || null;
@@ -5127,14 +5149,19 @@ export async function createEngine(canvas, {
             releaseDiscoveryView();
             if(course){releaseCourse();freeVel.setScalar(0)}
           }
-          freeEuler.y -= dx * 0.0042;
-          freeEuler.x = clamp(freeEuler.x - dy * 0.0042, -1.48, 1.48);
+          // A single coalesced swipe can span the whole screen. During the
+          // exercise leave the disc in view for the two flight directions.
+          const gain = lesson ? Math.min(.0042, .14 / Math.max(1, Math.hypot(dx, dy))) : .0042;
+          const previousPitch = freeEuler.x;
+          freeEuler.y -= dx * gain;
+          freeEuler.x = clamp(freeEuler.x - dy * gain, -1.48, 1.48);
+          lesson?.turn(-dx * gain, freeEuler.x - previousPitch);
         }
       } else if (mode === 'film') {
         filmLook.tYaw = clamp(filmLook.tYaw - dx * 0.0022, -0.55, 0.55);
         filmLook.tPitch = clamp(filmLook.tPitch - dy * 0.0018, -0.35, 0.35);
       }
-    } else if(mode==='free'&&freeDomain==='cosmic'&&!freeGlide&&ev.pointerType!=='touch'){
+    } else if(mode==='free'&&freeDomain==='cosmic'&&!freeGlide&&ev.pointerType!=='touch'&&!hud.flightPractice){
       skyX=ev.clientX;skyY=ev.clientY;
       if(course&&!keys.f&&!keys.b&&performance.now()-lastZoom>240&&
          (!Number.isFinite(course.x)||Math.hypot(skyX-course.x,skyY-course.y)>12))releaseCourse();
@@ -5174,6 +5201,7 @@ export async function createEngine(canvas, {
   });
   canvas.addEventListener('wheel', ev => {
     ev.preventDefault();
+    if (hud.flightPractice) return;
     const factor = Math.exp(ev.deltaY * 0.0014);
     lastWheelDir = ev.deltaY < 0 ? -1 : (ev.deltaY > 0 ? 1 : 0);
     if (mode === 'map') {
@@ -5292,6 +5320,13 @@ export async function createEngine(canvas, {
       if (cs) void openCaseDirect(cs, { fromFilm: false });
     },
     goFreeStop,stopHere,previousView,
+    releasePractice(cancel) {
+      if (cancel) stopHere();
+      releaseCourse();
+      freeVel.setScalar(0);
+      freeHoldSec = 0;
+      forgetPointer();
+    },
     leaveExplore(){
       if(mode!=='free')return false;
       if(stopHere())return true;

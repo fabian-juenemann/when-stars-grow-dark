@@ -3933,65 +3933,400 @@ body.hud-hidden #btnShowHud { height: 38px; opacity: .84; }
   #destinations #destKinds button { padding-inline: 5px; font-size: 13px; }
 }
 
-/* A short invitation on first entry. The dock reserves its actual height. */
+/* A short, non-modal lesson. Flight markers reserve the measured dock height.
+   The map uses the empty corner and the inspector uses its own scroll area. */
+#guideStatus {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+#freeGuideSlot { display: contents; }
+#mapGuideSlot {
+  position: absolute;
+  z-index: 18;
+  bottom: max(18px, var(--ui-bottom));
+  right: max(18px, var(--ui-side));
+  width: min(390px, calc(100% - 2 * var(--ui-side)));
+  pointer-events: none;
+}
+#mapGuideSlot:not(:has(#exploreHint:not([hidden]))),
+#caseGuideSlot:not(:has(#exploreHint:not([hidden]))),
+body:is(.cinema-view, .hud-hidden) :is(#mapGuideSlot, #caseGuideSlot, #exploreIntro),
+#caseDrawer.is-compact #caseGuideSlot,
+#btnHelpGuide[hidden], #exploreHint[hidden] { display: none; }
 #exploreHint {
-  display: flex;
-  align-items: center;
-  max-width: 100%;
-  padding-left: 12px;
+  width: min(476px, 100%);
+  padding: 3px 14px 11px;
   pointer-events: auto;
   background: var(--ui-panel);
   border: 1px solid var(--ui-edge);
-  border-radius: 14px;
+  border-radius: 17px;
   color: #e4e9ef;
-  font: 400 13px/1.3 var(--font-sans);
+  text-align: left;
+  font: 400 14px/1.4 var(--font-sans);
 }
-#exploreHint[hidden] { display: none; }
-#exploreHint::before {
+#caseGuideSlot #exploreHint {
+  padding: 0 0 10px;
+  margin-block: 6px 10px;
+  border: 0;
+  border-bottom: 1px solid var(--ui-edge);
+  border-radius: 0;
+  background: transparent;
+  font-size: 13px;
+}
+#exploreHint .tip-head {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-right: -8px;
+}
+#caseGuideSlot #exploreHint .tip-head { margin-right: 0; }
+#exploreHint #tipTitle {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0 auto 0 0;
+  color: #fff6e3;
+  font: 500 16px/1.15 var(--font-sans);
+  letter-spacing: 0;
+  text-transform: none;
+}
+#tipTitle::before {
   content: "";
   flex: none;
-  width: 15px;
-  height: 15px;
-  margin-right: 8px;
+  width: 14px;
+  height: 14px;
   border-radius: 50%;
   border: 1px solid var(--ui-gold);
   background: radial-gradient(circle, #fff5d5 1.5px, transparent 2px);
 }
-#exploreHintMessage { min-width: 0; text-wrap: balance; }
-#exploreHint button {
-  min-height: 38px;
+#exploreHintMessage { margin: 0 0 9px; color: #d7dfea; text-wrap: pretty; }
+#exploreHint button, #exploreIntro .guide-routes button, #btnHelpGuide {
+  min-height: 36px;
   padding-inline: 9px;
-  flex: none;
   cursor: pointer;
-  border: 0;
-  border-radius: 12px;
-  background: none;
-  font: 500 13px var(--font-sans);
+  border: 1px solid var(--ui-edge);
+  border-radius: 10px;
+  background: #d5e6ff06;
+  font: 500 13px/1.22 var(--font-sans);
+  letter-spacing: normal;
+  text-transform: none;
+  color: #edeff5;
+  text-wrap: balance;
+}
+#exploreHint .tip-head button {
+  color: var(--ui-muted);
+  font-size: 12px;
+  background: transparent;
+  border-color: transparent;
+  padding-inline: 6px;
+}
+#exploreHint #btnDismissExploreHint { width: 36px; flex: none; padding: 0; font-size: 20px; }
+#btnHelpGuide { color: var(--ui-gold); margin-left: 8px; }
+.guide-routes { display: flex; flex-wrap: wrap; gap: 6px; }
+#exploreHint .guide-routes button { flex: 1 1 auto; }
+#exploreHint .guide-routes button:first-child, #exploreIntro [data-guide-action="star"] {
+  border-color: #ffdb9659;
+  background: var(--ui-selected);
   color: var(--ui-gold);
 }
-#exploreHint #btnDismissExploreHint { width: 38px; padding: 0; color: var(--ui-muted); font-size: 20px; }
-#exploreHint button:is(:hover, :focus-visible) { color: white; background: var(--ui-hover); outline-offset: -2px; }
-@media (max-height: 400px) and (orientation: landscape) {
-  /* Only the left corner belongs to the hint on a short screen. Keep the
-     other side open for stars between the scale ribbon and the dock. */
-  #exploreHint {
+#exploreHint button:is(:hover, :focus-visible), #exploreIntro .guide-routes button:is(:hover, :focus-visible),
+#btnHelpGuide:is(:hover, :focus-visible) { color: white; background: var(--ui-hover); outline-offset: -2px; }
+#exploreIntro .guide-routes { margin: 8px 0 2px; }
+#exploreIntro h4 { color: var(--ui-gold); font: 500 13px var(--font-sans); margin: 10px 0 0; }
+#exploreIntro h4:first-child { margin-top: 0; }
+#exploreIntro .guide-routes button { flex: 1 1 0; }
+@media (max-height: 740px) {
+  #caseGuideSlot #exploreHint {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 5px;
+    margin: 4px 0 6px;
+    padding-bottom: 5px;
+    font-size: 12px;
+    line-height: 1.3;
+  }
+  #caseGuideSlot #exploreHint .tip-head { grid-area: 1 / 2; }
+  #caseGuideSlot #exploreHint :is(#tipTitle, #btnExploreHint) { display: none; }
+  #caseGuideSlot #exploreHint #exploreHintMessage { grid-area: 1 / 1; margin: 0; }
+  #caseGuideSlot #tipRoutes { grid-column: 1 / -1; }
+  #caseGuideSlot #exploreHint[hidden] { display: none; }
+}
+@media (max-width: 620px), (max-height: 510px) {
+  #exploreHint { padding: 1px 10px 9px; font-size: 13px; line-height: 1.35; }
+  #exploreHint #tipTitle { font-size: 15px; gap: 7px; }
+  #exploreHintMessage { margin-bottom: 7px; }
+  #exploreHint .guide-routes, #exploreIntro .guide-routes { gap: 4px; }
+  #exploreHint .guide-routes button, #exploreIntro .guide-routes button {
+    font-size: 12px;
+    padding-inline: 5px;
+    min-height: 44px;
+    flex: 1 1 0;
+  }
+  #mapGuideSlot { right: var(--ui-side); bottom: var(--ui-bottom); }
+}
+@media (max-height: 510px) and (orientation: landscape) {
+  #freeGuideSlot #exploreHint {
     position: absolute;
     left: 0;
     bottom: calc(100% + 7px);
-    max-width: min(100%, max(240px, 46vw));
+    max-width: min(395px, 46vw);
+    max-height: calc(100dvh - 154px - var(--ui-bottom));
+    overflow: auto;
+    overscroll-behavior: contain;
     font-size: 12px;
   }
+  #mapGuideSlot { max-width: 48vw; }
 }
-/* The guide is a temporary reading panel. Its actions stay reachable even
-   with an expanded row of spacecraft or very little vertical space. */
+/* One instruction in orbit. The dock already offers Release and the other
+   destinations. On small screens the planet needs the centre of the frame. */
+#btnSolDetails { display: none; }
+#solExtras { display: contents; }
+body.in-free:has(#exploreHint:not([hidden])) .sol-hint { display: none; }
+#freeGuideSlot #exploreHint[data-lesson="orbit"]:not([hidden]) {
+  display: flex;
+  width: fit-content;
+  max-width: 100%;
+  gap: 5px;
+  padding: 2px 3px 2px 11px;
+  align-items: center;
+  font-size: 13px;
+}
+#exploreHint[data-lesson="orbit"] .tip-head { order: 2; margin: 0; }
+#exploreHint[data-lesson="orbit"] :is(#tipRoutes, #btnExploreHint, #tipTitle) { display: none; }
+#exploreHint[data-lesson="orbit"] #exploreHintMessage { margin: 0; }
+@media (max-width: 680px), (max-height: 510px) and (orientation: landscape) {
+  #solarCard.has-flight-details #btnSolDetails {
+    display: inline-flex;
+    margin: 1px 0 8px;
+    min-height: 44px;
+    padding: 5px 12px;
+    align-items: center;
+    color: var(--ui-gold);
+  }
+  #solarCard.has-flight-details #btnSolDetails[aria-expanded="false"] + #solExtras { display: none; }
+  #solarCard.has-flight-details #btnSolDetails[aria-expanded="true"] + #solExtras {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  #solarCard.has-flight-details #solExtras > :is(#solStats, #solStarFilter, #solChildrenWrap) { width: 100%; }
+  #solarCard.has-flight-details #solChildrenWrap { order: -1; }
+  body.has-solar-focus .sol-body { padding: 8px 11px; }
+  body.has-solar-focus #solarCard .sol-tagline { margin-bottom: 4px; }
+  #freeGuideSlot #exploreHint[data-lesson="orbit"] { max-width: min(390px, 100%); font-size: 12px; }
+}
+@media (min-height: 685px) and (max-aspect-ratio: 3/5) {
+  /* The film ends above the Clouds in portrait. Use the gap between them
+     and the disc, without changing the last camera pose. */
+  #freeGuideSlot #exploreHint[data-lesson="story"] {
+    position: absolute;
+    bottom: calc(46dvh - max(clamp(10px, 2.4dvh, 24px), env(safe-area-inset-bottom)));
+    transform: translateY(50%);
+  }
+}
+/* Keep the selected object and its marker clear. On a phone, the
+   return controls share this part of the sky with the Milky Way arrow.
+   The full guide still contains every route. */
+@media (max-width: 900px), (max-height: 780px) {
+  #freeGuideSlot #exploreHint:is([data-lesson="nearby"], [data-lesson="close"]):not([hidden]) {
+    display: flex;
+    align-items: center;
+    width: fit-content;
+    max-width: min(390px, 100%);
+    padding: 2px 3px 2px 11px;
+    gap: 5px;
+    font-size: 13px;
+  }
+  #exploreHint:is([data-lesson="nearby"], [data-lesson="close"]) .tip-head { order: 2; margin: 0; gap: 0; }
+  #exploreHint:is([data-lesson="nearby"], [data-lesson="close"]) :is(#tipRoutes, #tipTitle) { display: none; }
+  #exploreHint:is([data-lesson="nearby"], [data-lesson="close"]) #exploreHintMessage { margin: 0; }
+  #exploreHint:is([data-lesson="nearby"], [data-lesson="close"]) #btnExploreHint { white-space: nowrap; padding-inline: 5px; }
+}
+@media (max-height: 510px) and (orientation: landscape) {
+  #freeGuideSlot #exploreHint:is([data-lesson="nearby"], [data-lesson="close"]):not([hidden]) {
+    max-width: min(390px, 43vw);
+    font-size: 12px;
+  }
+  #exploreHint:is([data-lesson="nearby"], [data-lesson="close"]) #btnExploreHint { display: none; }
+}
+@media (max-width: 365px) {
+  #freeBar #chooseStop { font-size: 11px; gap: 2px; }
+  #freeBar #chooseStop span { overflow-wrap: normal; text-overflow: ellipsis; }
+  #exploreHint:is([data-lesson="nearby"], [data-lesson="close"]) #btnExploreHint { display: none; }
+}
+/* A short practice flight. The aperture and instructions never intercept a
+   drag. Pointer input reaches the real canvas or the real highlighted button. */
+#flightTutorial[hidden], #eiPractice[hidden], #btnPractise[hidden],
+#flightCard button[hidden] { display: none; }
+#flightTutorial {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  z-index: 65;
+  pointer-events: none;
+  outline: none;
+  font: 400 15px/1.4 var(--font-sans);
+  color: #e7edf5;
+}
+#app.practising > :not(#flightTutorial), #app.practising > :not(#flightTutorial) * {
+  pointer-events: none !important;
+}
+/* The camera lesson must leave the two accessibility toggles in reach. */
+#app.practising .topbar { z-index: 66; background: none; }
+@media (max-height: 430px) {
+  /* The second toolbar row would cross the top of the lesson card. */
+  #app.practising .topbar .telemetry { visibility: hidden; }
+}
+#app.practising .topbar :is(.brand-lockup, .mode-switch, .telemetry),
+#app.practising .topbar .icon-group button:not(#btnCc, #btnSound) { opacity: .25; }
+#app.practising .topbar :is(#btnCc, #btnSound),
+#app.practising.practise-sky > #view, #app.practising :is(#freeBar, #explorePins) .flight-target {
+  pointer-events: auto !important;
+}
+#app.practising .pin-reader { visibility: hidden; }
+#app.practising .free-dom-btn.flight-target, #app.practising #btnExploreStars.flight-target {
+  background: #ffe1a0;
+  color: #171208;
+  border-color: transparent;
+  text-shadow: none;
+}
+/* The visible rim is part of the button too, even on a touch screen. */
+#app.practising .sky-pin.flight-target::before {
+  content: '';
+  position: absolute;
+  inset: -10px;
+  border-radius: 50%;
+  pointer-events: auto;
+}
+#app.practising .sky-pin.flight-target i { transform: scale(1.3); color: #ffe6a6; }
+#flightSpot {
+  position: absolute;
+  border-radius: 14px;
+  box-shadow: 0 0 0 150vmax rgba(4, 7, 13, .78), 0 0 0 2px var(--ui-gold);
+}
+#flightSpot.is-ring { border-radius: 50%; }
+#flightTutorial:not(.sky) #flightSpot::before {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  border-radius: inherit;
+  border: 2px solid #ffdc93;
+  box-shadow: 0 0 0 5px #ffdb9620, 0 0 20px #ffce7455;
+}
+#flightTutorial.sky #flightSpot {
+  inset: clamp(54px, 11dvh, 105px) 2vw clamp(70px, 13dvh, 150px);
+  border-radius: 28px;
+  box-shadow: 0 0 0 150vmax rgba(3, 6, 12, .68);
+  background: radial-gradient(ellipse at center, transparent 38%, #03060ca8 95%);
+}
+#flightCard {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, calc(-50% + var(--shift, 0px)));
+  width: min(390px, calc(100vw - 2 * var(--ui-side) - 12px));
+  padding: 6px 19px 8px;
+  background: radial-gradient(ellipse at 0% 50%, #172339e0, transparent 74%), #080e19f5;
+  border: 1px solid #b1c6e14a;
+  border-radius: 21px;
+  box-shadow: 0 14px 40px #0008, 0 0 0 1px #06091199;
+  user-select: none;
+}
+#flightCard :is(.flight-head, .flight-task, .flight-foot, .flight-count, button) {
+  display: flex;
+  align-items: center;
+}
+#flightCard :is(.flight-head, .flight-foot) { justify-content: space-between; gap: 12px; }
+#flightCard .flight-count { gap: 10px; font-size: 13px; font-weight: 500; color: var(--ui-gold); }
+#flightNumber { color: #bdc9dc; font-variant-numeric: tabular-nums; }
+#flightCard button {
+  pointer-events: auto;
+  touch-action: manipulation;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 8px;
+  margin-right: -8px;
+  border-radius: 10px;
+  font: 500 13px var(--font-sans);
+  color: #ccdaeb;
+}
+#flightCard button:is(:hover, :focus-visible) { background: #d3e2ff16; color: #fff; }
+#endFlight span { font-size: 21px; line-height: 1; }
+#flightCard .flight-task { gap: 16px; padding: 9px 0; min-height: 87px; }
+#flightTitle { margin: 0 0 3px; color: #fffcf3; font: 500 22px/1.15 var(--font-sans); }
+#flightInstruction { margin: 0; text-wrap: pretty; }
+#flightIcon { display: grid; place-items: center; flex: 0 0 50px; color: var(--ui-gold); }
+#flightIcon svg { width: 48px; height: 48px; }
+#flightIcon kbd {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  padding: 0;
+  font: 500 22px var(--font-sans);
+  background: #ffdc9312;
+  border: 1px solid #ffdf97b8;
+  border-bottom-width: 3px;
+  border-radius: 12px;
+}
+#flightCard .flight-foot { min-height: 30px; }
+#flightProgress { flex: 1; display: flex; gap: 6px; }
+#flightProgress i {
+  flex: 1;
+  background: #a7bdd241;
+  height: 4px;
+  border-radius: 4px;
+  overflow: hidden;
+}
+#flightProgress i.current { background: #ffdb966b; }
+#flightProgress i::before {
+  content: '';
+  display: block;
+  background: var(--ui-gold);
+  height: 100%;
+  transform-origin: left;
+  transform: scaleX(var(--fraction));
+}
+@media (max-width: 430px), (max-height: 500px) {
+  #flightCard { padding: 4px 14px 6px; }
+  #flightCard .flight-task { gap: 10px; min-height: 76px; padding: 5px 0; }
+  #flightIcon { flex-basis: 42px; }
+  #flightIcon svg { width: 42px; height: 42px; }
+  #flightTitle { font-size: 20px; }
+  #flightInstruction { font-size: 14px; }
+  #flightCard .flight-count { gap: 6px; }
+  #flightTutorial.sky #flightSpot { inset: 18dvh 0 17dvh; }
+}
+@media (max-height: 400px) {
+  #flightCard { width: min(430px, 94vw); padding-block: 0; }
+  #flightCard .flight-task { min-height: 62px; padding: 1px 0; }
+  #flightCard .flight-foot { min-height: 25px; }
+  #flightTutorial:not(.sky) #flightCard .flight-task { min-height: 56px; padding: 0; }
+  #flightTutorial:not(.sky) #flightCard .flight-foot { min-height: 18px; }
+}
+@media (forced-colors: active) {
+  #flightCard, #flightSpot { border: 2px solid CanvasText; }
+  #flightProgress i.current { outline: 2px solid Highlight; }
+}
+
+/* The reference guide opens in the middle on every scale. Long lists
+   scroll inside it, leaving the heading and close button in reach. */
 #exploreIntro {
-  --guide-floor: calc(max(24px, var(--ui-bottom)) + 58px);
-  bottom: var(--guide-floor);
-  max-width: calc(100vw - 2 * var(--ui-side));
-  max-height: calc(100dvh - var(--guide-floor) - max(56px, env(safe-area-inset-top) + 52px));
+  top: 50%;
+  bottom: auto;
+  left: 50%;
+  width: min(490px, calc(100vw - 2 * var(--ui-side)));
+  max-height: calc(100dvh - 2 * max(12px, var(--ui-bottom), env(safe-area-inset-top)));
+  transform: translate(-50%, -50%);
+  backdrop-filter: none;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr) auto auto;
   column-gap: 6px;
   transition: opacity .16s ease;
   padding: 12px 16px;
@@ -4000,8 +4335,13 @@ body.hud-hidden #btnShowHud { height: 38px; opacity: .84; }
   background: var(--ui-panel);
   border: 1px solid var(--ui-edge);
   border-radius: 17px;
-  box-shadow: 0 12px 40px #0006;
+  box-shadow: 0 14px 54px #000b;
 }
+#exploreIntro.is-visible { transform: translate(-50%, -50%); }
+#eiPractice { display: flex; grid-area: 3 / 1 / 4 / -1; gap: 6px; margin-top: 6px; }
+#eiPractice button { flex: 1; min-height: 44px; white-space: normal; font-size: 13px; border-radius: 10px; }
+#eiPractice #btnPractise { background: var(--ui-selected); color: var(--ui-gold); border-color: #ffdb9655; }
+#exploreIntro .ei-foot { grid-row: 4; }
 #exploreIntro .ei-head { grid-area: 1 / 2; gap: 5px; margin-bottom: 3px; }
 #exploreIntro .ei-title { grid-area: 1 / 1; align-self: center; min-width: 0; }
 #exploreIntro .ei-body, #exploreIntro .ei-foot { grid-column: 1 / -1; }
@@ -4028,32 +4368,15 @@ body.hud-hidden #btnShowHud { height: 38px; opacity: .84; }
 #exploreIntro .ei-foot button { min-height: 36px; padding-inline: 12px; font-size: 13px; border-radius: 10px; }
 #exploreIntro .ei-skip { color: var(--ui-muted); }
 #exploreIntro .ft-btn.is-primary { background: var(--ui-gold); border-color: var(--ui-gold); }
-@media (min-width: 1000px), (max-height: 510px) and (orientation: landscape) {
-  #exploreIntro {
-    left: max(18px, var(--ui-side));
-    width: min(480px, 42vw);
-    transform: translateY(8px);
-  }
-  #exploreIntro.is-visible { transform: none; }
-}
-@media (max-width: 760px) {
-  #exploreIntro { --guide-floor: calc(103px + var(--ui-bottom)); }
-}
 @media (max-height: 640px) and (orientation: portrait), (max-height: 510px) and (orientation: landscape) {
   #exploreIntro { padding: 7px 12px; }
   #exploreIntro .ei-title { margin-bottom: 4px; font-size: 16px; }
   #exploreIntro .ei-body { font-size: 12px; line-height: 1.35; }
   #exploreIntro .ei-foot { margin-top: 6px; padding-top: 5px; }
 }
-@media (max-height: 640px) and (orientation: portrait) {
-  #exploreIntro { max-height: max(158px, calc(50dvh - var(--guide-floor))); }
-}
 @media (max-height: 510px) and (orientation: landscape) {
-  #exploreIntro { width: min(380px, 49vw); }
   #exploreIntro .ft-desktop { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
-body.has-mission-tray #exploreIntro { margin-bottom: 40px; max-height: calc(100dvh - var(--guide-floor) - 104px); }
-body.cinema-view #exploreIntro { --guide-floor: max(16px, var(--ui-bottom)); margin-bottom: 0; }
 
 /* Story keeps the full scrub area and one accessible row of chapters. The
    fill still runs on the original compositor transform. */
@@ -6652,3 +6975,143 @@ body.cinema-view #chartActions,body.cinema-view #chartSpot{display:none!importan
   #galaxyHint { font-size: 13px; margin: 6px 0; }
   #galaxyCredit { margin: 9px 0 0; font-size: 12px; }
 }
+
+/* A short catalogue montage, separate from the film clock. */
+#prologue[hidden], :is(#btnGateIntro, #btnGateMusic)[hidden] { display: none; }
+body:is(.opening-pending, .opening-active) .loader-title { display: none; }
+body.opening-pending .loader-kicker { font-size: clamp(15px, 2vw, 23px); }
+body.opening-active #app { visibility: hidden; }
+.opening {
+  position: fixed;
+  inset: 0;
+  z-index: 9800;
+  isolation: isolate;
+  overflow: hidden;
+  color: #fbf8ef;
+  background: #000;
+  outline: none;
+  user-select: none;
+}
+#openingField, #openingSky, #openingLights, #openingWords, #openingTitle, #openingWords p {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  pointer-events: none;
+}
+#openingSky, #openingLights { width: 100%; height: 100%; }
+#openingLights { overflow: hidden; }
+#openingLights i {
+  position: absolute;
+  width: clamp(42px, 5vw, 82px);
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fff 0%, #fff 2.5%, rgba(var(--colour),1) 4%,
+    rgba(var(--colour),.50) 6.5%, rgba(var(--colour),.17) 11%, rgba(var(--colour),.057) 21%,
+    rgba(var(--colour),.012) 38%, transparent 58%);
+}
+#openingLights i.opening-fade { width: clamp(58px, 6.7vw, 112px); }
+#openingLights i::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse 32% 1.8%, rgba(var(--colour),.33), transparent),
+    radial-gradient(ellipse 1.8% 30%, rgba(var(--colour),.27), transparent);
+}
+#openingWords p, #openingTitle {
+  display: grid;
+  place-content: center;
+  align-content: center;
+  opacity: 0;
+  text-align: center;
+  padding-inline: max(7vw, env(safe-area-inset-left), env(safe-area-inset-right));
+  font: 350 clamp(20px, min(2.42vw, 5.2vh), 49px)/1.52 var(--font-display);
+  letter-spacing: .012em;
+  text-shadow: 0 0 22px #000, 0 0 8px #000;
+}
+#openingWords p {
+  display: block;
+  inset-block: 50% auto;
+  transform: translateY(-50%);
+  text-wrap: balance;
+}
+#openingTitle {
+  text-transform: uppercase;
+  font: 400 clamp(25px, min(4.05vw, 9.2vh), 74px)/1.32 var(--font-display);
+  letter-spacing: .21em;
+  text-indent: .21em;
+  color: #f7f4ec;
+}
+#openingTitle span {
+  display: block;
+  color: #ebd1a3;
+  font-weight: 450;
+}
+.opening-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  position: absolute;
+  right: max(20px, env(safe-area-inset-right));
+  bottom: max(19px, calc(10px + env(safe-area-inset-bottom)));
+}
+.opening-tools button, :is(#btnGateIntro, #btnGateMusic) {
+  min-height: 44px;
+  min-width: 44px;
+  border-radius: 24px;
+  font: 450 13px/1.2 var(--font-sans);
+  cursor: pointer;
+  padding: 8px 14px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #c2c7d0;
+}
+#openingSound[data-audible=false] {
+  border-color: #e9c89059;
+  color: #f1d8a8;
+  background: #17161196;
+}
+@media (hover: hover) {
+  .opening-tools button:hover, :is(#btnGateIntro, #btnGateMusic):hover { color: white; border-color: #fffa; }
+}
+.opening-tools { transition: opacity .42s ease; }
+.opening.is-playing .opening-tools { opacity: .68; }
+.opening .opening-tools:is(:focus-within, :hover) { opacity: 1; }
+@media (prefers-reduced-motion: reduce) {
+  .opening-tools { transition: none; }
+}
+.opening-tools button:focus-visible, :is(#btnGateIntro, #btnGateMusic):focus-visible {
+  outline: 2px solid #ffdc93;
+  outline-offset: 2px;
+}
+#openingNotice {
+  position: absolute;
+  bottom: calc(79px + env(safe-area-inset-bottom));
+  left: 10px;
+  right: 10px;
+  text-align: center;
+  color: #ddd;
+  font-size: 13px;
+}
+:is(#btnGateIntro, #btnGateMusic) { font-size: 12px; margin-top: 3px; }
+@media (max-width: 690px) {
+  #openingWords p { font-size: clamp(18px, 5.2vw, 27px); padding-inline: 10vw; }
+  #openingWords br { display: none; }
+  #openingTitle { font-size: clamp(23px, 7.5vw, 40px); letter-spacing: .18em; }
+  .opening-tools { right: 0; left: 0; justify-content: center; gap: 3px; }
+  .opening-tools button { padding-inline: 10px; }
+}
+@media (max-height: 460px) {
+  .opening-tools { bottom: max(3px, env(safe-area-inset-bottom)); }
+  #openingWords p { font-size: clamp(15px, 4.95vh, 23px); padding-inline: 14vw; }
+  #openingNotice { bottom: max(50px, calc(46px + env(safe-area-inset-bottom))); }
+  :is(#btnGateIntro, #btnGateMusic) { margin: 0; }
+}
+@media (forced-colors: active) {
+  #openingTitle, #openingTitle span, .opening-tools button { color: CanvasText; }
+  .opening-tools button { border-color: ButtonText; }
+}
+
+.gate-extras { display: flex; justify-content: center; flex-wrap: wrap; }
+#btnGateMusic { color: #dec39a; }
+.gate-extras [hidden] { display: none; }

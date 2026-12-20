@@ -1,6 +1,8 @@
 // Entry point for "When Stars Grow Dark" (Gaia DR4 interactive 3D documentary).
 
 import { SITE, FEATURES } from './config.js';
+import { rememberOpeningSound } from './opening-music.js';
+import { prepareOpening } from './prologue.js';
 import { DocAudio } from './audio.js';
 import { bindControlsUi } from './controls-ui.js';
 import { createHud } from './hud.js';
@@ -26,6 +28,8 @@ async function boot() {
   const initialCase = params.get('case');
   const initialMode = params.get('mode');
   const initialFree = params.get('free');
+  const showGate = !paused && !lean && !params.has('t') && !initialCase && !initialMode && !initialFree;
+  const setupOpening = prepareOpening(params, showGate);
   const rawCut = (params.get('cut') || params.get('edition') || '').toLowerCase();
   const initialEdition = rawCut === 'deep' && FEATURES.deepDive ? 'deep' : 'story';
 
@@ -191,9 +195,16 @@ async function boot() {
       }));
     } catch {}
   };
-  const showGate = !paused && !lean && !params.has('t') && !initialCase && !initialMode && !initialFree;
   let engine = null;
 
+  async function setSound(flag) {
+    const on = await audio.enable(!!flag);
+    if (!flag || on) {
+      try { rememberOpeningSound(window.localStorage, on); } catch {}
+    }
+    return on;
+  }
+  let opening;
   const hud = createHud({
     startGated: showGate,
     narration,
@@ -213,13 +224,19 @@ async function boot() {
       onSetMode: m => m==='free'&&engine?.mode==='film'?engine.goFreeStop('discover',{offerGuide:true}):engine?.setMode(m),
       onLeaveExplore:()=>engine?.leaveExplore(),
       onResetFreeSpeed: () => engine?.resetFreeSpeed?.(),
+      onPracticeRelease: cancel => {
+        releaseFlightKeys();
+        engine?.releasePractice(cancel);
+      },
       onSetEdition: ed => engine?.setDocEdition?.(ed),
       onPlayDeepDive: () => {
         if (!FEATURES.deepDive) return;
         engine?.setDocEdition?.('deep');
         void engine?.seek(70.05, true);
       },
+      onGateSound: on => opening?.setSound(on),
       onStartExperience: async (withSound) => {
+        opening?.leave(withSound);
         if (withSound) {
           await audio.enable(true);
         } else {
@@ -231,6 +248,7 @@ async function boot() {
         await engine?.seek(0, true);
       },
       onStartExplore: async (stop = 'discover', withSound = true) => {
+        opening?.leave(withSound);
         if (withSound) {
           await audio.enable(true);
         } else {
@@ -245,7 +263,7 @@ async function boot() {
       },
       isStartPending: () => !!engine?.filmPrepPending,
       // Audio may resume wherever the audience paused or scrubbed.
-      onSetSound: flag => audio.enable(!!flag),
+      onSetSound: setSound,
       onSetAudioMix: (patch) => {
         audio.setMix(patch);
         saveMix();
@@ -315,6 +333,7 @@ async function boot() {
   // Keyboard shortcuts
   const toggleHudVisibility = (force) => {
     const hidden = typeof force === 'boolean' ? force : !document.body.classList.contains('hud-hidden');
+    if (hidden) hud.hideExploreIntro?.(false);
     document.body.classList.toggle('hud-hidden', hidden);
     const btn = document.getElementById('btnHideHud');
     if (btn) btn.setAttribute('aria-pressed', String(hidden));
@@ -376,10 +395,11 @@ async function boot() {
     if (document.hidden) releaseFlightKeys();
   });
   window.addEventListener('keydown', ev => {
-    if (document.body.classList.contains('loading')) return;
+    if (document.body.matches('.loading, .opening-active')) return;
     const tag = ev.target?.tagName;
     const k = ev.key.toLowerCase();
     if (document.body.classList.contains('has-gate')) {
+      if (k === 'm' && !ev.repeat && !ev.ctrlKey && !ev.metaKey && !ev.altKey) document.getElementById('btnGateSound')?.click();
       if (k === 'escape') hud.leaveCinema();
       if (k === 'f' && !ev.repeat && !ev.ctrlKey && !ev.metaKey && !ev.altKey) document.getElementById('btnGateFull')?.click();
       return;
@@ -433,11 +453,12 @@ async function boot() {
       ev.preventDefault();
       engine.seek(hud.shiftTimeline(engine.time, k === 'arrowleft' ? -5 : 5));
     }
-    if (k === 'g' && engine.mode === 'free' && !ev.repeat && !ev.isComposing &&
+    if (k === 'g' && ['free', 'map', 'case'].includes(engine.mode) && !ev.repeat && !ev.isComposing &&
         !ev.target?.isContentEditable && !document.body.matches('.cinema-view, .hud-hidden')) {
       ev.preventDefault();
       if (hud.isExploreIntroOpen?.()) document.getElementById('btnEiClose')?.click();
-      else document.getElementById('btnFreeGuide')?.click();
+      else if (engine.mode === 'free') document.getElementById('btnFreeGuide')?.click();
+      else document.getElementById('btnHelpGuide')?.click();
       return;
     }
     if (k === 'e' && !ev.repeat) {
@@ -452,7 +473,7 @@ async function boot() {
     if (k === 'c') document.getElementById('btnCc').click();
     if (k === 'm') {
       void (async () => {
-        const on = await audio.enable(!audio.enabled);
+        const on = await setSound(!audio.enabled);
         hud.syncAudioUi?.({ ...audio.getMix(), enabled: !!on });
       })();
     }
@@ -460,7 +481,10 @@ async function boot() {
       const dlg = document.getElementById('methodsDialog');
       if (dlg.open) dlg.close(); else dlg.showModal();
     }
-    if (k === 'f' && !ev.repeat) document.getElementById('btnFull').click();
+    if (k === 'f' && !ev.repeat) {
+      hud.hideExploreIntro?.(false);
+      document.getElementById('btnFull').click();
+    }
     if (k >= '1' && k <= '7' && !ev.ctrlKey && !ev.metaKey) {
       const act = narration.acts[parseInt(k, 10) - 1];
       if (act) engine.seek(act.start);
@@ -477,7 +501,8 @@ async function boot() {
 
   hud.syncAudioUi?.(audio.getMix());
   if (showGate) {
-    hud.showStartGate?.();
+    opening = setupOpening({ audio, url: SITE.audioRoot + 'opening-light.mp3',
+      catalogue: walkableJson?.stars, curves: showcaseLc, menu: sound => hud.showStartGate?.(sound) });
     engine.prepareFilm?.();
   }
   if (initialCase) {

@@ -8,6 +8,7 @@ import { chromium } from 'playwright-core';
 import { STORY_END, storySeconds } from '../src/story-score.js';
 
 const entry = new URL(process.argv[2]);
+entry.searchParams.set('intro', '0');
 assert(['http:', 'https:'].includes(entry.protocol) && ['127.0.0.1', 'localhost', '[::1]'].includes(entry.hostname));
 const out = resolve(process.argv[process.argv[3] === '--run' ? 4 : 3]);
 mkdirSync(out, { recursive: false });

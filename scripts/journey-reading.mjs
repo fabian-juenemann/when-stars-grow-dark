@@ -56,7 +56,7 @@ export async function readingJourney(page, shot) {
 
   await use('#btnStartExplore');
   await page.waitForFunction(() => document.body.classList.contains('in-free'));
-  if (await $('#exploreIntro').isVisible()) await use('#btnEiSkip');
+  await use('#endFlight');
   await use('#btnExploreStars');
   await $('#starIndex[open]').waitFor();
   assert.equal(await text('#starCount'), '1,915 sources');
@@ -78,7 +78,11 @@ export async function readingJourney(page, shot) {
   await openStudy(film[0]);
   assert.ok(await $('#watchCase').isVisible(), 'A film star needs a route back to its scene');
   const intro = await text('#caseIntro');
-  assert.match(intro, /half its usual brightness/i);
+  assert.match(intro, /just over half the usual light/i);
+  assert.match(intro, /four hours later.*brighter.*below its usual level/i);
+  await $('#exploreHint[data-lesson="star"]:not([hidden])').waitFor();
+  assert.ok(await $('#readCase').isVisible(), 'The study tip must keep How we know available');
+  assert.equal(await $('#caseDrawer').getByRole('button', { name: /^How we know(?:\s*\u203a)?$/ }).count(), 1);
   await use('#readCase');
   await focused('#readingClose');
   assert.equal(await text('#readingIntro'), intro);

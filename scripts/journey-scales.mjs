@@ -50,7 +50,7 @@ export async function scaleJourney(page, shot) {
   await $('#btnStartExplore').waitFor();
   await use('#btnStartExplore');
   await wait(() => window.__GAIA_DOKU__.engine.mode === 'free');
-  if (await $('#btnEiSkip').isVisible()) await use('#btnEiSkip');
+  await use('#endFlight');
   await arrive('discover');
   await use(button('web'));
   await arrive('web');
@@ -79,9 +79,13 @@ export async function scaleJourney(page, shot) {
     assert.equal(await $('#freeMul').textContent(), 'Auto');
   } else {
     await page.mouse.move(point.x, point.y);
-    await page.mouse.wheel(0, -16);
-    await wait(() => parseFloat(document.querySelector('#freeMul').textContent) > 1);
+    // Scrolling in can acquire a galaxy even when no HTML label is present.
+    // Test speed trim before acquiring a target. webJourney tests the approach.
+    await page.mouse.wheel(0, 16);
+    await wait(() => parseFloat(document.querySelector('#freeMul').textContent) < 1);
     result.trim = await $('#freeMul').textContent();
+    assert.equal(result.trim, '0.98×', 'A small wheel delta should trim speed gently');
+    assert.deepEqual(await position(), start, 'Trimming should preserve the starting view');
     if (await $('#freeSpeedWrap').isVisible()) {
       await use('#freeSpeedWrap');
       await wait(() => document.querySelector('#freeMul').textContent === 'Auto');

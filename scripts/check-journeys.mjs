@@ -4,12 +4,14 @@ import assert from 'node:assert/strict';
 import { catalogueJourney } from './journey-catalogue.mjs';
 import { controlJourney } from './journey-controls.mjs';
 import { galaxyJourney } from './journey-galaxies.mjs';
+import { openingJourney } from './journey-opening.mjs';
+import { guideJourney } from './journey-guide.mjs';
 import { readingJourney } from './journey-reading.mjs';
 import { scaleJourney } from './journey-scales.mjs';
 import { starJourney } from './journey-stars.mjs';
 import { webJourney } from './journey-web.mjs';
 
-const choices={web:webJourney,galaxies:galaxyJourney,catalogue:catalogueJourney,
+const choices={opening:openingJourney,guide:guideJourney,web:webJourney,galaxies:galaxyJourney,catalogue:catalogueJourney,
   controls:controlJourney,reading:readingJourney,scales:scaleJourney,stars:starJourney};
 const args=process.argv.slice(2);
 const touch=args.includes('--touch');
@@ -33,8 +35,10 @@ try {
       return u.origin===url.origin||['data:','blob:'].includes(u.protocol)?route.continue():route.abort();
     });
     try {
-      await page.goto(url.href,{waitUntil:'domcontentloaded'});
-      await page.locator('#btnStartExplore').waitFor();
+      const entry=new URL(url);
+      entry.searchParams.set('intro',name==='opening'?'1':'0');
+      await page.goto(entry.href,{waitUntil:'domcontentloaded'});
+      await page.locator(name==='opening'?'#prologue':'#btnStartExplore').waitFor();
       const result=await choices[name](page,async()=>{});
       assert.deepEqual(errors,[]);
       console.log(JSON.stringify({name,viewport,result}));

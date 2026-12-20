@@ -234,7 +234,7 @@ async function checkKeyboard() {
   const page = await pageFor();
   const client = await page.context().newCDPSession(page);
   await client.send('Accessibility.enable');
-  await page.goto(new URL('index.html', base).href, { waitUntil: 'domcontentloaded' });
+  await page.goto(new URL('index.html?intro=0', base).href, { waitUntil: 'domcontentloaded' });
   await page.waitForSelector('body.loading.ui-rehearsal');
   for (const key of ['Tab', 'Shift+Tab', 'Enter', 'Space']) {
     await page.keyboard.press(key);
@@ -277,7 +277,7 @@ async function checkKeyboard() {
 
 async function checkPhone() {
   const page = await pageFor(true);
-  await page.goto(new URL('index.html', base).href);
+  await page.goto(new URL('index.html?intro=0', base).href);
   await ready(page);
   await page.locator('#btnGateFull').tap();
   assert.equal(await page.locator('#btnGateFull').getAttribute('aria-pressed'), 'true');
@@ -369,7 +369,7 @@ async function checkPhone() {
     if (mode === 'free') await page.locator('#modeFree').tap();
     if (mode === 'map') await page.locator('#modeMap').tap();
     await page.waitForFunction(mode => window.__GAIA_DOKU__.engine.mode === mode, mode);
-    if (await page.locator('#btnEiSkip').isVisible()) await page.locator('#btnEiSkip').tap();
+    if (mode === 'free') await page.locator('#endFlight').tap();
     const target = page.locator(button);
     await target.waitFor({ state: 'visible' });
     const box = await target.boundingBox();
@@ -438,11 +438,14 @@ async function checkDirect() {
 
 async function checkGuide() {
   const page = await pageFor();
-  await page.goto(new URL('index.html', base).href);
+  await page.goto(new URL('index.html?intro=0', base).href);
   await ready(page);
   await page.locator('#btnStartExplore').click();
   await page.waitForFunction(()=>window.__GAIA_DOKU__.engine.mode==='free');
+  await page.locator('#flightTutorial[data-step="look"]').waitFor();
   assert.equal(await page.locator('#exploreIntro').isVisible(), false);
+  await page.keyboard.press('Escape');
+  assert.equal(await focused(page), 'btnFreeGuide');
   await page.locator('#btnFreeGuide').click();
   await page.locator('#btnEiNext').click();
   await page.keyboard.press('w');
@@ -554,7 +557,7 @@ async function checkMapPins(page) {
 
 async function checkResources(phone) {
   const page = await pageFor(phone);
-  const url = new URL('index.html', base);
+  const url = new URL('index.html?intro=0', base);
   await page.goto(url.href);
   await ready(page);
   await page.waitForFunction(() => {
@@ -714,7 +717,7 @@ async function checkMusicChanges(page) {
 async function checkTimedSeeks() {
   const page = await pageFor(true);
   try {
-    await page.goto(new URL('index.html', base).href);
+    await page.goto(new URL('index.html?intro=0', base).href);
     await ready(page);
     await page.evaluate(watchMusic, { recordings });
     await page.locator('#btnStartStory').tap();
@@ -776,7 +779,7 @@ async function checkOriginalLoops(rate) {
       ['precision', 90, 3.75, .5, 5.5, 'cc3d37c6603aabb1cd6a65df59c42e76000d5ea80e4cf60f9b70fa1f1eb61379'],
       ['stellarAwe', 217, .8, 9, 5, 'cbf554612889cb56cb31d5d09f419b3161618b5b5717fcac86d4c1d8f85f0e47']
     ];
-    await page.goto(new URL('index.html', base).href);
+    await page.goto(new URL('index.html?intro=0', base).href);
     await ready(page);
     await page.locator('#btnStartStory').click();
     // Wait for the accepted playback gesture before advancing a chapter.
@@ -860,7 +863,7 @@ async function checkOriginalLoops(rate) {
 // Run in real time. Seeking cannot verify that one clip hands over to the next.
 async function checkWholeStory() {
   const page = await pageFor(true);
-  await page.goto(new URL('index.html', base).href);
+  await page.goto(new URL('index.html?intro=0', base).href);
   await ready(page);
   await page.evaluate(watchMusic, { recordings, continuous: true });
   if (timing) await page.evaluate(timing.startStoryWatch, plan);

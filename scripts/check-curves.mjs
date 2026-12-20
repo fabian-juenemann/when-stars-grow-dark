@@ -6,6 +6,7 @@ import { resolve } from 'node:path';
 import { chromium } from 'playwright-core';
 
 const entry=new URL(process.argv[2]);
+entry.searchParams.set('intro', '0');
 assert(['127.0.0.1','localhost'].includes(entry.hostname));
 const out=resolve(process.argv[3]),tiny=process.argv.includes('--tiny'),touch=tiny||process.argv.includes('--touch'),full=process.argv.includes('--full');
 const sizes=tiny?[{width:320,height:568},{width:568,height:320}]:[touch?{width:393,height:852}:{width:1280,height:720}];
@@ -177,7 +178,7 @@ try {
   });
   await click('#btnStartExplore');
   await page.waitForFunction(()=>E.mode==='free');
-  if(await page.locator('#exploreIntro').isVisible())await page.keyboard.press('Escape');
+  await click('#endFlight');
   for(const viewport of sizes)await journey(viewport);
   assert.equal(errors.length,0);
   assert.deepEqual(layout.filter(frame=>frame.overflow.length),[]);

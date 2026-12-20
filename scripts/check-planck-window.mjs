@@ -7,6 +7,7 @@ import { chromium } from 'playwright-core';
 import { PLANCK_FIELD, decodePlanckField, planckColour, planckSample } from '../src/planck-field.js';
 
 const entry = new URL(process.argv[2]);
+entry.searchParams.set('intro', '0');
 assert(['http:', 'https:'].includes(entry.protocol) && ['127.0.0.1', 'localhost', '[::1]'].includes(entry.hostname));
 const out = resolve(process.argv[process.argv[3] === '--run' ? 4 : 3]);
 mkdirSync(out, { recursive: false });
@@ -99,7 +100,7 @@ try {
   await page.waitForFunction(() => window.__GAIA_DOKU__ && !document.body.classList.contains('loading'), null, { timeout: 85000 });
   await $('#btnStartExplore').tap();
   await settle(null);
-  if (await $('#exploreIntro').isVisible()) await page.keyboard.press('Escape');
+  await $('#endFlight').tap();
   await enter('cmb');
   await sample('centre', 64, 63);
   await point('touch', 98, 26);

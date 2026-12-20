@@ -1,6 +1,6 @@
 # When Stars Grow Dark
 
-[![When Stars Grow Dark - interactive 3D ESA Gaia DR4 documentary](assets/og-preview.jpg)](https://fabian-juenemann.github.io/when-stars-grow-dark/)
+[![Launch When Stars Grow Dark, an interactive 3D documentary about ESA Gaia DR4. A golden star shines through dust.](assets/og-preview.jpg)](https://fabian-juenemann.github.io/when-stars-grow-dark/)
 
 **[Launch live 3D documentary](https://fabian-juenemann.github.io/when-stars-grow-dark/)** · **[7-min video (YouTube, no WebGL2 needed)](https://www.youtube.com/watch?v=ux_3wsRlPhg)** · **[Zenodo dataset (DOI)](https://doi.org/10.5281/zenodo.25384688)** · **[Pipeline repo](https://github.com/fabian-juenemann/gaia-dr4-dip-candidates)**
 
@@ -36,7 +36,26 @@ All claims, counts, public Gaia DR4 `source_id` identifiers (strictly text), coo
 
 ## Watching on an iPhone
 
+On a first visit, six stars change brightness before the title. The changes use [measured Gaia fluxes](SCORE.md) from different dates. The display compresses the timing and emphasises the contrast. Skip the opening with **Skip intro** or Escape, pause with Space or switch the sound with M. The opening is also available from **Replay intro**. A direct link, a preference for reduced motion or blocked site storage takes you straight to the menu or your destination.
+
+Where the browser allows it, music starts with the opening and continues on the menu. Otherwise choose **Play with sound** or **Play music**. Choosing **Mute** is remembered when site storage is available.
+
 Tap **Story** with **Sound** on. At normal speed, the narration and score share the same audio context on iPhone and iPad. At higher speeds the browser preserves the pitch of the narration. If the browser blocks playback, choose **Resume narration** to continue the current clip. The start screen holds its opening frame while idle to save power.
+
+## Taking the controls
+
+**First flight** begins when you first reach Explore from the film or the start screen. After the film, the camera stays where the story ended. The central card leads you through six short tasks.
+
+1. Drag the sky to turn.
+2. Hold **W** to fly closer, or spread two fingers on a touchscreen.
+3. Hold **S** to fly back, or bring two fingers together.
+4. Choose the highlighted **Cosmic Web** button.
+5. Choose **Milky Way** to return.
+6. Select the highlighted gold ring to visit a study star. If there is no visible ring, choose **Stars** to open the catalogue.
+
+You can **Skip step** for any of the three movements. Select **End tutorial** or press **Esc** at any time to take control where you are. Open **Guide** and choose **Practise flying** to repeat the flight. **Where next?** shows the routes to other stars, galaxies, planets and spacecraft.
+
+Each new view offers one short tip. Close it with the cross or press **Esc**. Select **Guide** in Explore, or **Open guide** in Help on the Star Map and at a star. **G** opens the guide in all three views. Use **Skip tips** to stop automatic tips and **Restore tips** to start again. Your choices stay in this browser. If site storage is blocked, they last until you reload.
 
 In **Explore**, choose **Cosmic Web** and click or tap a galaxy to visit it. Point at a light and hold **W** to fly towards it, then use **S** to reverse. A two finger scroll or pinch also works. **Previous view** restores the starting view. Tap the name to see nearby sources and catalogue details, or hold **Shift** while clicking to inspect a point before visiting. Small [galaxy symbols](FLYBY-GALAXIES.md) are enlarged for navigation. **Survey Only** leaves them at the survey scale.
 
@@ -75,6 +94,10 @@ A fresh checkout already has a committed `dist/`. Run `npm run build` to create 
 For local development, `node scripts/build-dist.mjs --allow-source-ids --refresh-app` refreshes all current assets in an existing build. It preserves obsolete files. The release check rejects them. Use a fresh export to stage a release.
 
 With Google Chrome and `playwright-core` installed (`npm install --no-save --package-lock=false playwright-core@1.66.0 sharp@0.34.5` for the optional visual checks), run `node scripts/check-experience.mjs http://127.0.0.1:4184/` against the in-memory preview. Adjust the URL for a subdirectory. The checks cover loading, keyboard navigation, the accessibility tree, fullscreen, cinema view and narration. Append `--resources` to check idle rendering, wake on resize, Star Map filters and labels, decoded audio memory and pixel equality for the camera and texture optimisations. Append `--full --timing` to check all 20 spoken cues against the camera clock, then test direct seeks through the guided flights and the three studied stars. The timing check uses the cue sheet in `scripts/story-timing.mjs`. Add `--loops` to compare boundaries with the original recordings at 44.1 and 48 kHz. The phone test simulates unavailable storage and blocked media playback in Chrome. For a device check on the published site, listen through the second chapter in a private Firefox tab on an iPhone, with the ringer silenced. Check VoiceOver navigation and the return from Cinema separately. Browser simulations cannot verify either device check.
+
+Run `node scripts/check-journeys.mjs opening` and repeat with `--touch` to check the opening, keyboard controls, sound, replay and the handover to Story. Add `?intro=1` to the preview address for a repeatable opening or `?intro=0` for the quiet menu.
+
+Run `node scripts/check-journeys.mjs guide` and repeat with `--touch` to check the handover from Story to Explore. The test seeks to the end and lets the camera finish its journey. It checks cancellation, replay, the direction of each movement and the alignment of the spotlight with real controls. It follows the highlighted ring to its own light curve, then visits Andromeda, Saturn, Titan and the Star Map.
 
 Run `node scripts/check-journeys.mjs web galaxies` and repeat with `--touch` for the portrait profile. The Web journey projects the packed position of 2MASS J12395949-1137230, checks for overlapping controls and enters the galaxy using a click or tap. It verifies a return by mouse, keyboard or a two finger gesture. The other routes are `catalogue`, `controls`, `reading`, `scales` and `stars`.
 

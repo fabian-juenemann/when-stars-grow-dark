@@ -1,6 +1,7 @@
 // HUD, Interactive Retina Light-Curve Canvas, Star Map Dock, Case Inspector Drawer,
 // Projected 3D Star Pins, Methods Dialog, and Transport Controls.
 
+import { createExploreGuide } from './explore-guide.js';
 import { SOLAR_LINE, OUTWARD_LINE, OUTWARD_START, OUTWARD_RATE, solarElapsed, solarCaption, outwardCaption } from './solar-clock.js';
 import { STORY_END, storySeconds, filmSeconds } from './story-score.js';
 import { SITE, FEATURES, KM_PER_SEC_C, formatClock, formatDistance, formatSpeed, formatGaiaDate, fmtInt } from './config.js';
@@ -807,7 +808,11 @@ export function createHud({
     addToc('m-charts', 'Charts');
 
     const shortLabels = ['Scope', 'Tests & Rules', 'Follow-up', '575 Shortlist', 'Sweep & ZTF', 'Personal Note', 'Context & Licence'];
-    (methods.sections || []).forEach((sec, idx) => {
+    const openingNote = {
+      heading: 'Opening sky',
+      body: "The opening shows the stars in this study, projected from their Galactic coordinates. Gaia surveyed the sky for more than a decade. The fourth release covers 66 months, from July 2014 to January 2020.\n\nThree examples brighten and three fade. Each change starts at the individual star’s reference light level and leads to a measured Gaia G value. These observations came from different dates. The stars that stay still are there for context. They may also vary.\n\nThe timing, apparent sizes, colours and contrast are illustrative. Open Stars to see the individual visits, their uncertainties and the gaps between them. The original opening music was generated with Eleven Music. It does not represent a recording from space."
+    };
+    [...(methods.sections || []), openingNote].forEach((sec, idx) => {
       const id = `m-sec-${idx}`;
       const div = document.createElement('section');
       div.id = id;
@@ -1807,11 +1812,24 @@ export function createHud({
     }
     return null;
   }
+  const solDetails = $('btnSolDetails');
+  function setSolDetails(open, hasMoons) {
+    solDetails.setAttribute('aria-expanded', String(open));
+    if (hasMoons !== undefined) solDetails.dataset.moons = String(hasMoons);
+    solDetails.textContent = open ? 'Hide details' : solDetails.dataset.moons === 'true' ? 'Details and moons' : 'Show details';
+    el.solarCard.scrollTop = 0;
+  }
+  solDetails.addEventListener('click', () => {
+    callbacks.onUiSfx?.('filter');
+    setSolDetails(solDetails.getAttribute('aria-expanded') !== 'true');
+  });
   function showSolarCard(key, { orbitsPaused, isOrbit = true } = {}) {
     if (!el.solarCard) return;
     const info = resolveSolarInfo(key);
     if (!info) { hideSolarCard(); return; }
     resetEclipse();
+    el.solarCard.classList.toggle('has-flight-details', isOrbit || key === 'gaia' || key === 'earth');
+    if (activeSolarKey !== key) setSolDetails(false, info.children?.some(c => c.kind === 'moon') ?? false);
     activeSolarKey = key;
     evidence.setSolar(key,info.name);
     hideNebulaCard();
@@ -2921,7 +2939,7 @@ export function createHud({
   const mapLabels = createMapLabels({
     host: el.starPins, tip: el.starHoverTip, canvas: $('view'), sun: SUN_LANDMARK,
     blockers: [el.mapDock, el.btnExpandDock, el.hrPanel, document.querySelector('.topbar'),
-      el.nebulaCard, el.solarCard, el.scaleRibbon],
+      el.nebulaCard, el.solarCard, el.scaleRibbon, $('mapGuideSlot'), $('exploreIntro')],
     visit: id => callbacks.onWarpToCase(id),
     accepts: item => activeThemeFilter === 'all' || matchesTheme(item, activeThemeFilter),
     isNucleus: isActiveNucleus
@@ -3344,14 +3362,16 @@ export function createHud({
   };
   el.btnSound.addEventListener('click', ev => {
     ev.stopPropagation();
-    setAudioPopover(audioPopover?.hidden);
+    if (guide.practice.active) void setMasterSound(!apMaster.checked);
+    else setAudioPopover(audioPopover?.hidden);
   });
   audioPopover?.addEventListener('click', ev => ev.stopPropagation());
   document.addEventListener('click', () => { if (audioPopover && !audioPopover.hidden) setAudioPopover(false); });
-  apMaster?.addEventListener('change', async () => {
-    const on = await callbacks.onSetSound?.(apMaster.checked);
+  const setMasterSound = async enabled => {
+    const on = await callbacks.onSetSound?.(enabled);
     syncAudioUi({ ...(callbacks.onGetAudioMix?.() || {}), enabled: !!on });
-  });
+  };
+  apMaster?.addEventListener('change', () => setMasterSound(apMaster.checked));
   const pushMix = (patch) => {
     const next = callbacks.onSetAudioMix?.(patch);
     syncAudioUi(next);
@@ -3378,6 +3398,7 @@ export function createHud({
   const startGate = $('startGate');
   const app = $('app');
   const closeStartGate = () => {
+    guide.activate(false, false);
     if (startGate) { startGate.classList.remove('is-visible'); startGate.hidden = true; }
     app.removeAttribute('inert');
     document.body.classList.remove('has-gate');
@@ -3397,6 +3418,7 @@ export function createHud({
   btnGateSound?.addEventListener('click', () => {
     gateSoundOn = !gateSoundOn;
     syncGateSoundBtn();
+    callbacks.onGateSound?.(gateSoundOn);
   });
   const startStoryFromGate = async () => {
     if (startGate?.classList.contains('is-preparing')) return;
@@ -3837,8 +3859,7 @@ export function createHud({
   let dockAutoCollapsedOnce = false;
   let freeIdleTimer = null;
   const freeTutDone = new Set();
-  // 3-step skippable Explore onboarding card
-  const EI_KEY = 'gaia_doku_explore_intro_v1';
+  // Context tips share the same actions as the dock, catalogue and inspector.
   const eiEl = $('exploreIntro');
   const eiKicker = $('eiKicker');
   const eiTitle = $('eiTitle');
@@ -3847,62 +3868,82 @@ export function createHud({
   const btnEiBack = $('btnEiBack');
   const btnEiNext = $('btnEiNext');
   let eiIdx = 0;
-  let eiSeen = false;
-  try { eiSeen = localStorage.getItem(EI_KEY) === '1'; } catch {}
-  // Only an explicit Explore request may offer this first visit hint.
-  // It lives in the dock so the normal pin layout keeps the stars accessible.
-  const eiHint = $('exploreHint');
-  let hintEvents;
-  const rememberIntro = () => {
-    if (eiSeen) return;
-    eiSeen = true;
-    try { localStorage.setItem(EI_KEY, '1'); } catch {}
-  };
-  const hideExploreHint = () => {
-    if (!eiHint || eiHint.hidden) return;
-    eiHint.hidden = true;
-    hintEvents?.abort();
-    hintEvents = null;
-  };
-  const dismissHint = () => {
-    if (!eiHint || eiHint.hidden) return false;
-    const restore = eiHint.contains(document.activeElement);
-    hideExploreHint();
-    if (restore) $('btnFreeGuide')?.focus({ preventScroll: true });
-    return true;
-  };
-  const showExploreHint = () => {
-    if (!eiHint || eiSeen || uiRehearsal || lastModeState.mode !== 'free' ||
-        !freeLabelsVisible || app.inert || !eiEl.hidden || document.querySelector('dialog[open]') ||
-        document.body.matches('.cinema-view, .hud-hidden, .has-gate')) return;
-    rememberIntro();
-    eiHint.hidden = false;
-    $('exploreHintMessage').textContent = 'Select a gold ring to visit a star.';
-    hintEvents = new AbortController();
-    const { signal } = hintEvents;
-    // Leave the hint up for slow readers. The first action passes through.
-    document.addEventListener('click', event => {
-      if (!eiHint.contains(event.target)) hideExploreHint();
-    }, { capture: true, signal });
-    for (const type of ['pointerdown', 'wheel']) {
-      $('view')?.addEventListener(type, hideExploreHint, { passive: true, signal });
+  let guideOpener = null;
+
+  function guideNavigate(action) {
+    const opener = guide.focusTarget();
+    if (isExploreIntroOpen()) hideExploreIntro();
+    else if (!guide.practice.active) opener?.focus({ preventScroll: true });
+    const jump = node => {
+      if (!node) return;
+      node.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      node.focus({ preventScroll: true });
+    };
+    if (action === 'star') {
+      // Prefer a ring visible right now. A compact view or a hidden Markers
+      // layer must still provide a one-action route into the study.
+      const id = document.querySelector('#explorePins:not([hidden]) .sky-pin.is-star[aria-controls="caseDrawer"]:not([hidden])')?.dataset.object;
+      const star = allStars.find(s => s.id === id && !s.isContext && !isActiveNucleus(s)) ||
+        allStars.find(s => s.isShowcase && !s.isContext && !isActiveNucleus(s));
+      if (star) callbacks.onWarpToCase(star.id);
+      else starIndex.open();
+    } else if (action === 'map') {
+      el.modeMap.click();
+    } else if (action === 'tour') {
+      el.btnStartTour.click();
+    } else if (action === 'list') {
+      if (dockCollapsed) setDockCollapsed(false);
+      jump(el.caseSearch);
+    } else if (action === 'curve' || action === 'evidence') {
+      if (el.caseDrawer.classList.contains('is-compact')) el.btnToggleDrawer.click();
+      if (action === 'evidence') $('readCase').click();
+      else {
+        el.caseLcBox.scrollIntoView({ block: 'center', inline: 'nearest' });
+        $('phaseSlider').focus({ preventScroll: true });
+      }
+    } else if (action === 'pair' || action === 'proxima') {
+      const button = el.acFocusWrap.querySelector(action === 'pair' ? '[data-ac="ab"]' : '[data-ac="proxima"]');
+      button.click();
+      jump(button);
+    } else if (action === 'sizes') {
+      jump(el.giantsSelect);
+    } else if (action === 'places' || action === 'nebulae') {
+      $('chooseStop').click();
+      if (action === 'nebulae') $('destKinds').querySelector('[data-kind="nebulae"]').click();
+    } else if (action === 'record') {
+      el.scaleRibbon.click();
+    } else if (action === 'back') {
+      $('chartBack').click();
+    } else if (action === 'survey') {
+      $('btnFreeSurvey').click();
+    } else {
+      chooseFreeStop(action);
     }
-    document.addEventListener('keydown', event => {
-      if (!event.altKey && !event.ctrlKey && !event.metaKey &&
-          /^(?:[wasdqegh?]|Arrow(?:Left|Right|Up|Down))$/i.test(event.key)) hideExploreHint();
-    }, { signal });
-  };
-  $('btnDismissExploreHint')?.addEventListener('click', dismissHint);
-  $('btnExploreHint')?.addEventListener('click', () => {
-    callbacks.onUiSfx?.('filter');
-    showExploreIntro({ force: true, controls: true });
-    eiEl.focus({ preventScroll: true });
+  }
+
+  const guide = createExploreGuide({
+    navigate: guideNavigate,
+    release: cancel => callbacks.onPracticeRelease(cancel),
+    quiet: () => { markers.dismiss(); setAudioPopover(false); },
+    openGuide: overview => showExploreIntro({ force: true, overview }),
+    mode: () => lastModeState.mode,
+    markersVisible: () => freeLabelsVisible,
+    rehearsing: () => uiRehearsal
   });
+
+  function showModeLesson(mode) {
+    if (uiRehearsal) return;
+    if (mode === 'case' && currentCase) {
+      const level = currentCase.isAlphaCen ? 'alpha' : currentCase.isScaleGiants ? 'giants'
+        : currentCase.isContext ? 'object' : 'star';
+      guide.arrive(level);
+    } else {
+      guide.arrive(mode === 'map' ? 'map' : null);
+    }
+  }
+
   const EI_SLIDES = [
-    {
-      title: 'Choose a star',
-      html: '<p>Select a <strong>gold ring</strong> to visit a star and see its light curve. Open <strong>Stars</strong> for the full study and the three stars from the film.</p><p class="ei-hint ei-pointer">Hover or use Tab to preview a star. Press Enter to visit.</p>'
-    },
+    { title: 'Choose a star' },
     {
       title: 'How to fly',
       html: `<div class="ft-grid ft-desktop">
@@ -3966,17 +4007,25 @@ export function createHud({
         </div>
       </div>`
     },
-    {
-      title: 'Change scale',
-      html: '<p>Choose <strong>Cosmic Web</strong>, <strong>Milky Way</strong> or <strong>Solar System</strong> at the bottom left. Select the name between the arrows for more places.</p><p class="ei-hint">Select a point in the Cosmic Web to fly in. Select its name for details or <strong>Previous view</strong> to return.</p><p class="ei-hint ei-pointer">For manual flight, point at a galaxy. Hold W to approach and S to reverse, or scroll with two fingers on a trackpad. Shift and click for details first.</p>'
-    }
+    { title: 'Where next?' }
   ];
   const renderExploreIntro = () => {
     const s = EI_SLIDES[eiIdx] || EI_SLIDES[0];
-    if (eiKicker) eiKicker.textContent = `Explore · ${eiIdx + 1} / ${EI_SLIDES.length}`;
-    if (eiTitle) eiTitle.textContent = s.title;
-    if (eiBody) { eiBody.innerHTML = s.html; eiBody.scrollTop = 0; }
-    if (eiBody && eiIdx === 1) {
+    const page = guide.lesson();
+    eiKicker.textContent = `Guide · ${eiIdx + 1} / ${EI_SLIDES.length}`;
+    eiTitle.textContent = eiIdx === 0 ? page.title : eiIdx === 1 && page.orbit ? 'Move around' : s.title;
+    $('btnEiSkip').textContent = guide.skipped ? 'Restore tips' : 'Skip tips';
+    eiBody.scrollTop = 0;
+    $('eiPractice').hidden = eiIdx !== 0;
+    $('btnPractise').hidden = lastModeState.mode !== 'free' || !guide.level;
+    $('btnPractise').textContent = guide.level === 'discover' ? 'Practise flying' : 'Practise in the Milky Way';
+    if (eiIdx !== 1) {
+      guide.fullPage(eiBody, eiIdx === 2);
+    } else if (page.orbit) {
+      const turn = guide.level === 'map' ? 'Drag to rotate the map.' : 'Drag to orbit the object.';
+      eiBody.textContent = turn + ' ' + page.controls;
+    } else {
+      eiBody.innerHTML = s.html;
       freeTutDone.forEach(step => {
         eiBody.querySelectorAll(`.ft-step[data-step="${step}"]`).forEach(el => el.classList.add('is-done'));
       });
@@ -3985,25 +4034,53 @@ export function createHud({
     if (btnEiBack) btnEiBack.hidden = eiIdx === 0;
     if (btnEiNext) btnEiNext.textContent = eiIdx >= EI_SLIDES.length - 1 ? 'Done' : 'Next →';
   };
-  const hideExploreIntro = (markSeen = true) => {
+  const hideExploreIntro = (restore = true) => {
     if (!eiEl || eiEl.hidden) return;
-    if (markSeen) rememberIntro();
     eiEl.classList.remove('is-visible');
     eiEl.hidden = true;
+    if (restore) {
+      const target = document.body.classList.contains('cinema-view') ? $('btnLeaveCinema')
+        : guideOpener?.getClientRects().length ? guideOpener : guide.focusTarget();
+      target?.focus({ preventScroll: true });
+    }
+    guideOpener = null;
   };
-  const showExploreIntro = ({ force = false, controls = false } = {}) => {
-    if (!eiEl || (!force && eiSeen)) return;
-    hideExploreHint();
-    rememberIntro();
+  const showExploreIntro = ({ force = false, controls = false, overview = false } = {}) => {
+    if (!eiEl || (!force && guide.skipped) || uiRehearsal || lastModeState.mode === 'film') return;
+    markers.dismiss();
+    if (guide.practice.active) guide.practice.stop(true, false);
+    guideOpener = lastModeState.mode === 'free' ? $('btnFreeGuide') : $('btnHelp');
+    guide.hide();
     if (force) freeTutDone.clear();
-    eiIdx = controls ? 1 : 0;
+    eiIdx = overview ? 2 : controls ? 1 : 0;
     renderExploreIntro();
     eiEl.hidden = false;
+    eiEl.focus({ preventScroll: true });
     requestAnimationFrame(() => { if (!eiEl.hidden) eiEl.classList.add('is-visible'); });
   };
   const isExploreIntroOpen = () => !!(eiEl && !eiEl.hidden);
+  // The reference sheet is non-modal. Keep the sky available for practice.
+  // Choosing a different control closes it, including on entry to Cinema.
+  document.addEventListener('click', ev => {
+    if (!isExploreIntroOpen() || eiEl.contains(ev.target) ||
+        ev.target.closest?.('#btnFreeGuide, #btnHelpGuide, #btnExploreHint, #view')) return;
+    hideExploreIntro(false);
+  }, { capture: true });
+  $('btnPractise').addEventListener('click', () => {
+    hideExploreIntro(false);
+    guide.practise();
+  });
+  $('btnEiRoutes').addEventListener('click', () => {
+    eiIdx = 2;
+    renderExploreIntro();
+    eiEl.focus({ preventScroll: true });
+  });
   $('btnEiClose')?.addEventListener('click', () => { callbacks.onUiSfx?.('filter'); hideExploreIntro(true); });
-  $('btnEiSkip')?.addEventListener('click', () => { callbacks.onUiSfx?.('filter'); hideExploreIntro(true); });
+  $('btnEiSkip')?.addEventListener('click', () => {
+    callbacks.onUiSfx?.('filter');
+    hideExploreIntro(true);
+    guide.toggleTips();
+  });
   btnEiBack?.addEventListener('click', () => { callbacks.onUiSfx?.('filter'); if (eiIdx > 0) { eiIdx--; renderExploreIntro(); } });
   btnEiNext?.addEventListener('click', () => {
     callbacks.onUiSfx?.('filter');
@@ -4011,7 +4088,7 @@ export function createHud({
     else hideExploreIntro(true);
   });
 
-  const isControlsGuideOpen = () => isExploreIntroOpen() && eiIdx === 1;
+  const isControlsGuideOpen = () => isExploreIntroOpen() && eiIdx === 1 && !guide.lesson().orbit;
   const markFreeTutStep = (step) => {
     if (!isControlsGuideOpen() || !step || freeTutDone.has(step)) return;
     freeTutDone.add(step);
@@ -4067,7 +4144,7 @@ export function createHud({
     if (freeIdleTimer) clearTimeout(freeIdleTimer);
     if (!document.body.classList.contains('in-free')) return;
     freeIdleTimer = setTimeout(() => {
-      if (document.body.classList.contains('in-free') && !isExploreIntroOpen() && !el.freeBar?.matches(':hover') && !document.querySelector('.topbar:hover')) {
+      if (document.body.classList.contains('in-free') && !isExploreIntroOpen() && !guide.open && !el.freeBar?.matches(':hover') && !document.querySelector('.topbar:hover')) {
         document.body.classList.add('free-idle');
       }
     }, 3600);
@@ -4406,8 +4483,12 @@ export function createHud({
       uiRehearsal = false;
     },
     get rehearsalState() { return rehearsalState; },
-    showStartGate() {
+    showStartGate(sound) {
       if (!startGate) return;
+      if (typeof sound === 'boolean') {
+        gateSoundOn = sound;
+        syncGateSoundBtn();
+      }
       app.setAttribute('inert', '');
       startGate.hidden = false;
       document.body.classList.add('has-gate');
@@ -4471,7 +4552,8 @@ export function createHud({
       if (mode !== 'free' && !(mode === 'map' && activeSolarKey && (COSMIC_CARD_SET.has(activeSolarKey) || activeSolarKey.startsWith('GIANT_POS_')))) hideSolarCard();
       if (mode !== 'free') document.body.classList.remove('has-mission-tray');
 
-      if (mode !== 'free') { hideExploreHint(); hideExploreIntro(false); }
+      if (!uiRehearsal) hideExploreIntro(false);
+      showModeLesson(mode);
       el.freeBar.hidden = mode !== 'free';
       document.body.classList.toggle('has-mission-tray', !!(mode === 'free' && el.missionTray && !el.missionTray.hidden));
       el.transport.hidden = mode === 'map' || mode === 'free' || (inCase && !fromFilm);
@@ -4482,7 +4564,10 @@ export function createHud({
         el.chapterCard.classList.remove('is-visible');
       }
     },
-    showExploreHint, dismissHint,
+    enableExploreTips: guide.activate,
+    showFlightLesson: guide.arrive,
+    get flightPractice() { return guide.practice.active ? guide.practice : null; },
+    dismissHint: guide.dismiss,
     showExploreIntro,
     hideExploreIntro,
     isExploreIntroOpen,

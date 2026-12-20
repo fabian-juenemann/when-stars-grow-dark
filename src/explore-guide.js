@@ -1,0 +1,428 @@
+import { createFlightTutorial } from './flight-tutorial.js';
+
+// A guide describes the controls that are available in the current view.
+// No camera moves, network requests or timers are needed to read a lesson.
+const PROGRESS = 'gaia_doku_guide_v2';
+const known = id => id === 'practice' || Object.hasOwn(lessons, id);
+const LEGACY = 'gaia_doku_explore_intro_v1';
+
+const move = [
+  'Drag to look around. Hold W to fly forwards or S to go back.',
+  'Drag to look around. Spread two fingers to fly forwards or pinch to go back.'
+];
+const zoom = [
+  'Scroll with a wheel or two fingers on a trackpad to zoom.',
+  'Spread two fingers to zoom in or pinch to zoom out.'
+];
+const study = ['star', 'Visit a star'];
+const saturn = ['saturn', 'Visit Saturn'];
+const galaxies = ['web', 'Find galaxies'];
+const places = ['places', 'More places'];
+const stars = ['star_index', 'Browse stars'];
+const map = ['map', 'Star Map'];
+const andromeda = ['view:M31', 'Andromeda'];
+const quasars = ['catalogue:quasars', 'Quasars'];
+const oldest = ['cmb', 'Oldest light'];
+const earth = ['earth', 'Earth'];
+const webb = ['jwst', 'Webb telescope'];
+const alpha = ['alpha_cen', 'Alpha Centauri'];
+const system = ['solar', 'Solar System'];
+const galaxy = ['discover', 'Milky Way'];
+const tour = ['tour', 'Tour 10 stars'];
+
+const lessons = {
+  story: {
+    title: 'Your turn',
+    task: 'Choose a gold ring to see how a star dimmed.',
+    routes: [study, galaxies, saturn]
+  },
+  discover: {
+    title: 'Milky Way',
+    task: 'Choose a gold ring to see how a star dimmed.',
+    more: 'Open Stars for the full study, the film stars and their light curves.',
+    routes: [study, stars, places]
+  },
+  earth: {
+    title: 'Earth and Gaia',
+    task: 'Drag to look around. Switch between Earth and the Gaia spacecraft to see where the observations began.',
+    routes: [earth, ['gaia', 'Gaia'], system]
+  },
+  horizon: {
+    title: 'Observable Universe',
+    task: 'Compare the oldest light with the galaxies mapped inside the sphere. The web beyond it is illustrative.',
+    routes: [['observable', 'Whole sphere'], oldest, galaxies]
+  },
+  web: {
+    title: 'Cosmic Web',
+    task: ['Click a point of light to fly in. Point at it and hold W to approach or S to back away.',
+      'Tap a point of light to fly in. Spread two fingers over it to approach or pinch to back away.'],
+    more: 'Use Find a galaxy to browse by shape. Choose a quasar to visit a bright galactic core.',
+    routes: [andromeda, quasars, oldest]
+  },
+  survey: {
+    title: 'Survey view',
+    task: 'The colours show which survey recorded each point. Switch off Survey Only to fly into a model.',
+    routes: [['survey', 'Show models'], quasars]
+  },
+  source: {
+    title: 'A closer look',
+    task: 'Drag to look around. Select the name at the top to see what was measured. Previous view takes you back.',
+    routes: [['record', 'View measurements'], ['back', 'Go back']]
+  },
+  close: {
+    title: 'Inside the Milky Way',
+    task: ['Drag to look around. Select a marker for details.', 'Drag to look around. Tap a marker for details.'],
+    more: 'Return to the Milky Way for a wider view, or open Stars to explore a light curve.',
+    routes: [galaxy, stars, places]
+  },
+  nearby: {
+    title: 'Nearby galaxies',
+    task: ['Drag to look around. Select a marker for details.', 'Drag to look around. Tap a marker for details.'],
+    more: 'Choose another viewpoint or return to the Milky Way.',
+    routes: [['view:M31:pole', 'Andromeda from above'], ['view:M33', 'Triangulum'], galaxy]
+  },
+  solar: {
+    title: 'Solar System',
+    task: 'Choose a planet, then Fly closer. Open Comets & Probes to visit a spacecraft.',
+    more: 'Once in orbit, drag to move around the planet. Release lets you fly freely again.',
+    routes: [saturn, earth, webb]
+  },
+  orbit: {
+    title: 'In orbit',
+    task: ['Drag to orbit. Scroll to zoom. Select Release to fly freely.',
+      'Drag to orbit. Pinch to zoom. Tap Release to fly.'],
+    routes: [system, places]
+  },
+  map: {
+    title: 'Star Map',
+    task: 'Drag to turn the map. Choose a star to see its light curve, or follow a narrated tour.',
+    more: 'Search by name or use Filters to choose which stars appear.',
+    routes: [['list', 'Search stars'], tour]
+  },
+  star: {
+    title: 'Read the light curve',
+    task: 'Lower white dots mean Gaia saw less light. Drag across the chart to follow the model.',
+    routes: [['curve', 'Show curve'], ['evidence', 'How we know']]
+  },
+  alpha: {
+    title: 'Alpha Centauri',
+    task: 'Choose the close pair or the more distant Proxima. Drag to orbit your selection.',
+    routes: [['proxima', 'Visit Proxima'], ['pair', 'See the pair']]
+  },
+  giants: {
+    title: 'Compare sizes',
+    task: 'Choose an object from the list to compare its size with familiar worlds. Drag to change the view.',
+    routes: [['sizes', 'Choose an object']]
+  },
+  object: {
+    title: 'Look around',
+    task: 'Drag to change the viewing angle. Use the back button to return to the view you left.',
+    routes: [alpha, map]
+  }
+};
+
+export const destinations = [
+  ['Study stars', [stars, map, ['film_stars', 'Film stars']]],
+  ['Milky Way', [galaxy, alpha, ['sgr_a', 'Black hole']]],
+  ['Cosmic Web', [galaxies, andromeda, quasars]],
+  ['Solar System', [system, saturn, webb]]
+];
+
+function words(text, touch) {
+  return Array.isArray(text) ? text[Number(touch)] : text;
+}
+
+export function guideLesson(level, { touch = false, markers = true, canReturn = true } = {}) {
+  const entry = lessons[level] || lessons.discover;
+  const home = level === 'story' || level === 'discover';
+  let task = words(entry.task, touch);
+  let routes = entry.routes;
+  if (!markers && (home || level === 'solar')) {
+    task = home ? 'Open Stars to visit a star. Turn on Markers to see the gold rings.'
+      : 'Choose a destination below or turn on Markers to find planets in the sky.';
+  }
+  if (!markers && (level === 'nearby' || level === 'close')) {
+    task = 'Turn on Markers for details. Drag to look around.';
+  }
+  if (level === 'source' && !canReturn) {
+    task = 'Drag to look around. Select the name at the top to see what was measured.';
+    routes = [routes[0], galaxies];
+  }
+  const orbit = ['orbit', 'map', 'star', 'alpha', 'giants', 'object'].includes(level);
+  const controls = words(orbit ? zoom : move, touch);
+  return { title: entry.title, task, more: entry.more, routes, controls, home, orbit };
+}
+
+// Remember only lessons actually shown. The old one-line hint never taught
+// the handover after the film, so it cannot suppress that invitation.
+export function guideProgress(storage) {
+  const seen = new Set();
+  try {
+    if (storage?.getItem(LEGACY) === '1') seen.add('discover');
+    for (const id of (storage?.getItem(PROGRESS) || '').split(',')) {
+      if (id === 'skip' || known(id)) seen.add(id);
+    }
+  } catch { /* The guide also works without persistent site data. */ }
+  function save() {
+    try { storage?.setItem(PROGRESS, [...seen].join(',')); } catch {}
+  }
+  return {
+    offer: id => known(id) && !seen.has('skip') && !seen.has(id),
+    mark(id) {
+      if (!known(id) || seen.has(id)) return;
+      seen.add(id);
+      if (id === 'story' || id === 'practice') seen.add('discover');
+      save();
+    },
+    get skipped() { return seen.has('skip'); },
+    skip() { seen.add('skip'); save(); },
+    restart() { seen.clear(); try { storage?.setItem(LEGACY, '0'); } catch {} save(); }
+  };
+}
+
+// The film and the preflight rendering pass visit many of these scenes.
+// Only settled, interactive views can offer a tip.
+export function flightLesson(stop, domain, focus, selected, survey, picking) {
+  if (focus) return 'orbit';
+  if (domain === 'solar') return 'solar';
+  if (domain === 'earthGaia') return 'earth';
+  if (selected) return 'source';
+  if (survey) return 'survey';
+  // A close approach limits the camera speed. Return to an overview before
+  // teaching normal flight, even when the object is inside the Milky Way.
+  if (stop === 'located' || /^(?:nebula|find|visit):/.test(stop)) return 'close';
+  if (stop?.startsWith('view:') || ['M31', 'M33', 'LMC', 'SMC', 'lmc', 'local_group'].includes(stop)) return 'nearby';
+  if (stop === 'observable' || stop === 'cmb') return 'horizon';
+  if (picking || stop === 'web' || stop === 'virgo' || stop === 'virgo_core') return 'web';
+  return 'discover';
+}
+
+export function createExploreGuide({ navigate, openGuide, markersVisible, mode, rehearsing, release, quiet }) {
+  const byId = id => document.getElementById(id);
+  const tip = byId('exploreHint');
+  const dialog = byId('exploreIntro');
+  const status = byId('guideStatus');
+  const helpButton = byId('btnHelpGuide');
+  const input = matchMedia('(pointer: coarse), (hover: none)');
+  const short = matchMedia('(max-height: 740px)');
+  function placeCaseTip() {
+    const slot = byId('caseGuideSlot');
+    if (short.matches) byId('caseName').after(slot);
+    else byId('caseEvidence').before(slot);
+  }
+  let storage;
+  try { storage = window.localStorage; } catch {}
+  const progress = guideProgress(storage);
+  let current = null, enabled = false, afterStory = false, teachFlight = false;
+  const practice = createFlightTutorial({
+    input, quiet, release,
+    finish(cancelled) {
+      // An interrupted flight must not immediately replace the tutorial
+      // with another invitation. A new navigation enables tips again.
+      if (cancelled) enabled = false;
+    }
+  });
+  function practise() {
+    hide();
+    enabled = true;
+    progress.mark('practice');
+    const returnHome = current !== 'discover';
+    practice.start(returnHome);
+    if (returnHome) navigate('discover');
+  }
+  let events, pending, frame, waiting, modeKey;
+  function lesson(level = current) {
+    return guideLesson(level, {
+      touch: input.matches,
+      markers: markersVisible(),
+      canReturn: !!byId('chartBack') && !byId('chartBack').hidden
+    });
+  }
+  function routes(parent, list) {
+    const buttons = list.map(([id, name]) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.dataset.guideAction = id;
+      button.textContent = name;
+      return button;
+    });
+    parent.replaceChildren(...buttons);
+  }
+  function renderTip(level) {
+    const page = lesson(level);
+    byId('tipTitle').textContent = page.title;
+    byId('btnExploreHint').textContent = page.home ? 'Where next?' : 'Full guide';
+    const message = (page.home ? page.controls + ' ' : '') + page.task;
+    byId('exploreHintMessage').textContent = message;
+    // The star drawer already has a permanent How we know button.
+    routes(byId('tipRoutes'), level === 'star' ? page.routes.filter(([id]) => id !== 'evidence') : page.routes);
+    tip.dataset.lesson = level;
+    status.textContent = page.title + '. ' + message;
+  }
+  function cancelWait() {
+    pending = null;
+    if (frame) cancelAnimationFrame(frame);
+    frame = 0;
+    waiting?.disconnect();
+    waiting = null;
+    document.removeEventListener('visibilitychange', attempt);
+    document.removeEventListener('close', attempt, true);
+  }
+  function hide() {
+    cancelWait();
+    if (tip.hidden) return;
+    events?.abort();
+    events = null;
+    tip.hidden = true;
+    status.textContent = '';
+  }
+  function focusTarget() {
+    if (mode() === 'map') return byId('mapDock').hidden ? byId('btnExpandDock') : byId('btnCollapseDock');
+    if (mode() === 'case') return byId('btnCloseCase');
+    return byId('btnFreeGuide');
+  }
+  function dismiss() {
+    if (tip.hidden) return false;
+    const restore = tip.contains(document.activeElement);
+    hide();
+    if (restore) focusTarget()?.focus({ preventScroll: true });
+    return true;
+  }
+  function blocked() {
+    return document.hidden || byId('app').inert || !dialog.hidden ||
+      (modeKey === 'case' && byId('caseDrawer').classList.contains('is-compact')) ||
+      document.body.matches('.cinema-view, .hud-hidden, .has-gate') ||
+      document.querySelector('dialog[open], #helpPopover:not([hidden]), #audioPopover:not([hidden])');
+  }
+  function attempt() {
+    if (!pending || rehearsing() || modeKey !== mode()) return;
+    if (blocked()) {
+      // Only listen while an invitation is waiting behind another surface.
+      if (waiting) return;
+      waiting = new MutationObserver(attempt);
+      for (const [node, attribute] of [[document.body, 'class'], [byId('app'), 'inert'],
+          [byId('helpPopover'), 'hidden'], [byId('audioPopover'), 'hidden'], [byId('caseDrawer'), 'class']]) {
+        if (node) waiting.observe(node, { attributes: true, attributeFilter: [attribute] });
+      }
+      document.addEventListener('visibilitychange', attempt);
+      document.addEventListener('close', attempt, true);
+      return;
+    }
+    const { level, fromStory } = pending;
+    cancelWait();
+    if (level === 'practice') {
+      if (fromStory) progress.mark('story');
+      practise();
+      return;
+    }
+    byId(modeKey + 'GuideSlot').append(tip);
+    renderTip(level);
+    tip.hidden = false;
+    progress.mark(level);
+    events = new AbortController();
+    const { signal } = events;
+    if (modeKey === 'case') {
+      placeCaseTip();
+      short.addEventListener('change', placeCaseTip, { signal });
+    }
+    // Do not eat the action that teaches the visitor how the controls work.
+    document.addEventListener('click', event => {
+      if (!tip.contains(event.target)) hide();
+    }, { capture: true, signal });
+    for (const type of ['pointerdown', 'wheel']) {
+      byId('view').addEventListener(type, hide, { passive: true, signal });
+    }
+    document.addEventListener('keydown', event => {
+      if (!event.altKey && !event.ctrlKey && !event.metaKey &&
+          /^(?:[wasdqegh?]|Arrow(?:Left|Right|Up|Down))$/i.test(event.key) &&
+          !event.target?.matches?.('input, textarea, select, [contenteditable=true]')) hide();
+    }, { signal });
+    input.addEventListener('change', () => renderTip(level), { signal });
+  }
+  function arrive(level) {
+    if (rehearsing()) return;
+    hide();
+    current = level;
+    modeKey = mode();
+    helpButton.hidden = !['free', 'map', 'case'].includes(modeKey);
+    if (practice.active) {
+      if (modeKey === 'free') { practice.arrive(level); return; }
+      practice.stop(false, false);
+    }
+    if (!level || !enabled || !dialog.hidden) return;
+    const home = level === 'discover';
+    const offer = teachFlight && home && progress.offer('practice') ? 'practice'
+      : afterStory && home ? 'story' : level;
+    const fromStory = afterStory;
+    afterStory = teachFlight = false;
+    if (!progress.offer(offer)) return;
+    pending = { level: offer, fromStory };
+    frame = requestAnimationFrame(attempt);
+  }
+  function fullPage(container, overview = false) {
+    container.replaceChildren();
+    function row(name, items) {
+      const label = document.createElement('h4');
+      const group = document.createElement('div');
+      group.className = 'guide-routes';
+      label.textContent = name;
+      if (name) container.append(label);
+      routes(group, items);
+      container.append(group);
+    }
+    if (overview) {
+      for (const [name, items] of destinations) row(name, items);
+      row('More to explore', [['giants', 'Giants'], ['nebulae', 'Nebulae'], ['places', 'All places']]);
+    } else {
+      const page = lesson();
+      const p = document.createElement('p');
+      p.textContent = page.task + (page.more ? ' ' + page.more : '');
+      container.append(p);
+      row('', page.routes);
+    }
+  }
+  function activate(event) {
+    const action = event.target.closest('[data-guide-action]')?.dataset.guideAction;
+    if (!action) return;
+    hide();
+    navigate(action);
+  }
+  // A shared link should show the requested view untouched. A subsequent
+  // navigation by the visitor is a fresh invitation to explain a new area.
+  for (const id of ['modeMap', 'modeFree', 'freeBar', 'destinations', 'starIndex']) {
+    byId(id).addEventListener('click', () => { enabled = true; }, { capture: true });
+  }
+  // A fresh selection in the sky after End tutorial is also a navigation.
+  byId('explorePins').addEventListener('click', () => { enabled = true; }, { capture: true });
+  byId('view').addEventListener('pointerdown', () => { enabled = true; }, { passive: true });
+  tip.addEventListener('click', activate);
+  dialog.addEventListener('click', activate);
+  byId('btnDismissExploreHint').addEventListener('click', dismiss);
+  byId('btnExploreHint').addEventListener('click', () => openGuide(lesson().home));
+  helpButton.addEventListener('click', () => {
+    if (!byId('helpPopover').hidden) byId('btnHelp').click();
+    openGuide(false);
+  });
+  return {
+    activate(story = false, firstFlight = true) {
+      enabled = true;
+      afterStory = story;
+      teachFlight = firstFlight;
+    },
+    practice, practise,
+    arrive, dismiss, hide, focusTarget, lesson, fullPage,
+    get open() { return practice.active || !tip.hidden; },
+    get skipped() { return progress.skipped; },
+    get level() { return current; },
+    toggleTips() {
+      if (progress.skipped) {
+        progress.restart();
+        enabled = true;
+        arrive(current);
+      } else {
+        progress.skip();
+        status.textContent = 'Tips off. Open Guide to restore them.';
+      }
+    }
+  };
+}

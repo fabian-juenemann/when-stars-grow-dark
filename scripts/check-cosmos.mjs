@@ -5,6 +5,7 @@ import { mkdirSync,writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 const entry=new URL(process.argv[2]);
+entry.searchParams.set('intro', '0');
 assert(['127.0.0.1','localhost'].includes(entry.hostname));
 const out=process.argv[3]?resolve(process.argv[3]):null;
 if(out)mkdirSync(out,{recursive:false});
@@ -50,7 +51,7 @@ try {
   await page.evaluate(()=>{window.E=window.__GAIA_DOKU__.engine});
   await click(page.locator('#btnStartExplore'));
   await page.waitForFunction(()=>E.mode==='free');
-  if(await page.locator('#exploreIntro').isVisible())await page.keyboard.press('Escape');
+  await click(page.locator('#endFlight'));
   await settle();
   await snap('universe');
   await fly('galaxy');

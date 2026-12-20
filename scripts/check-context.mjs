@@ -2,7 +2,7 @@
 // Each case has a fresh page. Further cycles keep its renderer and scene alive.
 import { chromium } from 'playwright-core';
 
-const base = new URL('http://127.0.0.1:4184/index.html');
+const base = new URL('http://127.0.0.1:4184/index.html?intro=0');
 const usage = 'node scripts/check-context.mjs ' +
   '[--cases=gate,idle,local,story,solar,gaia] [--cycles=1..3] [--touch] [--ldr]';
 const args = process.argv.slice(2);
@@ -234,7 +234,7 @@ async function start(page, name) {
   else await button.click();
   if (explore) {
     await page.waitForFunction(() => window.__GAIA_DOKU__.engine.mode === 'free');
-    if (await page.locator('#btnEiSkip').isVisible()) await page.locator('#btnEiSkip').click();
+    await page.locator('#endFlight').click();
     const stop = name === 'idle' ? 'galaxy' : 'local_group';
     await page.evaluate(stop => window.__GAIA_DOKU__.engine.goFreeStop(stop), stop);
     await page.waitForFunction(stop => {

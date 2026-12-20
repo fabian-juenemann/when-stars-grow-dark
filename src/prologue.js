@@ -1,0 +1,378 @@
+import { menuMusic, allowOpeningAudio, openingMuted, rememberOpeningSound } from './opening-music.js';
+import { CUTS, END, TITLE, SCORE_RATE, markPrologueSeen, openingPoint, openingIntensity,
+  openingScale, offerPrologue, visitFor } from './opening-sky.js';
+
+const byId = id => document.getElementById(id);
+const tones = ['186,211,255', '225,234,255', '255,243,221', '255,219,179', '249,186,148'];
+function colour(value) {
+  return tones[!Number.isFinite(value) ? 2 : value < .45 ? 0 : value < .95 ? 1 :
+    value < 1.65 ? 2 : value < 2.45 ? 3 : 4];
+}
+
+function pointImage(rgb) {
+  const sprite = document.createElement('canvas');
+  sprite.width = sprite.height = 64;
+  const ctx = sprite.getContext('2d');
+  if (!ctx) return null;
+  const light = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+  for (const [r, a] of [[0, 1], [.075, 1], [.155, .8], [.235, .24], [.37, .077], [.76, .015], [1, 0]]) {
+    light.addColorStop(r, 'rgba(' + rgb + ',' + a + ')');
+  }
+  ctx.fillStyle = light;
+  ctx.fillRect(0, 0, 64, 64);
+  return sprite;
+}
+
+// One raster per viewport. Only the six small variable stars and the type
+// are animated. Never upload a second WebGL sky or wake the film renderer.
+function drawSky(root, catalogue, curves, animate, signal) {
+  const canvas = byId('openingSky');
+  const sky = byId('openingLights');
+  const context = canvas.getContext('2d', { alpha: false });
+  if (!context) return () => {};
+  const images = new Map(tones.map(key => [key, pointImage(key)]));
+  const points = [];
+  for (const s of catalogue || []) {
+    const point = openingPoint(s.gal_l, s.gal_b);
+    if (!point) continue;
+    const [x, y] = point;
+    const tint = colour(s.bp_rp);
+    const visit = visitFor(s.source_id, curves);
+    const mag = Number.isFinite(s.g_mag) ? s.g_mag : 16;
+    const weight = Math.max(.02, Math.min(1, (17 - mag) / 7));
+    if (!visit) {
+      points.push({ x, y, image: images.get(tint), weight });
+      continue;
+    }
+    const star = document.createElement('i');
+    star.style.left = (x * 100) + '%';
+    star.style.top = (y * 100) + '%';
+    star.style.setProperty('--colour', tint);
+    sky.append(star);
+    const { delay, g } = visit;
+    // Keep the dimming examples visible well before their cue.
+    // The image scale is an editorial emphasis, not an angular diameter.
+    if (g < 1) star.className = 'opening-fade';
+    const visible = value => ({
+      opacity: Math.min(1, openingIntensity(value) * (g < 1 ? 1.65 : 1)),
+      transform: 'scale(' + Math.pow(value, 1.02).toFixed(4) + ')'
+    });
+    const quiet = visible(1), change = visible(g);
+    // Each fade is an editorial transition, without filling observation gaps.
+    animate(star, [quiet, change], delay, 1.18);
+    if (g > 1) animate(star, [change, quiet], delay + 1.85, 1.15, 'forwards');
+  }
+  let frame = 0;
+  function paint() {
+    frame = 0;
+    const w = root.clientWidth, h = root.clientHeight;
+    if (!w || !h) return;
+    const scale = openingScale(w, h, devicePixelRatio);
+    canvas.width = Math.floor(w * scale);
+    canvas.height = Math.floor(h * scale);
+    context.setTransform(scale, 0, 0, scale, 0, 0);
+    context.fillStyle = '#010205';
+    context.fillRect(0, 0, w, h);
+    context.globalCompositeOperation = 'lighter';
+    const base = Math.min(1.38, Math.max(.85, Math.sqrt(w * h / 1300000)));
+    for (const { x, y, weight, image } of points) {
+      if (!image) continue;
+      const shade = Math.min(1, Math.hypot((x - .5) * 2.6, (y - .5) * 5));
+      const size = base * (4 + 11 * weight * weight);
+      context.globalAlpha = (.24 + .63 * weight) * (.08 + .92 * shade * shade);
+      context.drawImage(image, x * w - size / 2, y * h - size / 2, size, size);
+    }
+  }
+  paint();
+  window.addEventListener('resize', () => {
+    if (!frame) frame = requestAnimationFrame(paint);
+  }, { signal });
+  return () => {
+    if (frame) cancelAnimationFrame(frame);
+    canvas.width = canvas.height = 1;
+    sky.replaceChildren();
+    images.clear();
+    points.length = 0;
+  };
+}
+
+// The film and the prologue share a device but no playing sources.
+// The recording is fetched only by a sound request. Joining late, returning
+// from a pause or recovering audio always uses the current visual time.
+function openingScore(audio, url, seconds, signal, underTitle, message) {
+  let track, channel, playing, revision = 0;
+  let timeout;
+  function stop() {
+    revision++;
+    clearTimeout(timeout);
+    if (playing) {
+      const { source, volume } = playing;
+      const t = source.context.currentTime;
+      const level = volume.gain.value;
+      volume.gain.cancelScheduledValues(t);
+      volume.gain.setValueAtTime(level, t);
+      volume.gain.setTargetAtTime(0, t, .018);
+      try { source.stop(t + .10); } catch {}
+      playing = null;
+    }
+    channel?.release();
+    channel = null;
+  }
+  async function start() {
+    stop();
+    const version = revision;
+    try {
+      channel = audio.openScoreChannel();
+      if (!channel) throw Error();
+      const { context, resume } = channel;
+      if (!track) {
+        const request = fetch(url, { signal }).then(r => {
+          if (!r.ok) throw Error();
+          return r.arrayBuffer();
+        }).then(data => context.decodeAudioData(data));
+        track = request;
+        // A failure while paused must not poison the next attempt.
+        request.catch(() => { if (track === request) track = null; });
+      }
+      const [buffer] = await Promise.race([
+        Promise.all([track, resume]),
+        new Promise((_, reject) => { timeout = setTimeout(reject, 5500); })
+      ]);
+      if (version !== revision || signal.aborted) return;
+      clearTimeout(timeout);
+      if (context.state !== 'running') throw Error();
+      const offset = seconds();
+      if (offset >= END - .25) { stop(); return; }
+      const source = context.createBufferSource(), volume = context.createGain();
+      source.buffer = buffer;
+      source.playbackRate.value = SCORE_RATE;
+      source.connect(volume).connect(context.destination);
+      source.onended = () => { source.disconnect(); volume.disconnect(); };
+      const { music } = audio.getMix();
+      const level = Math.min(1, music > 0 ? music : .85);
+      const now = context.currentTime;
+      const env = [[0, .88], [12, .91], [15, .95], [18, .80], [21, .5],
+        [TITLE - .18, 1.09], [24, 1.04], [25.4, .72], [26.65, .12], [END, 0]];
+      volume.gain.setValueAtTime(0, now);
+      const join = Math.min(END - .01, offset + .12);
+      const next = env.findIndex(([t]) => t >= join);
+      const [t0, v0] = env[next - 1], [t1, v1] = env[next];
+      const at = v0 + (v1 - v0) * (join - t0) / (t1 - t0);
+      volume.gain.linearRampToValueAtTime(level * at, now + join - offset);
+      for (const [t, value] of env.slice(next)) {
+        volume.gain.linearRampToValueAtTime(level * value, now + t - offset);
+      }
+      source.start(now, offset * SCORE_RATE);
+      source.stop(now + END - offset + .02);
+      playing = { source, volume };
+      underTitle();
+    } catch {
+      if (version !== revision || signal.aborted) return;
+      stop();
+      track = null;
+      message();
+    }
+  }
+  return { start, stop, dispose() { stop(); track = null; } };
+}
+
+export function prepareOpening(params, showGate) {
+  let storage;
+  try { storage = window.localStorage; } catch {}
+  const supported = typeof Element.prototype.animate === 'function';
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+  const auto = showGate && supported && offerPrologue(params, storage, reduce.matches);
+  if (auto) document.body.classList.add('opening-pending');
+
+  return function attach({ audio, url, catalogue, curves, menu }) {
+    const replay = byId('btnGateIntro'), gate = byId('startGate'), root = byId('prologue');
+    const words = byId('openingWords'), title = byId('openingTitle');
+    const sound = byId('openingSound'), pause = byId('openingPause'), skip = byId('openingSkip');
+    const notice = byId('openingNotice');
+    document.body.classList.remove('opening-pending');
+    replay.hidden = !supported;
+    const gateMusic = byId('btnGateMusic');
+    const gateSound = byId('btnGateSound');
+    const page = new AbortController();
+    const onPage = { signal: page.signal };
+    let wantsMusic = false;
+    const muted = openingMuted(storage);
+    const canPlay = () => {
+      const mix = audio.getMix();
+      return mix.musicEnabled && mix.music > 0;
+    };
+    const offerSound = () => {
+      if (muted || !canPlay() || params.get('intro') === '0' || document.hidden) return false;
+      let policy;
+      try { policy = navigator.getAutoplayPolicy?.(audio.ctx); } catch {}
+      return allowOpeningAudio(audio.ctx, policy);
+    };
+    const bed = menuMusic(audio, () => {
+      wantsMusic = false;
+      if (!gate.hidden) gateMusic.hidden = !canPlay();
+    });
+    function setSound(on) {
+      if (page.signal.aborted) return;
+      rememberOpeningSound(storage, on);
+      wantsMusic = on && canPlay();
+      gateMusic.hidden = true;
+      if (wantsMusic && !document.hidden) void bed.start();
+      else bed.stop();
+    }
+    function enterMenu(preference, playing = false) {
+      menu(preference);
+      wantsMusic = playing && canPlay();
+      gateMusic.hidden = wantsMusic || !canPlay() || gateSound.getAttribute('aria-pressed') !== 'true';
+      if (wantsMusic && !document.hidden) void bed.start();
+      else bed.stop();
+    }
+    function visibility() {
+      if (gate.hidden || !wantsMusic) return;
+      if (document.hidden) bed.pause();
+      else void bed.start();
+    }
+    function leave(withSound) {
+      page.abort();
+      bed.stop(withSound ? .68 : .09);
+    }
+    gateMusic.addEventListener('click', () => {
+      setSound(true);
+      gateSound.focus({ preventScroll: true });
+    }, onPage);
+    document.addEventListener('visibilitychange', visibility, onPage);
+    replay.addEventListener('click', () => show(true), onPage);
+    if (auto) show(false);
+    else enterMenu(muted ? false : undefined, offerSound());
+    return { setSound, leave };
+
+    function show(replaying) {
+      if (!root.hidden || !supported || gate.classList.contains('is-preparing')) return;
+      wantsMusic = false;
+      bed.stop(.23);
+      const events = new AbortController();
+      const { signal } = events;
+      const motions = [];
+      let clock, releaseSky, userPaused = false, paused = false, audible = false;
+      let preference = !replaying && muted ? false : undefined;
+      const seconds = () => Math.min(END, Math.max(0, (clock?.currentTime || 0) / 1000));
+      const underTitle = () => { void bed.start(() => signal.aborted ? 0 : END - seconds()); };
+      const score = openingScore(audio, url, seconds, signal, underTitle, () => {
+        audible = false;
+        controls();
+        notice.textContent = 'Sound unavailable. Select sound to try again.';
+      });
+      const reduced = reduce.matches;
+      function animate(node, frames, delay, duration, fill = 'both') {
+        const motion = node.animate(frames, {
+          duration: duration * 1000, delay: delay * 1000, fill, easing: 'linear'
+        });
+        motions.push(motion);
+        return motion;
+      }
+      function controls() {
+        sound.dataset.audible = String(audible);
+        sound.textContent = audible ? 'Mute' : 'Play with sound';
+        pause.textContent = userPaused ? 'Resume' : 'Pause';
+        root.classList.toggle('is-playing', audible && !paused);
+      }
+      function sync() {
+        const wait = userPaused || document.hidden;
+        if (wait !== paused) {
+          paused = wait;
+          for (const motion of motions) paused ? motion.pause() : motion.play();
+        }
+        if (!paused && audible) void score.start();
+        else {
+          score.stop();
+          bed.stop();
+        }
+        controls();
+      }
+      function mute() {
+        notice.textContent = '';
+        audible = !audible;
+        preference = audible;
+        rememberOpeningSound(storage, preference);
+        if (audible) userPaused = false;
+        sync();
+      }
+      function toggle() {
+        userPaused = !userPaused;
+        sync();
+      }
+      function finish(event) {
+        if (signal.aborted) return;
+        score.dispose();
+        events.abort();
+        for (const motion of motions) { motion.onfinish = null; motion.cancel(); }
+        releaseSky?.();
+        root.hidden = true;
+        root.classList.remove('is-playing');
+        words.replaceChildren();
+        document.body.classList.remove('opening-active');
+        markPrologueSeen(storage);
+        gate.removeAttribute('inert');
+        byId('gatePrepWrap').setAttribute('aria-live', 'polite');
+        enterMenu(preference, audible && event?.type !== 'pagehide');
+      }
+      function key(event) {
+        if (event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return;
+        const k = event.key.toLowerCase();
+        if (k === 'tab') {
+          const items = [sound, pause, skip];
+          const i = items.indexOf(document.activeElement);
+          const next = i < 0 ? (event.shiftKey ? 2 : 0) : (i + (event.shiftKey ? 2 : 1)) % 3;
+          event.preventDefault();
+          items[next].focus({ preventScroll: true });
+        } else if (k === 'escape' || k === 'm' || (k === ' ' && event.target.tagName !== 'BUTTON')) {
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          if (!event.repeat) (k === 'escape' ? finish : k === 'm' ? mute : toggle)();
+        }
+      }
+      try {
+        gate.classList.remove('is-visible');
+        gate.hidden = true;
+        gate.setAttribute('inert', '');
+        byId('gatePrepWrap').setAttribute('aria-live', 'off');
+        document.body.classList.add('has-gate', 'opening-active');
+        root.hidden = false;
+        notice.textContent = '';
+        const pages = [];
+        for (const [delay, duration, a, b] of CUTS) {
+          const p = document.createElement('p');
+          p.textContent = a;
+          if (b) p.append(' ', document.createElement('br'), b);
+          words.append(p);
+          pages.push([p, delay, duration]);
+        }
+        byId('openingTranscript').textContent = CUTS.map(c => c.slice(2).join(' ')).join(' ');
+        releaseSky = drawSky(root, catalogue, curves, animate, signal);
+        for (const [p, delay, duration] of pages) {
+          const edge = (reduced ? .04 : .52) / duration;
+          animate(p, [{opacity: 0}, {opacity: 1, offset: edge},
+            {opacity: 1, offset: 1 - edge}, {opacity: 0}], delay, duration);
+        }
+        // The title reaches full opacity on the measured attack. Leave a
+        // short interval of black either side of the main title.
+        animate(byId('openingField'), [{opacity: 1}, {opacity: 0}], 20.25, 1);
+        clock = animate(title, [{opacity: 0}, {opacity: 1, offset: .10},
+          {opacity: 1, offset: .63}, {opacity: 0, offset: .96}, {opacity: 0}],
+          TITLE - .61, END - TITLE + .61);
+        clock.onfinish = finish;
+        sound.addEventListener('click', mute, { signal });
+        pause.addEventListener('click', toggle, { signal });
+        skip.addEventListener('click', finish, { signal });
+        window.addEventListener('keydown', key, { capture: true, signal });
+        window.addEventListener('pagehide', finish, { signal });
+        document.addEventListener('visibilitychange', sync, { signal });
+        root.focus({ preventScroll: true });
+        audible = replaying ? canPlay() && gateSound.getAttribute('aria-pressed') === 'true' : offerSound();
+        sync();
+      } catch {
+        // The entry screen must always remain available.
+        finish();
+      }
+    }
+  };
+}

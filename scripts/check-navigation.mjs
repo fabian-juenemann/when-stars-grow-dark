@@ -57,12 +57,12 @@ try {
    }
    await settle();return await shot(name);
  };
- await page.goto(host+'/index.html',{waitUntil:'commit'});
+ await page.goto(host+'/index.html?intro=0',{waitUntil:'commit'});
  await page.waitForFunction(()=>window.__GAIA_DOKU__&&!document.body.classList.contains('loading'),null,{timeout:85000});
  await page.evaluate(()=>{window.E=window.__GAIA_DOKU__.engine});
  await click('#btnStartExplore');
  await page.waitForFunction(()=>E.mode==='free');
- if(await page.locator('#exploreIntro').isVisible())await page.keyboard.press('Escape');
+ await click('#endFlight');
  await settle();await shot('start');
  await go('galaxy','disc',7);
  const outer=await go('observable','universe',8);

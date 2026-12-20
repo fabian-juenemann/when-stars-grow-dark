@@ -68,7 +68,7 @@ function navigationModule(source) {
       camera.position.copy(freePos);
     }
     function gesture(candidate,ev,ratio){
-      const chartAim={current:candidate}, _fwd=new T.Vector3();
+      const chartAim={current:candidate}, _fwd=new T.Vector3(), lesson=hud.flightPractice;
       let movingCloser=false;
       if(ev){
   ` + block("if (freeDomain==='cosmic'&&(chart.current||!freeGlide", "} else if (!(freeDomain === 'solar' && freeGlide))") + `

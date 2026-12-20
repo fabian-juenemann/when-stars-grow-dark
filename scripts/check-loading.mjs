@@ -112,7 +112,7 @@ async function check(browser, name) {
     });
     await page.addInitScript(install, faults);
     phase = 'gate';
-    await page.goto(new URL('index.html', base).href, { waitUntil: 'commit' });
+    await page.goto(new URL('index.html?intro=0', base).href, { waitUntil: 'commit' });
     await page.waitForFunction(() => window.__GAIA_DOKU__ && !document.body.classList.contains('loading'), null, { timeout: 85000 });
     phase = 'atlases';
     const { report: r, sums } = await page.evaluate(gate);
@@ -131,6 +131,7 @@ async function check(browser, name) {
       response.status() === 404 && /\.mp3$/i.test(new URL(response.url()).pathname)).catch(() => null);
     await page.locator('#btnStartExplore').click();
     await page.waitForFunction(() => window.__GAIA_DOKU__.engine.mode === 'free');
+    await page.locator('#endFlight').click();
     if (mp3) expect(await mp3 && result.mp3Blocked > 0, 'mp3-not-requested');
     phase = 'survey';
     const survey = async () => {

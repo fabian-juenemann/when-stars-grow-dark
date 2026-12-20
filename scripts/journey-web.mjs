@@ -12,7 +12,7 @@ export async function webJourney(page, shot) {
   };
   await use('#btnStartExplore');
   await wait(()=>window.__GAIA_DOKU__.engine.mode==='free');
-  if(await el('#exploreIntro').isVisible())await use('#btnEiSkip');
+  await use('#endFlight');
   await use('[data-domain="web"]');
   const start=await wait(()=>{
     const e=window.__GAIA_DOKU__.engine;
