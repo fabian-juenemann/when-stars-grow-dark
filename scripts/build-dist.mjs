@@ -214,7 +214,7 @@ async function main() {
     `<script>window.__GAIA_MEDIA_ROOT__="./media/";window.__GAIA_MAT_ROOT__="./media/materials/";window.__GAIA_STANDALONE__=true;</script>\n  <script type="module" src="./app.js?v=${jsHash}"></script>`
   );
   // Hide the "Studio" back-link in standalone export via data attribute
-  html = html.replace('</head>', '  <meta name="cosmos-build" content="When Stars Grow Dark 1.1.1, Salt 2.2.0">\n</head>');
+  html = html.replace('</head>', '  <meta name="cosmos-build" content="When Stars Grow Dark 1.1.2, Salt 2.2.0">\n</head>');
   html = html.replace('<body ', '<body data-standalone="1" ');
   writeFileSync(join(DIST, 'index.html'), html);
   for (const key of ['landmarks', 'images', 'ideas']) {

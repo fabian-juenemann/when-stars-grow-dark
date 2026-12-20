@@ -63,7 +63,13 @@ export function openingPoint(l, b) {
 // A monotone display curve for six small highlights. All intensities
 // are illustrative. No interpolated point is added to the study data.
 export function openingIntensity(g) {
-  return Math.min(1, Math.max(.035, .57 * g ** 2.45));
+  return Math.min(1, Math.max(.028, .57 * g ** 3.15));
+}
+
+// The halo emphasises the direction of a change in relative G flux.
+// Its screen radius does not represent a physical stellar diameter.
+export function openingHalo(g) {
+  return Math.min(2.2, Math.max(.34, g ** 1.30));
 }
 
 export function openingScale(width, height, density) {

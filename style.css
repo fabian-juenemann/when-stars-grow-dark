@@ -43,35 +43,12 @@ body[data-standalone="1"] .studio-link,
 body[data-standalone="1"] .data-badge { display: none; }
 body.has-gate .hud { opacity: 0; pointer-events: none; }
 
-/* Serene First-Visit Start Gate */
+/* Loading title. The opening and menu share their own typography. */
 @keyframes goldSheen {
   0%   { background-position: 0% 50%; }
   50%  { background-position: 100% 50%; }
   100% { background-position: 0% 50%; }
 }
-.start-gate {
-  position: fixed; inset: 0; z-index: 60;
-  display: grid; place-items: center; padding: 24px;
-  background: radial-gradient(ellipse 68% 58% at 50% 50%, rgba(2, 4, 9, 0.90) 0%, rgba(3, 6, 12, 0.68) 48%, rgba(2, 4, 8, 0.80) 100%);
-  opacity: 0; transition: opacity 0.45s ease;
-}
-.start-gate[hidden] { display: none !important; }
-.start-gate:focus { outline: none; }
-.start-gate.is-visible { opacity: 1; }
-.gate-inner {
-  position: relative; text-align: center; max-width: min(720px, 92vw);
-  padding: 28px 24px;
-}
-.gate-inner::before {
-  content: ""; position: absolute; inset: -34px -48px; z-index: -1; pointer-events: none;
-  background: radial-gradient(ellipse at center, rgba(2, 4, 9, 0.82) 0%, rgba(2, 4, 9, 0.46) 52%, rgba(2, 4, 9, 0) 76%);
-}
-.gate-kicker {
-  font-family: var(--font-mono); font-size: 11.5px; letter-spacing: 0.28em; font-weight: 500;
-  text-transform: uppercase; color: var(--kapton-glint); margin-bottom: 16px;
-  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.98), 0 0 18px rgba(229, 167, 44, 0.30);
-}
-.gate-title,
 .loader-title {
   margin: 0 0 16px; font-weight: 400; font-size: clamp(30px, 4.4vw, 60px);
   line-height: 1.08; letter-spacing: 0.14em;
@@ -102,45 +79,14 @@ body.has-gate .hud { opacity: 0; pointer-events: none; }
   animation: goldSheen 9s ease-in-out infinite;
 }
 .loader-title { font-size: clamp(28px, 3.9vw, 52px); }
-.gate-title span,
 .loader-title span {
   font-weight: 600;
   color: inherit;
   -webkit-text-fill-color: transparent;
 }
 @media (prefers-reduced-motion: reduce) {
-  .gate-title, .loader-title { animation: none; background-position: 26% 50%; }
+  .loader-title { animation: none; background-position: 26% 50%; }
 }
-.gate-meta {
-  margin: 0 0 30px; font-size: 14px; color: rgba(250, 247, 240, 0.94); font-weight: 400;
-  letter-spacing: 0.03em;
-  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.98), 0 0 20px rgba(0, 0, 0, 0.90);
-}
-.gate-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
-.gate-btn {
-  display: inline-flex; align-items: center; justify-content: center; gap: 9px;
-  min-width: 168px; height: 46px; padding: 0 24px; border-radius: 999px;
-  font-size: 13.5px; letter-spacing: 0.03em; font-weight: 500;
-  backdrop-filter: blur(16px);
-}
-.gate-btn svg { width: 17px; height: 17px; }
-.gate-btn.is-primary {
-  background: linear-gradient(180deg, rgba(246, 212, 128, 0.30) 0%, rgba(186, 134, 42, 0.28) 100%);
-  color: #fff8e6;
-  border: 1px solid rgba(248, 218, 140, 0.88);
-  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
-  box-shadow: inset 0 1px 0 rgba(255, 248, 220, 0.42), 0 10px 30px rgba(0, 0, 0, 0.72), 0 0 26px rgba(232, 196, 122, 0.24);
-}
-.gate-btn.is-primary:hover, .gate-btn.is-primary.rh-hover {
-  background: linear-gradient(180deg, rgba(252, 224, 148, 0.44) 0%, rgba(206, 152, 52, 0.40) 100%);
-  border-color: #ffe7a6;
-}
-.gate-btn.is-secondary {
-  background: rgba(4, 7, 14, 0.84); color: rgba(245, 242, 234, 0.90);
-  border: 1px solid rgba(242, 240, 234, 0.28); font-weight: 400;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.62);
-}
-.gate-btn.is-secondary:hover, .gate-btn.is-secondary.rh-hover { color: #ffffff; border-color: rgba(242, 240, 234, 0.62); }
 .gate-prep-wrap {
   margin: 18px auto 0; max-width: 240px; max-height: 40px; overflow: hidden;
   display: flex; flex-direction: column; align-items: center; gap: 6px;
@@ -163,34 +109,6 @@ body.has-gate .hud { opacity: 0; pointer-events: none; }
   font-variant-numeric: tabular-nums;
   text-shadow: 0 1px 8px rgba(0, 0, 0, 0.95);
 }
-.gate-btn small {
-  font-family: var(--font-mono); font-size: 10.5px; font-weight: 400;
-  opacity: 0.72; letter-spacing: 0.04em; margin-left: 2px;
-}
-.gate-actions + .gate-options { margin: 18px auto 0; gap: 8px; }
-/* Keep secondary gate toggles calm & neutral so Kapton gold belongs solely to the title and Story CTA */
-.start-gate .gate-cc-btn {
-  background: rgba(6, 10, 18, 0.56);
-  border-color: rgba(242, 240, 234, 0.16);
-  color: rgba(242, 240, 234, 0.62);
-  padding: 7px 14px; font-size: 12px;
-}
-.start-gate .gate-cc-btn:hover, .start-gate .gate-cc-btn.rh-hover {
-  border-color: rgba(242, 240, 234, 0.40);
-  color: #ffffff;
-}
-.start-gate .gate-cc-btn.is-on {
-  background: rgba(242, 240, 234, 0.08);
-  border-color: rgba(242, 240, 234, 0.28);
-  color: rgba(250, 248, 244, 0.92);
-}
-.start-gate .gate-cc-btn.is-on .cc-dot { background: rgba(250, 248, 244, 0.88); box-shadow: none; }
-.gate-fs-btn kbd {
-  display: inline-block; padding: 0 5px; margin: 0 0 0 3px; border-radius: 3px;
-  font-family: var(--font-mono); font-size: 10px; line-height: 1.5; font-weight: 500;
-  color: rgba(250, 248, 244, 0.88); background: rgba(242, 240, 234, 0.10);
-  border: 1px solid rgba(242, 240, 234, 0.24);
-}
 .gate-fs-btn kbd[hidden], .gate-view-hint[hidden] { display: none; }
 .gate-view-hint {
   margin: 14px auto 0; max-width: 36ch; font-size: 12px; line-height: 1.5;
@@ -201,7 +119,6 @@ body:not(.in-map):not(.in-free):not(.in-case):not(.has-gate) .telemetry { opacit
 body:not(.in-map):not(.in-free):not(.in-case):not(.has-gate) .telemetry:hover { opacity: 0.96; }
 body.in-film .topbar-right .cc-pill { padding: 0 9px; font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.06em; }
 .cc-pill { padding: 0 9px; font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.06em; }
-.start-gate.is-preparing .gate-btn { opacity: 0.55; pointer-events: none; }
 
 /* 3-step skippable Explore onboarding card */
 .explore-intro {
@@ -2245,22 +2162,6 @@ body.in-case.from-film .hyp-inline { display: none !important; }
 @media (min-width: 1120px) {
   body.in-map:not(.dock-collapsed) .map-guide-toast { left: calc(50% + 148px); max-width: calc(100vw - 332px); }
 }
-.gate-options {
-  display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px;
-  margin: 0 auto 14px;
-}
-.gate-cc-btn {
-  display: inline-flex; align-items: center; gap: 7px;
-  padding: 8px 13px; border-radius: 999px; cursor: pointer;
-  background: rgba(6, 10, 18, 0.78); border: 1px solid rgba(242, 240, 234, 0.22);
-  color: rgba(242, 240, 234, 0.78); font-family: var(--font-mono); font-size: 10.6px;
-  letter-spacing: 0.04em; backdrop-filter: blur(10px);
-  transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
-}
-.gate-cc-btn:hover, .gate-cc-btn.rh-hover { border-color: rgba(232, 196, 122, 0.55); color: #fff8e6; }
-.gate-cc-btn.is-on {
-  background: rgba(232, 196, 122, 0.20); border-color: rgba(232, 196, 122, 0.58); color: #ffe7aa;
-}
 .cc-pill { display: inline-flex; align-items: center; gap: 6px; padding: 0 10px; }
 .cc-pill.is-on { border-color: rgba(232, 196, 122, 0.58); color: #ffe7aa; background: rgba(232, 196, 122, 0.16); }
 .cc-dot {
@@ -2484,26 +2385,7 @@ body.hud-hidden .mw-beacon { opacity: 0 !important; pointer-events: none !import
   .hint-ptr, .fk-kbd, .mw-ret { display: none !important; }
   .hint-touch { display: inline !important; }
 }
-@media (hover: none), (pointer: coarse) {
-  .gate-fs-btn kbd { display: none !important; }
-}
-@media (max-width: 640px), (max-height: 520px) {
-  .start-gate {
-    overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain;
-    padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right))
-             max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
-  }
-  .gate-inner { padding: 12px 0; max-width: 100%; }
-  .start-gate .gate-cc-btn { min-height: 36px; padding-inline: 9px; font-size: 11px; gap: 5px; }
-  .gate-actions + .gate-options { gap: 6px; }
-}
 @media (max-height: 520px) and (orientation: landscape) {
-  .gate-inner { padding: 0; }
-  .gate-kicker { margin-bottom: 6px; }
-  .gate-title { font-size: clamp(24px, 8vh, 36px); margin-bottom: 8px; }
-  .gate-meta { margin-bottom: 12px; }
-  .gate-actions + .gate-options, .gate-view-hint, .gate-prep-wrap { margin-top: 8px; }
-  .gate-view-hint { max-width: 62ch; font-size: 11px; }
   .chapter-card { left: max(24px, env(safe-area-inset-left)); max-width: 30vw; top: 72px; }
   .chapter-title { font-size: clamp(20px, 3vw, 28px); }
   .chapter-lead { font-size: 12.5px; line-height: 1.4; }

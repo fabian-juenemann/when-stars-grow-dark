@@ -14,7 +14,7 @@
   <meta property="og:title" content="When Stars Grow Dark · Gaia DR4">
   <meta property="og:description" content="Explore Europe's Gaia DR4 sky survey in 3D: from the observable universe and warped Milky Way to 1,915 measured light curves and 50 voiced featured stories.">
   <meta property="og:url" content="https://fabian-juenemann.github.io/when-stars-grow-dark/">
-  <meta property="og:image" content="https://fabian-juenemann.github.io/when-stars-grow-dark/assets/og-preview.jpg?v=1.1.1">
+  <meta property="og:image" content="https://fabian-juenemann.github.io/when-stars-grow-dark/assets/og-preview.jpg?v=1.1.2">
   <meta property="og:image:type" content="image/jpeg">
   <meta property="og:image:width" content="1672">
   <meta property="og:image:height" content="941">
@@ -22,7 +22,7 @@
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="When Stars Grow Dark · Gaia DR4">
   <meta name="twitter:description" content="Interactive 3D science documentary exploring 1,915 real ESA Gaia DR4 light curves and 50 voiced featured stories.">
-  <meta name="twitter:image" content="https://fabian-juenemann.github.io/when-stars-grow-dark/assets/og-preview.jpg?v=1.1.1">
+  <meta name="twitter:image" content="https://fabian-juenemann.github.io/when-stars-grow-dark/assets/og-preview.jpg?v=1.1.2">
   <meta name="twitter:image:alt" content="When Stars Grow Dark. A golden star partly hidden by a dark cloud of dust.">
   <title>When Stars Grow Dark · Gaia DR4</title>
   <link rel="icon" type="image/png" sizes="192x192" href="./assets/app-icon.png">
@@ -65,6 +65,13 @@
       <canvas id="openingSky" width="1" height="1"></canvas>
       <div id="openingLights"></div>
     </div>
+    <div id="openingChoice" hidden>
+      <button id="openingWithSound" type="button">
+        <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 9.5h4L12 5v14l-5.5-4.5h-4zM16 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></svg>
+        Start with sound
+      </button>
+      <button id="openingQuiet" type="button">Continue without sound</button>
+    </div>
     <div id="openingWords" aria-hidden="true"></div>
     <h2 id="openingTitle">When Stars <span>Grow Dark</span></h2>
     <span id="openingTranscript" hidden></span>
@@ -76,22 +83,24 @@
     <span id="openingNotice" role="status"></span>
   </section>
 
-  <!-- Serene first-visit start gate (unlocks browser audio cleanly over the live Cosmic Web) -->
-  <div id="startGate" class="start-gate" hidden inert role="dialog" tabindex="-1" aria-modal="true" aria-labelledby="gateTitle">
+  <!-- The last frame of the opening remains on screen behind the controls. -->
+  <div id="startGate" class="start-gate" hidden inert role="dialog" tabindex="-1" aria-modal="true" aria-labelledby="openingTitle">
     <div class="gate-inner">
       <div class="gate-kicker">ESA Gaia DR4</div>
-      <h2 class="gate-title" id="gateTitle">WHEN STARS<br><span>GROW DARK</span></h2>
-      <p class="gate-meta">Three stars. What dimmed their light?</p>
+      <p class="gate-meta" role="status">A story told in starlight.</p>
       <div class="gate-actions">
         <button id="btnStartStory" class="gate-btn is-primary" type="button">
           <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg>
-          <span>Story</span>
+          <span>Play story</span>
           <small>9 min</small>
+        </button>
+        <button id="btnStartMap" class="gate-btn is-secondary" type="button">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 16 9 6l6 9 6-7"/><g fill="currentColor" stroke="none"><circle cx="3" cy="16" r="2"/><circle cx="9" cy="6" r="2.3"/><circle cx="15" cy="15" r="1.9"/><circle cx="21" cy="8" r="1.8"/></g></svg>
+          <span>Star Map</span>
         </button>
         <button id="btnStartExplore" class="gate-btn is-secondary" type="button">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="9"/><polygon points="15.5,8.5 13.6,13.6 8.5,15.5 10.4,10.4" fill="currentColor" stroke="none"/></svg>
           <span>Explore</span>
-          <small>Beyond the film</small>
         </button>
       </div>
       <div class="gate-options">
@@ -109,8 +118,14 @@
         </button>
       </div>
       <div class="gate-extras">
-        <button id="btnGateIntro" type="button" hidden>Replay intro</button>
-        <button id="btnGateMusic" type="button" hidden>Play music</button>
+        <button id="btnGateIntro" type="button" hidden>
+          <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="M4.6 9A8 8 0 1 1 5 16M4 3v6h6"/></svg>
+          Replay intro
+        </button>
+        <button id="btnGateMusic" type="button" hidden>
+          <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.55"><path d="M9 17V5l11-2v12M9 9l11-2"/><ellipse cx="6" cy="17" rx="3" ry="2.5"/><ellipse cx="17" cy="15" rx="3" ry="2.5"/></svg>
+          Play music
+        </button>
       </div>
       <p id="gateViewHint" class="gate-view-hint" hidden role="status"></p>
       <div id="gatePrepWrap" class="gate-prep-wrap" hidden aria-live="off">

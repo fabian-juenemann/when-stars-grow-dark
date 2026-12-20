@@ -1,6 +1,6 @@
 import { menuMusic, allowOpeningAudio, openingMuted, rememberOpeningSound } from './opening-music.js';
 import { CUTS, END, TITLE, SCORE_RATE, markPrologueSeen, openingPoint, openingIntensity,
-  openingScale, offerPrologue, visitFor } from './opening-sky.js';
+  openingScale, openingHalo, offerPrologue, visitFor } from './opening-sky.js';
 
 const byId = id => document.getElementById(id);
 const tones = ['186,211,255', '225,234,255', '255,243,221', '255,219,179', '249,186,148'];
@@ -55,9 +55,10 @@ function drawSky(root, catalogue, curves, animate, signal) {
     if (g < 1) star.className = 'opening-fade';
     const visible = value => ({
       opacity: Math.min(1, openingIntensity(value) * (g < 1 ? 1.65 : 1)),
-      transform: 'scale(' + Math.pow(value, 1.02).toFixed(4) + ')'
+      transform: 'scale(' + openingHalo(value).toFixed(4) + ')'
     });
     const quiet = visible(1), change = visible(g);
+    Object.assign(star.style, quiet);
     // Each fade is an editorial transition, without filling observation gaps.
     animate(star, [quiet, change], delay, 1.18);
     if (g > 1) animate(star, [change, quiet], delay + 1.85, 1.15, 'forwards');
@@ -189,6 +190,22 @@ export function prepareOpening(params, showGate) {
     const words = byId('openingWords'), title = byId('openingTitle');
     const sound = byId('openingSound'), pause = byId('openingPause'), skip = byId('openingSkip');
     const notice = byId('openingNotice');
+    const field = byId('openingField'), choice = byId('openingChoice');
+    const listen = byId('openingWithSound'), quiet = byId('openingQuiet');
+    const skyEvents = new AbortController();
+    const cues = [];
+    let releaseSky;
+    function prepareSky() {
+      if (releaseSky || skyEvents.signal.aborted) return;
+      releaseSky = drawSky(field, catalogue, curves, (...cue) => cues.push(cue), skyEvents.signal);
+    }
+    function releaseBackdrop() {
+      page.abort();
+      skyEvents.abort();
+      releaseSky?.();
+      releaseSky = null;
+      cues.length = 0;
+    }
     document.body.classList.remove('opening-pending');
     replay.hidden = !supported;
     const gateMusic = byId('btnGateMusic');
@@ -219,8 +236,16 @@ export function prepareOpening(params, showGate) {
       if (wantsMusic && !document.hidden) void bed.start();
       else bed.stop();
     }
-    function enterMenu(preference, playing = false) {
+    function enterMenu(preference, playing = false, completed = false) {
+      // Keep exactly one sky and one heading, including when a visit skips
+      // the opening. The last cue of each star supplies its resting state.
+      gate.prepend(field, title);
+      gate.dataset.in = completed && !reduce.matches ? 'title' : 'still';
+      gate.removeAttribute('inert');
+      byId('gatePrepWrap').setAttribute('aria-live', 'polite');
       menu(preference);
+      prepareSky();
+      for (const [star, frames] of cues) Object.assign(star.style, frames.at(-1));
       wantsMusic = playing && canPlay();
       gateMusic.hidden = wantsMusic || !canPlay() || gateSound.getAttribute('aria-pressed') !== 'true';
       if (wantsMusic && !document.hidden) void bed.start();
@@ -232,7 +257,7 @@ export function prepareOpening(params, showGate) {
       else void bed.start();
     }
     function leave(withSound) {
-      page.abort();
+      wantsMusic = false;
       bed.stop(withSound ? .68 : .09);
     }
     gateMusic.addEventListener('click', () => {
@@ -243,7 +268,9 @@ export function prepareOpening(params, showGate) {
     replay.addEventListener('click', () => show(true), onPage);
     if (auto) show(false);
     else enterMenu(muted ? false : undefined, offerSound());
-    return { setSound, leave };
+    // The full film rehearsal can still be running after the Story click.
+    // The HUD releases the sky only once it has actually hidden the menu.
+    return { setSound, leave, releaseBackdrop };
 
     function show(replaying) {
       if (!root.hidden || !supported || gate.classList.contains('is-preparing')) return;
@@ -252,7 +279,8 @@ export function prepareOpening(params, showGate) {
       const events = new AbortController();
       const { signal } = events;
       const motions = [];
-      let clock, releaseSky, userPaused = false, paused = false, audible = false;
+      let clock, userPaused = false, paused = false, audible = false;
+      let choosing = !replaying;
       let preference = !replaying && muted ? false : undefined;
       const seconds = () => Math.min(END, Math.max(0, (clock?.currentTime || 0) / 1000));
       const underTitle = () => { void bed.start(() => signal.aborted ? 0 : END - seconds()); };
@@ -276,6 +304,7 @@ export function prepareOpening(params, showGate) {
         root.classList.toggle('is-playing', audible && !paused);
       }
       function sync() {
+        if (choosing || signal.aborted) return;
         const wait = userPaused || document.hidden;
         if (wait !== paused) {
           paused = wait;
@@ -302,42 +331,55 @@ export function prepareOpening(params, showGate) {
       }
       function finish(event) {
         if (signal.aborted) return;
+        // A tab put into the back/forward cache before a choice should
+        // still offer both options when the visitor comes back.
+        if (choosing && event?.type === 'pagehide') return;
+        if (choosing) preference = false;
         score.dispose();
         events.abort();
         for (const motion of motions) { motion.onfinish = null; motion.cancel(); }
-        releaseSky?.();
+        choice.hidden = true;
         root.hidden = true;
-        root.classList.remove('is-playing');
+        root.classList.remove('is-playing', 'choosing-sound');
         words.replaceChildren();
         document.body.classList.remove('opening-active');
         markPrologueSeen(storage);
-        gate.removeAttribute('inert');
-        byId('gatePrepWrap').setAttribute('aria-live', 'polite');
-        enterMenu(preference, audible && event?.type !== 'pagehide');
+        enterMenu(preference, audible && event?.type !== 'pagehide', event?.type === 'finish');
       }
       function key(event) {
         if (event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return;
         const k = event.key.toLowerCase();
         if (k === 'tab') {
-          const items = [sound, pause, skip];
+          const items = choosing ? [listen, quiet] : [sound, pause, skip];
           const i = items.indexOf(document.activeElement);
-          const next = i < 0 ? (event.shiftKey ? 2 : 0) : (i + (event.shiftKey ? 2 : 1)) % 3;
+          const last = items.length - 1;
+          const next = i < 0 ? (event.shiftKey ? last : 0) : (i + (event.shiftKey ? last : 1)) % items.length;
           event.preventDefault();
           items[next].focus({ preventScroll: true });
+        } else if (choosing && k !== 'escape') {
+          // Leave native button activation to the browser. Neither M nor
+          // Space on the dialog should start playback before the choice.
+          if (event.repeat && (k === ' ' || k === 'enter')) event.preventDefault();
         } else if (k === 'escape' || k === 'm' || (k === ' ' && event.target.tagName !== 'BUTTON')) {
           event.preventDefault();
           event.stopImmediatePropagation();
           if (!event.repeat) (k === 'escape' ? finish : k === 'm' ? mute : toggle)();
         }
       }
-      try {
-        gate.classList.remove('is-visible');
-        gate.hidden = true;
-        gate.setAttribute('inert', '');
-        byId('gatePrepWrap').setAttribute('aria-live', 'off');
-        document.body.classList.add('has-gate', 'opening-active');
-        root.hidden = false;
-        notice.textContent = '';
+      function begin(withSound) {
+        if (signal.aborted || clock) return;
+        if (choosing) {
+          choosing = false;
+          preference = withSound;
+          rememberOpeningSound(storage, withSound);
+        }
+        choice.hidden = true;
+        root.classList.remove('choosing-sound');
+        root.setAttribute('aria-label', 'Opening sequence');
+        root.setAttribute('aria-describedby', 'openingTranscript');
+        root.focus({ preventScroll: true });
+        audible = withSound;
+        for (const cue of cues) animate(...cue);
         const pages = [];
         for (const [delay, duration, a, b] of CUTS) {
           const p = document.createElement('p');
@@ -347,19 +389,48 @@ export function prepareOpening(params, showGate) {
           pages.push([p, delay, duration]);
         }
         byId('openingTranscript').textContent = CUTS.map(c => c.slice(2).join(' ')).join(' ');
-        releaseSky = drawSky(root, catalogue, curves, animate, signal);
         for (const [p, delay, duration] of pages) {
           const edge = (reduced ? .04 : .52) / duration;
           animate(p, [{opacity: 0}, {opacity: 1, offset: edge},
             {opacity: 1, offset: 1 - edge}, {opacity: 0}], delay, duration);
         }
-        // The title reaches full opacity on the measured attack. Leave a
-        // short interval of black either side of the main title.
-        animate(byId('openingField'), [{opacity: 1}, {opacity: 0}], 20.25, 1);
-        clock = animate(title, [{opacity: 0}, {opacity: 1, offset: .10},
-          {opacity: 1, offset: .63}, {opacity: 0, offset: .96}, {opacity: 0}],
+        // The first complete title frame coincides with the chord. Only
+        // the light changes. Its position comes from the same CSS in both views.
+        const scale = reduced ? 'none' : 'scale(1.038)';
+        animate(field, [{ opacity: 1, transform: 'none' },
+          { opacity: .43, transform: 'none', offset: .21 },
+          { opacity: .43, transform: 'none', offset: .48, easing: 'cubic-bezier(.36, 0, .18, 1)' },
+          { opacity: 1, transform: scale }], 20.15, END - 20.15);
+        clock = animate(title, [{ opacity: 0 }, { opacity: 1, offset: .10 }, { opacity: 1 }],
           TITLE - .61, END - TITLE + .61);
         clock.onfinish = finish;
+        sync();
+      }
+      function choose(withSound) {
+        if (!choosing || signal.aborted) return;
+        // Keep the audio resume in the original click or tap on iOS.
+        try { begin(withSound); } catch { finish(); }
+      }
+      try {
+        gate.classList.remove('is-visible');
+        gate.hidden = true;
+        gate.setAttribute('inert', '');
+        byId('app').setAttribute('inert', '');
+        byId('gatePrepWrap').setAttribute('aria-live', 'off');
+        document.body.classList.add('has-gate', 'opening-active');
+        root.prepend(field);
+        words.after(title);
+        root.hidden = false;
+        notice.textContent = '';
+        prepareSky();
+        if (choosing) {
+          root.classList.add('choosing-sound');
+          root.setAttribute('aria-label', 'When Stars Grow Dark. Choose how to start');
+          root.removeAttribute('aria-describedby');
+          choice.hidden = false;
+          listen.addEventListener('click', () => choose(true), { signal });
+          quiet.addEventListener('click', () => choose(false), { signal });
+        }
         sound.addEventListener('click', mute, { signal });
         pause.addEventListener('click', toggle, { signal });
         skip.addEventListener('click', finish, { signal });
@@ -367,8 +438,7 @@ export function prepareOpening(params, showGate) {
         window.addEventListener('pagehide', finish, { signal });
         document.addEventListener('visibilitychange', sync, { signal });
         root.focus({ preventScroll: true });
-        audible = replaying ? canPlay() && gateSound.getAttribute('aria-pressed') === 'true' : offerSound();
-        sync();
+        if (replaying) begin(canPlay() && gateSound.getAttribute('aria-pressed') === 'true');
       } catch {
         // The entry screen must always remain available.
         finish();

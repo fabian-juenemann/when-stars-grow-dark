@@ -3394,12 +3394,15 @@ export function createHud({
     storyRail.edition(currentEdition);
   };
 
-  // Start Gate (two modes: Story & Explore, plus Explore start point, Sound/Captions/Fullscreen pills & preload bar)
+  // Rehearse the menu only behind the loader. Once shown it belongs to the visitor.
+  let gatePresented = false;
   const startGate = $('startGate');
   const app = $('app');
   const closeStartGate = () => {
+    gatePresented = true;
     guide.activate(false, false);
     if (startGate) { startGate.classList.remove('is-visible'); startGate.hidden = true; }
+    callbacks.onGateClosed?.();
     app.removeAttribute('inert');
     document.body.classList.remove('has-gate');
   };
@@ -3420,29 +3423,45 @@ export function createHud({
     syncGateSoundBtn();
     callbacks.onGateSound?.(gateSoundOn);
   });
+  const gateMeta = startGate?.querySelector('.gate-meta');
+  const subtitle = gateMeta?.textContent;
   const startStoryFromGate = async () => {
-    if (startGate?.classList.contains('is-preparing')) return;
+    if (!startGate || startGate.hidden || startGate.getAttribute('aria-busy') === 'true') return;
     const holding = !!callbacks.isStartPending?.();
-    if (holding && startGate) {
+    const controls = startGate.querySelectorAll('button:enabled');
+    startGate.setAttribute('aria-busy', 'true');
+    for (const button of controls) button.disabled = true;
+    if (gateMeta) gateMeta.textContent = subtitle;
+    if (holding) {
       startGate.classList.add('is-preparing');
       if (gatePrepWrap) gatePrepWrap.hidden = false;
-    } else {
-      closeStartGate();
+      startGate.focus({ preventScroll: true });
     }
-    await callbacks.onStartExperience?.(gateSoundOn);
-    if (holding) {
-      startGate?.classList.remove('is-preparing');
-      closeStartGate();
+    let started = false;
+    try {
+      await callbacks.onStartExperience?.(gateSoundOn);
+      started = true;
+    } catch {
+      try { await callbacks.onStartFailed?.(); } catch {}
+      if (gateMeta) gateMeta.textContent = 'Could not start. Please try again.';
+      return;
+    } finally {
+      startGate.classList.remove('is-preparing');
+      startGate.removeAttribute('aria-busy');
+      for (const button of controls) button.disabled = false;
+      if (!started) $('btnStartStory')?.focus({ preventScroll: true });
     }
+    closeStartGate();
     syncAudioUi(callbacks.onGetAudioMix?.());
   };
-  const startExploreFromGate = async () => {
-    if (startGate?.classList.contains('is-preparing')) return;
+  const startExploreFromGate = async (target = 'discover') => {
+    if (!startGate || startGate.hidden || startGate.getAttribute('aria-busy') === 'true') return;
     closeStartGate();
-    await callbacks.onStartExplore?.('discover', gateSoundOn);
+    await callbacks.onStartExplore?.(target, gateSoundOn);
     syncAudioUi(callbacks.onGetAudioMix?.());
   };
   $('btnStartStory')?.addEventListener('click', () => { void startStoryFromGate(); });
+  $('btnStartMap')?.addEventListener('click', () => { void startExploreFromGate('map'); });
   $('btnStartExplore')?.addEventListener('click', () => { void startExploreFromGate(); });
 
   // The list, filters and destinations share one scroll area. Only one
@@ -4254,8 +4273,6 @@ export function createHud({
       // Only expose the real start screen or direct link. The film controls stay
       // outside the tab order and accessibility tree while the dialog is open.
       if (!startGated) app.removeAttribute('inert');
-      startGate?.removeAttribute('inert');
-      gatePrepWrap?.setAttribute('aria-live', 'polite');
       // After its 0.3 s fade the hidden loader would keep restyling its title sheen every frame.
       setTimeout(() => { if (!document.body.classList.contains('loading')) el.loader?.classList.add('is-gone'); }, 450);
     },
@@ -4429,21 +4446,22 @@ export function createHud({
             el.freeBar.hidden = barHidden;
           }
         }
-        // Start Gate: its first raster (gold title, blurred buttons, prep bar) and the hover re-raster of
-        // each control compile their own GPU-process pipelines; the first hover over Story stalled the
-        // GPU process for 165 ms, right before the click.
-        if (startGate && startGate.hidden) {
+        // Compile button, progress and hover styles before the first interaction.
+        if (startGate?.hidden && !gatePresented && document.body.classList.contains('loading')) {
           const prepFill = gatePrepFill;
           const prepWidth = prepFill ? prepFill.style.width : '';
           const prepHidden = gatePrepWrap ? gatePrepWrap.hidden : true;
           const prepReady = gatePrepWrap ? gatePrepWrap.classList.contains('is-ready') : false;
-          const hoverables = startGate.querySelectorAll('.gate-btn, .gate-cc-btn, .gate-link');
+          const hoverables = startGate.querySelectorAll('button');
+          const extras = startGate.querySelectorAll('.gate-extras button[hidden]');
+          for (const b of extras) b.hidden = false;
           if (gatePrepWrap) { gatePrepWrap.hidden = false; gatePrepWrap.classList.remove('is-ready'); }
           startGate.hidden = false;
           startGate.classList.add('is-visible');
           try {
             await frame(); await frame();
             for (let k = 0; k < GATE_PREP_REHEARSAL_WIDTHS.length; k++) {
+              if (gatePresented) break;
               if (prepFill) prepFill.style.width = GATE_PREP_REHEARSAL_WIDTHS[k];
               for (const b of hoverables) b.classList.toggle('rh-hover', k % 2 === 0);
               await frame(); await frame();
@@ -4457,10 +4475,13 @@ export function createHud({
             await frame(); await frame(); await frame();
           } finally {
             for (const b of hoverables) { b.classList.remove('rh-hover'); b.style.transition = ''; }
-            if (prepFill) prepFill.style.width = prepWidth;
-            if (gatePrepWrap) { gatePrepWrap.hidden = prepHidden; gatePrepWrap.classList.toggle('is-ready', prepReady); }
-            startGate.classList.remove('is-visible');
-            startGate.hidden = true;
+            if (!gatePresented) {
+              if (prepFill) prepFill.style.width = prepWidth;
+              if (gatePrepWrap) { gatePrepWrap.hidden = prepHidden; gatePrepWrap.classList.toggle('is-ready', prepReady); }
+              for (const b of extras) b.hidden = true;
+              startGate.classList.remove('is-visible');
+              startGate.hidden = true;
+            }
           }
         }
         rehearsalState = 'complete';
@@ -4485,6 +4506,9 @@ export function createHud({
     get rehearsalState() { return rehearsalState; },
     showStartGate(sound) {
       if (!startGate) return;
+      gatePresented = true;
+      startGate.removeAttribute('inert');
+      gatePrepWrap?.setAttribute('aria-live', 'polite');
       if (typeof sound === 'boolean') {
         gateSoundOn = sound;
         syncGateSoundBtn();

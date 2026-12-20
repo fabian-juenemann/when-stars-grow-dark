@@ -57,18 +57,7 @@ body.opening-active #app { visibility: hidden; }
   transform: translateY(-50%);
   text-wrap: balance;
 }
-#openingTitle {
-  text-transform: uppercase;
-  font: 400 clamp(25px, min(4.05vw, 9.2vh), 74px)/1.32 var(--font-display);
-  letter-spacing: .21em;
-  text-indent: .21em;
-  color: #f7f4ec;
-}
-#openingTitle span {
-  display: block;
-  color: #ebd1a3;
-  font-weight: 450;
-}
+#openingTitle span { display: block; }
 .opening-tools {
   display: flex;
   align-items: center;
@@ -119,7 +108,6 @@ body.opening-active #app { visibility: hidden; }
 @media (max-width: 690px) {
   #openingWords p { font-size: clamp(18px, 5.2vw, 27px); padding-inline: 10vw; }
   #openingWords br { display: none; }
-  #openingTitle { font-size: clamp(23px, 7.5vw, 40px); letter-spacing: .18em; }
   .opening-tools { right: 0; left: 0; justify-content: center; gap: 3px; }
   .opening-tools button { padding-inline: 10px; }
 }
@@ -134,6 +122,244 @@ body.opening-active #app { visibility: hidden; }
   .opening-tools button { border-color: ButtonText; }
 }
 
-.gate-extras { display: flex; justify-content: center; flex-wrap: wrap; }
-#btnGateMusic { color: #dec39a; }
-.gate-extras [hidden] { display: none; }
+/* The same heading and star field span the last cue and all three choices.
+    Only short screens need a fixed offset to clear the controls. */
+#openingChoice[hidden], #startGate[hidden], #startGate [hidden] { display:none!important }
+#startGate:focus { outline:none }
+#startGate { z-index:60; text-align:center }
+#startGate .gate-inner { text-align:center }
+#startGate #gatePrepWrap { max-width:none }
+
+:root {
+  --opening-vh:1vh;
+  --opening-size:clamp(26px,min(4.05vw,calc(9.2 * var(--opening-vh))),74px);
+  --title-offset:min(0px,calc(50 * var(--opening-vh) - 1.32 * var(--opening-size) - clamp(63px,calc(9.4 * var(--opening-vh)),93px) - 183px));
+  --menu-gold:#efd6a6;
+}
+@supports (height:1dvh) { :root { --opening-vh:1dvh } }
+#prologue #openingTitle,#startGate #openingTitle {
+  font:400 var(--opening-size)/1.32 var(--font-display);
+  text-indent:.21em; white-space:nowrap;
+  letter-spacing:.21em;
+  text-transform:uppercase;
+  color:#f7f4ec;
+  margin:0; padding:0 12px;
+}
+#startGate #openingField,#startGate #openingTitle { opacity:1 }
+#startGate #openingField { transform:scale(1.038); z-index:0 }
+#prologue #openingTitle,#startGate #openingTitle { transform:translateY(var(--title-offset)); z-index:1 }
+#startGate #openingTitle span,#prologue #openingTitle span { color:#ebd1a3; font-weight:450 }
+#startGate:not([hidden]) {
+  position:fixed; inset:0; display:block; opacity:1; transition:none; overflow:hidden;
+  isolation:isolate; padding:0; background:#010205; color:#f6f3eb;
+}
+#startGate .gate-inner {
+  position:absolute; display:block; z-index:2; inset:0; margin:0; max-width:none; padding:0;
+  pointer-events:none; isolation:isolate;
+}
+#startGate .gate-kicker {
+  position:absolute; inset:auto 0 calc(50% - var(--title-offset) + 1.32 * var(--opening-size) + 23px);
+  display:flex; align-items:center; justify-content:center; gap:14px;
+  font:500 clamp(10px,.8vw,13px)/1.4 var(--font-mono); text-transform:uppercase;
+  letter-spacing:.24em; text-indent:.24em; color:#d9bd8f; text-shadow:0 2px 6px #000;
+  margin:0;
+}
+#startGate .gate-kicker::before,#startGate .gate-kicker::after {
+  content:""; width:31px; height:1px; background:linear-gradient(90deg,transparent,#e0bf807d)
+}
+#startGate .gate-kicker::after { transform:rotate(180deg) }
+#startGate .gate-meta {
+  position:absolute; inset:calc(50% + var(--title-offset) + 1.32 * var(--opening-size) + 17px) 0 auto;
+  margin:0 auto; width:max-content; max-width:95%; padding:0 4px; color:#e2dee0;
+  text-shadow:0 1px 5px #000,0 0 25px #000;
+  font:360 clamp(16px,1.33vw,22px)/1.4 var(--font-sans); letter-spacing:.043em;
+}
+#startGate .gate-actions {
+  position:absolute; top:calc(50% + var(--title-offset) + 1.32 * var(--opening-size) + clamp(63px,calc(9.4 * var(--opening-vh)),93px));
+  inset-inline:0; display:grid; grid-template-columns:1fr 1fr; column-gap:15px; row-gap:11px;
+  padding:0; margin:0 auto; width:fit-content; align-items:center; justify-content:center;
+}
+#startGate .gate-actions button,
+#startGate .gate-options button,#startGate .gate-extras button {
+  display:inline-flex; flex-flow:row nowrap; justify-content:center; align-items:center;
+  appearance:none; line-height:1.2; white-space:nowrap; pointer-events:auto;
+  gap:9px; margin:0; box-shadow:none; border:1px solid transparent; letter-spacing:0;
+  min-height:44px; min-width:44px; max-width:unset; padding:0 13px;
+  background:none; color:#ccd1de; border-radius:26px;
+  cursor:pointer; font:420 15px/1.2 var(--font-sans);
+  transition:color .22s ease,background-color .22s ease,border-color .22s ease,box-shadow .25s ease;
+}
+#startGate .gate-actions button>*,
+#startGate .gate-options button>* { font:inherit; letter-spacing:inherit; color:inherit; text-shadow:none; padding:0 }
+#startGate .gate-actions button::before,#startGate .gate-actions button::after { display:none }
+#startGate #btnStartStory {
+  grid-column:1/-1; justify-self:center; gap:10px;
+  background:#f0d7a9;
+  color:#201b13;
+  border-color:#ffe8bf;
+  box-shadow:0 2px 8px #0006,0 0 32px rgb(252 196 106 / .07);
+  font-weight:580; font-size:16px; min-height:51px; min-width:212px; border-radius:30px;
+  padding-inline:21px 26px;
+}
+#startGate #btnStartStory small {
+  display:inline-block;
+  border-left:1px solid #6f542c69; margin-left:4px;
+  padding:0 0 0 14px; color:#4f402a;
+  font:480 13px/1.1 var(--font-sans); letter-spacing:.02em;
+}
+#startGate .gate-actions svg { margin:0; width:19px; height:19px; flex-shrink:0 }
+#startGate .gate-actions .is-secondary svg { width:18px; height:18px; color:var(--menu-gold) }
+#startGate #btnStartMap { justify-self:end }
+#startGate #btnStartExplore { justify-self:start }
+#startGate .gate-actions .is-secondary {
+  font-size:15px; font-weight:450; color:#e8eaf2;
+  text-shadow:0 1px 6px #000;
+}
+#startGate .gate-options,#startGate .gate-extras {
+  position:absolute; inset:auto auto max(17px,env(safe-area-inset-bottom)) max(24px,env(safe-area-inset-left));
+  display:flex; flex-flow:row nowrap; gap:3px; align-items:center; justify-content:center;
+  margin:0; padding:0; border:0; max-width:none
+}
+#startGate .gate-extras { left:auto; right:max(24px,env(safe-area-inset-right)) }
+#startGate .gate-options button,#startGate .gate-extras button {
+  min-height:44px;
+  font-size:clamp(12px,.96vw,15px); padding-inline:11px;
+  color:#b5bbca;
+  gap:7px; line-height:1.35;
+}
+#startGate .gate-options kbd { display:none!important }
+#startGate .gate-options svg { width:15px; height:15px }
+#startGate .gate-options .cc-dot { height:7px; width:7px; border-radius:50%; border:1px solid currentColor }
+#startGate .gate-options [aria-pressed=true] .cc-dot { background:#f3d9aa; border-color:#f3d9aa }
+#startGate .gate-options [aria-pressed=true] svg { color:#ebd1a3 }
+#startGate #btnGateMusic { color:#ecd3a8; border-color:#edcf943e; background:rgb(238 204 159 / .045) }
+#startGate #gateViewHint,#startGate #gatePrepWrap { position:absolute; inset:auto 5% max(calc(14 * var(--opening-vh)),68px); width:min(420px,90%); height:auto; margin:0 auto }
+#startGate.is-preparing .gate-actions button { pointer-events:none; opacity:.5 }
+#startGate :is(.gate-actions,.gate-options,.gate-extras) button:focus-visible { outline:2px solid #ffdc93; outline-offset:4px }
+@media(hover:hover) {
+  #startGate :is(.gate-actions,.gate-options,.gate-extras) button:is(:hover,.rh-hover) { background:#fff1; border-color:#f8dfac61; color:#fff; transform:none }
+  #startGate #btnStartStory:is(:hover,.rh-hover) { background:#ffe5b6; box-shadow:0 0 38px rgb(241 192 114 / .16); color:#110f0b }
+}
+@keyframes menuLight {from { opacity:0 } to { opacity:1 }}
+@media(prefers-reduced-motion:no-preference) {
+  #startGate[data-in=title] .gate-kicker { animation:menuLight .78s ease both }
+  #startGate[data-in=title] .gate-meta { animation:menuLight .88s .08s ease both }
+  #startGate[data-in=title] .gate-actions { animation:menuLight .86s .2s ease both }
+  #startGate[data-in=title] :is(.gate-options,.gate-extras) { animation:menuLight .84s .31s ease both }
+  #startGate[data-in=title]:focus-within .gate-inner:focus-within * { animation:none!important }
+}
+@media(max-width:720px) {
+  :root { --opening-size:clamp(24px,min(7.52vw,calc(8.35 * var(--opening-vh))),43px); --title-offset:min(0px,calc(50 * var(--opening-vh) - 1.32 * var(--opening-size) - clamp(63px,calc(9.4 * var(--opening-vh)),93px) - 214px - max(10px,env(safe-area-inset-bottom)))) }
+  #startGate .gate-kicker { bottom:calc(50% - var(--title-offset) + 1.32 * var(--opening-size) + 21px) }
+  #startGate .gate-meta { font-size:clamp(13px,3.8vw,16px) }
+  #startGate .gate-options,#startGate .gate-extras { inset-inline:0; bottom:max(10px,env(safe-area-inset-bottom)); gap:0 }
+  #startGate .gate-extras { bottom:calc(max(10px,env(safe-area-inset-bottom)) + 46px); gap:10px }
+  #startGate .gate-options button,#startGate .gate-extras button { font-size:12px; padding-inline:8px; gap:5px }
+  #startGate #gateViewHint,#startGate #gatePrepWrap { bottom:calc(max(10px,env(safe-area-inset-bottom)) + 99px) }
+  #startGate #btnStartStory { min-height:49px; min-width:203px }
+}
+@media(max-width:385px) {
+  #startGate .gate-options button { font-size:11.5px; padding-inline:6px; gap:4px }
+  #startGate .gate-options svg { width:13px; height:13px }
+}
+@media(max-height:650px) {
+  #startGate #gateViewHint { bottom:auto; top:max(5px,env(safe-area-inset-top)); font-size:11px; line-height:1.25 }
+  }
+@media(max-height:525px) {
+  :root { --opening-size:clamp(20px,min(5.3vw,calc(8.4 * var(--opening-vh))),36px); --title-offset:min(0px,calc(13.5 * var(--opening-vh) - 1.32 * var(--opening-size) - 36px)) }
+  #startGate .gate-kicker { bottom:calc(50% - var(--title-offset) + 1.32 * var(--opening-size) + 12px) }
+  #startGate .gate-meta { top:calc(50% + var(--title-offset) + 1.32 * var(--opening-size) + 9px); font-size:14px }
+  #startGate .gate-actions { top:calc(50% + calc(13.5 * var(--opening-vh))); display:flex; flex-flow:row nowrap; gap:5px }
+  #startGate #btnStartStory { min-height:44px; min-width:0; padding-inline:12px 17px; font-size:14px }
+  #startGate #btnStartStory small { font-size:12px }
+  #startGate .gate-actions .is-secondary { font-size:14px }
+  #startGate .gate-options,#startGate .gate-extras { bottom:max(5px,env(safe-area-inset-bottom)); gap:1px; left:max(5px,env(safe-area-inset-left)); right:auto }
+  #startGate .gate-extras { left:auto; right:max(5px,env(safe-area-inset-right)) }
+}
+@media(max-height:525px) and (max-width:620px) {
+  #startGate :is(.gate-options,.gate-extras) button { font-size:11px; padding-inline:5px }
+  #startGate .gate-options button svg,#startGate .gate-options .cc-dot { display:none }
+}
+@media(max-height:525px) and (max-width:480px) {
+  #startGate .gate-actions .is-secondary svg,#startGate .gate-options #btnGateFull span,#startGate #btnStartStory small,#startGate .gate-extras button svg { display:none }
+  #startGate :is(.gate-actions,.gate-options,.gate-extras) button { padding-inline:5px; gap:5px }
+  #startGate #btnGateFull svg { display:inline }
+}
+@media(prefers-reduced-motion: reduce) {
+  #startGate #openingField { transform:none }
+  #startGate .gate-inner *{ transition:none!important; animation:none!important }
+}
+@media(forced-colors:active) {
+  #startGate .gate-actions button,#startGate .gate-options button,#startGate .gate-extras button { border:1px solid ButtonText; color:ButtonText; background:ButtonFace }
+  #startGate #openingTitle,#startGate #openingTitle span { color:CanvasText }
+}
+#startGate:not(.is-preparing) #gatePrepWrap:not(.is-ready) {
+  position:absolute; inset:auto 0 0; width:100%; margin:0; height:1px; opacity:.46;
+}
+#startGate:not(.is-preparing) .gate-prep-track { height:1px; width:100%; margin:0; border:0; background:transparent }
+#startGate:not(.is-preparing) #gatePrep { position:absolute; inset:auto 0 0; clip-path:inset(50%); width:1px; height:1px; overflow:hidden }
+#startGate[data-in=title]:not(.is-preparing) #gatePrepWrap { animation:menuLight 1s .75s backwards }
+#startGate .gate-view-hint:not([hidden]) { max-width:min(82vw,460px) }
+#startGate.is-preparing .gate-view-hint { display:none!important }
+#startGate.is-preparing #gatePrepWrap {
+  pointer-events:none; inset:calc(50% + var(--title-offset) + 1.32 * var(--opening-size) + 18px) 5% auto;
+}
+#startGate.is-preparing .gate-meta { visibility:hidden }
+#startGate.is-preparing :is(.gate-options,.gate-extras) { opacity:.42; pointer-events:none }
+@media (min-height:651px) {
+  #startGate #gateViewHint { bottom:max(66px,calc(52px + env(safe-area-inset-bottom))) }
+}
+@media (max-width:720px) and (min-height:651px) {
+  #startGate #gateViewHint { bottom:max(108px,calc(97px + env(safe-area-inset-bottom))) }
+}
+@media (max-height:525px) {
+  #startGate.is-preparing #gatePrepWrap { top:calc(50% + var(--title-offset) + 1.32 * var(--opening-size) + 7px) }
+  #startGate.is-preparing .gate-prep-track { height:1px }
+  #startGate:has(#gateViewHint:not([hidden])) .gate-kicker { visibility:hidden }
+}
+@media (max-width:480px) and (max-height:525px) {
+  #startGate #gateViewHint { top:48px; line-height:1.1 }
+}
+@media (prefers-reduced-motion:no-preference) {#startGate .gate-actions button:not(:focus-visible):active { transform:scale(.987) }}
+#startGate.is-preparing #btnStartMap,#startGate.is-preparing #btnStartExplore { opacity:.42 }
+@media (max-width:720px) {#openingField::after { content:""; position:absolute; inset:0; pointer-events:none; background:radial-gradient(ellipse 52% 32% at 50% 45%,#0007 0%,transparent 100%) }}
+@media (max-height:525px) and (max-width:480px) {
+  #startGate .gate-extras { bottom:auto; top:max(2px,env(safe-area-inset-top)); left:0; right:0 }
+  #startGate .gate-options { inset-inline:0; bottom:2px }
+  #startGate .gate-kicker { display:none }
+}
+@media (max-height:325px) {#startGate .gate-meta { font-size:13px }}
+@media (max-height:275px) {#startGate .gate-meta,#startGate .gate-kicker { display:none } #startGate .gate-actions { top:51% }}
+@media (prefers-reduced-motion:reduce) {#startGate[data-in=title] #gatePrepWrap { animation:none!important }}
+
+/* The first frame doubles as the sound choice. */
+#prologue.choosing-sound :is(#openingWords,#openingTitle,.opening-tools,#openingNotice) { display:none }
+#openingChoice {
+  position:absolute; inset:0; display:grid; align-content:center; justify-items:center; gap:8px;
+  padding:env(safe-area-inset-top) 16px env(safe-area-inset-bottom);
+}
+#openingChoice button {
+  display:inline-flex; align-items:center; justify-content:center; gap:12px;
+  min-height:46px; min-width:44px; appearance:none;
+  cursor:pointer; border:1px solid transparent;
+  border-radius:36px; background:none; color:#c9cdda;
+  padding:0 16px; font:420 clamp(13px,1vw,16px)/1.3 var(--font-sans); letter-spacing:.015em;
+}
+#openingChoice #openingWithSound {
+  min-height:clamp(52px,calc(6.45 * var(--opening-vh)),62px); padding:0 28px;
+  font-size:clamp(16px,1.23vw,21px); font-weight:550; letter-spacing:0;
+  background:#f0d7a9; color:#201b13; border-color:#ffe8bf;
+  box-shadow:0 2px 8px #0006,0 0 42px rgb(252 196 106 / .085);
+}
+#openingQuiet { text-shadow:0 1px 5px #000,0 0 15px #000 }
+#openingChoice button:focus-visible { outline:2px solid #ffdc93; outline-offset:4px }
+@media (hover:hover) {
+  #openingChoice #openingWithSound:hover { background:#ffe5b6; color:#110f0b }
+  #openingChoice #openingQuiet:hover { background:#fff1; border-color:#f8dfac61; color:#fff }
+}
+@media(prefers-reduced-motion:no-preference) {
+  #openingChoice button { transition:background .25s ease,color .25s ease,border-color .25s ease }
+}
+@media(forced-colors:active) {
+  #openingChoice button,#openingChoice #openingWithSound { border-color:ButtonText; background:ButtonFace; color:ButtonText }
+}

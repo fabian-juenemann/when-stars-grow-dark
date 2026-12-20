@@ -235,6 +235,10 @@ async function boot() {
         void engine?.seek(70.05, true);
       },
       onGateSound: on => opening?.setSound(on),
+      onGateClosed: () => opening?.releaseBackdrop(),
+      onStartFailed: async () => {
+        await audio.enable(false);
+      },
       onStartExperience: async (withSound) => {
         opening?.leave(withSound);
         if (withSound) {
@@ -399,6 +403,7 @@ async function boot() {
     const tag = ev.target?.tagName;
     const k = ev.key.toLowerCase();
     if (document.body.classList.contains('has-gate')) {
+      if (document.getElementById('startGate')?.getAttribute('aria-busy') === 'true') return;
       if (k === 'm' && !ev.repeat && !ev.ctrlKey && !ev.metaKey && !ev.altKey) document.getElementById('btnGateSound')?.click();
       if (k === 'escape') hud.leaveCinema();
       if (k === 'f' && !ev.repeat && !ev.ctrlKey && !ev.metaKey && !ev.altKey) document.getElementById('btnGateFull')?.click();
