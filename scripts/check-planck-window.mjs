@@ -5,6 +5,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { chromium } from 'playwright-core';
 import { PLANCK_FIELD, decodePlanckField, planckColour, planckSample } from '../src/planck-field.js';
+import { inFlight, press } from './quiet-edges.mjs';
 
 const entry = new URL(process.argv[2]);
 entry.searchParams.set('intro', '0');
@@ -26,11 +27,12 @@ try {
   }, stop);
   const map = $('#planckMap'), trigger = $('#openPlanckField');
   const enter = async stop => {
-    await $('#chooseStop').tap();
+    await press(page, '#chooseStop', css => $(css).tap());
     await $('#destSearch').fill(stop === 'cmb' ? 'Oldest light' : 'Observable Universe');
     await $('#destGroups [data-stop="' + stop + '"]').tap();
     await settle(stop);
-    await $('#scaleRibbon').tap();
+    await press(page, '#viewInfoBtn', css => $(css).tap());
+    await $('#viewInfoMore').tap();
     await trigger.waitFor();
     if (stop === 'cmb') {
       assert.equal(await $('#planckWindow').count(), 0);
@@ -100,7 +102,7 @@ try {
   await page.waitForFunction(() => window.__GAIA_DOKU__ && !document.body.classList.contains('loading'), null, { timeout: 85000 });
   await $('#btnStartExplore').tap();
   await settle(null);
-  await $('#endFlight').tap();
+  await inFlight(page);
   await enter('cmb');
   await sample('centre', 64, 63);
   await point('touch', 98, 26);
@@ -120,7 +122,10 @@ try {
   await focus('openPlanckField');
   assert.equal(await $('dialog[open]').count(), 1);
   await page.keyboard.press('Escape');
-  await focus('scaleRibbon');
+  await focus('viewInfoMore');
+  // The panel covers the bar on a narrow phone. Escape closes it and gives the focus back.
+  await page.keyboard.press('Escape');
+  await focus('qAsk');
   await page.setViewportSize({ width: 568, height: 320 });
   await enter('observable');
   assert.equal(await $('#planckMethods[open]').count(), 0);

@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { registerHooks } from 'node:module';
 import * as T from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { fitVerticalFov } from '../../salt-engine/engine/viewport.js';
 
 const aliases = registerHooks({
@@ -76,7 +75,6 @@ test('Exact antisolar departure, random seeks, device rotation and final solar a
 
 test('The Story camera passes Gaia, keeps the sky aligned and reveals Mars at 30 Hz', async t => {
   t.mock.method(globalThis, 'fetch', async () => ({ ok:false }));
-  t.mock.method(GLTFLoader.prototype, 'loadAsync', async () => ({ scene:new T.Group() }));
   const chapter = await createEarthGaiaScene({ lean:true, load:async () => new T.Texture() });
   t.after(() => chapter.dispose());
   const inverse = chapter.frame.clone().invert();
@@ -175,7 +173,7 @@ test('The musical beats frame the illuminated planets and the centre of the belt
 test('The complete outer edges of both tilted ring systems fit the picture', () => {
   for (const [body,pos,turn,radius] of [
     ['saturn',SATURN_POS,[.36,.24,-.28],12.28*2.36],
-    ['uranus',URANUS_POS,[.22,.30,-1.707],5.21*2.04]
+    ['uranus',URANUS_POS,[0,-2.1,1.435],5.21*2.04]
   ]) {
     // Match the root transform applied by bindSolarPassage.
     const v = pos.clone().sub(sun);

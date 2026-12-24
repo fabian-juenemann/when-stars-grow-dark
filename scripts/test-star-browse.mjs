@@ -1,15 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { firstData } from './first-catalogue.mjs';
 import { createStarBrowse } from '../src/star-index.js';
 
 globalThis.window ??= {};
 const { normalizeWalkableStars } = await import('../src/pk1895-data.js');
-const read = file => JSON.parse(readFileSync(new URL('../data/' + file, import.meta.url), 'utf8'));
+const read = file => JSON.parse(readFileSync(firstData(file), 'utf8'));
 const manifest = read('manifest.json');
 const { all1915: stars } = normalizeWalkableStars(
   read(manifest.walkableFile), read(manifest.showcaseMetaFile), read(manifest.showcaseLightcurvesFile));
-const film = new Map(read('narration.json').storyAct6.map((s, i) => [s.source_id, i + 1]));
+const film = new Map([5, 2, 19].map((rank, i) => [stars.find(s => s.showcase_index === rank).source_id, i + 1]));
 const { rows, groups, search } = createStarBrowse(stars, film);
 
 test('Browsing without a query covers each source once and keeps reference cases distinct', () => {

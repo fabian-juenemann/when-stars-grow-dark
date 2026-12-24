@@ -1,3 +1,5 @@
+import { attempt } from './optional-asset.js';
+
 // The camera for each comparison is at the Sun. These angles describe
 // the cropped tangent plane, including a clockwise quarter turn for M33.
 const survey = {
@@ -21,6 +23,7 @@ export const GALAXY_FIELDS = [
     cue: 'Mark M32 and M110',
     marks: [[335,404], [422,226]],
     detail: 'The model tilts the disc by 77.5° from a face-on view. The north-western side is closer to us. The two companions help check the direction and scale of the view.',
+    maps: 'The ring and the dust lanes follow ultraviolet and infrared maps.',
     study: 'Andromeda’s orientation',
     studyUrl: 'https://arxiv.org/pdf/1205.6865#page=37'
   },
@@ -35,11 +38,15 @@ export const GALAXY_FIELDS = [
     intro: 'Look above and left of the centre for a pink cloud. This is NGC 604, a nursery for massive stars in one of Triangulum’s spiral arms.',
     cue: 'Mark NGC 604',
     marks: [[252,267]],
-    detail: 'The model tilts the disc by 54° from a face-on view. It places NGC 604 along its observed direction. The cloud’s depth and the shapes of the spiral arms remain estimates.',
+    detail: 'The model tilts the disc by 54° from a face-on view. It places NGC 604 along its observed direction. Every depth along the line of sight remains an estimate.',
+    maps: 'The spiral arms follow ultraviolet and infrared maps.',
     study: 'Triangulum’s orientation',
     studyUrl: 'https://arxiv.org/pdf/2507.01158#page=2'
   }
 ];
+
+// While the measured map of a galaxy is missing, a painted model stands in for it.
+const PAINTED = 'The measured map is not on screen. The shape, the dust and every point of the model are painted.';
 
 function node(tag, id, text) {
   const part = document.createElement(tag);
@@ -194,21 +201,28 @@ function createPanel() {
     layers.replaceChildren(model, photo);
     compare(60);
     showMarks(false);
+    interpret();
     state('loading');
     try {
       const paint = render, target = field;
-      await Promise.all([
-        drawSurvey(target, photo, signal),
+      const [, plate] = await Promise.all([
+        attempt(signal => drawSurvey(target, photo, signal), { ms: 30000, closing: signal }),
         Promise.resolve().then(() => !signal.aborted && paint(target, model, signal))
       ]);
       if (signal.aborted || !dialog.open) return;
       if (model.width !== field.width || model.height !== field.height) throw Error('Unexpected model dimensions');
+      interpret(plate);
       state('ready');
     } catch {
       if (signal.aborted || !dialog.open) return;
       request.abort();
       state('error');
     }
+  }
+  // Only a finished plate says which model it shows, the measured map or the painted stand-in.
+  function interpret(plate) {
+    interpretation.textContent = [field.detail, plate && (plate.measured ? field.maps : PAINTED),
+      'Colours and brightness in the model are illustrative.'].filter(Boolean).join(' ');
   }
   function restore() {
     if (dialog.open || !request) return;
@@ -218,9 +232,9 @@ function createPanel() {
     const opener = origin;
     origin = null;
     if (document.activeElement !== document.body && document.activeElement !== opener) return;
-    if (document.querySelector('dialog[open]')) return;
+    // The opener can stand in the reading panel, which is still open behind this one.
     if (opener?.isConnected) opener.focus({ preventScroll: true });
-    if (document.activeElement === document.body) {
+    if (document.activeElement === document.body && !document.querySelector('dialog[open]')) {
       document.querySelector('.mode-btn[aria-pressed="true"]')?.focus({ preventScroll: true });
     }
   }
@@ -267,7 +281,6 @@ function createPanel() {
     alignment.textContent = 'The Digitized Sky Survey 2 combines ground-based photographs. Both views span ' +
       field.fovDeg.toFixed(2) + '°. North lies ' + Math.abs(field.northRightDeg).toFixed(2) +
       '° left of the top. East is to the left.';
-    interpretation.textContent = field.detail + ' Colours and brightness in the model are illustrative.';
     study.replaceChildren(source(field.study, field.studyUrl));
     marks.replaceChildren(...field.marks.map(([x, y]) => {
       const spot = node('span');
@@ -284,7 +297,8 @@ function createPanel() {
   };
 }
 
-// The renderer supplies one 640 pixel square view at the requested bearing.
+// The renderer supplies one 640 pixel square view at the requested bearing
+// and answers { measured }: whether that view shows the measured map.
 // Moving the slider changes only the visible portion of the photograph.
 let panel;
 export function openGalaxyObservation(id, trigger, renderModel) {

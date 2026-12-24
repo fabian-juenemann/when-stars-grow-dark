@@ -8,7 +8,7 @@ These are interactive models of external reference objects. They add no detectio
 
 **Sagittarius A\*.** The Event Horizon Telescope observed at a wavelength of 1.3 mm in April 2017. Its analysis found a broad ring of radio emission with a diameter of 51.8 ± 2.3 microarcseconds at 68% credibility. The ring measures the distribution of light from the gas. The event horizon itself emits no such light. See [EHT results I](https://eventhorizontelescope.org/publications/first-sagittarius-event-horizon-telescope-results-i-shadow-supermassive-black-hole) and [IV](https://eventhorizontelescope.org/publications/first-sagittarius-event-horizon-telescope-results-iv-variability-morphology-and).
 
-The mass of about 4.3 million solar masses agrees with [GRAVITY observations of several stellar orbits](https://arxiv.org/abs/2112.07478). The approximate distance of 26,670 light-years agrees with the earlier [S2 orbit fit](https://arxiv.org/abs/1904.05721) of 8,178 parsecs. The fits differ slightly. Neither value sets the magnification of this close view.
+The adopted mass of 4.2996 million solar masses (about 4.3 million) and distance of 8,275.9 parsecs (about 27,000 light-years) come from the [GRAVITY Collaboration (2024) orbit fit](https://arxiv.org/abs/2409.12261), matching the stellar orbits below. Neither value sets the magnification of this close view.
 
 **Gaia BH1 to BH26.** Gaia followed the motion of the visible stars. The high-confidence sample includes binaries with giants, hot subdwarfs and a white dwarf. The selection favours systems with measurable orbital motion and a massive unseen secondary. See [ESA Gaia DR4 section 24.7](https://gea.esac.esa.int/archive/documentation/GDR4/Gaia_archive/chap_cu9pvp/sec_cu9pvp_dpacp225/) and [Gaia Collaboration, table 1 and section 4.3](https://arxiv.org/pdf/2612.04279). A possible X-ray counterpart of BH10 has an uncertain origin. The model omits a luminous accretion disc in all 26 systems.
 
@@ -39,6 +39,31 @@ The app integrates this equation once by fourth-order Runge-Kutta, with 24 steps
 The stellar image uses a local approximation to the ray's distance from the companion. Only the background and companion supply light in dormant systems. The path texture for stellar images and equatorial crossings covers eight radians. The sky and gas tables can follow longer paths. On the escaping side, the last unresolved winding is clamped within 0.000005 radians of the critical viewing angle.
 
 For Sagittarius A\*, the model combines a translucent gas volume with finer structure at equatorial crossings. It uses five or seven samples per radial branch, a fading inner flow, approximate gravitational redshift and Doppler brightening. The warm colours, viewing angle, texture, opacity and time scale are illustrative. [NASA's visualisation](https://svs.gsfc.nasa.gov/13326/) explains the change of appearance with viewing angle. The [EHT model comparison](https://arxiv.org/abs/2311.08680) disfavours zero spin. The spherical approximation here omits spin, magnetic evolution, light travel delays and full radiative transfer.
+
+## The stars around Sagittarius A\*
+
+Choose **Star orbits** or scroll outwards. The view pulls back without a cut from the gas to the orbits of 25 stars. In the close view, half the height of the picture spans about 0.7 times the distance from Earth to the Sun. Among the stars it spans about 2,150 times that distance. The widest orbits reach beyond the edge at first. Zooming out brings all 25 stars into the free part of the window beside or above the card. The picture shrinks further than the zoom alone where that part is narrow, and the bar states the height that results. Going further out leaves for the Milky Way. The scale of the dive changes evenly in its logarithm. The observer distance of the lens model stays fixed, so its picture shrinks as a whole. The gas fades into a point once it is about 45 times smaller. The empty space between the black hole and the nearest orbit is real.
+
+| Source | Stars | Licence |
+|---|---|---|
+| GRAVITY Collaboration 2024, "Improving constraints on the extended mass distribution in the Galactic Center with stellar orbits", [arXiv:2409.12261](https://arxiv.org/abs/2409.12261) | S2, S29, S38, S55, mass and distance of the black hole | CC BY 4.0 |
+| Abd El Dayem and colleagues 2026, on the star S301 and the spin of Sgr A\*, [arXiv:2607.12664](https://arxiv.org/abs/2607.12664) | S301, both solutions | CC BY 4.0 |
+| von Fellenberg and colleagues 2022, "The young stars in the Galactic Center", [arXiv:2205.07595](https://arxiv.org/abs/2205.07595) | S1, S4, S5, S6, S8, S9, S12, S13, S14, S18, S19, S22, S31, S33, S42, S60, S67, S71, S83, S175 | CC BY 4.0 |
+
+The orbit module holds the published elements: size in milliarcseconds or period in years, eccentricity, three angles in degrees and the time of closest passage in decimal years. The black hole has 4.2996 million solar masses at 8,275.9 parsecs. Sizes of the 20 young stars follow from their periods, because the printed sizes are rounded to 0.01 arcseconds. The selection covers the stars in that table with periods under about 470 years.
+
+Positions solve Kepler's equation in double precision. North is up, east is on the left and the camera starts on the line of sight from Earth. The tests compare the extent of the orbits of S2, S38 and S55 with the vector paths in the published figure. They agree to 0.0003 arcseconds. S2 passes at about 120 times the distance from Earth to the Sun with about 7,750 km/s. Its velocity along the line of sight swings from about +4,000 to -1,900 km/s. S301 reaches about 25,600 km/s in this simple model. Its paper gives 25,000 km/s.
+
+The clock runs from 1992 to 2060 and one second covers about seven months. It starts in 2015.9 during the last second of the pullback, so S2 passes the black hole about three seconds after the orbits fill the view. A year set by hand stays for a moment before the clock goes on. With reduced motion the stars stand still until the visitor presses play. The camera then holds still as well. Otherwise it sways slowly by up to 24 degrees, starting on the line of sight.
+
+**Limits**
+
+- The camera stands about 6,250 times the distance from Earth to the Sun away from the black hole instead of 27,000 light-years. Perspective therefore enlarges the near side of an orbit and shrinks its far side. A telescope sees no such difference.
+- Orbits are closed ellipses. The orbit of S2 turns by 12.1 arcminutes per revolution in general relativity, which is too small to see here. Forces between the stars are left out.
+- Every position shown is calculated from a fitted orbit, also for years with observations. The fit for S2 uses measurements from 1992 to 2022 and the bar marks later years as a forecast. Uncertainties grow for stars with long periods, of which only a short arc has been observed. S5, S6, S8, S22, S33 and S67 do not pass the black hole between 1992 and 2060.
+- Observations of S301 allow two orbits that mirror each other along the line of sight. The dotted line shows the second one.
+- Dots are far larger than the stars. Their size grows slowly with infrared brightness where the sources above list one. Other stars share one size. Blue-white stands for the spectral type B of the young stars. S301 matches a star of type F. S38 and S55 are drawn in a neutral tone. Dust hides all of them in visible light.
+- Trails fade over a few years and are a drawing aid. The background sky is illustrative.
 
 ## Numerical check for a renderer port
 

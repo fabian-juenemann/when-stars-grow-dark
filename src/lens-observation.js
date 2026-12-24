@@ -1,3 +1,5 @@
+import { attempt } from './optional-asset.js';
+
 // These are photographs along the line of sight from Earth. Never project
 // a multiple image onto the sky of a travelling observer.
 const webb = {
@@ -196,7 +198,7 @@ function createPanel() {
     notice.hidden = false;
     status.textContent = 'Loading observation…';
     try {
-      await photograph(canvas, current, signal);
+      await attempt(signal => photograph(canvas, current, signal), { ms: 30000, closing: signal });
       if (signal.aborted || !dialog.open) return;
       notice.hidden = true;
       toggle.disabled = ruler.disabled = canvas.hidden = false;
@@ -217,10 +219,10 @@ function createPanel() {
     origin = null;
     const active = document.activeElement;
     if (active !== document.body && active !== opener) return;
-    if (document.querySelector('dialog[open]')) return;
+    // The opener can stand in the reading panel, which is still open behind this one.
     if (opener?.isConnected) opener.focus({ preventScroll: true });
     // A moving target may have left the field during the observation.
-    if (document.activeElement === document.body) {
+    if (document.activeElement === document.body && !document.querySelector('dialog[open]')) {
       document.querySelector('.mode-btn[aria-pressed="true"]')?.focus({ preventScroll: true });
     }
   }

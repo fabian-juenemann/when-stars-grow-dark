@@ -1,57 +1,49 @@
 import assert from 'node:assert/strict';
+import { inFlight, press } from './quiet-edges.mjs';
 
 // Start on the gate. Only observe the engine. All navigation uses the visible HUD.
 export async function scaleJourney(page, shot) {
   const $ = selector => page.locator(selector);
   const touch = await page.evaluate(() => navigator.maxTouchPoints > 0);
-  const use = selector => touch ? $(selector).tap() : $(selector).click();
+  const use = selector => press(page, selector, css => touch ? $(css).tap() : $(css).click());
   const wait = async (fn, arg) => (await page.waitForFunction(fn, arg, { timeout: 35000 })).dispose();
-  const button = key => '#freeBar .free-dom-btn[data-domain="' + key + '"]';
+  const button = key => '#qDepth [data-key="' + key + '"]';
   const position = () => page.evaluate(() => window.__GAIA_DOKU__.engine.camera.position.toArray());
   const travelled = eye => wait(eye => {
     const p = window.__GAIA_DOKU__.engine.camera.position;
     return Math.hypot(p.x - eye[0], p.y - eye[1], p.z - eye[2]) > .0001;
   }, eye);
   const result = { touch, views: [] };
-  async function arrive(stop, scale = stop) {
+  async function arrive(stop, level = stop) {
     await wait(stop => {
       const e = window.__GAIA_DOKU__.engine;
       return e.mode === 'free' && !e.inFlight && e.freeStopKey === stop &&
         e.activeSceneKey === (stop === 'solar' ? 'solar' : 'cosmic');
     }, stop);
-    assert.deepEqual(await $('#freeBar .free-dom-btn').allTextContents(), ['Cosmic Web', 'Milky Way', 'Solar System']);
-    assert.equal(await $('#freeBar .free-dom-btn[aria-pressed=true]').count(), 1);
-    assert.equal(await $(button(scale)).getAttribute('aria-pressed'), 'true');
-    if (stop === scale) assert.equal(await $('#chooseStop span').textContent(), 'Places');
+    await wait(level => document.querySelector('#qDepth [aria-current=true]')?.dataset.key === level, level);
+    assert.equal(await $('#qDepth [aria-current=true]').count(), 1);
+    await page.mouse.move(3, 3);
+    // Close to a body the row steps back. Everywhere else each place is a whole, uncovered target with a picture and a name.
     const info = await page.evaluate(() => {
-      const dock = document.querySelector('#freeBar .free-dock');
-      const bounds = dock.getBoundingClientRect();
-      const buttons = [...dock.querySelectorAll('.free-stops button, .free-keys > button')]
-        .filter(b => b.getClientRects().length);
-      const issues = [];
-      const rects = buttons.map(b => b.getBoundingClientRect());
-      buttons.forEach((b, i) => {
-        const r = rects[i], label = b.id || b.dataset.domain;
-        if (r.left < Math.max(0, bounds.left) - 1 || r.right > Math.min(innerWidth, bounds.right) + 1 ||
-            r.bottom > innerHeight + 1 || r.top < 0 || r.width < 24 || r.height < 24) issues.push('Bounds ' + label);
+      const row = document.querySelector('#qRow'), bounds = row.getBoundingClientRect(), issues = [];
+      const buttons = document.body.classList.contains('q-in') ? [] : [...row.children];
+      for (const b of [...document.querySelectorAll('#qDepth button'), ...buttons]) {
+        const r = b.getBoundingClientRect(), label = b.dataset.key || 'back';
+        if (b.closest('#qRow') && (r.left < -1 || r.right > innerWidth + 1)) continue; // further along the row
+        if (r.left < -1 || r.right > innerWidth + 1 || r.top < 0 || r.bottom > innerHeight + 1 || r.width < 44 || r.height < 44) issues.push('Bounds ' + label);
         if (!b.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2))) issues.push('Covered ' + label);
-        if (b.matches('.free-dom-btn') && (b.scrollWidth > b.clientWidth + 1 || b.scrollHeight > b.clientHeight + 1))
-          issues.push('Clipped ' + label);
-        for (const q of rects.slice(0, i)) {
-          if (Math.min(q.right, r.right) - Math.max(q.left, r.left) > 1 &&
-              Math.min(q.bottom, r.bottom) - Math.max(q.top, r.top) > 1) issues.push('Overlap ' + label);
-        }
-      });
-      return { width: Math.round(bounds.width), height: Math.round(bounds.height), issues };
+      }
+      for (const b of buttons) if (!b.matches('.q-back') && (!b.querySelector('b').textContent || !b.querySelector('img').naturalWidth)) issues.push('Picture or name missing ' + b.dataset.key);
+      return { width: Math.round(bounds.width), height: Math.round(bounds.height), places: buttons.length, issues };
     });
-    assert.deepEqual(info.issues, [], stop + ' dock ' + JSON.stringify(info));
+    assert.deepEqual(info.issues, [], stop + ' edges ' + JSON.stringify(info));
     result.views.push({ stop, ...info });
   }
   await $('#btnStartExplore').waitFor();
   await use('#btnStartExplore');
   await wait(() => window.__GAIA_DOKU__.engine.mode === 'free');
-  await use('#endFlight');
-  await arrive('discover');
+  await inFlight(page);
+  await arrive('discover', 'galaxy');
   await use(button('web'));
   await arrive('web');
   await shot?.('scales-web');
@@ -76,20 +68,12 @@ export async function scaleJourney(page, shot) {
       await input.detach();
     }
     await travelled(start);
-    assert.equal(await $('#freeMul').textContent(), 'Auto');
   } else {
     await page.mouse.move(point.x, point.y);
-    // Scrolling in can acquire a galaxy even when no HTML label is present.
-    // Test speed trim before acquiring a target. webJourney tests the approach.
-    await page.mouse.wheel(0, 16);
-    await wait(() => parseFloat(document.querySelector('#freeMul').textContent) < 1);
-    result.trim = await $('#freeMul').textContent();
-    assert.equal(result.trim, '0.98×', 'A small wheel delta should trim speed gently');
-    assert.deepEqual(await position(), start, 'Trimming should preserve the starting view');
-    if (await $('#freeSpeedWrap').isVisible()) {
-      await use('#freeSpeedWrap');
-      await wait(() => document.querySelector('#freeMul').textContent === 'Auto');
-    }
+    // The wheel flies to where the visitor looks, and only for as long as it turns.
+    await page.mouse.wheel(0, 120);
+    await travelled(start);
+    await wait(() => !window.__GAIA_DOKU__.engine.keys.b && !window.__GAIA_DOKU__.engine.keys.f);
     await page.keyboard.down('w');
     try {
       await page.keyboard.down('ArrowUp');
@@ -107,9 +91,8 @@ export async function scaleJourney(page, shot) {
     await wait(() => !window.__GAIA_DOKU__.engine.keys.f && !window.__GAIA_DOKU__.engine.keys.boost);
   }
   result.travel = Math.hypot(...(await position()).map((n, i) => n - start[i]));
-  await use(button('discover'));
-  await arrive('discover');
-  assert.equal(await $('#freeMul').textContent(), 'Auto');
+  await use(button('galaxy'));
+  await arrive('galaxy');
   // Sample the projected Galactic disc in the actual camera, excluding the faint outer edge.
   result.disc = await page.evaluate(() => {
     const c = window.__GAIA_DOKU__.engine.camera;
@@ -127,12 +110,11 @@ export async function scaleJourney(page, shot) {
   await shot?.('scales-milky-way');
   await use(button('solar'));
   await arrive('solar');
-  assert.equal(await $('#freeBar button').filter({ hasText: /Milky Way/i }).count(), 1);
-  await use(button('discover'));
-  await arrive('discover');
+  await use(button('galaxy'));
+  await arrive('galaxy');
   await use('#chooseStop');
   await $('#destSearch').fill('Solar neighbourhood');
   await use('#destGroups [data-stop="sun_gal"]');
-  await arrive('sun_gal', 'discover');
+  await arrive('sun_gal', 'galaxy');
   return result;
 }

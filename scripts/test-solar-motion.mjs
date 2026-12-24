@@ -4,7 +4,6 @@ import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { test } from 'node:test';
 import * as T from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { fitVerticalFov } from '../../salt-engine/engine/viewport.js';
 import { solarElapsed, solarProgress, SOLAR_RATE, SOLAR_SECONDS } from '../src/solar-clock.js';
 
@@ -89,10 +88,8 @@ function observe(camera, bodies, w, h, seconds, dt, centre, limb, samplePoint) {
 
 test('The solar camera stays below 17 degrees per second on the narration clock', async t => {
   t.mock.method(globalThis, 'fetch', async () => ({ ok: false }));
-  t.mock.method(GLTFLoader.prototype, 'load', () => {});
-  t.mock.method(GLTFLoader.prototype, 'loadAsync', async () => ({ scene: new T.Group() }));
-  t.mock.method(T.TextureLoader.prototype, 'load', () => new T.Texture());
-  const solar = await createSolarScene({ lean: true, load: async () => new T.Texture() });
+  const models = { load: async () => ({ scene: new T.Group() }), release() {} };
+  const solar = await createSolarScene({ lean: true, load: async () => new T.Texture(), models });
   t.after(() => solar.dispose());
   const camera = new T.PerspectiveCamera();
   const context = { camera, journey: 'homeward', paused: true, dimensions: new T.Vector2() };

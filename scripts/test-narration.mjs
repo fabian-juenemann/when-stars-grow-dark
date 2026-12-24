@@ -333,3 +333,76 @@ test('desktop look-ahead is consumed by the corresponding media element', async 
   assert.ok(audio.isVoiceSpeaking());
   assert.equal(audio.preloaded, null);
 });
+
+test('one click opens the narration for the whole visit, also where only touched elements may play', async t => {
+  const audio = setup(t);
+  let gesture = true;
+  const made = [];
+  class Strict extends Media {
+    constructor() { super(); this.locked = true; made.push(this); }
+    // As in WebKit: HTMLMediaElement::prepareForLoad removes the restriction of this element during a gesture.
+    load() { if (gesture) this.locked = false; }
+    async play() {
+      if (this.locked && !gesture) throw new DOMException('Gesture required', 'NotAllowedError');
+      await super.play();
+    }
+  }
+  globalThis.Audio = Strict;
+  const sources = [];
+  audio._appleTouch = false;
+  audio._voiceRouted = true;
+  audio.ctx.createMediaElementSource = el => {
+    assert.ok(!sources.some(s => s.el === el), 'The browser refuses a second source for an element');
+    const src = { el, connect(to) { this.to = to; return to; }, disconnect() { this.to = null; } };
+    sources.push(src);
+    return src;
+  };
+  audio.ctx.createGain = () => ({ connect: to => to, disconnect() {}, gain: {
+    value: 1, setTargetAtTime() {}, cancelScheduledValues() {}, setValueAtTime() {}, linearRampToValueAtTime() {} } });
+  const blocked = [];
+  audio.onNarrationBlocked = on => blocked.push(on);
+
+  audio._openVoices();
+  audio._openVoices();
+  assert.equal(made.length, 3);
+  // The scenes finish long after the click, and twenty clips follow.
+  gesture = false;
+  for (let i = 0; i < 20; i++) {
+    const now = i % 2 ? next : cue, later = i % 2 ? cue : next;
+    audio.playCueVoice(now);
+    audio.preloadCue(later);
+    await tick();
+    assert.ok(audio.isVoiceSpeaking(), 'clip ' + i);
+    assert.ok(audio._voiceNode.src.to, 'clip ' + i + ' is audible');
+    audio.voiceEl.ended = audio.voiceEl.paused = true;
+    audio.stopVoice();
+    audio.voiceEl?.pause();
+    for (const el of made) el.ended = false;
+  }
+  assert.equal(made.length, 3, 'No clip needed an element that the click had not opened');
+  assert.ok(!blocked.includes(true));
+});
+
+test('narration elements are not opened without a click', t => {
+  const audio = setup(t);
+  audio._appleTouch = false;
+  const own = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  t.after(() => own ? Object.defineProperty(globalThis, 'navigator', own) : delete globalThis.navigator);
+  const activation = { isActive: false };
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { userActivation: activation } });
+  audio._openVoices();
+  assert.equal(audio._voicePool.size, 0);
+  activation.isActive = true;
+  audio._openVoices();
+  assert.equal(audio._voicePool.size, 3);
+});
+
+test('A film with a pause behind every line runs in real time and slows only for a late voice', () => {
+  const audio = new DocAudio(), line = { id: 'f01_1', audio: 'f01_1.mp3', start: 5, end: 9 };
+  Object.assign(audio, { enabled: true, voiceKind: 'film', activeCueId: line.id, _activeCueObj: line, durations: { 'f01_1.mp3': 4 } });
+  const at = (time, heard) => { audio.voiceEl = { currentTime: heard, duration: 4, paused: false, ended: false, readyState: 4 }; audio._lastAudioTime = -1; return audio.getFilmTimeScale(line, time, .016, .25); };
+  for (let t = 5; t <= 9; t += .1) { assert.equal(at(t, t - 5), 1); assert.equal(at(t, Math.max(0, t - 5.2)), 1); }
+  const late = at(7, .8);
+  assert.ok(late > .5 && late < 1, 'a voice that is much too late slows the film');
+  assert.equal(at(9, 3), 0);
+});

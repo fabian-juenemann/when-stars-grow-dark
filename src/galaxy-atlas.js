@@ -26,14 +26,17 @@ function turbulence(next) {
 // this spacing. The same physical lattice is used for both quality levels.
 function profiles(spec,noise,next,sites) {
   const andromeda=spec.id==='M31', triangulum=spec.id==='M33', large=spec.id==='LMC';
-  const point=spec.complex;
+  // The fallback patterns were drawn in frames that differ from the adopted planes by an angle.
+  const ct=cos(spec.turn??0),st=sin(spec.turn??0),turned=(x,y)=>({x:ct*x+st*y,y:ct*y-st*x});
+  const point=spec.complex&&{...turned(spec.complex.x,spec.complex.y),width:spec.complex.width};
   const phase=triangulum&&point ? atan2(point.y,point.x)+2.27*log(max(.08,Math.hypot(point.x,point.y))) : .39;
   const q=spec.radiusKpc;
   const width=andromeda ? .009 : triangulum ? .015 : large ? .017 : .020;
-  return (row,cells,y) => {
+  return (row,cells,y0) => {
     for(let i=0,k=0;i<=cells;i++,k+=6){
-      const x=2*i/cells-1;
-      const r2=x*x+y*y;
+      const x0=2*i/cells-1;
+      const {x,y}=turned(x0,y0);
+      const r2=x0*x0+y0*y0;
       if(r2>=1){
         row[k]=row[k+1]=row[k+2]=row[k+3]=row[k+4]=row[k+5]=0;
         continue;
@@ -138,7 +141,7 @@ function profiles(spec,noise,next,sites) {
       // region free of synthetic foreground knots.
       if(r2<.64&&young>.025&&next()<.70*sq(young*border)&&
          (!point||sq(point.x-x)+sq(point.y-y)>sq(3.75*point.width))){
-        sites.push(x+(next()-.5)/cells,y+(next()-.5)/cells,width*(.38+.96*sq(next())),.27+.68*sq(next()));
+        sites.push(x0+(next()-.5)/cells,y0+(next()-.5)/cells,width*(.38+.96*sq(next())),.27+.68*sq(next()));
       }
     }
   };

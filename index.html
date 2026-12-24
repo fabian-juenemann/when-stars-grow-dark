@@ -9,20 +9,20 @@
   <meta name="apple-mobile-web-app-title" content="When Stars Grow Dark">
   <link rel="manifest" href="./app.webmanifest">
   <meta name="author" content="Fabian Juenemann">
-  <meta name="description" content="Interactive 3D science documentary exploring 46,337 ESA Gaia DR4 dimming-star candidates, 1,915 sources with measured light curves, and 50 voiced featured stories.">
+  <meta name="description" content="Interactive 3D documentary about stars that suddenly get darker. Fly to 2,648 stars that were examined one by one, with their light curves measured by ESA's Gaia telescope.">
   <meta property="og:type" content="website">
   <meta property="og:title" content="When Stars Grow Dark · Gaia DR4">
-  <meta property="og:description" content="Explore Europe's Gaia DR4 sky survey in 3D: from the observable universe and warped Milky Way to 1,915 measured light curves and 50 voiced featured stories.">
+  <meta property="og:description" content="Explore Europe's Gaia DR4 sky survey in 3D: from the observable universe into the Milky Way and to 2,648 stars that suddenly changed their light.">
   <meta property="og:url" content="https://fabian-juenemann.github.io/when-stars-grow-dark/">
-  <meta property="og:image" content="https://fabian-juenemann.github.io/when-stars-grow-dark/assets/og-preview.jpg?v=1.1.2">
+  <meta property="og:image" content="https://fabian-juenemann.github.io/when-stars-grow-dark/assets/og-preview.jpg?v=2.0.0">
   <meta property="og:image:type" content="image/jpeg">
   <meta property="og:image:width" content="1672">
   <meta property="og:image:height" content="941">
   <meta property="og:image:alt" content="When Stars Grow Dark. A golden star partly hidden by a dark cloud of dust.">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="When Stars Grow Dark · Gaia DR4">
-  <meta name="twitter:description" content="Interactive 3D science documentary exploring 1,915 real ESA Gaia DR4 light curves and 50 voiced featured stories.">
-  <meta name="twitter:image" content="https://fabian-juenemann.github.io/when-stars-grow-dark/assets/og-preview.jpg?v=1.1.2">
+  <meta name="twitter:description" content="Interactive 3D documentary with 2,648 real light curves of ESA's Gaia telescope.">
+  <meta name="twitter:image" content="https://fabian-juenemann.github.io/when-stars-grow-dark/assets/og-preview.jpg?v=2.0.0">
   <meta name="twitter:image:alt" content="When Stars Grow Dark. A golden star partly hidden by a dark cloud of dust.">
   <title>When Stars Grow Dark · Gaia DR4</title>
   <link rel="icon" type="image/png" sizes="192x192" href="./assets/app-icon.png">
@@ -42,6 +42,11 @@
   <link rel="stylesheet" href="./chart-controls.css">
   <link rel="stylesheet" href="./galaxy-observation.css">
   <link rel="stylesheet" href="./prologue.css">
+  <link rel="stylesheet" href="./centre-view.css">
+  <link rel="stylesheet" href="./proof.css">
+  <link rel="stylesheet" href="./judge.css">
+  <link rel="stylesheet" href="./free-flight.css">
+  <link rel="stylesheet" href="./panels.css">
   <script type="importmap">{"imports":{"three":"/three/build/three.module.js","three/addons/":"/three/examples/jsm/"}}</script>
 </head>
 <body class="loading">
@@ -68,9 +73,9 @@
     <div id="openingChoice" hidden>
       <button id="openingWithSound" type="button">
         <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 9.5h4L12 5v14l-5.5-4.5h-4zM16 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></svg>
-        Start with sound
+        <span id="openingListenText">Start with sound and fullscreen</span>
       </button>
-      <button id="openingQuiet" type="button">Continue without sound</button>
+      <button id="openingQuiet" type="button">Start without sound or fullscreen</button>
     </div>
     <div id="openingWords" aria-hidden="true"></div>
     <h2 id="openingTitle">When Stars <span>Grow Dark</span></h2>
@@ -92,7 +97,7 @@
         <button id="btnStartStory" class="gate-btn is-primary" type="button">
           <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg>
           <span>Play story</span>
-          <small>9 min</small>
+          <small>6 min</small>
         </button>
         <button id="btnStartMap" class="gate-btn is-secondary" type="button">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 16 9 6l6 9 6-7"/><g fill="currentColor" stroke="none"><circle cx="3" cy="16" r="2"/><circle cx="9" cy="6" r="2.3"/><circle cx="15" cy="15" r="1.9"/><circle cx="21" cy="8" r="1.8"/></g></svg>
@@ -112,9 +117,9 @@
           <span class="cc-dot" aria-hidden="true"></span>
           <span>Captions: On</span>
         </button>
-        <button type="button" id="btnGateFull" class="gate-cc-btn gate-fs-btn" aria-pressed="false" title="Press F for fullscreen">
+        <button type="button" id="btnGateFull" class="gate-cc-btn gate-fs-btn is-on" aria-pressed="true" title="Start in fullscreen. F switches it at any time">
           <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          <span>Fullscreen</span><kbd>F</kbd>
+          <span>Fullscreen: On</span>
         </button>
       </div>
       <div class="gate-extras">
@@ -177,19 +182,39 @@
       </button>
       <div class="neb-credit" id="nebCredit"></div>
       <div class="neb-body">
-        <span class="neb-badge">TELESCOPE CONTEXT · NOT PART OF GAIA DR4 DIP DATASET</span>
         <h3 id="nebTitle"></h3>
-        <div class="neb-meta" id="nebMeta"></div>
-        <div class="neb-lookback" id="nebLookback"></div>
         <p class="neb-desc" id="nebDesc"></p>
-        <p class="neb-gaia-note">Telescope image at an estimated distance. The Star Map enlarges the field for visibility.</p>
-        <button id="readNebula" class="learn-button" type="button" aria-haspopup="dialog">How we know</button>
+        <div class="sol-stats" id="nebStats"></div>
+        <p class="evidence-line" id="nebClass"></p>
+        <div class="panel-actions">
+          <button id="readNebula" class="learn-button" type="button" aria-haspopup="dialog">How we know</button>
+        </div>
+        <p id="nebNote" hidden></p>
+        <details class="drawer-acc" id="nebMore">
+          <summary>Telescope and position</summary>
+          <div class="drawer-acc-body">
+            <p id="nebMeta"></p>
+            <p id="nebLookback"></p>
+            <p>The Star Map enlarges the field for visibility. This image is not part of the Gaia DR4 dip data.</p>
+          </div>
+        </details>
         <div class="neb-foot">
           <button id="btnNebPrev" class="mini-btn" type="button">← Prev</button>
           <button id="btnNebNext" class="mini-btn" type="button">Next →</button>
         </div>
       </div>
     </aside>
+    <aside id="visitCard" class="nebula-card solar-card" hidden aria-label="Destination">
+      <button id="btnVisitClose" class="icon-btn neb-close" type="button" aria-label="Stay here">×</button>
+      <div class="sol-body">
+        <h3 id="visitTitle"></h3>
+        <p id="visitText"></p>
+        <div class="panel-actions">
+          <button id="btnVisitRetry" class="learn-button" type="button" hidden>Try again</button>
+        </div>
+      </div>
+    </aside>
+
     <aside id="solarCard" class="nebula-card solar-card" hidden aria-label="Solar System object info">
       <button id="btnSolClose" class="icon-btn neb-close" type="button" aria-label="Release focus and close info">×</button>
       <div class="sol-body">
@@ -203,33 +228,53 @@
           <button type="button" class="mini-btn" id="solDaylight" title="Advance the orbital model until this moon is in sunlight">Jump to daylight</button>
         </div>
         <div class="sol-tagline" id="solTagline"></div>
-        <button id="btnSolDetails" type="button" class="learn-button" aria-expanded="false" aria-controls="solExtras">Details</button>
-        <div id="solExtras">
-          <div class="sol-stats" id="solStats"></div>
+        <div class="sol-stats" id="solStats"></div>
+        <p class="evidence-line" id="solClass"></p>
+        <div class="panel-actions">
+          <button id="readSolar" class="learn-button" type="button" aria-haspopup="dialog">How we know</button>
+          <button id="seeLens" class="learn-button" type="button" aria-haspopup="dialog" hidden>See the lens</button>
+          <button id="btnSolDetails" type="button" class="learn-button is-toggle" aria-expanded="false" aria-controls="solExtras">Show details</button>
+        </div>
+        <div id="solExtras" hidden>
           <p class="sol-summary" id="solSummary"></p>
           <p class="sol-highlight" id="solHighlight" hidden></p>
-          <button id="seeLens" class="learn-button" type="button" aria-haspopup="dialog" hidden>See the lens</button>
-          <button id="readSolar" class="learn-button" type="button" aria-haspopup="dialog">How we know</button>
-          <div class="sf-bar is-sol" id="solStarFilter" hidden role="group" aria-label="Spectral filter" title="True colour: broadband visible light (Harre &amp; Heller 2021). H-alpha: 656.3 nm narrowband (chromosphere &amp; prominences). Coronagraph: occulted disc revealing the white-light K-corona &amp; CMEs.">
-            <span class="sf-lbl">FILTER</span>
+          <div class="sf-bar is-sol" id="solStarFilter" hidden role="group" aria-label="Spectral filter" title="True colour: broadband visible light (Harre &amp; Heller 2021). H-alpha: 656.3 nm narrowband (chromosphere &amp; prominences). Corona: the disc is covered, as in a total eclipse, and the faint outer atmosphere appears. The dashed line marks the edge of the Sun.">
+            <span class="sf-lbl">Filter</span>
             <div class="sf-seg">
               <button type="button" class="sf-btn is-active" data-sfilter="true" aria-pressed="true" title="Broadband visible light (Harre &amp; Heller 2021)">True colour</button>
               <button type="button" class="sf-btn is-ha" data-sfilter="halpha" aria-pressed="false" title="656.3 nm narrowband H-alpha (chromosphere, filaments &amp; prominences)">H-alpha</button>
-              <button type="button" class="sf-btn is-cor" data-sfilter="coronagraph" aria-pressed="false" title="Occulted disc (ESA Proba-3 / SOHO LASCO style): white-light corona, dust shells &amp; CMEs">Corona</button>
+              <button type="button" class="sf-btn is-cor" data-sfilter="coronagraph" aria-pressed="false" title="The Sun with its disc covered, photographed during the total eclipse of 8 April 2024 (C. Liefke, CC BY 4.0)">Corona</button>
+            </div>
+            <span class="sf-tag" hidden></span>
+          </div>
+          <div class="sf-bar is-sol" id="solVenusView" hidden role="group" aria-label="View of Venus">
+            <span class="sf-lbl">VIEW</span>
+            <div class="sf-seg">
+              <button type="button" class="sf-btn is-active" data-venus="natural" aria-pressed="true">Natural</button>
+              <button type="button" class="sf-btn is-uv" data-venus="ultraviolet" aria-pressed="false">Ultraviolet</button>
+              <button type="button" class="sf-btn is-radar" data-venus="radar" aria-pressed="false">Radar surface</button>
+            </div>
+            <span class="sf-tag" hidden></span>
+          </div>
+          <div class="sf-bar is-sol" id="solJupiterView" hidden role="group" aria-label="View of Jupiter">
+            <span class="sf-lbl">VIEW</span>
+            <div class="sf-seg">
+              <button type="button" class="sf-btn is-active" data-jupiter="hubble" aria-pressed="true">Hubble 2019</button>
+              <button type="button" class="sf-btn is-probe" data-jupiter="cassini" aria-pressed="false">Cassini and Juno</button>
             </div>
             <span class="sf-tag" hidden></span>
           </div>
           <div class="sol-children-wrap" id="solChildrenWrap" hidden>
-            <span class="sol-children-lbl" id="solChildrenLbl">IN THIS SYSTEM</span>
+            <span class="sol-children-lbl" id="solChildrenLbl">In this system</span>
             <div class="sol-children" id="solChildren"></div>
           </div>
         </div>
         <div class="sol-foot">
           <button id="btnSolPrev" class="mini-btn" type="button">← Prev</button>
-          <button id="btnSolOrbit" class="mini-btn sol-orbit-btn" type="button" aria-pressed="false" title="Pause or resume moon and spacecraft orbital motion">Orbits: Live</button>
+          <button id="btnSolOrbit" class="mini-btn sol-orbit-btn" type="button" title="Moons and spacecraft">Pause orbits</button>
           <button id="btnSolNext" class="mini-btn" type="button">Next →</button>
         </div>
-        <div class="sol-hint"><span class="fk-foc">Drag orbit · Scroll zoom · WASD fly free · Esc release</span><span class="fk-free">Drag look · Scroll speed · WASD fly · Esc exit</span></div>
+        <div class="sol-hint"><span class="fk-foc">Drag orbit · Scroll zoom · WASD fly free · Esc release</span><span class="fk-free">Drag look · Scroll or WASD fly</span></div>
       </div>
     </aside>
 
@@ -245,7 +290,7 @@
           <span class="brand-sep" aria-hidden="true">·</span>
           <span class="brand-sub">GAIA DR4</span>
         </div>
-        <button id="dataBadge" class="data-badge" title="Click to inspect data scope and release v1.0.0 disclosure">LOADING</button>
+        <button id="dataBadge" class="data-badge" title="Where the stars come from, how they were examined, and the limits">LOADING</button>
       </div>
 
       <div class="topbar-center">
@@ -260,15 +305,15 @@
       <div class="topbar-right">
         <div class="telemetry" aria-label="Live telemetry">
           <div class="tel-item">
-            <span class="tel-lbl">SPEED</span>
+            <span class="tel-lbl">Speed</span>
             <span class="tel-val" id="telSpeed">0.0 km/s</span>
           </div>
           <div class="tel-item">
-            <span class="tel-lbl" id="telDistLbl">DISTANCE</span>
+            <span class="tel-lbl" id="telDistLbl">Distance</span>
             <span class="tel-val" id="telDist">--</span>
           </div>
           <div class="tel-item">
-            <span class="tel-lbl" id="telStarsLbl">FOCUS</span>
+            <span class="tel-lbl" id="telStarsLbl">Focus</span>
             <span class="tel-val" id="telStars">GAIA DR4</span>
           </div>
         </div>
@@ -317,7 +362,7 @@
               <div class="hp-sec">
                 <div class="hp-title">How to explore <button id="btnHelpGuide" type="button" aria-controls="exploreIntro" aria-haspopup="dialog" aria-keyshortcuts="G" hidden>Open guide</button></div>
                 <p><span class="hint-ptr"><b>Drag</b> to look around. In Explore, hold <b>WASD</b> or the <b>arrow keys</b> to fly, <b>Shift</b> to boost and <b>Space / Q</b> to rise or descend. In the Cosmic Web, <b>click a galaxy</b> to fly inside or point at it and hold <b>W</b>. Go back with <b>S</b>. You can also scroll with two fingers. <b>Shift and click</b> for details. <b>T</b> centres the target.</span><span class="hint-touch"><b>Drag</b> to look around. In Explore, <b>spread</b> two fingers to fly forwards or <b>pinch</b> to go back. <b>Tap a galaxy</b> in the Cosmic Web to fly there. Tap its name for details or choose <b>Previous view</b> to return.</span></p>
-                <p>Tip: Open <b>Explore → Solar System</b> for all 8 planets, Pluto, moons &amp; 9 NASA spacecraft.<span class="hint-ptr"> Press <b>P</b> for a PNG screenshot or <b>H</b> to hide the UI.</span></p>
+                <p>Tip: Open <b>Explore → Solar System</b> for all 8 planets, Pluto, moons &amp; 9 NASA, ESA and international spacecraft (3D models from NASA 3D Resources, plus asteroid Bennu).<span class="hint-ptr"> Press <b>P</b> for a PNG screenshot or <b>H</b> to hide the UI.</span></p>
               </div>
               <div class="hp-sec">
                 <div class="hp-title">Quick glossary</div>
@@ -357,14 +402,14 @@
 
     <button id="btnExpandDock" class="pill-btn dock-expand" type="button" hidden aria-controls="mapDock" aria-expanded="false" aria-keyshortcuts="B" title="Show star list (B)">
       <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="8" cy="8" r="5.6"/><path d="m12 12 5 5"/></svg>
-      <span id="dockExpandLabel">Stars · 426</span>
+      <span id="dockExpandLabel">Stars</span>
     </button>
 
     <div id="mapGuideSlot"></div>
     <aside id="mapDock" class="map-dock" hidden aria-label="Star map">
       <div class="map-summary" role="status" aria-atomic="true">
         <h2>Stars</h2>
-        <span id="mapCount">426 of 1,915</span>
+        <span id="mapCount"></span>
       </div>
       <button id="btnCollapseDock" class="icon-btn dock-collapse" type="button" aria-label="Hide star list" aria-controls="mapDock" aria-expanded="true" aria-keyshortcuts="B" title="Hide star list (B)">
         <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m5 5 10 10M5 15 15 5"/></svg>
@@ -374,48 +419,20 @@
         <input id="caseSearch" type="search" placeholder="Search stars" title="Search all stars and landmarks" autocomplete="off" spellcheck="false" aria-label="Search all stars and landmarks" aria-controls="caseList">
       </label>
       <div class="map-actions">
-        <button id="btnDockFilters" type="button" aria-expanded="false" aria-controls="dockMore">Filters</button>
+        <button id="btnDockFilters" type="button" aria-expanded="false" aria-controls="dockMore">By cause</button>
         <button id="btnContextToggle" type="button" aria-expanded="false" aria-controls="ctxStrip">Fly to</button>
-        <button id="btnStartTour" type="button" aria-label="Guided tour of ten narrated stars" title="Guided tour of ten narrated stars">
+        <button id="btnStartTour" type="button" aria-label="Guided tour of ten stars" title="Guided tour of ten stars">
           <svg viewBox="0 0 12 14" fill="currentColor" aria-hidden="true"><path d="M1 1L11 7 1 13Z"/></svg> Tour · 10
         </button>
       </div>
 
       <section id="dockMore" hidden aria-label="Map filters">
-        <h3>Star layer</h3>
-      <div class="filter-pills" id="filterPills" role="group" aria-label="Filter 3D star layer">
-        <button data-filter="default426" class="f-pill is-active" title="410 cleaner two-model picks plus 16 extra featured showcase stars">Default <b>426</b></button>
-        <button data-filter="showcase50" class="f-pill" title="50 featured stars, each with its own narrated story (pixel-audited)">Featured <b id="hlCountPill">50</b></button>
-        <button data-filter="clean410" class="f-pill" title="410 uncatalogued stars flagged by both AI readers with no artefact or neighbour suspicion">Clean <b>410</b></button>
-        <button data-filter="shortlist575" class="f-pill" title="575-star exploratory shortlist (311 core + 264 expanded)">Shortlist <b>575</b></button>
-        <button data-filter="all1915" class="f-pill" title="All 1,914 AI-screened stars plus 1 known binary benchmark">All <b>1,915</b></button>
-      </div>
-        <p id="mapFilterNote">Both AI models selected 410 stars with no artefact or neighbour flag. The map also includes 16 more featured stars.</p>
-
-        <h3>Other layers</h3>
-        <div class="filter-pills is-extra" id="filterPillsExtra" role="group" aria-label="Extra 3D star layers">
-          <button data-filter="both435" class="f-pill">Both-Worth <b>435</b></button>
-          <button data-filter="both417" class="f-pill">No-Flag <b>417</b></button>
-          <button data-filter="core311" class="f-pill">Core <b>311</b></button>
-          <button data-filter="one804" class="f-pill">One+ <b>804</b></button>
-          <button data-filter="uncat1144" class="f-pill">No-Art <b>1,144</b></button>
-          <button data-filter="uncat1281" class="f-pill">Uncat <b>1,281</b></button>
-          <button data-filter="known633" class="f-pill is-known">Known <b>633</b></button>
-          <button data-filter="acc106" class="f-pill">Accel <b>106</b></button>
-          <button data-filter="artefacts185" class="f-pill is-art">Artefacts <b>185</b></button>
-        </div>
-        <h3>Featured group</h3>
-        <div class="theme-pills" id="themePills" role="group" aria-label="Filter star list by group">
-          <button data-theme="all" class="t-pill is-active">All in layer</button>
-          <button data-theme="candidates" class="t-pill">Candidates 37</button>
-          <button data-theme="ztf_eb" class="t-pill">ZTF-Solved EB 4</button>
-          <button data-theme="known_ref" class="t-pill">Known Ref 4</button>
-          <button data-theme="artefacts" class="t-pill">Artefacts 7</button>
-          <button data-theme="unconfirmed" class="t-pill">Single-Event 2</button>
-        </div>
+        <h3>What most likely happened</h3>
+        <div class="filter-pills" id="filterPills" role="group" aria-label="Show stars by their most likely cause"></div>
+        <p id="mapFilterNote"></p>
         <h3>Map display</h3>
         <button id="btnWarpToggle" type="button" aria-pressed="false" title="The warp also appears automatically when the disc is edge on">Disc warp</button>
-        <p>Rings mark 5, 10 and 20 thousand light years. The background is reconstructed from sky and distance bins.</p>
+        <p>Rings mark 5, 10 and 20 thousand light years. The background shows 41,275 checked stars at measured Gaia DR4 positions.</p>
       </section>
 
       <section id="ctxStrip" hidden aria-label="Places to visit">
@@ -471,33 +488,32 @@
           <button id="btnEdgeMap" class="ghost-btn" title="Near edge-on view of the warped Milky Way disc">Edge-on</button>
           <button id="btnFocusSun" class="ghost-btn">Sun</button>
         </div>
-        <button id="btnHrToggle" class="ghost-btn is-hr" aria-pressed="false" aria-controls="hrPanel" title="Observed colour and magnitude diagram">HR chart</button>
+        <button id="btnHrToggle" class="ghost-btn is-hr" aria-pressed="false" aria-controls="hrPanel" title="Colour and brightness of the stars">HR chart</button>
       </div>
     </aside>
 
     <!-- Floating Interactive Observed HR Diagram (docked beside #mapDock) -->
-    <aside id="hrPanel" class="hr-panel" hidden aria-label="Observed colour-magnitude diagram">
+    <aside id="hrPanel" class="hr-panel" hidden aria-label="Colour and brightness diagram">
       <div class="hr-head">
         <div>
-          <span class="dock-kicker">OBSERVED HR DIAGRAM</span>
-          <span class="hr-count" id="hrCount">291 plotted</span>
+          <span class="dock-kicker">COLOUR AND BRIGHTNESS</span>
+          <span class="hr-count" id="hrCount"></span>
         </div>
         <button id="btnCloseHr" class="icon-btn hr-close" aria-label="Close HR diagram">×</button>
       </div>
       <canvas id="hrCanvas" width="360" height="220"></canvas>
       <div class="hr-leg">
-        <span><i style="background:#ffe28a"></i>Featured</span>
-        <span><i style="background:#e8c47a"></i>Clean 410</span>
-        <span><i style="background:#5ee6b8"></i>Known</span>
-        <span><i style="background:#7cc8ff"></i>Bright</span>
-        <span><i style="background:#e06a6a"></i>Artefact</span>
+        <span><i style="background:#ffe28a"></i>Finds</span>
+        <span><i style="background:#e8c47a"></i>Other stars</span>
+        <span><i style="background:#7cc8ff"></i>Got brighter</span>
+        <span><i style="background:#e06a6a"></i>Not the star itself</span>
       </div>
       <p class="hr-tip" id="hrTip">Hover to inspect · Click any star to warp</p>
-      <p class="hr-note">Un-dereddened Gaia DR4 photometry (plx/err &gt;= 5). Interstellar dust shifts points down and right (arrow: A_V = 2 mag); not a spectral type. Dashed line: unreddened dwarf locus (Pecaut &amp; Mamajek 2013); Sun at BP-RP 0.82, M_G 4.67 (Casagrande &amp; VandenBerg 2018).</p>
+      <p class="hr-note">Both values come from a Gaia model that corrects for dust and takes every point of light for one star, so pairs of stars can stand too high. Blue is left, bright is up. Dashed line: where ordinary dwarf stars stand (Pecaut &amp; Mamajek 2013). Sun: Casagrande &amp; VandenBerg 2018.</p>
     </aside>
 
     <!-- Case Inspector Drawer (right side; sleek compact card during Act 6 film mode) -->
-    <aside id="caseDrawer" class="case-drawer" hidden aria-label="Candidate inspector">
+    <aside id="caseDrawer" class="case-drawer" hidden aria-label="About this place">
       <div class="drawer-scroll">
         <div class="drawer-top">
           <button id="btnCloseCase" class="ghost-btn back-btn">
@@ -507,7 +523,7 @@
           <div class="drawer-top-right">
             <button id="btnReplayCase" class="mini-btn" hidden title="Replay narration for this star" aria-label="Replay narration">↻ Replay</button>
             <span class="case-status-pill" id="caseStatusPill">HYPOTHESIS</span>
-            <button id="btnToggleDrawer" class="mini-btn" title="Collapse or expand inspector card" aria-expanded="true" aria-label="Toggle compact inspector">−</button>
+            <button id="btnToggleDrawer" class="mini-btn" title="Fold or unfold this panel" aria-expanded="true" aria-label="Panel details">−</button>
           </div>
         </div>
 
@@ -522,33 +538,86 @@
           </div>
         </div>
 
+        <div id="giantsWrap" class="g-wrap" hidden>
+          <div class="g-head-row">
+            <span class="panel-label" id="giantsLabel">Compare sizes</span>
+            <span class="g-counter" id="giantsCounter">8 of 20</span>
+          </div>
+          <div class="g-picker-row">
+            <button type="button" class="mini-btn g-step" id="btnGiantPrev" aria-label="Previous smaller object">←</button>
+            <select id="giantsSelect" class="g-select" aria-label="Choose an object to compare"></select>
+            <button type="button" class="mini-btn g-step" id="btnGiantNext" aria-label="Next larger object">→</button>
+          </div>
+          <div class="g-rail" id="giantsRail" aria-hidden="true"></div>
+          <div class="g-legend" id="giantsLegend" role="group" aria-label="Names and sizes in the view" hidden></div>
+        </div>
+
         <div class="case-head">
+          <button type="button" class="case-crumb" id="caseCrumb" data-ac="full" hidden>↑ Alpha Centauri</button>
           <div class="case-pubid" id="casePubId"></div>
           <h2 class="case-name" id="caseName">Select a star</h2>
           <div class="case-stage-lbl" id="caseStageLabel">Observed light curve</div>
           <div class="case-cls" id="caseClass">Candidate</div>
           <div class="case-badges" id="caseBadges"></div>
+          <p class="case-lead" id="caseIntro"></p>
         </div>
 
         <div class="case-hero-metric">
           <span class="metric-big" id="caseMetric">0.0%</span>
           <span class="metric-unit" id="caseMetricUnit">G-band light loss</span>
         </div>
+        <div class="sol-stats" id="caseFacts" hidden></div>
+        <div class="g-ratio" id="caseRatio" hidden></div>
+        <dl class="star-facts" id="caseStarFacts" hidden></dl>
+        <p class="star-note" id="caseStarNote" hidden></p>
+        <p class="evidence-line" id="caseClassLine"></p>
+        <p class="evidence-line" id="caseClassSecond" hidden></p>
+
+        <div class="case-actions" id="caseActions" hidden>
+          <button type="button" class="case-action" id="btnAcFirst" data-ac="proxima" hidden>Visit Proxima</button>
+          <button type="button" class="case-action" id="btnAcSecond" data-ac="ab" hidden>See A and B together</button>
+          <button type="button" class="case-action" id="btnFlySolar" data-fly-solar hidden>Fly the Solar System</button>
+          <button type="button" class="case-action" id="btnVisitAlphaCen" hidden>Visit Alpha Centauri A/B (4.34 ly) ↗</button>
+          <button type="button" class="case-action" id="btnGiantFly" hidden>Visit map reference ↗</button>
+        </div>
 
         <div id="caseGuideSlot"></div>
         <div id="caseEvidence" class="case-reading" hidden>
-          <p id="caseIntro"></p>
           <div class="study-actions">
             <button type="button" id="readCase" class="learn-button" aria-haspopup="dialog">How we know</button>
             <button type="button" id="watchCase" class="learn-button" hidden>Watch this scene</button>
           </div>
         </div>
 
+        <details class="drawer-acc" id="acFocusWrap" hidden>
+          <summary>All stars and planets</summary>
+          <div class="drawer-acc-body">
+            <div class="ac-focus-row" id="acFocusRow" role="group" aria-label="Stars and planets of Alpha Centauri">
+              <button type="button" class="ac-fbtn is-active" data-ac="full" aria-pressed="true">Whole system</button>
+              <button type="button" class="ac-fbtn" data-ac="ab" aria-pressed="false">A and B</button>
+              <button type="button" class="ac-fbtn is-star" data-ac="a" aria-pressed="false">Star A</button>
+              <button type="button" class="ac-fbtn is-star" data-ac="b" aria-pressed="false">Star B</button>
+              <button type="button" class="ac-fbtn is-cand" data-ac="s1" aria-pressed="false">Planet S1?</button>
+              <button type="button" class="ac-fbtn is-red" data-ac="proxima" aria-pressed="false">Proxima</button>
+              <button type="button" class="ac-fbtn is-ok" data-ac="pd" aria-pressed="false">Proxima d</button>
+              <button type="button" class="ac-fbtn is-ok" data-ac="pb" aria-pressed="false">Proxima b</button>
+              <button type="button" class="ac-fbtn is-cand" data-ac="pc" aria-pressed="false">Proxima c?</button>
+            </div>
+            <div class="ac-legend"><span><i class="is-solid"></i>Confirmed</span><span><i class="is-dash"></i>Candidate or disputed</span><span><i class="is-hz"></i>Habitable zone</span></div>
+            <button type="button" class="learn-button" data-fly-solar>Fly the Solar System</button>
+          </div>
+        </details>
+
+        <details class="drawer-acc" id="caseAboutAcc" hidden>
+          <summary id="caseAboutHead">About this object</summary>
+          <div class="drawer-acc-body" id="caseAbout"></div>
+        </details>
+
         <!-- Interactive G / BP / RP Light Curve synced to 3D phase -->
         <div class="lc-box" id="caseLcBox">
           <div class="lc-head">
-            <span class="lc-title">LIGHT</span>
-            <button id="btnLcHelp" class="lc-help-btn" type="button" title="What is this chart?" aria-expanded="false">?</button>
+            <span class="lc-title">Light curve</span>
+            <button id="btnLcHelp" class="lc-help-btn" type="button" title="What is this chart?" aria-label="What is this chart?" aria-expanded="false">?</button>
             <div class="lc-legend" id="lcLegend">
               <span title="Total visible brightness (Gaia G-band)"><i class="dot-g"></i>All</span>
               <span title="Blue-light brightness (Gaia BP-band)"><i class="dot-bp"></i>Blue</span>
@@ -600,59 +669,12 @@
             </div>
           </div>
           <p class="lc-caption" id="lcCaption"></p>
-          <p class="lc-help-box" id="lcHelpBox" hidden>Each white dot is a brightness measurement by Gaia. A value of 1.00 is the reference brightness. A dip can come from the star, intervening material or the instrument. The blue and red points help us test whether the colour changed. Green/coral ZTF dots add ground-telescope follow-up through 2025.</p>
+          <p class="lc-help-box" id="lcHelpBox" hidden>Each white dot is a brightness measurement by Gaia. A value of 1.00 is the reference brightness. A dip can come from the star, intervening material or the instrument. The blue and red points help to test whether the colour changed. Green/coral ZTF dots add ground-telescope follow-up through 2025.</p>
         </div>
 
         <!-- Compact film-mode CTA (pauses documentary and opens full inspector) -->
         <button id="btnFilmCurve" type="button" aria-controls="caseLcBox" aria-expanded="false">Light curve</button>
         <button id="btnInspectFull" class="inspect-full-btn">Inspect full case ↗</button>
-        <button id="btnFlySolar" class="inspect-full-btn is-solar" hidden>Fly our Solar System ↗</button>
-        <button id="btnVisitAlphaCen" class="inspect-full-btn is-solar" hidden>Visit Alpha Centauri A/B (4.34 ly) ↗</button>
-        <div class="sf-bar" id="starFilterBar" hidden role="group" aria-label="Spectral filter" title="True colour: broadband visible light (Harre &amp; Heller 2021). H-alpha: 656.3 nm narrowband (chromosphere &amp; prominences). Coronagraph: occulted disc revealing the white-light K-corona &amp; dust shells.">
-          <span class="sf-lbl">FILTER</span>
-          <div class="sf-seg">
-            <button type="button" class="sf-btn is-active" data-sfilter="true" aria-pressed="true" title="Broadband visible light (Harre &amp; Heller 2021)">True colour</button>
-            <button type="button" class="sf-btn is-ha" data-sfilter="halpha" aria-pressed="false" title="656.3 nm narrowband H-alpha (chromosphere, filaments &amp; prominences)">H-alpha</button>
-            <button type="button" class="sf-btn is-cor" data-sfilter="coronagraph" aria-pressed="false" title="Occulted disc (ESA Proba-3 / SOHO LASCO style): white-light corona, dust shells &amp; CMEs">Corona</button>
-          </div>
-          <span class="sf-tag" hidden></span>
-        </div>
-        <div id="acFocusWrap" class="ac-focus-wrap" hidden>
-          <div class="ac-focus-lbl">SELECT STAR OR PLANET</div>
-          <div class="ac-focus-row is-views" id="acFocusRow">
-            <button type="button" class="ac-fbtn is-active" data-ac="full">Full Triple</button>
-            <button type="button" class="ac-fbtn" data-ac="ab">A + B Pair</button>
-            <button type="button" class="ac-fbtn is-star" data-ac="a">α Cen A</button>
-            <button type="button" class="ac-fbtn is-cand" data-ac="s1">S1? · JWST</button>
-            <button type="button" class="ac-fbtn is-star" data-ac="b">α Cen B</button>
-            <button type="button" class="ac-fbtn is-red" data-ac="proxima">Proxima Cen</button>
-            <button type="button" class="ac-fbtn is-ok" data-ac="pd">Proxima d</button>
-            <button type="button" class="ac-fbtn is-ok" data-ac="pb">Proxima b</button>
-            <button type="button" class="ac-fbtn is-cand" data-ac="pc">Proxima c?</button>
-          </div>
-          <div class="ac-legend"><span><i class="is-solid"></i>Confirmed</span><span><i class="is-dash"></i>Candidate / disputed</span><span><i class="is-hz"></i>Habitable zone</span></div>
-        </div>
-        <div id="acWorlds" class="ac-worlds" hidden></div>
-        <div id="giantsWrap" class="ac-focus-wrap g-wrap" hidden>
-          <div class="g-head-row">
-            <span class="ac-focus-lbl" style="margin:0;">GIANTS · SIZE COMPARISONS</span>
-            <span class="g-counter" id="giantsCounter">08 / 20</span>
-          </div>
-          <div class="g-rail" id="giantsRail" role="tablist" aria-label="Scale progression"></div>
-          <div class="ac-focus-row is-views g-tiers" id="giantsTierRow">
-            <button type="button" class="ac-fbtn is-active" data-gtier="all">All 20</button>
-            <button type="button" class="ac-fbtn is-star" data-gtier="star">Stars</button>
-            <button type="button" class="ac-fbtn is-red" data-gtier="bh">Black Holes</button>
-            <button type="button" class="ac-fbtn is-ok" data-gtier="deep">Deep Space</button>
-          </div>
-          <div class="g-picker-row">
-            <button type="button" class="mini-btn g-step" id="btnGiantPrev" aria-label="Previous smaller object">←</button>
-            <select id="giantsSelect" class="g-select" aria-label="Select cosmic giant"></select>
-            <button type="button" class="mini-btn g-step" id="btnGiantNext" aria-label="Next larger object">→</button>
-          </div>
-          <div class="ac-focus-row is-giants" id="giantsPillRow" hidden></div>
-        </div>
-        <div id="giantsCard" class="ac-worlds" hidden></div>
 
         <div class="case-tabs" id="caseTabs" role="tablist" aria-label="Inspector view" hidden>
           <button id="btnTabStory" class="tab-btn is-active" role="tab" aria-selected="true" aria-controls="casePaneStory">Story</button>
@@ -669,12 +691,16 @@
             <div class="hyp-card" id="caseHypCard" hidden></div>
           </div>
           <div class="case-copy">
+            <div class="copy-block" id="caseFoundBlock" hidden>
+              <h3>What was found</h3>
+              <dl class="star-numbers" id="caseNumbers"></dl>
+            </div>
             <div class="copy-block" id="caseSummaryBlock">
-              <h3 id="caseSummaryHead">Why It Stands Out</h3>
+              <h3 id="caseSummaryHead">Why it stands out</h3>
               <p id="caseSummary"></p>
             </div>
             <div class="copy-block is-hyp" id="caseHypBlock">
-              <h3 id="caseHypHead">What Would Refute This?</h3>
+              <h3 id="caseHypHead">What would refute this?</h3>
               <p id="caseHypothesis"></p>
             </div>
           </div>
@@ -688,48 +714,84 @@
             <button id="btnCopyIdData" class="mini-btn" title="Copy exact 64-bit Gaia DR4 source_id">Copy ID</button>
             <button id="btnDownloadJson" class="mini-btn is-gold" title="Download public JSON record (source_id keyed, zero internal keys)">Download JSON</button>
           </div>
+          <div class="copy-block" id="caseReportBlock" hidden>
+            <h3>In the words of the report</h3>
+            <p class="tiny-note">For readers who want the details. These sentences use the terms of astronomers.</p>
+            <dl class="report-words" id="caseReport"></dl>
+          </div>
           <div class="ext-links" id="caseDataExtLinks" hidden></div>
           <div class="stat-grid" id="caseDiagGrid"></div>
           <p class="tiny-note" id="caseDistNote" hidden></p>
           <p class="tiny-note" id="caseGateNote" hidden></p>
-          <p class="tiny-note" id="caseTimeNote" hidden>Time-scale note: Gaia epochs are BJD(TCB) minus 2455197.5; ZTF DR24 points are MJD(UTC, non-barycentred), differing by up to ~10 minutes.</p>
+          <p class="tiny-note" id="caseTimeNote" hidden>Time-scale note: Gaia epochs are BJD(TDB) minus 2455197.5; ZTF DR24 points are MJD(UTC, non-barycentred), differing by up to ~10 minutes.</p>
           <div class="copy-block" id="casePixelNoteBox" hidden>
-            <h3>Pixel-Audit Note</h3>
+            <h3>Pixel-audit note</h3>
             <p id="casePixelNote"></p>
           </div>
           <div class="copy-block is-models" id="caseAiNotesBox" hidden>
-            <h3>Two-Model Visual Screen (Same PNG)</h3>
+            <h3>Two-model visual screen (same PNG)</h3>
             <p class="tiny-note">Two AI readers inspected the same rendered light-curve PNG as a visual screening filter, not independent measurements.</p>
             <div class="model-views" id="caseAiNotes"></div>
           </div>
           <div class="cite-box" id="caseCiteBox">
-            <b>Dataset citation:</b> v1.0.0-stage1-pk1896c (Zenodo v1.0.1) · DOI: <a href="https://doi.org/10.5281/zenodo.25384688" target="_blank" rel="noopener"><code>10.5281/zenodo.25384688</code></a> (concept: <a href="https://doi.org/10.5281/zenodo.25324446" target="_blank" rel="noopener"><code>10.5281/zenodo.25324446</code></a>) · CC BY-NC 4.0 · Credit: ESA/Gaia/DPAC (CC BY-NC 3.0 IGO) · Read <code>source_id</code> strictly as text.
+            <b>To cite this star:</b> Juenemann, F. (2026), Gaia DR4 dip candidate catalogue, release v2.0.0, DOI <a href="https://doi.org/10.5281/zenodo.25581101" target="_blank" rel="noopener"><code>10.5281/zenodo.25581101</code></a>, CC BY-NC 4.0. Please add the Gaia DR4 number of the star. Measurements: ESA/Gaia/DPAC, CC BY-NC 3.0 IGO.
           </div>
         </div>
 
-        <details class="drawer-acc" id="caseTechAcc">
-          <summary>Caveats, checks &amp; lookup</summary>
+        <details class="drawer-acc" id="caseChecksAcc" hidden>
+          <summary id="caseChecksHead">Checks</summary>
+          <dl class="drawer-acc-body case-checks" id="caseChecks"></dl>
+        </details>
+
+        <details class="drawer-acc" id="caseViewAcc" hidden>
+          <summary>View options</summary>
           <div class="drawer-acc-body">
+            <div class="g-tiers" id="giantsTierRow" role="group" aria-label="Kinds of object in the list" hidden>
+              <span class="sf-lbl">List</span>
+              <div class="sf-seg">
+                <button type="button" class="sf-btn is-active" data-gtier="all" aria-pressed="true">All 20</button>
+                <button type="button" class="sf-btn" data-gtier="star" aria-pressed="false">Stars</button>
+                <button type="button" class="sf-btn" data-gtier="bh" aria-pressed="false">Black holes</button>
+                <button type="button" class="sf-btn" data-gtier="deep" aria-pressed="false">Deep space</button>
+              </div>
+            </div>
+            <div class="sf-bar" id="starFilterBar" hidden role="group" aria-label="Spectral filter" title="True colour: broadband visible light (Harre &amp; Heller 2021). H-alpha: 656.3 nm narrowband (chromosphere &amp; prominences). Corona: the disc is covered and the faint outer atmosphere appears. The dashed line marks the edge of the star.">
+              <span class="sf-lbl">Filter</span>
+              <div class="sf-seg">
+                <button type="button" class="sf-btn is-active" data-sfilter="true" aria-pressed="true" title="Broadband visible light (Harre &amp; Heller 2021)">True colour</button>
+                <button type="button" class="sf-btn is-ha" data-sfilter="halpha" aria-pressed="false" title="656.3 nm narrowband H-alpha (chromosphere, filaments &amp; prominences)">H-alpha</button>
+                <button type="button" class="sf-btn is-cor" data-sfilter="coronagraph" aria-pressed="false" title="The disc is covered. Only the corona of the Sun is a photograph, all others are illustrations.">Corona</button>
+              </div>
+              <span class="sf-tag" hidden></span>
+            </div>
+            <button type="button" class="learn-button" id="btnAcOrbit" hidden>Pause orbits</button>
+          </div>
+        </details>
+
+        <details class="drawer-acc" id="caseTechAcc">
+          <summary>Facts, limits and sources</summary>
+          <div class="drawer-acc-body">
+            <div class="stat-grid" id="caseStats"></div>
             <div class="copy-block is-cav">
-              <h3>Key Caveat</h3>
+              <h3>Limits of this view</h3>
               <p id="caseCaveat"></p>
             </div>
             <div class="copy-block is-models" id="caseModelsBlock">
-              <h3>AI Triage Note (Neon)</h3>
+              <h3>AI triage note (Neon)</h3>
               <div class="model-views" id="caseModels"></div>
             </div>
             <div class="copy-block is-meta" id="caseMetaBlock">
-              <h3>External Check &amp; ATLAS</h3>
+              <h3>External check &amp; ATLAS</h3>
               <div class="triage-row" id="caseTriage"></div>
               <p id="caseExtinction" class="tiny-note"></p>
             </div>
             <div class="tests-wrap" id="caseTestsWrap">
-              <h3 class="drawer-subhead">Automated Artefact Checks</h3>
+              <h3 class="drawer-subhead">Automated artefact checks</h3>
               <div class="tests-strip" id="caseTests" aria-label="Six fixed automated tests"></div>
               <p class="tests-legend">PASS cleared · NT not testable · NC not calibrated · FAIL flagged (hover for detail)</p>
             </div>
             <div class="case-lookup" id="caseLookupBlock">
-              <h3 class="drawer-subhead">Look It Up</h3>
+              <h3 class="drawer-subhead">Look it up</h3>
               <div class="case-id-row">
                 <span class="case-id" id="caseId">Gaia DR4</span>
                 <button id="btnCopyId" class="mini-btn" title="Copy exact 64-bit Gaia DR4 source_id">Copy ID</button>
@@ -738,14 +800,9 @@
             </div>
           </div>
         </details>
-
-        <details class="drawer-acc" id="caseStatsAcc">
-          <summary>Coordinates &amp; photometry</summary>
-          <div class="stat-grid" id="caseStats"></div>
-        </details>
       </div>
 
-      <div class="drawer-hint"><span class="hint-ptr">Drag to orbit · Scroll out to leave</span><span class="hint-touch">Drag to orbit · Tap − to fold</span></div>
+      <div class="drawer-hint"><span class="hint-ptr" id="caseHint">Drag to orbit · Scroll out to leave</span><span class="hint-touch">Drag to orbit <i>·</i> <span>Tap − to fold</span></span></div>
       <div class="drawer-foot">
         <button id="btnPrevCase" class="ghost-btn">Prev</button>
         <button type="button" class="case-counter" id="caseCounter" disabled>1 / 426</button>
@@ -760,6 +817,8 @@
 
     <!-- The lit opening follows an actual button or star in the scene. -->
     <section id="flightTutorial" hidden role="dialog" aria-modal="false" aria-labelledby="flightTitle" aria-describedby="flightInstruction" tabindex="-1">
+      <div id="flightGesture" aria-hidden="true"><i></i><i></i></div>
+      <div id="flightLead" aria-hidden="true"></div>
       <div id="flightSpot" aria-hidden="true"></div>
       <div id="flightCard">
         <div class="flight-head">
@@ -789,11 +848,9 @@
       <h3 id="eiTitle" class="ei-title" aria-live="polite" aria-atomic="true">Choose a star</h3>
       <div id="eiBody" class="ei-body"></div>
       <div id="eiPractice" hidden>
-        <button id="btnPractise" class="ft-btn" type="button">Practise flying</button>
         <button id="btnEiRoutes" class="ft-btn" type="button">Where next?</button>
       </div>
       <div class="ei-foot">
-        <button id="btnEiSkip" class="ei-skip" type="button">Skip</button>
         <div id="eiDots" class="ei-dots" aria-hidden="true">
           <i class="is-on"></i><i></i><i></i>
         </div>
@@ -852,6 +909,15 @@
       </div>
     </dialog>
     <div id="guideStatus" class="sr-only" role="status" aria-atomic="true"></div>
+    <div id="panelStatus" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
+    <!-- The quiet edges of the free flight. src/free-flight.js and src/free-places.js fill them. -->
+    <nav id="qDepth" aria-label="Travel to"></nav>
+    <nav id="qRow" aria-label="Places to go"></nav>
+    <button id="qAsk" type="button" aria-label="About this place" hidden>i</button>
+    <p id="qHint" class="gone" role="status"></p>
+    <div id="qTools"></div>
+    <div id="qMenu" hidden></div>
+    <div id="qPhoto"></div>
     <div id="freeBar" class="free-bar" hidden>
       <div id="freeGuideSlot">
         <aside id="exploreHint" hidden aria-labelledby="tipTitle">
@@ -919,6 +985,7 @@
       </div>
       <nav id="actNav" class="act-nav" aria-label="Documentary chapters"></nav>
     </footer>
+    <section id="proofLine" aria-label="About this view" hidden></section>
   </main>
 
   <!-- Methods, Caveats & Credits Dialog -->

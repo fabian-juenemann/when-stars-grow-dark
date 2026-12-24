@@ -3,6 +3,8 @@
 import { Vector3 } from 'three';
 import { estimateTravel } from './light-travel.js';
 import { surveyPose } from './charted-galaxies.js';
+import { surveyName } from './galaxy-record.js';
+import { PHOTO_CREDIT, PHOTO_URL } from './galaxy-photos.js';
 
 const byId=id=>document.getElementById(id);
 const show=(el,on)=>{if(el.hidden===!!on)el.hidden=!on};
@@ -28,10 +30,15 @@ const openers = new WeakMap();
 export function openGalaxyCatalogue(category='all',opener){
   return openers.get(byId('chartDialog'))?.(category,opener) ?? false;
 }
-export function surveyName(row){
-  if(row.nucleus)return row.nucleus==='quasar'?'Quasar':'Active nucleus';
-  return row.family==='elliptical'?'Elliptical galaxy':row.family==='lenticular'?'Lenticular galaxy':
-    row.family==='spiral'?'Spiral galaxy':row.family==='irregular'?'Irregular galaxy':'Galaxy';
+// The survey asks for this exact wording, clear to read and with a live link.
+const creditLink=`<a href="${PHOTO_URL}" target="_blank" rel="noopener noreferrer">${PHOTO_CREDIT}</a>`;
+// Names what the screen shows of a galaxy, for the state that chart.shows returns.
+const classes={photo:['PHOTO','A real photograph, at its measured place.'],
+  both:['PHOTO + MODEL','From near by, the photograph turns into a model.'],
+  model:['MODEL','Its place is measured. The rest of what you see is a model.'],'':['CATALOGUE','A galaxy from a sky survey.']};
+export function surveyClass(state){
+  const [short,note]=classes[state]||classes[''];
+  return {short,note};
 }
 const intro=row=>row.nucleus?
   'Light from gas falling towards a black hole can outshine an entire galaxy. The survey marks an active source here. The model shows gas close to the black hole.':
@@ -59,7 +66,7 @@ export function surveyFacts(row){
   }
   return facts;
 }
-export function createChartControls({chart,canvas,visit,back,stop,centre,covered}){
+export function createChartControls({chart,canvas,visit,back,stop,centre,covered,onPhotos}){
   const actions=document.createElement('div'),ring=document.createElement('div');
   actions.id='chartActions';
   actions.hidden=true;
@@ -74,6 +81,11 @@ export function createChartControls({chart,canvas,visit,back,stop,centre,covered
   ring.innerHTML='<i></i><span></span>';
   ring.hidden=true;
   byId('scaleRibbon').after(ring);
+  const credit=document.createElement('p');
+  credit.id='photoCredit';
+  credit.innerHTML=creditLink;
+  credit.hidden=true;
+  ring.after(credit);
 
   const dialog=document.createElement('dialog');
   dialog.id='chartDialog';
@@ -88,6 +100,7 @@ export function createChartControls({chart,canvas,visit,back,stop,centre,covered
     <section id="chartDetails" hidden>
       <p class="chart-ref" id="chartRef"></p>
       <p id="chartDescription"></p>
+      <p id="chartPhoto" hidden>The map shows a real photograph of this galaxy. Image: ${creditLink}, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>. A heuristic clean-up of stars in front can leave a star or replace a real star cluster. The colours were adjusted.</p>
       <div id="chartNeighbours" hidden>
         <button id="chartPrev" type="button" aria-label="Previous source here">‹</button>
         <span id="chartRank" aria-live="polite"></span>
@@ -144,13 +157,19 @@ export function createChartControls({chart,canvas,visit,back,stop,centre,covered
   const skies=byId('chartSkies');
   const pageSize=5;
   let bookmark=null,canCentre=false,lookupId=0;
-  const ribbon=byId('scaleRibbon'),desiChip=document.querySelector('#surveyLegend .sl-desi');
+  const desiChip=document.querySelector('#surveyLegend .sl-desi');
   let chosen=null,returnTo=null,hits=[],cursor=0,current=null,busy=false,enabled=false,epoch=0;
-  let previous='',activeLabel='',plot=false,nearbyIds=[];
-  const target=new Vector3(),hoverPoint=new Vector3();
+  let previous='',activeLabel='',nearbyIds=[],photosShown=false;
+  let flyHints=0,hintedRow='',hasFlown=false,centreUsed=false;
+  const target=new Vector3();
   const fine=globalThis.matchMedia?.('(pointer:fine)')?.matches;
   const pointHint=fine?'T to centre':'Tap to fly',flyHint=fine?'Hold W to fly':'Tap to fly';
-  let hoverX=0,hoverY=0,hovering=false;
+  const startFlight=(id,pose)=>{hasFlown=true;hintedRow='';visit?.(id,pose);};
+  // Where a mouse rests over the sky, in pixels of the canvas.
+  let hoverX=NaN,hoverY=NaN,tapped=false,pressed=false;
+  // The record that the ring marks, and the one that it marked when a finger came
+  // down, because the finger hides the ring.
+  let ringed=null,held=null;
   // Angle and distance both matter. The face and edge views can share
   // the core view's radius. Rebuild its reference only if the lens changes.
   let atCore = false, coreRow, coreAspect, coreFov, coreEye, tolerance;
@@ -170,6 +189,23 @@ export function createChartControls({chart,canvas,visit,back,stop,centre,covered
     }
     return camera.position.distanceToSquared(coreEye) < tolerance &&
       target.setFromMatrixColumn(camera.matrixWorld, 2).dot(coreAxis) > .999;
+  }
+  // Name the photograph only while the map shows it. It can still be on its
+  // way when the panel opens, it can fail to decode, it can lie outside the
+  // view, and close to a galaxy the model takes its place.
+  let state='',lens=null,lensWidth=0,lensHeight=0;
+  const shown=row=>chart.shows?.(row,lens,lensHeight)||'';
+  function describe(row){
+    state=shown(row);
+    const photo=state==='photo'||state==='both';
+    show(byId('chartPhoto'),photo);
+    const ten=row.distanceKind==='comoving'?'Light travel time and distance today are estimates from the rounded map position and an expanding Universe. Local motions can affect nearby estimates. ':
+      row.distanceKind==='virgo-adjusted'?'The map compresses the Virgo region further. This row alone gives no reliable light travel time. ':
+      row.distanceKind==='survey-map'?'The map retains this position without a reliable individual travel time. ':'';
+    label(caveat,ten+(row.nucleus?'The disc and its tilt are modelled. The host galaxy is not shown. No black hole mass is inferred.':
+      photo?'Small galaxies are enlarged to help you navigate. '+(state==='both'?'This view mixes a photograph with a model. ':'')+'The photograph shows the galaxy as seen from Earth. From any other direction its tilt is a reconstruction. The diameter follows a near infrared brightness contour in the Ks band. The close view is a model.':
+      row.semiMajorArcsec!=null?'Small galaxies are enlarged to help you navigate. The diameter follows a near infrared brightness contour in the Ks band. The tilt, dust and stars are models.':
+      'The catalogue supplies a location. This view does not establish a shape, size or viewing angle.'));
   }
   function draw(row){
     chosen=row;
@@ -199,17 +235,14 @@ export function createChartControls({chart,canvas,visit,back,stop,centre,covered
         const k=document.createElement('dt'),v=document.createElement('dd');
         k.textContent=key;v.textContent=value;facts.append(k,v);
       }
-      const ten=row.distanceKind==='comoving'?'Light travel time and distance today are estimates from the rounded map position and an expanding Universe. Local motions can affect nearby estimates. ':
-        row.distanceKind==='virgo-adjusted'?'The map compresses the Virgo region further. This row alone gives no reliable light travel time. ':
-        row.distanceKind==='survey-map'?'The map retains this position without a reliable individual travel time. ':'';
-      label(caveat,ten+(row.nucleus?'The disc and its tilt are modelled. The host galaxy is not shown. No black hole mass is inferred.':
-        row.semiMajorArcsec!=null?'Small galaxies are enlarged to help you navigate. The diameter follows a near infrared brightness contour in the Ks band. The tilt, dust and stars are models.':
-        'The catalogue supplies a location. This view does not establish a shape, size or viewing angle.'));
+      describe(row);
     }
     dialog.scrollTop=0;
   }
+  // The name of a survey after a tap belongs to the view of that moment.
+  function forgetTap(){if(tapped){hoverX=NaN;tapped=false}}
   function dismiss(){
-    epoch++;
+    epoch++;pressed=false;forgetTap();
     if(dialog.open)dialog.close();
     show(ring,false);
   }
@@ -306,7 +339,7 @@ export function createChartControls({chart,canvas,visit,back,stop,centre,covered
       const place=latitude.replace('<1°','Under 1°')+' of the equator';
       const choose=direct=>{
         bookmark.selected=row.id;
-        if(direct){dismiss();visit(row.id,'approach');return}
+        if(direct){dismiss();startFlight(row.id,'approach');return}
         epoch++;draw(row);fly.focus({preventScroll:true});
       };
       const {read,jump}=choice(rows,place,[hour,row.id].filter(Boolean).join(' · '),'Fly',()=>choose(false),()=>choose(true));
@@ -345,7 +378,7 @@ export function createChartControls({chart,canvas,visit,back,stop,centre,covered
   });
   function go(pose){
     const row=chosen;if(!row)return;
-    dismiss();visit(row.id,pose);
+    dismiss();startFlight(row.id,pose);
   }
   close.addEventListener('click',dismiss);
   byId('chartSearch').addEventListener('submit',e=>{e.preventDefault();void find(lookup.value)});
@@ -354,22 +387,21 @@ export function createChartControls({chart,canvas,visit,back,stop,centre,covered
   fly.addEventListener('click',()=>go(current?.record.id===chosen?.id?'earth':'approach'));
   dive.addEventListener('click',()=>go(chosen?.nucleus?'nucleus':'inside'));
   byId('chartCentre').addEventListener('click',()=>{
-    if(chosen&&centre(chosen))dismiss();
+    if(chosen&&centre(chosen)){centreUsed=true;dismiss();}
   });
   byId('chartEdge').addEventListener('click',()=>go('edge'));
   byId('chartFace').addEventListener('click',()=>go('pole'));
   finder.addEventListener('click',()=>open(null,finder));
   enter.addEventListener('click',()=>{
-    if(current)visit(current.record.id,current.record.nucleus?'nucleus':'inside');
+    if(current)startFlight(current.record.id,current.record.nucleus?'nucleus':'inside');
   });
   halt.addEventListener('click',stop);
   leave.addEventListener('click',back);
-  function intercept(e){
-    if(!current||busy||ribbon.hidden)return;
-    e.stopImmediatePropagation();
-    open(current.record,ribbon,nearbyIds[0]===current.record.id?nearbyIds:[]);
+  function openSelected(button){
+    if(!current||busy)return false;
+    open(current.record,button,nearbyIds[0]===current.record.id?nearbyIds:[]);
+    return true;
   }
-  ribbon.addEventListener('click',intercept,true);
   function marker(x,y,w,h,caption,edge=false,phase=''){
     const dx=Math.round(x),dy=Math.round(y);
     // The survey ring stays on the exact source. Move its caption
@@ -406,79 +438,131 @@ export function createChartControls({chart,canvas,visit,back,stop,centre,covered
     }
     show(ring,true);
   }
-  let hovered=null,hoverCaption='',canFly=false,hoverPx=8;
-  function paintHover(x,y,w,h){
-    marker(x,y,w,h,canFly?hoverCaption+'\nClick to fly · Hold W':hoverCaption,false,canFly?'ready':'');
-  }
-  function hoverTarget(){
-    return canFly&&hovering&&!ring.hidden&&!dialog.open&&!chart.aim.current?.approaching?hovered:null;
-  }
-  function insideRing(point,x,y,w,h,camera,reach=10){
+  let canFly=false;
+  function insideRing(point,x,y,w,h,camera){
     target.copy(point).project(camera);
-    const cx=(1+target.x)*.5*w,cy=(1-target.y)*.5*h;
-    const dx=x-(reach>10?cx:Math.round(cx)),dy=y-(reach>10?cy:Math.round(cy));
-    return Math.abs(target.z)<=1&&dx*dx+dy*dy<=reach*reach;
+    const dx=x-Math.round((1+target.x)*.5*w),dy=y-Math.round((1-target.y)*.5*h);
+    return Math.abs(target.z)<=1&&dx*dx+dy*dy<=100;
+  }
+  // The sources under a point of the canvas, best first, in the view of this very
+  // moment. The mark, W, the wheel, a click, T and a touch all ask here, so none
+  // of them can keep a galaxy that has left the pointer. From outside, where galaxies
+  // lie closer together than a pointer can part, the map names their survey instead.
+  // Then no flight sets out for one of them by chance.
+  function under(x,y,w,h,camera,touch=false,all=false){
+    if(!(x>=0&&y>=0&&x<=w&&y<=h&&w>0&&h>0))return {survey:'',ids:[]};
+    const {survey,rows}=chart.pointed(camera,x,y,w,h,touch?19:8,touch?12:6,!all);
+    const ids=rows.map(p=>p.catalogue+':'+p.index),aim=chart.aim.current;
+    if(survey&&canFly&&!aim?.approaching)return {survey,ids};
+    // A fingertip covers several points. On the ring it takes what the ring shows,
+    // with all the neighbours behind it, and anywhere else what lies under it. A
+    // mouse takes the ring where it points at nothing else.
+    const row=touch?held||ringed:aim&&(aim.approaching||!ids.length)?aim.record:null;
+    if(row&&insideRing(row,x,y,w,h,camera))return {survey:'',ids:[row.id,...ids.filter(id=>id!==row.id)]};
+    return {survey:'',ids};
+  }
+  // The record there, null where there is nothing, and false over a crowd.
+  function sourceAt(...place){
+    const {survey,ids}=under(...place);
+    return !survey&&chart.record(ids[0]);
   }
   // Acquire on input only. After movement begins, the point passing under
   // a stationary mouse must never replace the one the visitor chose.
   function pointerTarget(x,y,camera,touch=false){
-    if(!canFly||dialog.open||!Number.isFinite(x)||!Number.isFinite(y))return null;
+    if(!canFly||dialog.open)return null;
+    // After a tap the name of the crowd still stands there, and a key means no galaxy either.
+    if(!Number.isFinite(x)||!Number.isFinite(y))
+      return tapped&&sourceAt(hoverX,hoverY,lensWidth,lensHeight,camera,true)===false?false:null;
     const aim=chart.aim.current;
     if(aim?.approaching)return aim.record;
     const rect=canvas.getBoundingClientRect();
-    const w=rect.width,h=rect.height;
-    x-=rect.left;y-=rect.top;
-    if(!(w>0&&h>0)||x<0||y<0||x>w||y>h)return null;
-    const active=hoverTarget();
-    if(active&&insideRing(hoverPoint,x,y,w,h,camera,Math.max(10,hoverPx)))return active;
-    if(!active&&aim&&(touch||!ring.hidden)&&insideRing(aim.centre,x,y,w,h,camera))return aim.record;
-    const hit=chart.pick(camera,x,y,w,h,touch?19:8,true)[0];
-    return hit?chart.record(hit.catalogue+':'+hit.index):null;
+    return sourceAt(x-rect.left,y-rect.top,rect.width,rect.height,camera,touch);
   }
   function centreHere(){
-    return enabled&&!busy&&!dialog.open&&centre(hovering?hovered:chart.aim.current?.record);
-  }
-  function hover(x,y,camera,tap=false,touch=false,inspect=false){
-    hovering=false;
     if(!enabled||busy||dialog.open)return false;
-    if(!tap&&canFly&&chart.aim.current?.approaching)return false;
-    const rect=canvas.getBoundingClientRect();
-    const w=rect.width,h=rect.height;
-    const best=chart.pick(camera,x-rect.left,y-rect.top,w,h,touch?19:8,!tap);
-    if(!best.length){show(ring,false);return false}
-    const p=best[0], row=chart.record(p.catalogue+':'+p.index);
-    if(!row){show(ring,false);return false}
-    if(tap){
-      let ids=best.map(v=>v.catalogue+':'+v.index);
-      const aim=(touch||chart.aim.current?.approaching)&&chart.aim.current;
-      let picked=row;
-      if(aim && aim.record.id!==row.id && insideRing(aim.centre,x-rect.left,y-rect.top,w,h,camera)){
-        // Keep all the neighbours of a point covered by a fingertip.
-        picked=aim.record;
-        ids=[picked.id,...ids.filter(id=>id!==picked.id)];
-      }
-      if(canFly&&!inspect){
-        nearbyIds=ids;
-        show(ring,false);
-        visit(picked.id,picked.nucleus?'approach':'inside');
-      }else open(picked,finder,ids);
+    centreUsed=true;
+    const row=chart.aim.current?.approaching?null:sourceAt(hoverX,hoverY,lensWidth,lensHeight,lens,tapped);
+    if(row===false)return false;
+    return centre(row||(canFly?chart.aim.here(lens,lensWidth,lensHeight):chart.aim.current)?.record);
+  }
+  // Mark what a flight from here would take. An event that has asked already passes
+  // on what it found.
+  function mark(camera,w,h,found){
+    if(!enabled||busy||dialog.open||chart.aim.current?.approaching)return false;
+    const {survey,ids}=found??under(hoverX,hoverY,w,h,camera,tapped);
+    if(!survey)pressed=false;
+    if(survey){
+      hintedRow='';
+      // Nothing here can be named yet. Whoever clicks into the crowd wanted to go there, and learns why nothing happens.
+      if(!pressed){ringed=null;show(ring,false);return true}
+      marker(hoverX,hoverY,w,h,survey+'\nFly closer to pick one',false,'ready');
       return true;
     }
-    hovered=row;hoverPx=p.hitPx||8;
-    hoverCaption=surveyName(row)+' · '+(row.catalogue==='DESI'?'DESI DR1':row.source);
-    hoverPoint.set(p.x,p.y,p.z);
-    hoverX=x-rect.left;hoverY=y-rect.top;hovering=true;
-    target.copy(hoverPoint).project(camera);
-    paintHover((1+target.x)*.5*w,(1-target.y)*.5*h,w,h);
+    // The name after a tap ends once the flight has parted the galaxies. So does the place of the finger.
+    if(tapped){forgetTap();return false}
+    const row=chart.record(ids[0]);
+    if(!row){hintedRow='';return false}
+    ringed=row;
+    const name=surveyName(row);
+    const showHint=canFly&&!hasFlown&&(hintedRow===row.id||flyHints<2);
+    if(showHint&&hintedRow!==row.id){flyHints++;hintedRow=row.id;}
+    target.set(row.x,row.y,row.z).project(camera);
+    marker((1+target.x)*.5*w,(1-target.y)*.5*h,w,h,showHint?name+'\nClick to fly, Hold W':name,false,showHint?'ready':'');
     return true;
   }
-  function hideHover(){hovering=false;if(!busy)show(ring,false)}
-  canvas.addEventListener('pointerleave',hideHover);
-  canvas.addEventListener('pointerdown',hideHover);
+  function hover(x,y,camera,tap=false,touch=false,inspect=false){
+    const rect=canvas.getBoundingClientRect();
+    const w=rect.width,h=rect.height;
+    x-=rect.left;y-=rect.top;
+    hoverX=tap?NaN:x;hoverY=y;tapped=false;pressed=tap;
+    if(!enabled||busy||dialog.open)return false;
+    const aim=chart.aim.current;
+    if(!tap&&aim&&!aim.centred&&(Math.hypot(x-w*.5,y-h*.5)<=20||insideRing(aim.centre,x,y,w,h,camera)))centreUsed=true;
+    const found=under(x,y,w,h,camera,touch,tap),{ids}=found;
+    if(found.survey&&!inspect){
+      // It stays until the next touch. Nothing opens here, so the cursor promises nothing.
+      hoverX=x;tapped=touch;
+      mark(camera,w,h,found);
+      return tap;
+    }
+    if(!tap){
+      const marked=mark(camera,w,h,found);
+      if(!marked&&!chart.aim.current?.approaching)hideRing();
+      return marked;
+    }
+    const row=chart.record(ids[0]);
+    if(!row||canFly&&!inspect)show(ring,false);
+    if(!row)return false;
+    if(canFly&&!inspect){
+      nearbyIds=ids;
+      startFlight(row.id,row.nucleus?'approach':'inside');
+    }else open(row,finder,ids);
+    return true;
+  }
+  function hideRing(){ringed=null;hintedRow='';show(ring,false)}
+  function hideHover(){hoverX=NaN;tapped=pressed=false;if(!busy)hideRing()}
+  // A finger leaves the canvas with every tap. The name of a survey stays for reading.
+  const left=event=>{if(!tapped||event?.pointerType!=='touch')hideHover()};
+  function press(event){
+    // A second finger keeps the ring of the first, unless another one has appeared since.
+    if(event.isPrimary!==false||ringed)held=ringed;
+    hideHover();
+  }
+  canvas.addEventListener('pointerleave',left);
+  canvas.addEventListener('pointerdown',press);
   function update(active,pick,glide,hasBack,camera,w,h,channel,webFlightOn=true){
+    const nextPhotos=!!(active&&chart.photographs?.(camera,h));
+    show(credit,nextPhotos);
+    if(nextPhotos!==photosShown){photosShown=nextPhotos;onPhotos?.(photosShown);}
+    lens=camera;lensWidth=w;lensHeight=h;
+    if(chosen&&dialog.open&&state!==shown(chosen))describe(chosen);
     canCentre=active;
     current=active?(chart.current||chart.aim.model):null;
-    busy=!!(active&&glide);
+    busy=!!(active&&glide);if(busy)pressed=false;
+    // A trip from one place to another teaches nothing about flying to a galaxy.
+    if(current||chart.aim.current?.approaching)hasFlown=true;
+    if(busy||hasFlown)hintedRow='';
+    if(busy||!active)forgetTap();
     enabled=active&&pick&&!current;
     canFly=enabled&&!busy&&webFlightOn;
     const visible=busy||enabled||!!current||(active&&hasBack);
@@ -491,40 +575,27 @@ export function createChartControls({chart,canvas,visit,back,stop,centre,covered
       show(halt,busy);
       show(finder,(enabled||!!current)&&!busy);
       show(enter,!!current&&!busy&&!atCore);
-      if(current){
-        label(enter,current.record.nucleus?'See the core':'Fly inside');
-        if(!busy){
-          ribbon.disabled=false;ribbon.title='Catalogue details and viewpoints';
-          ribbon.setAttribute('aria-label',surveyName(current.record)+'. '+ribbon.title);
-        }
-      }
+      if(current)label(enter,current.record.nucleus?'See the core':'Fly inside');
       if(desiChip)show(desiChip,!!channel);
     }
+    ringed=null;
     if(!busy){
-      if(!enabled||dialog.open){hideHover();plot=false;return}
+      if(!enabled||dialog.open){show(ring,false);return}
+      if(mark(camera,w,h))return;
       const aim=chart.aim.current,approaching=canFly&&aim?.approaching;
-      if(approaching)hovering=false;
-      if(hovering){
-        target.copy(hoverPoint).project(camera);
-        const x=(1+target.x)*.5*w,y=(1-target.y)*.5*h;
-        if(Math.abs(target.z)<=1&&Math.hypot(x-hoverX,y-hoverY)<=hoverPx){
-          paintHover(x,y,w,h);
-          return;
-        }
-        hideHover();
-      }
       if(aim){
         target.copy(aim.centre).project(camera);
         if(Math.abs(target.x)<=1&&Math.abs(target.y)<=1&&Math.abs(target.z)<=1){
+          const centrePrompt=fine?(centreUsed?pointHint:''):(!hasFlown?pointHint:'');
+          const movePrompt=hasFlown?'':flyHint;
           const caption=approaching?(fine?'Hold S to reverse':'Pinch to go back'):
-            canFly?(aim.centred?flyHint:pointHint):fine?'Click to inspect':'Tap to inspect';
+            canFly?(aim.centred?movePrompt:centrePrompt):fine?'Click to inspect':'Tap to inspect';
           marker((1+target.x)*.5*w,(1-target.y)*.5*h,w,h,caption,false,approaching?'approaching':'');
+          ringed=aim.record;
         }else show(ring,false);
-      }else if(plot)show(ring,false);
-      plot=!!aim;
+      }else show(ring,false);
       return;
     }
-    hovering=false;
     const aim=glide.aim||glide.toPos;
     if(!aim||glide.returnView||glide.rotationOnly||glide.elapsed/glide.duration>.93){show(ring,false);return}
     target.copy(aim).applyMatrix4(camera.matrixWorldInverse);
@@ -536,14 +607,16 @@ export function createChartControls({chart,canvas,visit,back,stop,centre,covered
     const limit=Math.max(1,Math.abs(dx)/Math.max(30,w*.5-21),Math.abs(dy)/Math.max(32,h*.5-(dy>0?(h<450?110:152):82)));
     const scale=behind||limit>1?1/Math.max(.000001,Math.abs(dx)/Math.max(30,w*.5-21),Math.abs(dy)/Math.max(32,h*.5-(dy>0?(h<450?110:152):82))):1;
     marker(w*.5+dx*scale,h*.5+dy*scale,w,h,glide.caption||'',behind||limit>1);
-    plot=true;
   }
   function dispose(){
     openers.delete(dialog);
-    ribbon.removeEventListener('click',intercept,true);
-    canvas.removeEventListener('pointerleave',hideHover);
-    canvas.removeEventListener('pointerdown',hideHover);
-    dismiss();actions.remove();dialog.remove();ring.remove();
+    canvas.removeEventListener('pointerleave',left);
+    canvas.removeEventListener('pointerdown',press);
+    dismiss();actions.remove();dialog.remove();ring.remove();credit.remove();
   }
-  return {update,hover,hoverTarget,pointerTarget,hideHover,dismiss,dispose,open,centreHere};
+  return {
+    get photographs(){return photosShown;},
+    get hasSelected(){return !!(current&&!busy);},
+    update,hover,pointerTarget,hideHover,forgetTap,dismiss,dispose,open,openSelected,centreHere
+  };
 }

@@ -1,5 +1,5 @@
-// The montage uses observed relative G fluxes, not a simultaneous sky or
-// a timing model. A spot is held at its measured level for legibility.
+// The montage uses measured changes in brightness, not a simultaneous sky or
+// a timing model. A star is held at its measured level for legibility.
 export const CUTS = [
   [0, 4.7, 'To our eyes, most stars seem unchanged', 'from one night to the next.'],
   [4.95, 4.95, 'For more than a decade, Gaia returned', 'to the same stars, again and again.'],
@@ -24,26 +24,30 @@ export function markPrologueSeen(storage) {
   try { storage?.setItem(PROGRESS, '1'); } catch { /* Replay still works. */ }
 }
 
-// Public source IDs stay strings. Times in this table are Gaia visit times
-// (BJD TCB minus 2455197.5) and editorial entrance times in seconds.
-const visits = new Map([
-  ['5236194299339482624', [3163.831, 13.45, 1]],
-  ['2946383750160742400', [3326.071, 13.98, 1]],
-  ['1997098877126219648', [1789.876, 14.45, 1]],
-  ['5889475352109299840', [3167.104, 17.12, -1]],
-  ['2990849649654146688', [2134.552, 17.78, -1]],
-  ['2198108637988867072', [1929.377, 18.42, -1]]
-]);
-
-export function visitFor(id, curves) {
-  const cue = visits.get(id), curve = curves?.[id];
-  if (!cue || curve?.source_id !== id) return null;
-  const [epoch, delay, direction] = cue;
-  const i = curve.t_day?.indexOf(epoch);
-  if (!(i >= 0) || !curve.marked?.[i]) return null;
-  const g = curve.flux_g?.[i];
-  if (!Number.isFinite(g) || g <= 0 || direction * (g - 1) <= 0 || (curve.flags?.[i] & 12)) return null;
-  return { epoch, delay, g };
+/** The stars that change during the words, all over the sky and close around the text. Each one changes by its own
+ * strongest measured change, first the brighter ones, then the fainter ones, from the middle outwards. */
+export function openingAccents(stars, most = { brighter: 36, fainter: 72 }) {
+  const pools = { brighter: [], fainter: [] };
+  for (const s of stars || []) {
+    const point = openingPoint(s.gal_l, s.gal_b), change = Math.abs(s.g_depth);
+    if (!point || !Number.isFinite(s.g_depth) || s.is_artefact || s.cause_kind === 'measurement') continue;
+    const [x, y] = point, up = s.event_sign === 'brightening';
+    if ((!up && s.event_sign !== 'dip') || change < (up ? .1 : .2) || (!up && change >= 1)) continue;
+    // The lines of text stay free, and so does the very edge.
+    if ((Math.abs(x - .5) < .3 && Math.abs(y - .5) < .085) || x < .02 || x > .98 || y < .03 || y > .97) continue;
+    pools[up ? 'brighter' : 'fainter'].push({ star: s, x, y, g: up ? 1 + change : 1 - change, change });
+  }
+  const out = [];
+  for (const [kind, first, spread] of [['brighter', 13.55, 1.5], ['fainter', 17.1, 2.1]]) {
+    let left = most[kind];
+    for (const spot of pools[kind].sort((a, b) => b.change - a.change)) {
+      if (!left) break;
+      if (out.some(o => Math.hypot((o.x - spot.x) * 1.7, o.y - spot.y) < .055)) continue;
+      const away = Math.min(1, Math.hypot((spot.x - .5) * 1.7, spot.y - .5));
+      out.push({ ...spot, delay: first + spread * away }); left--;
+    }
+  }
+  return out;
 }
 
 const rad = Math.PI / 180;
@@ -60,7 +64,7 @@ export function openingPoint(l, b) {
   return [u, .5 - Math.asin(Math.max(-1, Math.min(1, y * sn + z * cs))) / Math.PI];
 }
 
-// A monotone display curve for six small highlights. All intensities
+// A monotone display curve for the changing stars. All intensities
 // are illustrative. No interpolated point is added to the study data.
 export function openingIntensity(g) {
   return Math.min(1, Math.max(.028, .57 * g ** 3.15));

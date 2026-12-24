@@ -1,0 +1,126 @@
+/* "Judge for yourself" takes the place of the card while it is open. The card itself stays as it was underneath. */
+#caseDrawer.is-judging > :not(.judge) { display: none !important; }
+@media (min-height: 511px) { #caseDrawer.is-judging { width: min(440px, 42vw); } }
+/* While the panel is widened, keep the visit card and hypothesis banner clear of its left edge. */
+@media (min-width: 641px) and (max-width: 2199px) and (min-height: 511px) {
+  body.in-case:has(#caseDrawer.is-judging) #visitCard { right: calc(min(440px, 42vw) + 36px); }
+}
+@media (min-width: 641px) and (max-width: 960px) and (min-height: 511px) {
+  body.in-case:not(.from-film):has(#caseDrawer.is-judging) .hyp-override-banner {
+    max-width: calc(100vw - min(440px, 42vw) - 42px);
+  }
+}
+@media (min-width: 961px) and (min-height: 511px) {
+  body.in-case:not(.from-film):has(#caseDrawer.is-judging) .hyp-override-banner {
+    right: calc(min(440px, 42vw) + 26px);
+    max-width: min(560px, calc(100% - min(440px, 42vw) - 368px));
+  }
+}
+@media (min-width: 2200px) and (min-height: 511px) {
+  body.in-case:not(.from-film):has(#caseDrawer.is-judging) .hyp-override-banner {
+    right: calc(min(440px, 42vw) + 46px);
+  }
+}
+/* Not drawn, not read aloud and not in the tab order while the question is open. */
+html body.in-case.is-judging-open :is(#subtitleWrap, #morphDock, #occulterBadge, #hypOverrideBanner) { display: none !important; }
+.judge {
+  --judge-gold: #f5c451;
+  --judge-soft: #bbc8d8;
+  --judge-line: #d5e6ff24;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  color: #f2f0ea;
+  font: 400 14px/1.48 var(--font-sans);
+  overflow-wrap: anywhere;
+}
+.judge > header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 4px 4px 16px;
+  border-bottom: 1px solid var(--judge-line);
+}
+.judge > header b { display: block; font-size: 15px; font-weight: 500; line-height: 1.3; }
+.judge > header span { color: var(--judge-soft); font-size: 12px; line-height: 1.3; }
+.judge button { min-height: 44px; color: inherit; font: inherit; cursor: pointer; touch-action: manipulation; }
+#caseDrawer .judge :is(button, summary, .judge-chart):focus-visible,
+.judge-option:has(input:focus-visible) { outline: 2px solid var(--focus-ring, #ffe3a9); outline-offset: -2px; }
+.judge-close { flex: none; width: 44px; font-size: 24px !important; line-height: 1 !important; border-radius: 10px; }
+.judge-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 6px 16px 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #cad7e44d transparent;
+}
+.judge-steps { display: flex; gap: 5px; margin: 0 0 6px; padding: 0; list-style: none; }
+.judge-steps li { flex: 1 1 0; min-width: 0; }
+.judge-steps button { width: 100%; padding: 4px 0; border-top: 2px solid #f2f0ea29; color: var(--judge-soft); font-size: 13px; text-align: left; }
+.judge-steps button[aria-current] { border-color: var(--judge-gold); color: #f2f0ea; }
+.judge-steps button:disabled { opacity: .62; cursor: default; }
+.judge-chart { height: 172px; border-radius: 6px; touch-action: pan-y; }
+.judge-chart svg { display: block; }
+.judge-chart text { fill: #f2f0eac7; font: 400 12px/1 var(--font-sans); font-variant-numeric: tabular-nums; }
+.judge-key { display: flex; flex-wrap: wrap; gap: 0 16px; color: #dce5ef; font-size: 12.5px; }
+.judge-key i { display: inline-block; width: 9px; height: 9px; margin-right: 6px; border-radius: 50%; background: var(--c); }
+.judge-key i.is-diamond { border-radius: 1px; transform: rotate(45deg) scale(.85); }
+.judge-key i.is-ring { background: none; border: 2px solid var(--c); }
+.judge :is(.judge-read, .judge-note, .judge-credit) { margin: 0; color: var(--judge-soft); font-size: 12.5px; line-height: 1.4; }
+.judge-read { min-height: 1.4em; color: #f2f0ea !important; }
+.judge-page { margin-top: 10px; }
+.judge-page h3 { margin: 0 0 5px; font-size: 19px; font-weight: 500; line-height: 1.25; text-wrap: balance; }
+.judge-page h3:focus { outline: none; }
+.judge-page p { margin: 0 0 9px; color: #dbe2ec; text-wrap: pretty; }
+.judge-page p b { color: #f2f0ea; font-weight: 600; }
+.judge-page fieldset { margin: 0; padding: 0; border: 0; }
+.judge-page legend { margin-bottom: 3px; padding: 0; font-weight: 500; }
+.judge-option {
+  display: grid;
+  grid-template-columns: 18px 1fr;
+  align-items: center;
+  gap: 11px;
+  min-height: 44px;
+  margin: 0 -8px;
+  padding: 4px 8px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.judge-option:has(input:disabled) { cursor: default; }
+.judge-option:hover:not(:has(input:disabled)) { background: #f2f0ea0f; }
+.judge-option:has(input:checked) { border-color: #f5c45199; background: #f5c45112; }
+.judge-option input { width: 18px; height: 18px; margin: 0; color-scheme: dark; accent-color: var(--judge-gold); }
+.judge-option :is(b, small) { display: block; line-height: 1.35; }
+.judge-option b { font-weight: 500; }
+.judge-option small { color: var(--judge-soft); font-size: 12.5px; }
+.judge-page details { border-top: 1px solid var(--judge-line); }
+.judge-page details + p { padding-top: 10px; border-top: 1px solid var(--judge-line); }
+.judge-page summary { display: flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; list-style: none; }
+.judge-page summary::-webkit-details-marker { display: none; }
+.judge-page summary::after { content: '+'; margin-left: auto; color: var(--judge-soft); font-size: 18px; line-height: 1; }
+.judge-page details[open] summary::after { content: '\2212'; }
+.judge-page summary em { order: 2; color: var(--judge-gold); font-size: 12.5px; font-style: normal; }
+.judge-page summary:has(em)::after { order: 3; margin-left: 0; }
+.judge-page summary em { margin-left: auto; }
+.judge-go { padding: 8px 0 10px; }
+.judge-go:has(.judge-next:enabled) { position: sticky; bottom: 0; background: linear-gradient(#070c1500, #070c15 24%); }
+.judge .judge-next { padding: 9px 20px; border-radius: 99px; background: #f2f0ea; color: #0a0d13; font-weight: 600; }
+.judge .judge-next:disabled { background: #f2f0ea29; color: #f2f0eab3; cursor: default; }
+.judge .judge-again { padding: 9px 0; text-decoration: underline; text-underline-offset: 3px; }
+.judge-credit { padding: 8px 0 14px; border-top: 1px solid var(--judge-line); }
+
+/* The panel keeps the lower part of an upright phone, the star the upper one. In a low window it stays beside the star, like the card. */
+@media (max-width: 640px) and (min-height: 511px), (max-width: 640px) and (orientation: portrait) {
+  body.in-case:not(.from-film) #caseDrawer.is-judging { width: auto; max-height: 58dvh !important; padding-top: 0 !important; }
+  .judge-chart { height: 128px; }
+  .judge-body { padding-bottom: env(safe-area-inset-bottom); }
+}
+@media (max-height: 510px) and (orientation: landscape) {
+  .judge-chart { height: 116px; }
+}

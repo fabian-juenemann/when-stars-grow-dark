@@ -1,6 +1,7 @@
 // Run with node --test scripts/test-stage-lighting.mjs. No GPU is required.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { firstData } from './first-catalogue.mjs';
 import { registerHooks } from 'node:module';
 import { after, test } from 'node:test';
 import * as T from 'three';
@@ -16,6 +17,7 @@ globalThis.window ??= {};
 const { createHypothesisStage } = await import('../src/scene-hypotheses.js');
 const { fitVerticalFov } = await import('/saltkit/engine/viewport.js');
 const { isActiveNucleus, setGlobalStarFilter } = await import('../src/star-assets.js');
+const { ALPHA_CEN_LANDMARK } = await import('../src/esa-context.js');
 const { normalizeWalkableStars, unpackCompactLc } = await import('../src/pk1895-data.js');
 hooks.deregister();
 if (previous === undefined) delete globalThis.window;
@@ -31,14 +33,14 @@ const close = (u, v) => assert.ok(u.distanceTo(v) < 1e-8, 'The directions or pos
 const record = (stageType, extra = {}) => ({ stageType, id: 'Geometry', bp_rp: 0.72, g_depth: 0.13, ...extra });
 
 function frame(star, phase, { time = 0, yaw = 0, pitch = 0, zoom = 1, size = desktop,
-  arc = false, flux = null, studyLayout = null } = {}) {
+  arc = false, flux = null, studyLayout = null, pictureScale = 1 } = {}) {
   const [x, y] = size;
   stage.setCase(star);
   camera.aspect = x / y;
   camera.updateProjectionMatrix();
   stage.update(phase, time, {
     camera, dimensions: { x, y }, orbitYaw: yaw, orbitPitch: pitch,
-    orbitZoom: zoom, isArc: arc, realFlux: flux, orbitHint: 1, studyLayout
+    orbitZoom: zoom, isArc: arc, realFlux: flux, orbitHint: 1, studyLayout, pictureScale
   });
   stage.scene.updateMatrixWorld(true);
   return groups.get(stage.stageKeyFor(star));
@@ -54,6 +56,29 @@ function geometry(host, companion, radius = companion.scale.x) {
   const ra = bound(a, host.scale.x), rb = bound(b, radius);
   return { front: b.lengthSq() < a.lengthSq(), inside: angle + rb < ra, overlap: angle < ra + rb };
 }
+
+test('A star blazes by the share of the picture it fills, on a phone as on a wide screen', () => {
+  // The radius of the star as a share of half the shorter side, as the engine draws it after the update.
+  const seen = (item, name, options) => {
+    const body = frame(item, 0.5, options).getObjectByName(name), [w, h] = options.size;
+    const away = world(body).distanceTo(camera.position), radius = body.getWorldScale(new T.Vector3()).x;
+    const tangent = Math.tan(fitVerticalFov(camera.fov, camera.aspect) * Math.PI / 360);
+    const share = radius * (options.pictureScale ?? 1) / (away * tangent * Math.min(1, w / h));
+    return { share, glare: uniform(body, 'uGlare') };
+  };
+  assert.equal(camera.zoom, 1);
+  for (const [item, name] of [[ALPHA_CEN_LANDMARK, 'Alpha Centauri A Body'], [record('exoplanet-transit'), 'Transit Host Star Body']]) {
+    const wide = seen(item, name, { size: [1920, 1080] });
+    for (const options of [{ size: portrait }, { size: [820, 1180] }, { size: portrait, pictureScale: 0.66 }]) {
+      const small = seen(item, name, options);
+      // A star that fills less of the picture than on the wide screen never blazes less.
+      if (small.share <= wide.share) assert.ok(small.glare >= wide.glare - 1e-9, name + ' ' + options.size);
+      assert.ok(small.glare > 0.6, name + ' at ' + options.size + ' keeps a glare of ' + small.glare);
+    }
+  }
+  // The camera leaves with the field that the stage asked for, because the engine widens it itself.
+  assert.equal(camera.zoom, 1);
+});
 
 test('Only a live approach to an unlinked lens starts the optional rehearsal', async () => {
   const { rehearseBlackHoleApproach } = await import('../src/black-hole-stage.js');
@@ -278,8 +303,9 @@ test('The ring fits the automatic view without limiting manual zoom', () => {
         assert.ok(Math.max(Math.abs(point.x), Math.abs(point.y), Math.abs(point.z)) < 1);
       }
       const eye = camera.position.clone();
-      frame(star, phase, { ...options, zoom: 0.55 });
-      close(camera.position, eye.multiplyScalar(0.55 / 0.88));
+      // Below 0.8 the way down to the surface begins, see test-near-stars.mjs.
+      frame(star, phase, { ...options, zoom: 0.82 });
+      close(camera.position, eye.multiplyScalar(0.82 / 0.88));
     }
   }
 });
@@ -328,8 +354,9 @@ test('A portrait study keeps both objects above the panel after the engine centr
       }
       if (w === 393 && Math.abs(yaw) === Math.PI / 2) assert.ok((right - left) * w / 2 > 75);
       const eye = camera.position.clone();
-      frame(star, phase, { ...options, zoom: 0.55 });
-      close(camera.position, eye.multiplyScalar(0.55 / 0.88));
+      // Below 0.8 the way down to the surface begins, see test-near-stars.mjs.
+      frame(star, phase, { ...options, zoom: 0.82 });
+      close(camera.position, eye.multiplyScalar(0.82 / 0.88));
     }
   }
 });
@@ -426,7 +453,7 @@ test('The spotted star closes one turn and repeated frames do not move the eject
 });
 
 test('Every study keeps its flux through a camera reversal and active nuclei have no occulting guide', () => {
-  const read = path => JSON.parse(readFileSync(new URL('../data/' + path, import.meta.url), 'utf8'));
+  const read = path => JSON.parse(readFileSync(firstData(path), 'utf8'));
   const manifest = read('manifest.json');
   const featured = read(manifest.showcaseLightcurvesFile);
   const curves = read(manifest.fullLightcurvesFile).stars;

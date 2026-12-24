@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { firstData } from './first-catalogue.mjs';
 import { studyReading } from '../src/study-reading.js';
 
 // The existing data adapter reads optional media roots from window via config.js.
@@ -9,7 +10,7 @@ globalThis.window ??= {};
 const { normalizeWalkableStars, unpackCompactLc, computeMarkedDepth, computeMarkedPeak, computeColourBadgeFromLc,
   gaiaDayToUtc, GUIDED_TOUR_10 }
   = await import('../src/pk1895-data.js');
-const read = name => JSON.parse(readFileSync(new URL('../data/' + name, import.meta.url), 'utf8'));
+const read = name => JSON.parse(readFileSync(firstData(name), 'utf8'));
 const manifest = read('manifest.json');
 const meta = read(manifest.showcaseMetaFile);
 const featured = read(manifest.showcaseLightcurvesFile);
@@ -118,11 +119,11 @@ test('Choosing an offered hypothesis changes the model description only', () => 
   assert.equal(covered.size, new Set(meta.flatMap(s => s.competing_models.map(m => m.id))).size);
 });
 
-test('The three film stars retain their own evidence across every model switch', () => {
-  const film = read('narration.json').storyAct6;
-  assert.equal(film.length, 3);
-  for (const { source_id } of film) {
-    const star = stories.find(s => s.source_id === source_id);
+const known = [5, 2, 19].map(rank => stories.find(s => s.showcase_index === rank));
+
+test('Three known stars retain their own evidence across every model switch', () => {
+  for (const star of known) {
+    const { source_id } = star;
     const real = featured[source_id];
     const base = studyReading(star, { real });
     for (const { id: model } of star.competing_models) {
@@ -135,8 +136,7 @@ test('The three film stars retain their own evidence across every model switch',
 });
 
 test('The Oddities cards distinguish measured visits, inferred cycles and recovery', () => {
-  const [pair, twin, blue] = read('narration.json').storyAct6.map(slot =>
-    stories.find(s => s.source_id === slot.source_id));
+  const [pair, twin, blue] = known;
   const ztf = read(manifest.ztfLightcurvesFile).stars;
   const [a, b, c] = [pair, twin, blue].map(s => featured[s.source_id]);
   const markedDays = lc => lc.t_day.filter((_, i) => lc.marked[i]);
@@ -210,16 +210,11 @@ test('Reject context objects and keep missing or unrelated measurements out of t
   checkCard(studyReading({ ...s, headlineMetric: '<bad>', n_lc_epochs: null }));
 });
 
-test('the three spoken cases refer to the versioned study and its public observation series', () => {
-  const film = read('narration.json');
+test('the notes about the stars of the film say what the release says about them', () => {
   const note = readFileSync(new URL('../ODDITIES.md', import.meta.url), 'utf8');
-  for (const token of [manifest.doiUrl, manifest.sha256sums, manifest.showcaseLightcurvesFile,
-    manifest.ztfLightcurvesFile, manifest.showcaseMetaFile, ...film.storyAct6.map(slot => slot.source_id)]) {
-    assert.ok(note.includes(token), token);
-  }
-  const lines = film.cuesStory;
-  for (const [i, phrase] of ['nineteen events', 'A ground telescope also saw the second', 'faded, then brightened again'].entries()) {
-    const line = lines.find(r => r.id === 's06_0' + (i + 1));
-    for (const text of [line.subtitle, line.spoken]) assert.ok(text.includes(phrase));
-  }
+  const shipped = file => JSON.parse(readFileSync(new URL('../data/' + file, import.meta.url), 'utf8')), now = shipped('manifest.json');
+  for (const token of [now.doiUrl, now.sha256sums, now.showcaseLightcurvesFile, now.walkableFile]) assert.ok(note.includes(token), token);
+  const film = shipped('narration.json').storyStars.map(({ rank }) => shipped(now.walkableFile).stars.find(s => s.showcase_index === rank));
+  assert.equal(film.length, 4);
+  for (const s of film) for (const token of [s.source_id, s.find.headline, s.find.thirty_seconds, s.find.what_speaks_against]) assert.ok(note.includes(token), token);
 });

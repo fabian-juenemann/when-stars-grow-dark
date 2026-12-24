@@ -1,6 +1,6 @@
 # Galaxy photographs and reconstructions
 
-The two square fields compare the Digitized Sky Survey 2 with the app’s [Local Group models](LOCAL-GROUP.md). These are ground-based photographs distributed by ESA/Hubble. Both views use the bearing from the Solar System. The reconstruction supplies the depth, colours and light distribution. Its spiral arms and individual stars are illustrative.
+The two square fields compare the Digitized Sky Survey 2 with the app’s [Local Group models](LOCAL-GROUP.md). These are ground-based photographs distributed by ESA/Hubble. Both views use the bearing from the Solar System. The reconstruction supplies the depth, the colours and the display brightness. Its old light, young stars, dust and glow follow maps from WISE and GALEX, and its single points are stars from Gaia DR3. While the map of a galaxy is on its way, or after it has failed to load, a painted model stands in. Its spiral arms, dust and points are illustrative, and the comparison says so under “How the views align”.
 
 ## Image credits
 
@@ -27,4 +27,4 @@ The [M31 orientation](https://arxiv.org/pdf/1205.6865#page=37) uses 77.5° incli
 * [McConnachie, Table 1](https://arxiv.org/pdf/1204.1562#page=90) places M32 and M110 near pixels (335, 404) and (422, 226). Their measured bright centres match the projection to within one pixel.
 * The app’s [NGC 604 direction](https://simbad.cds.unistra.fr/simbad/sim-id?Ident=NGC604) places the region near (252, 267). Its bright pink emission sits within two pixels of this guide. Different wavelengths trace different parts of the cloud.
 
-The slider clips only the displayed photograph. Each opening requests one rendering from the model. The same camera and pixel grid remain in use when the slider moves.
+The slider clips only the displayed photograph. Each opening requests one rendering from the model. A map that is ready by then takes its place first, so the rendering never shows a fade. The same camera and pixel grid remain in use when the slider moves.

@@ -1,7 +1,7 @@
 {
   "repository": "fabian-juenemann/salt-engine",
-  "version": "2.2.0",
-  "commit": "5d66e66c7d49f4fea7399281558cd825c215ce66",
-  "tree": "759701917746c04dae818d1845d84685eb92c6b7",
-  "manifestSha256": "b073c8d458a94ac9003fcc034f5bc35af25fb28e8902c0f44be721db69ede537"
+  "version": "2.3.0",
+  "commit": "1f1664cfa97a5658a4c2e4bf3fa9e955a6e41164",
+  "tree": "f59b7fa8c5ee7fe34f2246824c180b0c122d076d",
+  "manifestSha256": "08d7cfe10b41559d7bc1956f47fbaab060b9637d2b8e0f9104ac4a3e894a1609"
 }

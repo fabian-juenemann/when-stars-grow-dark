@@ -405,5 +405,7 @@ export function createSurveyNucleus({ lean = false } = {}) {
     source = grain = pending = wanted = null;
   }
 
-  return { root, prepare, resolve, sample, clear, dispose };
+  return { root, prepare, resolve, sample, clear, dispose,
+    // Half the side of the drawn quad, in units of the host.
+    get extent() { return root.visible ? u.uExtent.value * root.scale.x : 0; } };
 }

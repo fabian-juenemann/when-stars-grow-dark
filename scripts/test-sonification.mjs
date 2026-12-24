@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { firstData } from './first-catalogue.mjs';
 import { planSonification, playSonification } from '../src/sonification.js';
 
 const curve = (t_day, flux_g, marked) => ({ t_day, flux_g, marked });
@@ -67,7 +68,7 @@ test('All stars share eleven ordered pitch bins centred on concert A', () => {
 });
 
 test('Every catalogue score is traceable to measured Gaia G epochs', async t => {
-  const load = name => JSON.parse(readFileSync(new URL('../data/' + name + '.json', import.meta.url), 'utf8'));
+  const load = name => JSON.parse(readFileSync(firstData(name + '.json'), 'utf8'));
   const compact = load('lightcurves_1914');
   const showcase = load('showcase_lightcurves');
   // The shared data adapter reads the optional media roots from window on import.

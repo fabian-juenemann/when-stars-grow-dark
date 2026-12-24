@@ -4,13 +4,14 @@ import assert from 'node:assert/strict';
 import {mkdirSync,writeFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 import sharp from 'sharp';
-const out=resolve(process.argv[2]);
+import { inFlight, press } from './quiet-edges.mjs';
+const out=resolve(process.argv.slice(2).find(q=>!/^(-|http)/.test(q)));
 mkdirSync(out,{recursive:false});
 const mobile=process.argv.includes('--touch'),old=process.argv.includes('--before');
 const sample=process.argv.includes('--motion'),all=process.argv.includes('--all');
 const portrait=mobile&&!process.argv.includes('--wide');
 const viewport=portrait?{width:393,height:852}:mobile?{width:844,height:390}:{width:1280,height:720};
-const host='http://127.0.0.1:4184';
+const host=(process.argv.find(q=>/^http:\/\/(127\.0\.0\.1|localhost):/.test(q))||'http://127.0.0.1:4184').replace(/\/$/,'');
 const report={viewport,mobile,old,sample,shots:[],errors:[],failures:[]};
 const browser=await chromium.launch({channel:'chrome',headless:true,args:['--disable-background-networking','--enable-gpu','--autoplay-policy=user-gesture-required','--disk-cache-size=16777216']});
 try {
@@ -23,10 +24,10 @@ try {
    const url=new URL(route.request().url());
    return url.origin===host||['data:','blob:'].includes(url.protocol)?route.continue():route.abort();
  });
- const click=async selector=>{
-   const b=page.locator(selector).first();
-   if(mobile)await b.tap();else await b.click();
- };
+ const click=selector=>press(page,selector,css=>{
+   const b=page.locator(css).first();
+   return mobile?b.tap():b.click();
+ });
  const expect=(ok,what)=>{if(!ok)report.failures.push(what)};
  const shot=async(name,mode='free')=>{
    const data=await page.evaluate(()=>{
@@ -62,7 +63,7 @@ try {
  await page.evaluate(()=>{window.E=window.__GAIA_DOKU__.engine});
  await click('#btnStartExplore');
  await page.waitForFunction(()=>E.mode==='free');
- await click('#endFlight');
+ await inFlight(page);
  await settle();await shot('start');
  await go('galaxy','disc',7);
  const outer=await go('observable','universe',8);

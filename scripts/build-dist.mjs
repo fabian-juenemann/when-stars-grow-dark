@@ -8,16 +8,14 @@
 
 import { createHash } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
-import { GALAXY_FIELDS } from '../src/galaxy-observation.js';
-import { LENS_FIELDS } from '../src/lens-observation.js';
-import { TELESCOPE_FIELDS, imageChanges } from '../src/telescope-fields.js';
 import { fieldNoteFile, indexFieldNotes } from '../src/field-notes.js';
 import { existsSync as onDisk, realpathSync } from 'node:fs';
 import { dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { siteFiles } from './site-files.mjs';
+import { requirePinnedEngine } from './release-check.mjs';
 import { readStoryTake } from './story-takes.mjs';
-import { checkReaderCredits, readingFiles, readerNotes } from './reading-files.mjs';
+import { checkLicences, checkReaderCredits, readingFiles, readerNotes } from './reading-files.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const APP_DIR = resolve(__dirname, '..');
@@ -40,16 +38,38 @@ if (SERVE && process.argv.includes('--check')) throw Error('Use --serve on its o
 if (CHECK_ONLY && REFRESH_APP) throw new Error('A read-only check always builds from the source files.');
 const output = siteFiles(DIST, CHECK_ONLY);
 const { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } = output;
-const ENGINE_VERSION = '2.2.0';
-const ENGINE_FEATURE = 'export const GALAXY_RENDERER_REVISION = 1;';
+const ENGINE_VERSION = '2.3.0';
+// Earlier checkouts carry the same version. The scenes call these on their first frame.
+const ENGINE_FEATURES = {
+  'engine/galaxy-warped.js': ['export const GALAXY_RENDERER_REVISION = 1;', 'function cut()', 'get refining()'],
+  'engine/globe.js': ['cloudAlbedo=0', 'set cloudGapAmount('],
+  // Without it the four neighbour galaxies would show invented points under the name of Gaia.
+  'engine/galaxy-volume.js': ['function validCatalogue('],
+  // An older image bank lacks the option and the module behind it.
+  'engine/image-bank.js': ['blocks=null'],
+  'engine/block-textures.js': ['export class BlockEncoder'],
+  'engine/point-triangles.js': ['export function attachPointTriangles(', 'get waiting()'],
+  'engine/star-field.js': ['export class StarField'],
+  'engine/steady-marks.js': ['export const settling=', 'export function steadyPoints(', 'export function evenPoints(', 'export function steadyLine('],
+  'engine/foil.js': ['export const FOIL_GLSL =', 'export function* foilMapSteps(', 'export function releaseFoilMap('],
+  'engine/smooth-edges.js': ['export class SmoothEdges'],
+  'engine/surface-approach.js': ['export function createSurfaceApproach(', 'export function fadeNearCamera('],
+  'engine/recede.js': ['export class Recede'],
+  'engine/still-image.js': ['export class StillImage'],
+  'engine/tone.js': ['export class ToneCurve'],
+  'engine/stellar-pose.js': ['export function faceEye(', 'export function coverStar(', 'export function starEye(', 'export function starOutline(', 'export function starPixels(']
+};
 
 const SPACE_FILES = [
   'galaxy-2k.webp',
   'earth-day.webp',
   'earth-day-2k.webp',
+  'earth-day-256.webp',
   'earth-surface.webp',
   'earth-surface-2k.webp',
-  'earth-clouds.webp',
+  'earth-clouds-20260320.webp',
+  'earth-clouds-20260320-2k.webp',
+  'earth-clouds-20260320-256.webp',
   'earth-night.webp',
   'earth-water.webp',
   'moon.webp',
@@ -61,13 +81,20 @@ const MAT_FILES = [
   'acg_granite001a-normal.jpg',
   'acg_granite001a-arm.webp'
 ];
+// Files that stay in the repository and are neither shipped nor credited, because the application does not use them.
+const UNUSED_ASSETS = new Set(['gaia.glb', 'GAIA_MODEL_LICENSE.txt']);
 // Legacy pre-pk1895 files (contain internal keys) and non-browser exports excluded from dist/data/
 const EXCLUDED_DATA_FILES = new Set([
   'cases.json',
+  'catalog.bin', // 46,010 of its 46,337 points were generated. study-stars.bin has the measured places.
+  'catalog-meta.json',
   'shortlist311.json',
   'lightcurves.json',
   'walkable_flags_1914.csv',
-  'NARRATION_SCRIPT.md'
+  'NARRATION_SCRIPT.md',
+  // Both belong to stars of the first catalogue. The stars of release 2.0 have reports of their own.
+  'ztf_showcase_lc.json',
+  'judge-for-yourself.json'
 ]);
 // Public pk1895 data files intentionally keyed by 64-bit Gaia DR4 source_id strings
 const PK1895_PUBLIC_DATA = new Set([
@@ -75,7 +102,7 @@ const PK1895_PUBLIC_DATA = new Set([
   'showcase_50_meta.json',
   'showcase_lightcurves.json',
   'lightcurves_1914.json',
-  'ztf_showcase_lc.json'
+  'manifest.json'
 ]);
 
 // The replaced takes have to match the timed script. An older recording
@@ -139,10 +166,14 @@ async function main() {
   if (lock['../salt-engine']?.version !== ENGINE_VERSION ||
       !lock['node_modules/saltkit-webgl']?.link ||
       lock['node_modules/saltkit-webgl'].resolved !== '../salt-engine' ||
-      !readFileSync(join(SALTKIT_DIR, 'engine/galaxy-warped.js'), 'utf8').includes(ENGINE_FEATURE) ||
+      !Object.entries(ENGINE_FEATURES).every(([file, features]) => {
+        const path = join(SALTKIT_DIR, file), source = existsSync(path) ? readFileSync(path, 'utf8') : '';
+        return features.every(feature => source.includes(feature));
+      }) ||
       !existsSync(join(SALTKIT_DIR, 'engine/galactic-structure.js'))) {
-    throw new Error('Expected the matching Salt 2.2.0 renderer and lockfile.');
+    throw new Error('Expected the matching Salt 2.3.0 renderer and lockfile.');
   }
+  const pinned = requirePinnedEngine(APP_DIR, SALTKIT_DIR, { preview: CHECK_ONLY && !VERIFY });
   for (const dep of ['three','esbuild']) {
     const found = JSON.parse(readFileSync(join(NODE_MODULES, dep, 'package.json'), 'utf8')).version;
     if (found !== lock['node_modules/' + dep].version) throw Error('Wrong dependency version for ' + dep);
@@ -166,7 +197,9 @@ async function main() {
     plugins: [{
       name: 'salt-alias',
       setup(b) {
-        b.onResolve({ filter: /^\/saltkit\// }, a => ({ path: resolve(SALTKIT_DIR, a.path.slice(9)) }));
+        // An engine file gets the same answer from every import. With two answers the one that comes first counts,
+        // and that changes from run to run, also between Windows and Linux.
+        b.onResolve({ filter: /^\/saltkit\// }, a => ({ path: resolve(SALTKIT_DIR, a.path.slice(9)), sideEffects: false }));
         b.onResolve({ filter: /^\/three\// }, a => ({ path: resolve(NODE_MODULES, 'three', a.path.slice(7)) }));
         b.onResolve({ filter: /^three\/addons\// }, a => ({ path: resolve(NODE_MODULES, 'three/examples/jsm', a.path.slice(13)) }));
         b.onResolve({ filter: /^three$/ }, () => ({ path: resolve(NODE_MODULES, 'three/build/three.module.js') }));
@@ -196,7 +229,7 @@ async function main() {
   });
 
   // 2. Copy static HTML (rewritten to load hashed ./app.js & ./style.css & ./media/ directly with zero importmap or stale cache)
-  const styles = ['style.css', 'controls.css', 'stars.css', 'star-view.css', 'star-map.css', 'map-labels.css', 'field-notes.css', 'reading.css', 'planck-window.css', 'lens-observation.css', 'study.css', 'faintest.css', 'chart-controls.css', 'galaxy-observation.css', 'prologue.css'];
+  const styles = ['style.css', 'controls.css', 'stars.css', 'star-view.css', 'star-map.css', 'map-labels.css', 'field-notes.css', 'reading.css', 'planck-window.css', 'lens-observation.css', 'study.css', 'faintest.css', 'chart-controls.css', 'galaxy-observation.css', 'prologue.css', 'centre-view.css', 'proof.css', 'judge.css', 'free-flight.css', 'panels.css'];
   writeFileSync(join(DIST, 'style.css'), styles.map(file=>readFileSync(join(APP_DIR,file),'utf8')).join('\n'));
   writeFileSync(join(DIST, 'app.webmanifest'), readFileSync(join(APP_DIR, 'app.webmanifest')));
   if (REFRESH_APP) writeFileSync(join(DIST, 'assets/app-icon.png'), readFileSync(join(APP_DIR, 'assets/app-icon.png')));
@@ -214,7 +247,7 @@ async function main() {
     `<script>window.__GAIA_MEDIA_ROOT__="./media/";window.__GAIA_MAT_ROOT__="./media/materials/";window.__GAIA_STANDALONE__=true;</script>\n  <script type="module" src="./app.js?v=${jsHash}"></script>`
   );
   // Hide the "Studio" back-link in standalone export via data attribute
-  html = html.replace('</head>', '  <meta name="cosmos-build" content="When Stars Grow Dark 1.1.2, Salt 2.2.0">\n</head>');
+  html = html.replace('</head>', '  <meta name="cosmos-build" content="When Stars Grow Dark 2.0.0, Salt 2.3.0">\n</head>');
   html = html.replace('<body ', '<body data-standalone="1" ');
   writeFileSync(join(DIST, 'index.html'), html);
   for (const key of ['landmarks', 'images', 'ideas']) {
@@ -224,6 +257,7 @@ async function main() {
   }
   exportAssets();
   auditDist();
+  return pinned;
 }
 
 function exportAssets() {
@@ -233,24 +267,20 @@ function exportAssets() {
   mkdirSync(join(DIST, 'assets'), { recursive: true });
   for (const e of readdirSync(join(APP_DIR, 'assets'), { withFileTypes: true })) {
     if (e.name === 'fig') continue;
+    if (UNUSED_ASSETS.has(e.name)) continue;
     copyChecked(join(APP_DIR, 'assets', e.name), join(DIST, 'assets', e.name));
   }
   mkdirSync(join(DIST, 'data'), { recursive: true });
+  const spoken = new Set(JSON.parse(readFileSync(join(APP_DIR, 'data', 'walkable_1914_public.json'), 'utf8')).stars.filter(s => !s.plain_en).map(s => String(s.source_id)));
+  const oldStory = name => /^case_/i.test(name) && !spoken.has(name.replace(/^case_|\.mp3$/gi, ''));
   for (const e of readdirSync(join(APP_DIR, 'data'), { withFileTypes: true })) {
     if (EXCLUDED_DATA_FILES.has(e.name)) continue;
-    if (e.name === 'catalog-meta.json') {
-      // Emit sanitized catalog-meta.json (keep count/mode for catalog.bin 46k backdrop, strip legacy T-keyed highlights)
-      const cm = JSON.parse(readFileSync(join(APP_DIR, 'data', 'catalog-meta.json'), 'utf8'));
-      const cleanCm = { ...cm, package: 'GaiaDR4Zenodo-v1.0.0-stage1-pk1896c', highlights: [], shortlistIndices: [], featuredCount: 50, showcaseCount: 50, shortlistCount: 575, withheldCount: 0 };
-      writeFileSync(join(DIST, 'data', 'catalog-meta.json'), JSON.stringify(cleanCm));
-      continue;
-    }
     if (e.name === 'narration.json') {
-      // Keep only public 64-bit source_id-keyed caseCues (strip any legacy T-keyed entries)
+      // Keep only stories of stars without a report. The recordings of the first catalogue say things that the reports corrected.
       const nar = JSON.parse(readFileSync(join(APP_DIR, 'data', 'narration.json'), 'utf8'));
       const cleanCases = {};
       for (const [k, v] of Object.entries(nar.caseCues || {})) {
-        if (/^\d{15,20}$/.test(k)) cleanCases[k] = v;
+        if (spoken.has(k)) cleanCases[k] = v;
       }
       const cleanNar = { ...nar, caseCues: cleanCases };
       writeFileSync(join(DIST, 'data', 'narration.json'), JSON.stringify(cleanNar, null, 2));
@@ -268,18 +298,18 @@ function exportAssets() {
   for (const e of readdirSync(join(APP_DIR, 'audio'), { withFileTypes: true })) {
     if (!e.isFile() || takes.has(e.name) || e.name === 'README.md' ||
         e.name === 'score-mystery.mp3' || e.name === 'score-cosmos-pulse.mp3' ||
-        SUPERSEDED_FILM_MP3.has(e.name) || /^case_T\d{5}\.mp3$/i.test(e.name)) continue;
+        SUPERSEDED_FILM_MP3.has(e.name) || oldStory(e.name)) continue;
     if (e.name === 'manifest.json') {
       // Emit sanitized audio/manifest.json (no persona name, no legacy T-keyed case MP3s) so audio.js never 404s
       const am = JSON.parse(readFileSync(join(APP_DIR, 'audio', 'manifest.json'), 'utf8'));
       const cleanAm = { ...am, voice: 'UK Documentary' };
       cleanAm.stems = ['score-wonder.mp3', 'score-precision.mp3', 'score-stellar-awe.mp3'];
       if (Array.isArray(cleanAm.files)) {
-        cleanAm.files = cleanAm.files.filter(f => !/^case_T\d{5}\.mp3$/i.test(String(f)));
+        cleanAm.files = cleanAm.files.filter(f => !oldStory(String(f)));
       }
       if (cleanAm.durations && typeof cleanAm.durations === 'object') {
         cleanAm.durations = Object.fromEntries(
-          Object.entries(cleanAm.durations).filter(([k]) => !/^case_T\d{5}\.mp3$/i.test(k))
+          Object.entries(cleanAm.durations).filter(([k]) => !oldStory(k))
         );
       }
       writeFileSync(join(DIST, 'audio', 'manifest.json'), JSON.stringify(cleanAm, null, 2));
@@ -309,16 +339,13 @@ function exportAssets() {
     copyChecked(join(matSrc, f), join(DIST, 'media/materials', f));
   }
 
-  // 5. Copy Salt Engine NOTICE.txt & app LICENSE/NOTICE, then write consolidated THIRD_PARTY_LICENSES.md
+  // 5. Copy Salt Engine NOTICE.txt, the app's LICENSE and NOTICE and the list of third-party licences
   copyChecked(join(SALTKIT_DIR, 'NOTICE.txt'), join(DIST, 'SALT_NOTICE.txt'));
   if (existsSync(join(APP_DIR, 'LICENSE'))) copyChecked(join(APP_DIR, 'LICENSE'), join(DIST, 'LICENSE'));
   if (existsSync(join(APP_DIR, 'NOTICE'))) copyChecked(join(APP_DIR, 'NOTICE'), join(DIST, 'NOTICE'));
   const shippedMp3Count = readdirSync(join(DIST, 'audio')).filter(f => f.endsWith('.mp3')).length;
   const spaceCredits = existsSync(join(spaceSrc, 'CREDITS.txt'))
     ? readFileSync(join(spaceSrc, 'CREDITS.txt'), 'utf8')
-    : '';
-  const gaiaLic = existsSync(join(APP_DIR, 'assets/GAIA_MODEL_LICENSE.txt'))
-    ? readFileSync(join(APP_DIR, 'assets/GAIA_MODEL_LICENSE.txt'), 'utf8')
     : '';
   for (const file of readingFiles) {
     const notes = readerNotes(readFileSync(join(APP_DIR, file), 'utf8'));
@@ -328,83 +355,9 @@ function exportAssets() {
     name => readFileSync(join(APP_DIR, name), 'utf8'),
     name => readFileSync(join(DIST, name), 'utf8')
   );
-  const licDoc = [
-    '# Third-Party Licences & Data Credits',
-    '',
-    '## Application Code vs. Data Licensing',
-    '- **Application source code:** Copyright 2026 Fabian Juenemann. Licensed under the Apache License, Version 2.0 (see `LICENSE` and `NOTICE`). Redistribution or derivative works must retain attribution to Fabian Juenemann (Apache-2.0 Section 4(c) and 4(d)).',
-    '- **Embedded Gaia DR4 data files (`data/*.json`, `data/*.csv`, `data/*.bin`):** Licensed separately under CC BY-NC 4.0 (derived from ESA Gaia DR4, CC BY-NC 3.0 IGO; not legally reviewed).',
-    '',
-    '## Catalogue & Astronomy Data',
-    '- Gaia DR4 dip candidate catalogue (v1.0.0, stage 1, build v1.0.0-stage1-pk1896c; Zenodo v1.0.1 version DOI 10.5281/zenodo.25384688, https://doi.org/10.5281/zenodo.25384688; concept DOI 10.5281/zenodo.25324446, https://doi.org/10.5281/zenodo.25324446; SHA256SUMS 8020266ed44f7e7d4351b364447f22358b0ad9dc868e9dd9dbd4143d7a323561), by Fabian Juenemann: data and documentation CC BY-NC 4.0 (not legally reviewed). Companion pipeline repo (Apache-2.0): https://github.com/fabian-juenemann/gaia-dr4-dip-candidates.',
-    '- Gaia DR4 content: Credit ESA/Gaia/DPAC (CC BY-NC 3.0 IGO).',
-    '- ZTF DR24 (doi:10.26131/IRSA598): Zwicky Transient Facility DR24 binned pilot light-curve overlays (catflags == 0).',
-    '- gaiadr4.bh_two_body_orbit (arXiv:2612.04279): Gaia Collaboration et al. (2026), 26 level-1 solid dormant Gaia DR4 black holes (Gaia BH1 to BH26) shown in the separate ESA Context layer (not part of the dip-candidate dataset).',
-    '- The radial map compresses distance using the Planck 2018 cosmology. Its 97,319 survey rows represent 95,496 different packed positions. Overlap and peculiar velocities prevent these counts from identifying the number of individual galaxies. Symbols, brightness and colours are models.',
-    '- 2MASS Redshift Survey ([Huchra et al. 2012](https://heasarc.gsfc.nasa.gov/W3Browse/catalog/twomassrsc.html), via NASA HEASARC), 43,448 rows. Isophotal shapes in 2mrs-shapes.bin use the 2MASS Extended Source Catalog from [IPAC IRSA](https://irsa.ipac.caltech.edu/Missions/2mass.html).',
-    '- [Cosmicflows-4](https://arxiv.org/abs/2209.11238), Tully et al. (2023), 871 measurements. [6dF Galaxy Survey](https://heasarc.gsfc.nasa.gov/w3browse/all/sixdfgs.html), Jones et al. (2004, MNRAS 355, 747 and 2009, MNRAS 399, 683), 24,000 entries. [SDSS DR18](https://www.sdss.org/dr18/data_access/), Almeida et al. (2023), 29,000 spectroscopic galaxy and quasar records.',
-    '- [MCXC](https://heasarc.gsfc.nasa.gov/W3Browse/rosat/mcxc.html), Piffaretti et al. (2011), 1,743 X-ray cluster positions. Four Virgo profiles from the [ATLAS3D project](https://groups.physics.ox.ac.uk/atlas3d/tables.html), with a model of the [M87 jet](https://arxiv.org/abs/1308.4633).',
-    '- [Quipu and Sloan tracers](./GIANTS.md) include adapted Quipu positions (Böhringer et al. 2025, CC BY 4.0), 2MASS measurements and a separate DESI DR1 selection.',
-    '- [DESI DR1](https://data.desi.lbl.gov/doc/releases/dr1/), 300,017 Bright Galaxy Survey redshifts. Reprojected, quantised and reordered, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). [Selection, changes and full acknowledgements](./DESI.md).',
-    '',
-    "- External catalogues & tools: ESA SPICE (gaia_flp, DE440s), MPCORB (200-asteroid JPL Horizons control), AAVSO VSX, SIMBAD (Harvard CfA mirror), ATLAS forced photometry, Kepler (Villanova), TESS, ZTF Chen et al. (2020, CC BY 4.0).",
-    "- European country borders (`data/esa-borders.json`): simplified from Natural Earth 50m Admin 0 Countries (`ne_50m_admin_0_countries`, public domain, https://www.naturalearthdata.com/).",
-    "",
-    "## All-Sky Milky Way Cubemap & Observable-Universe Horizon",
-    '- All-sky Milky Way backdrop (`assets/sky/{px,nx,py,ny,pz,nz}.webp`, 2048x2048x6 cubemap): derived from NASA Goddard Scientific Visualization Studio #4851, Deep Star Maps 2020 (`starmap_2020_8k_gal.exr`, Ernie Wright, USRA, https://svs.gsfc.nasa.gov/4851). Visualization released into the public domain by NASA/GSFC; underlying star catalogues include ESA Hipparcos-2, Tycho-2, and Gaia DR2 (ESA/Gaia/DPAC).',
-    '- [Planck 2018 all-sky map](https://www.esa.int/media/planck-s-view-of-the-cosmic-microwave-background). Credit ESA/Planck Collaboration. The published Mollweide image was reprojected in Galactic coordinates, filtered at the joining meridian and encoded using 64 source colours. The film uses its own false-colour palette and transparent view. [ESA Standard Licence](https://www.esa.int/terms-and-conditions/terms-and-conditions-for-images-and-videos).',
-    '- [Native Planck SMICA temperature field](https://irsa.ipac.caltech.edu/data/Planck/release_3/all-sky-maps/previews/COM_CMB_IQU-smica_2048_R3.00_full/index.html). ESA, Planck Collaboration. 16,384 samples extracted, reordered and displayed in false colour. [CC BY-NC 3.0 IGO](https://creativecommons.org/licenses/by-nc/3.0/igo/) and [ESA archive terms](https://www.cosmos.esa.int/web/esdc/terms-and-conditions).',
-    '',
-    '## ESA Gaia 3D Spacecraft Model (`assets/gaia.glb`)',
-    'Source: Sara-Managed-Projects/space-radar',
-    '',
-    gaiaLic.trim(),
-    '',
-    '## Space & Planetary Textures (`media/space/`, `assets/planets/`)',
-    '',
-    'High-resolution equirectangular planetary textures (`assets/planets/`): `jupiter-4k.webp` and the 2K fallback `media/space/jupiter.webp` derived from NASA/ESA Hubble Space Telescope OPAL 2019 global cylindrical map (`heic1914b`, credit NASA, ESA, A. Simon (Goddard Space Flight Center), and M.H. Wong (University of California, Berkeley), CC BY 4.0, https://esahubble.org/images/heic1914b/), polar caps (>78 deg) seamlessly feathered from Solar System Scope / Cassini. `mars-4k.webp`, `saturn-4k.webp`, `venus-4k.webp`, `mercury-4k.webp` (downsampled from 8K MESSENGER), `uranus-2k.webp` (enhanced with subtle Hubble OPAL-faithful northern polar hood & bands), and `neptune-2k.webp` (enhanced with subtle cirrus streaks): derived from Solar System Scope (https://www.solarsystemscope.com/textures/), based on NASA elevation and imagery data, licensed under Creative Commons Attribution 4.0 International (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/). Color-graded, resized, and converted to WebP for web delivery.',
-    '',
-    'Major moon & dwarf-planet textures (`assets/planets/moons/*.webp`, 21 bodies including Ceres & Pluto plus Earth\'s Moon in `media/space/`) and lazy-loaded 3D spacecraft/asteroid models (`assets/spacecraft/*.glb`): derived from public-domain / CC0 NASA, JPL-Caltech, USGS, LPI, and ESA/DLR mission archives (no copyright): Io, Ganymede, and Callisto global mosaics from USGS Astrogeology Science Center (Voyager/Galileo SSI); Europa global color mosaic (Wikimedia Commons `File:Moon Europa color map.jpg`, CC0, derived from NASA/USGS Voyager/Galileo); Mimas, Enceladus, Tethys, Dione, Rhea, and Iapetus Cassini enhanced-color global mosaics (NASA/JPL-Caltech/SSI/LPI, P. Schenk, PIA18434-PIA18439, color-balanced for natural rendering); Titan global ISS surface mosaic (NASA/JPL-Caltech/SSI, veiled beneath stylized golden haze); Triton Voyager 2 global mosaic (NASA/JPL/USGS/LPI, P. Schenk); Pluto and Charon New Horizons global mosaics (NASA/JHUAPL/SwRI/LPI); Phobos Viking global mosaic (NASA/JPL/DLR); 1 Ceres Dawn HAMO global mosaic (NASA/JPL-Caltech/UCLA/MPS/DLR/IDA, PIA20354, converted to natural grayscale); Deimos and Uranus\'s five major moons (Miranda, Ariel, Umbriel, Titania, Oberon) plus the 10 spacecraft/asteroid GLBs (including ESA Rosetta) from NASA 3D Resources (`github.com/nasa/NASA-3D-Resources`, public domain; Rosetta fallback PNG copies stripped while preserving embedded WebP textures and Draco geometry). Comets 67P/Churyumov-Gerasimenko and 1P/Halley and the Alpha Centauri triple-star & exoplanet showcase (context only, referencing published NASA/JWST/ESO/Gaia figures including Beichman & Sanghi 2025 for candidate S1) are rendered procedurally. Unimaged polar winter caps on Pluto, Charon, Triton, and Uranus\'s moons are softly feathered with low-detail fill solely to avoid hard mosaic borders. Textures resized, seam-wrapped, and converted to WebP for web delivery.',
-    '',
-    '## Cover artwork',
-    '',
-    'The cover image (`assets/og-preview.jpg`) is an illustration of starlight passing through dust, created with OpenAI image generation. Gaia measured changes in brightness. Those measurements alone cannot identify what caused a star to fade.',
-    '',
-    '## Telescope images',
-    '',
-    imageChanges,
-    '',
-    ...TELESCOPE_FIELDS.map(x => '- [' + x.publicId + '](' + x.source + '). ' + x.credit.replace(/\.$/, '') + '. [' + x.licence + '](' + x.licenceUrl + '). [Image policy](' + x.rightsUrl + '). [Filter information](' + (x.bandSource || x.source) + ').'),
-    '',
-    '## Nearby galaxies and the microwave sky',
-    '',
-    ...GALAXY_FIELDS.map(x => '- [' + x.publicId + '](' + x.source + '). ' + x.credit.replace(/\.$/, '') + '. [' + x.licence + '](' + x.licenceUrl + '). [Image policy](' + x.rightsUrl + '). ' + x.changes),
-    '- [Planck temperature field](PLANCK-FIELD.md) and [galaxy image calibration](GALAXY-OBSERVATION.md).',
-    '- [2MRS shapes](2MRS-SHAPES.md), [DESI survey selection](DESI.md) and [light travel time](LIGHT-TRAVEL.md).',
-    '',
-    '## Gravitational lenses',
-    '',
-    ...LENS_FIELDS.map(x => '- [' + x.publicId + '](' + x.source + '). ' + x.credit.replace(/\.$/, '') + '. [' + x.licence + '](' + x.licenceUrl + '). [Image policy](' + x.rightsUrl + '). ' + x.changes + ' [' + x.study + '](' + x.studyUrl + ').'),
-    '',
-    'Top 20 Cosmic Giants reference images (`assets/giants/`, context only, not part of the Gaia DR4 dip candidate catalogue): `tarantula.webp` (30 Doradus / Tarantula Nebula, `weic2212a`, credit NASA, ESA, CSA, and STScI, CC BY 4.0, https://esawebb.org/images/weic2212a/); `condor.webp` (NGC 6872 Condor Galaxy & IC 4970, `PIA16613`, credit NASA\'s Goddard Space Flight Center / ESO / JPL-Caltech / DSS, public domain). Radially feathered and converted to WebP for web delivery.',
-    '',
-    spaceCredits.trim(),
-    '',
-    '## Asteroid PBR Surface (`media/materials/acg_granite001a*`)',
-    'ambientCG (CC0 1.0 Universal).',
-    '',
-    '## Software Libraries',
-    '- Salt Engine / `saltkit-webgl` v2.2.0 (Apache-2.0, Copyright 2026 Fabian Juenemann, https://github.com/fabian-juenemann/salt-engine). Full upstream third-party notices for bundled engine modules are shipped in `SALT_NOTICE.txt`.',
-    '- Three.js 0.187.0 (MIT License)',
-    '- meshoptimizer / MeshoptDecoder (MIT License)',
-    '- Google Draco WASM decoder (`assets/draco/`, Apache-2.0 License, bundled with Three.js)',
-    '',
-    '## Narration, Score & Sound Design (`audio/`)',
-    '- [The film music](SCORE.md) uses the three original piano and string recordings from v1.0.6.',
-    '- The opening uses an original cue generated with Eleven Music. See [the music terms](https://elevenlabs.io/music-terms) and [the cue notes](SCORE.md).',
-    `- ${shippedMp3Count} MP3 files (English documentary narration, ambient score stems, and transition sound effects) generated via ElevenLabs (elevenlabs.io). Attribution: elevenlabs.io. Non-commercial educational presentation; redistribution terms are subject to the creator's ElevenLabs plan and Terms of Service (https://elevenlabs.io/terms-of-use).`,
-    ''
-  ].join('\n');
+  // The site ships the list of the repository itself.
+  const licDoc = readFileSync(join(APP_DIR, 'THIRD_PARTY_LICENSES.md'), 'utf8').replace(/\r/g, '');
+  checkLicences(licDoc, [spaceCredits, `- ${shippedMp3Count} MP3 files (`]);
   writeFileSync(join(DIST, 'THIRD_PARTY_LICENSES.md'), licDoc);
 
 }
@@ -452,9 +405,11 @@ function auditDist() {
         if (f.re.test(txt)) leaks.push(`${f.label} in ${rel}`);
       }
       const isThirdPartyLic = rel === 'THIRD_PARTY_LICENSES.md' || rel.startsWith('assets/');
+      // The published reports of the study are quoted as they are. They name projects of others by their own names, and what was not checked.
+      const quoted = rel === 'data/walkable_1914_public.json' ? ['banned wording (un-checked)', 'banned wording (claim)'] : [];
       if (!isThirdPartyLic) {
         for (const f of forbiddenCopy) {
-          if (f.re.test(txt)) leaks.push(`${f.label} in ${rel}`);
+          if (!quoted.includes(f.label) && f.re.test(txt)) leaks.push(`${f.label} in ${rel}`);
         }
       }
       if (rel.startsWith('data/') && internalSKey.re.test(txt)) {
@@ -487,7 +442,7 @@ function auditDist() {
       if (e.isDirectory()) { walkAudit(p); continue; }
       const rel = p.slice(DIST.length + 1).replace(/\\/g, '/');
       const sz = statSync(p).size;
-      if (/\.(json|csv|bin)$/i.test(e.name)) {
+      if (/\.(json|csv|bin|head|\d+)$/i.test(e.name)) {
         dataRaw += sz;
         dataGz += gzipSync(readFileSync(p), { level: 6 }).length;
       }
@@ -517,9 +472,10 @@ function auditDist() {
 // application URL even with identical inputs. Use one Go scheduler thread
 // for the build service only. Browser workers and runtime settings are separate.
 const priorParallelism = process.env.GOMAXPROCS;
+let pinned = false;
 try {
   process.env.GOMAXPROCS = '1';
-  await main();
+  pinned = await main();
 } finally {
   if (priorParallelism === undefined) delete process.env.GOMAXPROCS;
   else process.env.GOMAXPROCS = priorParallelism;
@@ -531,5 +487,6 @@ if (VERIFY) {
 if (SERVE) {
   const { serveLocal } = await import('./serve-local.mjs');
   const port = process.argv.find(arg => arg.startsWith('--port='));
-  serveLocal(output, DIST, port ? Number(port.slice(7)) : undefined);
+  // The archive is made to be passed on, so it needs the engine that the lockfile names.
+  serveLocal(output, DIST, port ? Number(port.slice(7)) : undefined, { portable: pinned });
 }

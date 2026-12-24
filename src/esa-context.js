@@ -36,14 +36,15 @@ function makeLandmark(spec) {
 export const SUN_LANDMARK = {
   id: 'SUN',
   source_id: null,
-  publicId: 'The Sun (Sol)',
+  publicId: 'The Sun',
   shortId: 'Sun (Sol)',
   kind: 'home-star',
   isContext: true,
   isHome: true,
   stageType: 'solar-home',
-  stageLabel: 'Our Home Star · G2V Reference',
-  shortName: 'Our Star at the Heart of the Solar System',
+  stageLabel: 'Home star · G2V reference',
+  shortName: 'The star at the heart of the Solar System',
+  lead: 'The star at the heart of the Solar System gives Earth its light and warmth.',
   headlineMetric: '1.00 M☉',
   headlineUnit: 'G2V · ~5,772 K',
   bp_rp: 0.82,
@@ -60,11 +61,11 @@ export const SUN_LANDMARK = {
   gal_l: 0,
   gal_b: 0,
   coordsExact: true,
-  statusBadge: 'OUR STAR · HOME REFERENCE',
+  statusBadge: 'HOME STAR · REFERENCE',
   classLabel: 'G2V Main-Sequence Star · Not in Catalogue',
   summary: 'The Sun lies in the Orion Spur, about 26,500 light-years from the centre of the Milky Way. Its light takes just over eight minutes to reach Earth.',
   hypothesis: 'The Sun formed about 4.6 billion years ago. Hot gas rises through bright granules and sinks along darker edges. At a fixed distance, the Sun’s brightness typically varies by about 0.1 per cent over its eleven-year cycle.',
-  caveat: 'The Sun marks home on the map. A sunshield protected Gaia as it scanned the sky from about 1.5 million kilometres beyond Earth. The model enhances the surface contrast.'
+  caveat: 'The Sun marks home on the map. A sunshield protected Gaia as it scanned the sky from about 1.5 million kilometres beyond Earth. The sunspots come from NASA images taken in April and May 2024. The corona is a photograph of the eclipse on 8 April 2024. The granules are a model.'
 };
 
 // The map marks the AB barycentre in ICRS at J2019.5, using the orbital parallax
@@ -86,7 +87,8 @@ export const ALPHA_CEN_LANDMARK = (() => {
     isAlphaCen: true,
     stageType: 'triple-star',
     stageLabel: 'Alpha Centauri A, B and Proxima',
-    shortName: 'Our nearest stellar neighbours',
+    shortName: 'The nearest star system to the Sun',
+    lead: 'The nearest star system to the Sun: a bright pair, A and B, and the faint red star Proxima.',
     headlineMetric: '4.34 ly',
     headlineUnit: 'to A and B · 4.246 ly to Proxima',
     bp_rp: null,
@@ -106,53 +108,85 @@ export const ALPHA_CEN_LANDMARK = (() => {
     classLabel: 'Triple star · Outside the dip catalogue',
     summary: 'A and B orbit each other every 79.76 years. Proxima takes about 511,000 years to orbit the pair, so it barely moves here.',
     hypothesis: 'The wide coral orbit of Proxima uses a smaller scale. Solid paths trace the stars and confirmed planets. Dashed paths show candidates S1 and c. Green bands show where a suitable atmosphere might allow liquid water.',
-    caveat: 'The map marks the centre of mass of A and B at epoch J2019.5. The model enlarges the bodies and uses different scales for distance and time. The stellar filters and planetary surfaces are illustrations.',
+    caveat: 'The map marks the centre of mass of A and B at epoch J2019.5. The model enlarges the bodies and uses different scales for distance and time. The surfaces of the stars and planets are illustrations, except that the climate of Proxima b comes from a published simulation. Nobody has observed it.',
     worlds: [
-      { id: 'a', name: 'Alpha Centauri A', aka: 'Rigil Kentaurus', focus: 'a', status: 'STAR · G2V', tone: 'gold',
+      { id: 'a', name: 'Alpha Centauri A', aka: 'Rigil Kentaurus', focus: 'a', status: 'G2V star', tone: 'gold',
         spec: 'G2V · 1.08 M☉ · 1.22 R☉ · ~5,790 K',
         stats: [{ k: 'Mass', v: '1.08 M☉' }, { k: 'Radius', v: '1.22 R☉' }, { k: 'Temp', v: '~5,790 K' }],
         tagline: 'A gives off about 50 per cent more energy each second than the Sun.',
         note: 'The gap between A and B changes from 11.2 to 35.4 astronomical units. One unit is Earth’s average distance from the Sun.',
-        highlight: 'Choose A + B Pair to see both orbits and the dashed path of S1, a possible planet near A.' },
-      { id: 's1', name: 'Alpha Centauri A · S1', aka: 'JWST/MIRI', focus: 's1', status: 'CANDIDATE', tone: 'warn',
+        highlight: 'See A and B together to follow both orbits and the dashed path of S1, a possible planet near A.' },
+      { id: 's1', name: 'Alpha Centauri A · S1', aka: 'JWST/MIRI', focus: 's1', status: 'Candidate planet', tone: 'warn',
         spec: 'August 2024 · 15.5 µm · 1.51″ from A',
         stats: [{ k: 'Sighting', v: 'Aug 2024' }, { k: 'Band', v: '15.5 µm' }, { k: 'From A', v: '1.51″' }],
-        tagline: 'A faint infrared source near A could be a giant planet. The cloud bands are imagined.',
+        tagline: 'A faint infrared source near A could be a giant planet.',
         note: 'Webb spotted S1 in August 2024. It did not reappear in February or April 2025. An earlier source called C1, seen in 2019, may be the same object.',
         highlight: 'The dashed path links both sightings in one possible orbit. The planet remains unconfirmed.' },
-      { id: 'b', name: 'Alpha Centauri B', aka: 'Toliman', focus: 'b', status: 'STAR · K1V', tone: 'gold',
+      { id: 'b', name: 'Alpha Centauri B', aka: 'Toliman', focus: 'b', status: 'K1V star', tone: 'gold',
         spec: 'K1V · 0.91 M☉ · 0.86 R☉ · ~5,260 K',
         stats: [{ k: 'Mass', v: '0.91 M☉' }, { k: 'Radius', v: '0.86 R☉' }, { k: 'Temp', v: '~5,260 K' }],
         tagline: 'This orange dwarf shines with about half the luminosity of the Sun.',
         note: 'B is less massive than A, so it travels farther around their shared centre of mass. Both stars complete the circuit in the same time.',
         highlight: 'No planet is confirmed around B. The timing of observations can explain a signal once attributed to a planet called Bb.' },
-      { id: 'proxima', name: 'Proxima Centauri', aka: 'α Cen C', focus: 'proxima', status: 'STAR · M5.5Ve', tone: 'red',
+      { id: 'proxima', name: 'Proxima Centauri', aka: 'α Cen C', focus: 'proxima', status: 'M5.5Ve star', tone: 'red',
         spec: 'M5.5Ve · 0.12 M☉ · 0.14 R☉ · ~2,900 K',
         stats: [{ k: 'Distance', v: '4.246 ly' }, { k: 'Mass', v: '0.12 M☉' }, { k: 'Temp', v: '~2,900 K' }],
         tagline: 'The nearest star to the Sun is a red dwarf that erupts in flares.',
         note: 'Proxima is about 12,000 times as far from A and B as Earth is from the Sun. One orbit takes roughly 511,000 years, so it looks almost still.',
         highlight: 'Watch d overtake b. In the time b circles once, d completes just over two orbits. The animation keeps that ratio.' },
-      { id: 'pd', name: 'Proxima d', aka: 'Faria et al. 2022', focus: 'pd', status: 'CONFIRMED', tone: 'ok',
+      { id: 'pd', name: 'Proxima d', aka: 'Faria et al. 2022', focus: 'pd', status: 'Confirmed planet', tone: 'ok',
         spec: 'Minimum 0.26 M⊕ · 5.12 days · 0.02881 au',
         stats: [{ k: 'Min. mass', v: '0.26 M⊕' }, { k: 'Year', v: '5.12 days' }, { k: 'Orbit', v: '0.0288 au' }],
-        tagline: 'Proxima d makes its star wobble. The cratered surface is imagined.',
+        tagline: 'The pull of Proxima d makes its star wobble.',
         note: 'The wobble peaks at just 39 centimetres per second along our line of sight. It puts the planet’s minimum mass at about a quarter of Earth’s mass.',
         highlight: 'At just 4.3 million kilometres from Proxima, d receives about 1.8 times as much starlight as Earth.' },
-      { id: 'pb', name: 'Proxima b', aka: 'Anglada-Escudé et al. 2016', focus: 'pb', status: 'CONFIRMED', tone: 'ok',
+      { id: 'pb', name: 'Proxima b', aka: 'Anglada-Escudé et al. 2016', focus: 'pb', status: 'Confirmed planet', tone: 'ok',
         spec: 'Minimum 1.055 M⊕ · 11.18 days · 0.04848 au',
         stats: [{ k: 'Min. mass', v: '1.055 M⊕' }, { k: 'Year', v: '11.18 days' }, { k: 'Starlight', v: '64% Earth' }],
-        tagline: 'The oceans and ice are imagined. A suitable atmosphere could allow liquid water on Proxima b.',
+        tagline: 'Nobody has seen Proxima b. The three views show possible worlds, two of them from a published climate simulation.',
         note: 'Proxima b orbits its star at a twentieth of the distance from Earth to the Sun. Even so, it receives just 64 per cent as much starlight as Earth.',
-        highlight: 'Here one side always faces Proxima. We do not yet know how fast b spins or whether it has an atmosphere.' },
-      { id: 'pc', name: 'Proxima c', aka: 'Gaia DR4', focus: 'pc', status: 'DISPUTED', tone: 'warn',
+        highlight: 'Here one side always faces Proxima. The real spin of b is not yet known, nor whether it has an atmosphere.' },
+      { id: 'pc', name: 'Proxima c', aka: 'Gaia DR4', focus: 'pc', status: 'Disputed planet', tone: 'warn',
         spec: 'Tentative signal · 5.8 ± 2.0 years · 1.60 ± 0.38 au',
         stats: [{ k: 'Signal', v: '5.8 ± 2 yr' }, { k: 'Model orbit', v: '~1.6 au' }, { k: 'Evidence', v: 'Tentative' }],
-        tagline: 'A slight wobble in Proxima’s position hints at a third planet. The icy world is imagined.',
+        tagline: 'A slight wobble in Proxima’s position hints at a third planet.',
         note: 'A study in 2020 proposed a planet with a period of 5.2 years. Later infrared measurements did not confirm the signal.',
         highlight: 'Gaia reported a possible wobble in 2026. Its period overlaps the earlier estimate. The dashed path shows one possible orbit.' }
     ]
   };
 })();
+
+// The panel gives the position of the body it describes. The pair and Proxima
+// stand more than two degrees apart in the sky. Proxima uses its Gaia position,
+// as the model does. A planet has the position of its star. SIMBAD holds the pair
+// and each of its stars as separate entries.
+const ALPHA_CEN_PLACES = {
+  pair: {
+    placeLabel: 'Centre of mass of A and B (J2019.5)', simbadName: 'alf Cen',
+    ra_deg: ALPHA_CEN_LANDMARK.ra_deg, dec_deg: ALPHA_CEN_LANDMARK.dec_deg, distLabel: '4.34 ly'
+  },
+  proxima: {
+    placeLabel: 'Proxima Centauri (J2016.0)', simbadName: 'Proxima Centauri',
+    ra_deg: 217.3923215549, dec_deg: -62.676075128, distLabel: '4.246 ly'
+  }
+};
+// The possible planet S1 has no entry of its own here, so its star stands for it.
+const STAR_NAMES = { a: 'alf Cen A', s1: 'alf Cen A', b: 'alf Cen B' };
+const PROXIMA_BODIES = new Set(['proxima', 'pd', 'pb', 'pc']);
+export function alphaCenPlace(mode) {
+  const place = ALPHA_CEN_PLACES[PROXIMA_BODIES.has(mode) ? 'proxima' : 'pair'];
+  const simbadName = STAR_NAMES[mode] || place.simbadName;
+  const [l, b] = equToGal(place.ra_deg, place.dec_deg);
+  const body = ALPHA_CEN_LANDMARK.worlds.find(world => world.id === mode);
+  return {
+    ...place, simbadName, gal_l: +l.toFixed(4), gal_b: +b.toFixed(4),
+    massLabel: mode === 'ab' ? '1.08 + 0.91 M☉' : body?.stats.find(row => row.k === 'Mass')?.v,
+    ...(mode === 'full' && {
+      distLabel: ALPHA_CEN_LANDMARK.distLabel, massLabel: ALPHA_CEN_LANDMARK.massLabel,
+      companionLabel: ALPHA_CEN_LANDMARK.companionLabel
+    })
+  };
+}
 
 // [num, source_id, ra, dec, distPc, distLy, m2, m2lo, m2hi, m1, periodD, ecc, incDeg, gMag, bp0, mg0, solType, tag]
 const GAIA_DR4_BH_ROWS = [
@@ -249,8 +283,10 @@ function buildGaiaDr4BlackHoles() {
       ecc,
       periodD: per,
       m2,
-      stageLabel: 'Gaia DR4 · Dormant black hole sample',
+      stageLabel: 'Published Gaia reference · dormant black hole',
       shortName: BH_HEADLINES[num] || `Black hole with a ${comp.label}`,
+      kicker: BH_HEADLINES[num] || '',
+      lead: `A black hole, inferred from the motion of the visible star. That star is a ${comp.label} about ${fmt(dly)} light-years from the Sun.`,
       headlineMetric: `~${m2.toFixed(1)} M☉`,
       headlineUnit: `P = ${perTxt} · ${fmt(dly)} ly`,
       ra_deg: ra,
@@ -279,8 +315,9 @@ export const ESA_CONTEXT = [
     featuredBh: true,
     stageType: 'black-hole',
     bhMode: 'accreting',
-    stageLabel: 'Illustrative Relativistic Black Hole (Context)',
+    stageLabel: 'Measured with infrared and radio telescopes',
     shortName: 'Galactic Centre Supermassive Black Hole',
+    lead: 'The supermassive black hole at the centre of the Milky Way.',
     headlineMetric: '~4.3M M☉',
     headlineUnit: 'published mass estimate',
     ra_deg: hmsToDeg(17, 45, 40.04),
@@ -293,7 +330,7 @@ export const ESA_CONTEXT = [
     simbadIdent: 'Sgr A*',
     summary: 'A star called S2 circles the centre of the Milky Way in about 16 years. Its orbit and those of nearby stars point to a black hole about 4.3 million times as massive as the Sun.',
     hypothesis: 'Gravity bends light from the far side of the hot gas into view above and below the shadow. Gas moving towards the viewer appears brighter.',
-    caveat: 'This model assumes zero spin. The gas colours, viewing angle and speed of the animation are illustrative. The Event Horizon Telescope observed the region in radio waves.'
+    caveat: 'This model assumes zero spin. The gas colours, viewing angle and speed of the animation are illustrative. The Event Horizon Telescope observed the region in radio waves. Star orbits are drawn to scale with enlarged dots. Every position is calculated from an orbit fitted to published measurements. Those of S2 used here end in 2022, so its later path is a forecast.'
   }),
   ...GAIA_DR4_BLACK_HOLES,
   makeLandmark({
@@ -433,6 +470,7 @@ export function buildEsaContextGroup() {
   });
   const pts = new T.Points(geo, mat);
   pts.frustumCulled = false;
+  pts.userData.still = true;
   pts.renderOrder = 14;
   group.add(pts);
   disposables.push(geo, mat);

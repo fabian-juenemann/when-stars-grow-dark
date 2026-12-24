@@ -1,5 +1,8 @@
 // Short captions and optional reading for Explore. No DOM, network or sensor access.
 // Each call creates a fresh result so one open card cannot change another.
+import { getShownProximaView, proximaClimateState } from './proxima-climate.js';
+import { PROXIMA_TEXT, plainProxima } from './proxima-texts.js';
+
 const nasa = (label, path) => ['NASA ' + label, 'https://science.nasa.gov/' + path + '/'];
 const doi = (label, id) => [label, 'https://doi.org/' + id];
 const paper = (label, id) => [label, 'https://arxiv.org/abs/' + id];
@@ -8,6 +11,10 @@ const jplPlanets = ['JPL planet measurements', 'https://ssd.jpl.nasa.gov/planets
 const jplMoons = ['JPL moon measurements', 'https://ssd.jpl.nasa.gov/sats/phys_par/'];
 const jplOrbits = ['JPL moon orbits', 'https://ssd.jpl.nasa.gov/sats/elem/'];
 const gaiaOps = ['ESA Gaia operations', 'https://esoc.esa.int/content/gaia'];
+// The same wording for Earth in the Solar System and in the Gaia view. The
+// shares are counted by scripts/pack-earth-clouds.mjs.
+const cloudCoverage = ["Clouds that may be missing", "Over an estimated 18 percent of the globe no cloud thickness was measured, and the satellite was less than 66 percent sure of a clear sky. Cloud may be missing there. Another 1.5 percent, small gaps, was filled in."];
+const cloudSource = doi('Cloud measurements, VIIRS on NOAA-20', '10.5067/VIIRS/CLDPROP_L2_VIIRS_NOAA20.011');
 const romanFirst = nasa('first images from Roman', 'mission/roman-space-telescope/first-images');
 const romanField = (name, slug) => nasa('Roman WFI view of ' + name, 'asset/roman/' + slug);
 
@@ -37,9 +44,9 @@ function solarReading(id) {
     case 'sun':
       return planet('Sun', "The Sun shines because hydrogen nuclei join to make helium deep inside it. The light reaching Earth today left the Sun about eight minutes ago.", [
         ["Energy from the core", "At about 15 million degrees Celsius, nuclear fusion releases energy. It takes far longer for that energy to reach the visible surface than for light to cross the gap to Earth."],
-        ["Different views", "The bright disc is the photosphere. A narrow band of hydrogen light brings out gas above it. Masking the disc reveals the much fainter outer atmosphere, the corona."],
-        ["What moves", "The surface patterns and eruptions are simulations. Their positions do not describe solar activity today."]
-      ]);
+        ["Different views", "The bright disc is the photosphere. Hydrogen light brings out gas above it. With the disc covered, the faint corona appears, here as photographed from Earth during the total eclipse of 8 April 2024."],
+        ["What is measured", "The sunspots come from images taken in spring 2024. The Sun looks different today. The finest grain and the gas seen in hydrogen light are illustrations."]
+      ], ['NASA/SDO images and their terms', 'https://sdo.gsfc.nasa.gov/data/rules.php'], ['Eclipse photograph by Carolin Liefke, CC BY 4.0, adapted', 'https://astro4edu.org/resources/media/ve826f38D945/']);
     case 'mercury':
       return planet('Mercury', "Mercury is closest to the Sun, yet some crater floors near its poles stay cold enough for ice.", [
         ["Permanent shade", "The planet's axis is nearly upright. Near the poles the Sun stays low, so raised crater rims can keep the ground beneath them in darkness."],
@@ -48,40 +55,56 @@ function solarReading(id) {
     case 'venus':
       return planet('Venus', "Venus is close to Earth in size. Its thick blanket of carbon dioxide makes it the hottest planet in the Solar System.", [
         ["Heat trapped below the clouds", "Near the ground, temperatures reach about 465 degrees Celsius. The weight of the atmosphere creates over 90 times the pressure at sea level on Earth."],
-        ["Seeing the ground", "Ordinary photographs show clouds. The Magellan spacecraft mapped the terrain with radar, using the echoes of radio pulses to see through the cloud cover."]
-      ], nasa('Magellan radar map', 'image-detail/venus-2'));
+        ["Seeing the ground", "Ordinary photographs show clouds. The Magellan spacecraft mapped the terrain with radar, using the echoes of radio pulses to see through the cloud cover."],
+        ["The cloud map", "A reconstruction from ten ultraviolet images by the Akatsuki orbiter, 19 to 23 February 2018. The clouds moved in between, so the map shows no single moment. The poles are filled in. ISAS/JAXA, CC BY 4.0."],
+        ["Two views of the clouds", "To the eye, Venus is almost blank. The natural view shows about a third of the measured contrast, a choice that keeps the clouds visible. The ultraviolet view shows it in grey and raises it 1.7 times."],
+        ["The radar view", "Magellan lit the ground with its own radar and measured the echo, so this view has no night side. The orange colour is simulated. Some patches near the poles look filled in. NASA, JPL, USGS."]
+      ], nasa('Magellan radar map', 'image-detail/venus-2'), doi('Akatsuki cloud images', '10.17597/isas.darts/vco-00016'),
+      ['USGS Magellan mosaic', 'https://astrogeology.usgs.gov/search/map/venus_magellan_global_c3_mdir_synthetic_color_mosaic_4641m'], paper('Mallama and colleagues on the colour', '1609.05048'), paper('Pérez-Hoyos and colleagues on the clouds', '1801.03820'));
     case 'earth_solar':
       return planet('Earth', "Oceans cover about seven tenths of Earth. Clouds carry some of that water across the continents before it falls as rain or snow.", [
         ["Land and sea", "The average radius of Earth is about 6,371 kilometres. The equator bulges a little as the planet spins, so a measurement from pole to pole is shorter than one across the equator."],
-        ["A changing view", "The day and night boundary moves as Earth turns. The cloud cover in this scene illustrates the weather system without forecasting today's weather."]
-      ]);
+        ["Clouds from a satellite", "VIIRS, an instrument on the NOAA-20 satellite, measured most of these clouds on 20 March 2026. Thicker clouds reflect more light and look brighter. This is not today's weather."],
+        ["Where that day has gaps", "Strips along the date line and south of India come from 19 March. Within about ten degrees of each pole there was too little daylight to measure, so neighbouring clouds of that earlier day fill the gap."],
+        cloudCoverage,
+        ["What is simplified", "All clouds float 6 kilometres up, and thicker ones are taken to rise higher. Clouds, land and city lights come from different years. The auroras are illustrations, and one steady wind is assumed for every sea."]
+      ], cloudSource);
     case 'mars':
       return planet('Mars', "Mars is cold and dry today. Branching valleys and ancient lake beds preserve evidence that water once flowed across its surface.", [
         ["Reading a delta", "A river slows as it enters a lake and drops the sediment it carried. Fan-shaped deposits at the mouths of ancient Martian channels preserve that pattern."],
-        ["Evidence in rocks", "Some minerals identified on Mars form in liquid water. The rocks constrain local conditions in the past, while the duration of a warm climate remains uncertain."]
-      ]);
+        ["Evidence in rocks", "Some minerals identified on Mars form in liquid water. The rocks constrain local conditions in the past, while the duration of a warm climate remains uncertain."],
+        ["Measured heights", "Until 2001 the laser MOLA on Mars Global Surveyor measured the ground from orbit. This scene uses one height every ten kilometres at the equator, at true scale. NASA/JPL/GSFC."],
+        ["Real shadows", "For every point the real horizon at sunrise and sunset is worked out from those heights. So craters fill with darkness first, and high volcanoes stay lit while the plains around them lie in the night."]
+      ], ['MOLA height maps at NASA PDS','https://pds-geosciences.wustl.edu/missions/mgs/megdr.html']);
     case 'jupiter':
       return planet('Jupiter', "Jupiter's stripes are clouds moving in opposite directions. The Great Red Spot is a storm wide enough to span Earth.", [
         ["A short day", "Jupiter turns in just under ten hours. Winds carry different bands at different speeds, so following one cloud gives only its local motion."],
         ["A moving surface", "The visible cloud tops sit above deeper layers of gas. The outline and colour of the Great Red Spot change over time, and this scene represents one appearance."],
-        ["The cloud map", "Hubble OPAL, 2019. NASA, ESA, A. Simon (Goddard Space Flight Center), and M.H. Wong (University of California, Berkeley). The map blends into Solar System Scope imagery near the poles. Band drift is illustrative."],
+        ["The view of 2019", "Hubble OPAL. NASA, ESA, A. Simon (Goddard Space Flight Center), and M.H. Wong (University of California, Berkeley). The map blends into Solar System Scope imagery near the poles. Band drift is illustrative."],
+        ["The view of 2000", "Cassini images of December 2000 joined with poles by Juno, a reconstruction by Björn Jónsson. Green and red were partly computed. Contrast is raised 1.5 times. NASA/JPL-Caltech/SSI/SwRI/MSSS/ASI/INAF/JIRAM, CC BY 3.0."],
         ["Two measures of size", "A sphere with the same volume would have a radius of 69,911 kilometres. Jupiter bulges at the equator. The size comparison uses its larger equatorial radius of 71,492 kilometres."]
-      ], units, ['Hubble OPAL map','https://esahubble.org/images/heic1914b/'],['Solar System Scope maps','https://www.solarsystemscope.com/textures/']);
+      ], units, ['Hubble OPAL map','https://esahubble.org/images/heic1914b/'],['Cassini and Juno map','https://www.planetary.org/space-images/merged-cassini-and-juno'],['Solar System Scope maps','https://www.solarsystemscope.com/textures/']);
     case 'saturn':
       return planet('Saturn', "Saturn's rings look solid from a distance. Each speck of ice follows its own orbit.", [
         ["Inside a ring", "Particle sizes range from fine dust to large blocks. Material close to Saturn goes round faster than material farther away, so the rings cannot turn as a single sheet."],
-        ["A view from the side", "The main rings are exceptionally thin for their width. Seen almost edge on, most of their broad reflective surface disappears from view."]
-      ]);
+        ["A view from the side", "The main rings are exceptionally thin for their width. Seen almost edge on, most of their broad reflective surface disappears from view."],
+        ["How the rings were measured", "Cassini watched the star Beta Centauri flicker behind the rings in 2008. The light that came through gives their density every ten kilometres. The Voyager cameras measured the brightness of both sides."],
+        ["Measured and continued", "Each of the 4,096 steps outwards is a measurement. A light law carries the brightness on to the angles of this view. The colour is a mean for each region, and the rings are drawn as circles without spokes."]
+      ], ['Ring data at NASA PDS','https://pds-rings.seti.org/'], doi('Colwell and colleagues on the star occultations', '10.1088/0004-6256/140/6/1569'), paper('Mallama and colleagues on the brightness of Saturn', '1609.05048'));
     case 'uranus':
       return planet('Uranus', "Uranus spins almost on its side. A season there lasts about 21 Earth years.", [
         ["A tilted axis", "The rotation axis is tilted by about 98 degrees from the upright direction. During part of the orbit one pole stays sunlit while the other lies in darkness."],
-        ["A long year", "A circuit of the Sun takes about 84 Earth years. The cause of the extreme tilt remains uncertain, with an ancient impact among the possibilities."]
-      ]);
+        ["A long year", "A circuit of the Sun takes about 84 Earth years. The cause of the extreme tilt remains uncertain, with an ancient impact among the possibilities."],
+        ["The cloud map", "Measured by Hubble on 19 October 2026 in red, green and blue light. NASA, ESA, A.A. Simon and M.H. Wong, OPAL, CC BY 4.0. The mean colour is near what the eye would see. Contrast is raised 1.5 times."],
+        ["Measured and filled in", "Hubble saw the north, down to about 10 degrees above the equator. The rest continues the nearest measured colour as a reconstruction. The direction of the axis in this scene is staged."]
+      ], ['Hubble OPAL maps','https://archive.stsci.edu/hlsp/opal'], doi('Irwin and colleagues on the colours', '10.1093/mnras/stad3761'));
     case 'neptune':
       return planet('Neptune', "At Neptune the Sun looks small, yet winds high in the atmosphere can exceed 2,000 kilometres an hour.", [
         ["Tracking clouds", "Repeated images let astronomers follow clouds across the planet. Their apparent motion reveals wind speeds at the heights where those clouds form."],
-        ["A distant orbit", "Sunlight spreads over a larger area on the way out. At about 30 times Earth's distance from the Sun, Neptune receives roughly one nine-hundredth as much sunlight per square metre."]
-      ]);
+        ["A distant orbit", "Sunlight spreads over a larger area on the way out. At about 30 times Earth's distance from the Sun, Neptune receives roughly one nine-hundredth as much sunlight per square metre."],
+        ["The cloud map", "Measured by Hubble on 28 September 2019 in red, green and blue light. NASA, ESA, A.A. Simon and M.H. Wong, OPAL, CC BY 4.0. The mean colour is near what the eye would see. The contrast is doubled."],
+        ["Measured and filled in", "The dark spot near 19 degrees north is absent from the maps of 2026. Hubble saw as far as about 40 degrees north. Beyond that, the nearest measured colour continues as a reconstruction."]
+      ], ['Hubble OPAL maps','https://archive.stsci.edu/hlsp/opal'], doi('Irwin and colleagues on the colours', '10.1093/mnras/stad3761'));
     case 'pluto':
       return planet('Pluto', "Part of Pluto's pale heart is a glacier of frozen nitrogen. Even at this distance from the Sun, ice can flow.", [
         ["A soft glacier", "Nitrogen ice deforms under its own weight. Water ice stays hard enough in Pluto's cold conditions to form mountains beside the plains."],
@@ -95,8 +118,10 @@ function solarReading(id) {
     case 'moon':
       return planet('Moon', "The Moon turns once during each trip around Earth. That keeps nearly the same face in view.", [
         ["Two clocks", "The Moon circles Earth in about 27.3 days. Earth moves along its own orbit too, so just over 29 days pass from one new Moon to the next."],
-        ["Sunlight on the far side", "The far side has days and nights too. The changing phase seen from Earth depends on how much of the sunlit half faces Earth."]
-      ]);
+        ["Sunlight on the far side", "The far side has days and nights too. The changing phase seen from Earth depends on how much of the sunlit half faces Earth."],
+        ["Measured heights", "The laser LOLA on the Lunar Reconnaissance Orbiter measures the ground from orbit. This scene uses one height about every five kilometres at the equator, at true scale. NASA/GSFC, Ernie Wright (USRA)."],
+        ["Real shadows", "For every point the real horizon at sunrise and sunset is worked out from those heights. That is why the shadows of the crater rims grow long towards the night side. Craters below 15 kilometres look soft."]
+      ], ['LOLA heights in the CGI Moon Kit','https://science.nasa.gov/svs/cgi-moon-kit/']);
     case 'phobos':
       return moon('mars', 'Phobos', "Phobos races around Mars so quickly that it rises in the west and sets in the east.", [
         ["A fast orbit", "One circuit takes about 7 hours and 40 minutes. Mars itself takes more than 24 hours to turn once, so the moon overtakes the surface."],
@@ -271,14 +296,17 @@ function missionReading(id) {
     case 'earth':
       return reading("Gaia's journey was guided from Europe. Teams in Germany and Spain handled different parts of the mission.", [
         ["Flying the spacecraft", "ESA's mission control centre in Darmstadt tracked Gaia's path, sent commands and planned manoeuvres around the distant L2 point."],
-        ["From signals to science", "The science operations centre near Madrid coordinated scientific operations. Turning repeated observations into a star catalogue requires further calibration and analysis."]
-      ], gaiaOps);
+        ["From signals to science", "The science operations centre near Madrid coordinated scientific operations. Turning repeated observations into a star catalogue requires further calibration and analysis."],
+        cloudCoverage
+      ], gaiaOps, cloudSource);
     case 'gaia':
       return reading("Gaia repeatedly measured where stars appeared in the sky. Their tiny apparent shifts reveal distance and motion.", [
         ["A moving viewpoint", "As Gaia travelled around the Sun, nearby stars appeared to shift against the distant sky. This repeating change of angle is called parallax."],
         ["Why repeated visits matter", "A star also moves through space. Measurements spread over several years help separate its motion from the annual parallax pattern."],
-        ["The orbit shown here", "During observations Gaia circled the L2 region about 1.5 million kilometres beyond Earth. The view reconstructs its observing years. The spacecraft retired in 2025."]
-      ], gaiaOps);
+        ["The orbit shown here", "During observations Gaia circled the L2 region about 1.5 million kilometres beyond Earth. The view reconstructs its observing years. The spacecraft retired in 2025."],
+        ["The spacecraft on screen", "The 10.2 metre shield, the tent, the mirrors and the angle between the openings follow published dimensions. Others, such as the height of the openings, are estimated from photographs. Small parts are an illustration."],
+        ["Added light and beams", "In space the side behind the shield is almost black. The weak light there is added as an aid to the eye. The pale beams only mark the two directions of view, 106.5 degrees apart. Gaia sent out no light."]
+      ], gaiaOps, ['ESA Gaia sunshield', 'https://sci.esa.int/web/gaia/-/49710-gaia-sunshield-deployment-test'], paper('The Gaia mission', '1609.04153'));
     default:
       return null;
   }
@@ -350,12 +378,20 @@ const gaiaSky = esa('Gaia sky map', 'media/interactive-map-of-the-sky-from-gaia-
 const arms = paper('Reid and colleagues on spiral structure', '1910.03357');
 const dwarfs = paper('McConnachie, Local Group catalogue', '1204.1562');
 const pandas = paper('PAndAS images of NGC 147 and NGC 185', '1409.7065');
+const gaiaClouds = paper('Gaia on the Magellanic Clouds', '2012.01771');
+const gaiaDr3 = ['ESA Gaia Data Release 3', 'https://www.cosmos.esa.int/web/gaia/dr3'];
+const galex = nasa('GALEX', 'mission/galex');
+const wise = nasa('WISE', 'mission/neowise');
 const lmcDistance = doi('Large Cloud distance', '10.1038/s41586-019-0999-4');
 const smcDistance = paper('Small Cloud distance', '2010.08754');
 const m31Image = nasa('Hubble mosaic of M31', 'asset/hubble/hubble-m31-phatphast-mosaic');
 const m33Image = ['Hubble on NGC 604', 'https://esahubble.org/images/heic1901b/'];
 
-function galaxyReading(id, angle) {
+// The four large neighbours follow measured maps. While such a map is missing, a painted model stands in,
+// and no sentence may then call the shape or the points on screen measured.
+const NOT_ON_SCREEN = "The measured map is not on screen. The shape, the dust and every point are a painted model.";
+
+function galaxyReading(id, angle, painted = false) {
   switch (id) {
     case 'discover':
       return reading("The broad spiral is the Milky Way. The two smaller patches beside it are nearby galaxies called the Magellanic Clouds.", [
@@ -408,30 +444,41 @@ function galaxyReading(id, angle) {
       return reading("A bright bar crosses the Large Magellanic Cloud away from its centre. Nearby, the Tarantula Nebula marks a region of intense star formation.", [
         ["Using pairs of stars", "For two stars that eclipse one another, orbital speeds and eclipse timings help reveal their physical sizes. Comparing those sizes with their angular sizes gives a distance."],
         ["A distance benchmark", "A study of 20 such pairs found about 162,000 light-years, precise to roughly one per cent. The map uses 163,000 light-years. The stars span a range of distances."],
+        ...painted ? [["A painted model", NOT_ON_SCREEN + " Only the direction, the distance and the tilt of 34 degrees follow published values."]] : [
+          ["What the map shows", "Counts of Gaia stars shape the bar and the arm. Dust makes the stars behind it look redder, and the mean colour of old giant stars traces it. Infrared light marks the red clouds."],
+          ["Points and depth", "Each point is one of the brightest members, except for 90 generated ones in and around the cluster R136. The depth comes from a disc tilted by 34 degrees and is a reconstruction."]
+        ],
         ["A pulse in the crowd", "Roman caught pulsating stars in the bar of the Large Magellanic Cloud. Even among close neighbours, repeated images can reveal which star is changing brightness."]
-      ], esa('Gaia on the Large Cloud', 'media/large-magellanic-cloud'), lmcDistance, romanField('the Large Magellanic Cloud', 'large-magellanic-cloud'), nasa('Roman and variable stars', 'missions/roman-space-telescope/nasas-roman-captures-oddball-stars-blinking-in-large-magellanic-cloud'));
+      ], esa('Gaia on the Large Cloud', 'media/large-magellanic-cloud'), lmcDistance, romanField('the Large Magellanic Cloud', 'large-magellanic-cloud'), nasa('Roman and variable stars', 'missions/roman-space-telescope/nasas-roman-captures-oddball-stars-blinking-in-large-magellanic-cloud'),
+        ...painted ? [] : [gaiaClouds, wise], paper('Tilt of the Large Cloud', '1305.4641'));
     case 'SMC':
       return reading("The Small Magellanic Cloud has a ragged outline. Its stars also spread over a considerable distance along the line of sight.", [
         ["A distance with depth", "Eclipsing stars give a distance of roughly 204,000 light-years to the centre. The map uses 200,000 light-years. Stars on the near and far sides can lie at very different distances."],
-        ["An irregular neighbour", "The tilted shape in this view is a reconstruction. A single flat disc cannot capture all the structure seen in the stellar distances."]
-      ], smcDistance, gaiaSky);
+        ...painted ? [["A painted model", NOT_ON_SCREEN + " The tilted layer that gives them depth is a reconstruction. No flat disc matches all the measured distances."]] : [
+          ["An irregular neighbour", "Counts of Gaia stars trace the old body, the young bar and the wing. The mean colour of old giant stars traces the dust, infrared light the red clouds."],
+          ["Points and depth", "Each point is one of the brightest members, except for 54 generated ones in the cluster NGC 346. The tilted layer behind the map is a reconstruction. No flat disc matches all the measured distances."]
+        ]
+      ], smcDistance, ...painted ? [] : [gaiaClouds, wise], paper('Tilt of the Small Cloud', '1410.7588'));
     case 'M31': {
-      const vantage = angle === 'pole'
-        ? ["Looking down on the disc", "From Earth the disc is steeply tilted. This overhead view opens the projected shape into a model of its rings and arms. The detailed dust pattern is uncertain."]
+      const vantage = angle === 'pole' && painted
+        ? ["Looking down on the disc", "From Earth the disc is seen at a steep tilt. This view from above shows a painted model. Its arms, its ring and its dust lanes only illustrate how such a galaxy may look."]
+        : angle === 'pole' ? ["Looking down on the disc", "This view unfolds ultraviolet and infrared maps onto a flat disc. The ring of young stars is measured. The steep tilt seen from Earth stretches details more than four times in one direction, so shapes are uncertain."]
         : angle === 'edge'
           ? ["Looking along the disc", "Dust dims the light of stars behind it. Viewed from the side the dark lanes overlap, while the central bulge extends above and below them. This angle is reconstructed."]
           : ["A tilted disc", "From Earth the disc appears narrow because of its tilt. Dust on the nearer side blocks light from stars farther back, creating dark lanes against the bright bulge."];
       return reading("Andromeda is the nearest large spiral galaxy to the Milky Way. Its light has travelled for about two and a half million years.", [
         vantage,
         ["The viewing angle", "The model places Andromeda 2.54 million light-years away and tilts the disc by 77.5 degrees from a face-on view. The outer disc bends, so a single tilt is an approximation."],
-        ["Stars in a mosaic", "Hubble's combined survey image separates about 200 million stars. Many fainter stars still blend together. The dots in this model represent the overall distribution."]
-      ], m31Image, dwarfs, paper('Distance to Andromeda and its satellites', '1211.2638'));
+        ["Stars in a mosaic", "Hubble's combined survey image separates about 200 million stars. " + (painted ? NOT_ON_SCREEN
+          : "The dots here are the few that shine brightly enough for Gaia. The haze between them follows ultraviolet and infrared maps.")]
+      ], m31Image, dwarfs, ...painted ? [] : [gaiaDr3, galex, wise], paper('Distance to Andromeda and its satellites', '1211.2638'));
     }
     case 'M33':
       return reading("Triangulum's loose spiral arms contain bright pockets of young stars. One cloud, NGC 604, spans roughly 1,500 light-years.", [
         ["What lights the cloud", "Massive young stars emit ultraviolet light that strips electrons from hydrogen atoms. The gas glows as electrons rejoin the atoms."],
-        [angle === 'pole' ? "Looking down on M33" : "Reading the arms", "The model uses a distance of 2.73 million light-years and a disc tilted 54 degrees from a face-on view. Views away from Earth's line of sight rely on inferred depth."]
-      ], m33Image, nasa('Hubble on M33', 'mission/hubble/science/explore-the-night-sky/hubble-messier-catalog/messier-33'));
+        [angle === 'pole' ? "Looking down on M33" : "Reading the arms", (painted ? NOT_ON_SCREEN + " The disc is tilted 54 degrees from a face-on view and lies 2.73 million light-years away."
+          : "The dots are Gaia stars and the arms follow ultraviolet and infrared maps. The depth is inferred from a disc tilted 54 degrees from a face-on view, at a distance of 2.73 million light-years.")]
+      ], m33Image, ...painted ? [] : [gaiaDr3, galex, wise], nasa('Hubble on M33', 'mission/hubble/science/explore-the-night-sky/hubble-messier-catalog/messier-33'));
     case 'M32':
       return reading("Small, bright M32 appears against the much larger disc of Andromeda. It is a compact galaxy in its own right.", [
         ["A close alignment", "Two galaxies can overlap on the sky while lying at different depths. The apparent gap between their centres gives only part of the three-dimensional separation."],
@@ -518,13 +565,15 @@ function clusterReading(id) {
         ["A distance from starlight", "In a distant galaxy more stars blend into each pixel, making the light look smoother. Hubble measurements of this graininess put Virgo about 54 million light-years away."],
         markerDetail(),
         ["Why the map differs", "The X-ray marker uses the cluster redshift of 0.0036. This gives about 52 million light-years in the expansion model. Local motions matter at this distance."],
-        ["The apparent depth", "In the 2MRS survey, the model draws 188 nearby entries towards Virgo's distance to reduce the spread caused by their motion. That adjustment cannot establish cluster membership."]
-      ], virgoDistance, mcxc, nasa('Hubble and M87', 'mission/hubble/science/explore-the-night-sky/hubble-messier-catalog/messier-87'), ['2MRS catalogue', 'https://heasarc.gsfc.nasa.gov/W3Browse/catalog/twomassrsc.html']);
+        ["The apparent depth", "In the 2MRS survey, the model draws 188 nearby entries towards Virgo's distance to reduce the spread caused by their motion. That adjustment cannot establish cluster membership."],
+        clusterPhotographs
+      ], virgoDistance, mcxc, legacySurveys, nasa('Hubble and M87', 'mission/hubble/science/explore-the-night-sky/hubble-messier-catalog/messier-87'), ['2MRS catalogue', 'https://heasarc.gsfc.nasa.gov/W3Browse/catalog/twomassrsc.html']);
     case 'virgo_core':
       return reading("Near the centre of Virgo sits M87, a giant galaxy. A black hole in its nucleus bends light into a bright ring.", [
         ["Two centres", "The marker follows the X-ray position of the Virgo A cluster. M87's compact radio source lies about 3.3 arcminutes away on the sky, roughly a tenth of the Moon's apparent width."],
-        ["Different scales", "X-rays trace gas across the cluster. Radio telescopes working together resolved the much smaller region of hot plasma around the black hole."]
-      ], mcxc, radioM87);
+        ["Different scales", "X-rays trace gas across the cluster. Radio telescopes working together resolved the much smaller region of hot plasma around the black hole."],
+        clusterPhotographs
+      ], mcxc, radioM87, legacySurveys);
     case 'CL_FORNAX':
       return reading("Fornax is a nearby cluster in the southern sky. A faint envelope of stars surrounds the giant galaxy NGC 1399 near its centre.", [
         ["Light between galaxies", "Deep images show stars far outside the bright centre. Their motions help distinguish stars bound to one galaxy from those travelling through the wider cluster."],
@@ -610,7 +659,11 @@ function clusterReading(id) {
 const earlyLight = esa('Planck and the microwave background', 'articles/about-us/directorates/science/planck/planck-and-the-cosmic-microwave-background');
 const planckSky = esa('and the Planck Collaboration, 2018 temperature map', 'media/planck-s-view-of-the-cosmic-microwave-background');
 const cosmicMap = paper('Gott and colleagues on mapping the Universe', 'astro-ph/0310571');
-const galaxyAppearance = ["Reading the light", "Measured sizes and orientations guide the outlines where available. Elsewhere the model estimates likely shapes. Brightness on screen is also modelled."];
+const desiCatalogue = ['DESI DR1 large-scale structure catalogues', 'https://data.desi.lbl.gov/doc/releases/dr1/#large-scale-structure-catalogs'];
+const legacySurveys = ['DESI Legacy Imaging Surveys', 'https://www.legacysurvey.org/acknowledgment/'];
+const galaxyAppearance = ["Reading the colours", "Each survey has a colour of its own here. It says nothing about the true colour of a galaxy. The points show positions alone. Outlines, measured colours and photographs appear in the Cosmic Web."];
+const galaxyPhotographs = ["Real photographs", "Once loaded, real photographs show 2,547 galaxies as seen from Earth. The others are models that follow measured sizes and orientations where available. All are enlarged. Their tilt and brightness on screen are modelled."];
+const clusterPhotographs = ["Real photographs", "Once loaded, real photographs show most bright galaxies here as seen from Earth, but larger than life. Up close a model takes over. From any other direction their tilt is a reconstruction. The faint ones are models."];
 const surveyGap = ["Is that a void?", "Some regions really do contain fewer galaxies. A gap can also mean the survey missed that part of the sky, dust obscured it or the galaxies were too faint to detect."];
 
 function surveyReading(id) {
@@ -619,9 +672,11 @@ function surveyReading(id) {
     case 'horizon':
       return reading("The horizon marks the farthest places whose signals could have reached Earth. The total size of the Universe remains unknown.", [
         ["Why so far", "The Universe is about 13.8 billion years old. Space expanded while light travelled, so the present distance to the horizon is roughly 46 billion light-years in the standard model."],
-        ["Two different limits", "The coloured sphere carries ESA's Planck map of the oldest light visible directly. That light last scattered a little inside the observable horizon."],
+        ["What the points show", "Each point is a catalogued galaxy or quasar in its measured direction. Every survey looks out from the Milky Way, so it sits in the middle. Dark wedges are parts of the sky without data, not empty space."],
+        ["Reading the map", "Distances are compressed. The map holds a selection from each survey, so thinning points and sharp edges do not mean fewer galaxies. The nearer half of the DESI layer is dimmed to open the view."],
+        ["Two different limits", "The faint sphere carries ESA's Planck map of the oldest light visible directly, in false colour. That light last scattered a little inside the observable horizon."],
         ["Beyond the horizon", "A distant observer would have a different horizon. Any structures shown beyond the horizon seen from Earth are imagined. Their positions cannot be measured from here."]
-      ], cosmicMap, planck, earlyLight, planckSky);
+      ], cosmicMap, planck, earlyLight, planckSky, desiCatalogue);
     case 'cmb':
       return reading("ESA's Planck map shows the oldest light visible directly. Its colours reveal tiny differences in microwave temperature across the sky.", [
         ["The last scattering", "About 380,000 years after the Big Bang, electrons joined atomic nuclei to form neutral atoms. Light could then travel long distances without scattering off free electrons."],
@@ -631,12 +686,12 @@ function surveyReading(id) {
       ], planckSky, earlyLight, planck);
     case 'web':
       return reading("Galaxies trace long filaments that meet in dense knots. The pattern here comes from the positions of objects in astronomical catalogues.", [
-        ["Following the pattern", "Gravity drew matter into slightly denser regions over time. Only catalogued galaxies, quasars and clusters trace the pattern in the survey view. Gaps in the catalogues stay open."],
+        ["Following the pattern", "Gravity drew matter into slightly denser regions over time. Only catalogued galaxies, quasars and clusters trace the pattern here. The 300,017 points from DESI carry their measured colour."],
         ["Measuring depth", "Survey teams measure sky positions and shifts in the wavelengths of light. Interpreting those shifts with a model of cosmic expansion gives an estimate of distance."],
+        galaxyPhotographs,
         surveyGap,
-        galaxyAppearance,
         ["A closer look at Abell 3128", "Roman recorded both images and spectra in this cluster field. A spectrum separates the light into wavelengths, helping astronomers tell which galaxies lie at similar distances."]
-      ], structure, distanceMeasure, mcxc, romanField('Abell 3128', 'abell-3128'));
+      ], structure, distanceMeasure, legacySurveys, mcxc, romanField('Abell 3128', 'abell-3128'));
     case 'catalogue':
     case 'survey_only':
     case 'catalogue_only':
@@ -651,7 +706,7 @@ function surveyReading(id) {
       ['NASA HEASARC 2MRS', 'https://heasarc.gsfc.nasa.gov/W3Browse/catalog/twomassrsc.html'],
       ['NASA HEASARC 6dFGS', 'https://heasarc.gsfc.nasa.gov/W3Browse/all/sixdfgs.html'],
       ['Sloan Digital Sky Survey DR18', 'https://sdss.org/dr18'], mcxc,
-      ['DESI DR1 large-scale structure catalogues', 'https://data.desi.lbl.gov/doc/releases/dr1/#large-scale-structure-catalogs']);
+      desiCatalogue);
     default:
       return null;
   }
@@ -697,12 +752,12 @@ function alphaReading(focus) {
         ["Why it might disappear", "An orbit could carry a planet behind the instrument's mask or into bright glare. Whether the earlier source C1 seen from Chile in 2019 is the same object is uncertain."],
         ["An imagined world", "The dashed path shows one orbit that could link C1 and S1. The source appears as a point of infrared light. Its colour and cloud bands here are imagined."]
       ], alphaImage, paper('Webb imaging and candidate orbits', '2508.03814'));
-    case 'pb':
-      return reading("A year on Proxima b lasts just over eleven Earth days. Its small red sun shines so weakly that the planet still receives less light than Earth.", [
-        ["A close orbit", "The planet's mean orbital scale is about 4.8 per cent of the distance from Earth to the Sun. It receives about 64 per cent as much energy per unit area as Earth."],
-        ["A minimum mass", "The measured pull on the star gives a minimum mass of about 1.06 Earth masses. The unknown tilt of the orbit leaves the true mass uncertain."],
-        ["Could water survive?", "An atmosphere would strongly influence surface temperatures. The ice and open water here illustrate one possible climate. Neither has been observed."]
-      ], proximaPlanets, alphaCatalogue);
+    case 'pb': {
+      // The view on screen, not the one just chosen. Without its maps the planet is a plain sphere.
+      const shown = getShownProximaView(), state = proximaClimateState(shown);
+      const view = state === 'ready' ? PROXIMA_TEXT[shown] : plainProxima(PROXIMA_TEXT[shown], state);
+      return reading(view.intro, view.sections, ...view.sources, proximaPlanets, alphaCatalogue);
+    }
     case 'pd':
       return reading("Proxima d circles its star in just over five Earth days. Its pull makes Proxima move more slowly than a walking person.", [
         ["Measuring a tiny signal", "Teams compared spectra in visible and infrared light. The signal repeats every 5.12 days, even after allowing for changes on the star itself."],
@@ -799,8 +854,9 @@ function giantReading(id) {
     case 'antares':
       return reading("Red Antares would surround the orbits of Earth and Mars if it stood in the Sun's place. Its apparent size depends on the wavelength of light.", [
         ["Finding the surface", "Combining infrared light from several telescopes reveals a disc roughly 680 times as wide as the Sun. The physical size depends on the distance adopted."],
-        ["Gas above the disc", "Carbon monoxide absorbs certain wavelengths. At these wavelengths the star looks wider because the molecules extend high into the atmosphere."]
-      ], paper('Interferometry of Antares', '1304.4800'), paper('Ohnaka and colleagues on Antares', '1708.06372'));
+        ["Gas above the disc", "Carbon monoxide absorbs certain wavelengths. At these wavelengths the star looks wider because the molecules extend high into the atmosphere."],
+        ["Boiling gas", "Infrared images fit cells of hot gas in many sizes. The largest would span almost half the width of the star. The cells drawn here are an illustration."]
+      ], paper('Interferometry of Antares', '1304.4800'), paper('Ohnaka and colleagues on Antares', '1708.06372'), paper('Montargès and colleagues on its cells', '1705.07829'));
     case 'betelgeuse':
       return reading("This red star in Orion slowly swells and shrinks. During its great dimming in 2019 and 2020, dust obscured part of the star.", [
         ["Listening to a star", "A cycle lasting about 400 days helps astronomers model the star's interior. One study inferred a radius near 764 times the Sun's, with a plausible range of roughly 700 to 880."],
@@ -814,14 +870,15 @@ function giantReading(id) {
     case 'stephenson2_18':
       return reading("This red star could be wide enough to contain Saturn's orbit. That estimate depends on an uncertain distance.", [
         ["A possible neighbour", "The model puts the star in a cluster about 18,000 light-years away. Its membership is uncertain. If it lies closer to Earth, less total light is needed to explain its apparent brightness."],
-        ["Estimating the radius", "Combining the assumed distance with infrared measurements and a temperature near 3,200 kelvin suggests a radius of about 2,150 solar radii. A hotter star could emit the same light from a smaller area."]
-      ], paper('Fok and colleagues on red supergiants', '1209.6427'), paper('Negueruela and colleagues on cluster membership', '1208.3282'));
+        ["Estimating the radius", "Combining the assumed distance with infrared measurements and a temperature near 3,200 kelvin suggests a radius of about 2,150 solar radii. A preliminary fit from 2026 finds less light, which would mean about 1,840."]
+      ], paper('Fok and colleagues on red supergiants', '1209.6427'), paper('Negueruela and colleagues on cluster membership', '1208.3282'), paper('Siebert and colleagues on the gas around the star, not yet accepted', '2609.31362'));
     case 'sgra':
       return reading("Stars near the centre of the Milky Way swing around a dark object. Their paths reveal a black hole with about 4.3 million times the mass of the Sun.", [
         ["The stellar orbits", "Infrared telescopes can see through much of the dust towards Sagittarius A*. Tracking several stars gives a distance of about 27,000 light-years and a measure of the central mass."],
+        ["Following the stars", "Choose Star orbits below the black hole to watch 25 stars on orbits fitted to observations. Zoom out for the widest. S2 returns every 16 years and passes at about 120 times the distance from Earth to the Sun."],
         ["Shadow and horizon", "Light cannot escape from inside the event horizon. Gravity also bends light passing nearby, so the apparent shadow is wider. The model assumes a black hole with no spin."],
         ["Seeing the ring", "The Event Horizon Telescope combined radio measurements from across Earth to reveal a bright ring. The moving gas in this view illustrates how such a ring can form."]
-      ], paper('GRAVITY observations of stellar orbits', '2112.07478'), ['ESO image of Sagittarius A*', 'https://www.eso.org/public/images/eso2208-eht-mwa/'], horizons);
+      ], paper('GRAVITY observations of stellar orbits', '2409.12261'), paper('Young stars around Sagittarius A*', '2205.07595'), paper('The star S301', '2607.12664'), ['ESO image of Sagittarius A*', 'https://www.eso.org/public/images/eso2208-eht-mwa/'], horizons);
     case 'm87':
       return reading("The black hole at the centre of M87 was the first whose shadow astronomers imaged. Glowing gas around it makes that shadow visible.", [
         ["An Earth-sized telescope", "Radio observatories around the world recorded the same source. Combining their signals revealed a bright ring with a darker interior."],
@@ -888,7 +945,7 @@ export function skyReading(id, extra = {}) {
   if (key.startsWith('view:')) {
     const [, name, angle, surplus] = key.split(':');
     if (surplus !== undefined || (angle !== undefined && !['pole', 'edge'].includes(angle))) return null;
-    return galaxyReading(name, angle);
+    return galaxyReading(name, angle, extra?.painted);
   }
   if (key === 'ALPHA_CEN' || key === 'alpha_cen' || key === 'alphacen') {
     return alphaReading(extra?.focus ?? 'full');
@@ -900,5 +957,5 @@ export function skyReading(id, extra = {}) {
   if (key === 'SUN') key = 'sun';
   if (key === 'SGR_A' || key === 'sgr_a') key = 'sgra';
   return solarReading(key) || missionReading(key) || nebulaReading(key)
-    || galaxyReading(key, extra?.angle) || clusterReading(key) || surveyReading(key) || giantReading(key);
+    || galaxyReading(key, extra?.angle, extra?.painted) || clusterReading(key) || surveyReading(key) || giantReading(key);
 }

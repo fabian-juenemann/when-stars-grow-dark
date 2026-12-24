@@ -70,6 +70,31 @@ body.cinema-view #chartActions,body.cinema-view #chartSpot{display:none!importan
 }
 #chartSpot.is-ready span::first-line{color:#f9da9b}
 #chartSpot.is-approaching i{border-color:#fff1ca;transform:scale(.8)}
+/* The licence of the photographs asks for a clear and visible credit that is not hidden or parted from them. It is the
+   one line that stands in the picture unasked: small, in the corner, only while photographs give light, also without controls. */
+#photoCredit{
+  position:absolute;right:max(14px,env(safe-area-inset-right));bottom:max(10px,env(safe-area-inset-bottom));
+  z-index:10;margin:0;
+  font:400 10.5px/1.4 var(--font-sans);
+  text-shadow:0 0 2px #04060a,0 1px 4px #04060ae6,0 0 10px #04060acc;
+  pointer-events:none;
+}
+#photoCredit[hidden]{display:none}
+#photoCredit a{pointer-events:auto;color:#c9d2df;text-decoration:none}
+#photoCredit a:hover{color:#ffeac4;text-decoration:underline;text-underline-offset:2px}
+#photoCredit a:focus-visible{outline:2px solid #e8c889;outline-offset:2px;border-radius:2px}
+/* Where the bar reaches the corners the credit stands at the top, on the left: every card opens on the right. */
+@media (max-width:1430px),(max-height:480px){
+  #photoCredit{top:calc(max(6px,env(safe-area-inset-top)) + 68px);bottom:auto;right:auto;left:max(14px,env(safe-area-inset-left))}
+}
+/* Up to this width a card takes the whole top. The credit moves above the bar, whose height is measured in proof-line.js. */
+@media (max-width:680px){
+  body:not(.hud-hidden,.cinema-view):has(:is(.solar-card,.nebula-card):not([hidden])) #photoCredit{top:auto;bottom:var(--vi-bottom,calc(112px + env(safe-area-inset-bottom)))}
+}
+body:is(.hud-hidden,.cinema-view) #photoCredit{top:auto;left:auto;bottom:max(10px,env(safe-area-inset-bottom));right:max(12px,env(safe-area-inset-right))}
+/* Above "Show UI", which keeps the corner: 38px high, 16px from the edge. */
+body.hud-hidden #photoCredit{bottom:calc(max(16px,env(safe-area-inset-bottom)) + 46px)}
+#chartDialog p a{color:#f0d7a5;text-underline-offset:2px}
 #chartDialog{
   box-sizing:border-box;
   width:min(415px,calc(100vw - 24px));

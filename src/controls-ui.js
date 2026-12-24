@@ -2,6 +2,8 @@
 // On narrow screens the two less frequent display actions live inside Help.
 export function bindControlsUi() {
   const byId = id => document.getElementById(id);
+  // The free flight has buttons of its own. The focus goes to the one that is on the screen.
+  const seen = (first, other) => first?.getClientRects().length ? first : other;
   const help = byId('helpPopover');
   const helpButton = byId('btnHelp');
   const audio = byId('audioPopover');
@@ -74,10 +76,10 @@ export function bindControlsUi() {
   });
   hide.addEventListener('click', () => {
     closeHelp();
-    restore.focus({ preventScroll: true });
+    seen(byId('qDone'), restore).focus({ preventScroll: true });
   });
   restore.addEventListener('click', () => {
-    (narrow.matches ? helpButton : hide).focus({ preventScroll: true });
+    seen(byId('qShoot'), narrow.matches ? helpButton : hide).focus({ preventScroll: true });
   });
 
   // The guide precedes its opener in document order. Give keyboard users a

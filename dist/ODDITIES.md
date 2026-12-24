@@ -1,31 +1,51 @@
-# What the three stars show
+# What the four stars of the film show
 
-All three cases come from the [released study, v1.0.1](https://doi.org/10.5281/zenodo.25384688). The film follows the order in [the cue sheet](data/narration.json). In the Stars panel, choose a film star and open its measured light curve. A gap between points means the instrument did not measure the star at those times. A smooth path through that gap belongs to the model.
+The film visits four of the 159 finds. Every sentence below is taken from [release 2.0 of the star catalogue](https://doi.org/10.5281/zenodo.25581101), where each find has its numbers and its strongest doubt. AI models examined the stars, and no astronomer has checked them yet.
 
-## One dip in Gaia, a pattern with ZTF
+In the Star Map choose **Finds**, or search for the number of the star, to open its measured light curve. A gap between the points means that Gaia did not look at the star at that time.
 
-Gaia DR4 `2198108637988867072` was at 52.79% of its usual G brightness at the deeper of two marked visits. Both visits sampled one event. The Zwicky Transient Facility (ZTF) found eclipses deeper than 0.10 magnitude on 18 separate nights. Adding Gaia gives the 19 events in the film. Their timing fits a provisional cycle of 92.9029 days, with two unequal intervals between dips in each cycle. An eccentric eclipsing binary is one explanation. The period is not a measurement from Gaia alone.
+## Four suns disguised as one star
 
-See section 1b of `docs/HIGHLIGHTS.md` in the study, line 27.
+Gaia DR4 `422386638882662144`, find 10 in the app
 
-## A second dip without a regular repeat
+Two rhythms are hidden in this light. One pair of stars eclipses with a period of 16.7 days and blocks up to 30 percent of the light. A second pair, with a period of 2.33 days, takes away only about 2 percent. Their clocks drift in opposite ways: when one pair is early, the other is late. That is what happens if both pairs circle each other, because their light then has a longer or shorter way to us. One such round probably takes many years and is not yet measured.
 
-Gaia DR4 `2036041311249996160` faded twice, about 455 days apart. Only the first interval was marked by the screening process. Gaia also sampled a second dip in 2018. ZTF recorded it independently in both the g and r filters. The 1,360 later ZTF observations from 2019 to 2025 ruled out a strict repeat at that interval. They cannot exclude every event in an observational gap. The rings shown in the film are a hypothesis.
+**What speaks against it.** Less than one round of the two pairs has been seen, and the drift of the second pair rests mainly on TESS. A chance alignment of two unrelated pairs is not excluded. The star was already listed as eclipsing, with another period.
 
-See section 1a of `docs/HIGHLIGHTS.md`, line 18. The study distinguishes the marked interval on days 2564 to 2682 from the unmarked interval on days 3002 to 3158.
+**What to look for next.** Time new eclipses of both pairs: one clearly late and the other clearly early would strongly support four bound stars.
 
-## A blue star fades and recovers
+## The eclipses that may one day stop
 
-Gaia DR4 `5300890113229345280` faded, reddened and returned to its earlier brightness. The whole change lasted about 570 days. The marked visits cover only part of it. There is no matching ZTF series for this source in the study. A gas disc and dust around a companion are possible explanations, neither established by this curve.
+Gaia DR4 `1856281944758569344`, find 4 in the app
 
-See section 2c of `docs/HIGHLIGHTS.md`, line 58.
+Two stars much like our Sun circle each other every 25.9 days and block each other's light. Their eclipses do not stay the same: they became deeper for years and are now getting weaker. The probable reason is a third body with about 0.7 times the mass of the Sun. It takes about 964 days for one round on a tilted path and slowly turns the orbit of the pair. We do not know what it is: perhaps a white dwarf, a burnt-out star, or an ordinary small star.
+
+**What speaks against it.** The mass of the third body rests on an assumed mass for the pair, because no spectra exist. One late eclipse was deeper than predicted, 32 instead of 27 percent. So the date when the eclipses end is only a model result. The project SignalSearchYoke (github.com/Ryan-Clinton/SignalSearchYoke) found only one fade in Gaia's data and calls it not repeating. ZTF, ASAS-SN and TESS show that it comes back every 25.9 days.
+
+**What to look for next.** Time one more pair of eclipses: about 20 percent depth confirms the turning orbit. Spectra would weigh all three bodies.
+
+## Darker for our eyes, brighter in the infrared
+
+Gaia DR4 `1872351964339629184`, find 53 in the app
+
+Over months this hot star lost about 18 percent of its visible light. In the infrared, light our eyes cannot see, it grew by 40 to 46 percent. It looks as if the star threw gas into a disc around its middle. We probably see the disc almost from the side, so it hides part of the star while glowing itself. Astronomers call this a Be star. The star's quick trembling, about every 0.45 days, almost vanished in the same weeks. Whether the trembling drove the gas out is not known.
+
+**What speaks against it.** No spectrum was available, so the gas is not confirmed. Very hot dust could also dim the star and add infrared light. One star list names it a young star, another an irregular one. The event was seen only once.
+
+**What to look for next.** A spectrum of the red hydrogen light, compared with older ones. A double-peaked glow would confirm the gas disc.
+
+## Every 536 days this star seems to slip behind dust
+
+Gaia DR4 `4659984132576444800`, find 5 in the app
+
+This probably old star loses 10 to 23 percent of its light about every 536 days, and each dimming lasts about 80 days. That is too long for another star passing in front. The colour hardly changes, and heat measurements show hot dust nearby. It looks as if an unseen partner swings the star behind a ring of dust around both. Star lists already contain the rhythm. Not known: whether the partner is real, and whether the star is old or young.
+
+**What speaks against it.** No partner has been measured. A young star with a clumpy dust disc is not excluded. The heat test rests on one visit. Deep and shallow dips may alternate, so the full cycle could be 1072 days.
+
+**What to look for next.** Measure the star's speed towards us over a full 1072 days. A regular swing would reveal the unseen partner.
 
 ## Read the measurements
 
-Search by the full source identifier as text in the [Gaia visits](data/showcase_lightcurves.json), the [ground observations](data/ztf_showcase_lc.json) and the [featured source descriptions](data/showcase_50_meta.json). In the Gaia series, smaller relative flux means fainter. In the [ZTF DR24](https://doi.org/10.26131/IRSA598) comparison, positive changes in magnitude mean fainter. Ground data are binned. The final field counts the original observations within each bin. The time scales and filters differ, so compare intervals rather than requiring identical timestamps or depths.
+Search for the number of the star, as text, in the [Gaia measurements](data/showcase_lightcurves.json) and in the [list of all stars](data/walkable_1914_public.json). A smaller relative flux means a fainter star. The [data manifest](data/manifest.json) names the release (https://doi.org/10.5281/zenodo.25581101) and the SHA-256 of its list of checksums, `6e02f74614730a8512a8bcdefecc96420df13321d630bce539eac0b2035c0499`.
 
-The [exploratory shortlist](https://github.com/fabian-juenemann/gaia-dr4-dip-candidates/releases/download/v1.0.0/17_exploratory_shortlist_575_v1.csv) also gives the three source records in its `pixel_audit_note` column. Look up each source identifier as text.
-
-The [data manifest](data/manifest.json) records the version DOI and the SHA256SUMS digest. The [study document archive](https://github.com/fabian-juenemann/gaia-dr4-dip-candidates/releases/download/v1.0.0/documents_v1.zip) is a mirror of the corresponding study file. Its SHA256 is `d5515363963a8714b82dcf9fc2f095045ca9402b02cfedb7fa1ff3ae7e35d929`, as listed in the [checksums](https://github.com/fabian-juenemann/gaia-dr4-dip-candidates/releases/download/v1.0.0/SHA256SUMS) with SHA256 `8020266ed44f7e7d4351b364447f22358b0ad9dc868e9dd9dbd4143d7a323561`. The mirror uses the catalogue package version in its URL. The version DOI above identifies the published study.
-
-Credit ESA/Gaia/DPAC and ZTF via NASA/IPAC IRSA. See the [data credits and terms](THIRD_PARTY_LICENSES.md).
+Credit: ESA/Gaia/DPAC. See the [data credits and terms](THIRD_PARTY_LICENSES.md).

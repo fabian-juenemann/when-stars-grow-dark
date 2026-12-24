@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { registerHooks } from 'node:module';
 import * as T from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { Giant } from '../../salt-engine/engine/giant.js';
 import { fitVerticalFov } from '../../salt-engine/engine/viewport.js';
 
@@ -28,7 +27,6 @@ if (previousWindow === undefined) delete globalThis.window;
 
 test('The Mars disc, lighting and Galactic sightline persist as Gaia leaves the frame', async t => {
   t.mock.method(globalThis, 'fetch', async () => ({ ok:false }));
-  t.mock.method(GLTFLoader.prototype, 'loadAsync', async () => ({ scene:new T.Group() }));
   const chapter = await createEarthGaiaScene({ lean:true, load:async () => new T.Texture() });
   const map = makeSolarMap({ sun, earth, auToRadius, radiusToAu });
   const route = makeOutward({ sun, earth, ...map, auToRadius, radiusToAu });

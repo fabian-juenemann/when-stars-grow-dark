@@ -4,7 +4,6 @@ import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import test from 'node:test';
 import * as T from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { fitVerticalFov } from '../../salt-engine/engine/viewport.js';
 import { EARTH_DOT_POS } from '../src/solar-light.js';
 
@@ -24,13 +23,11 @@ if (previous === undefined) delete globalThis.window;
 const displays = [[393, 852], [844, 390], [320, 568], [768, 1024], [1280, 720]];
 const vec = () => new T.Vector3();
 const load = async () => new T.Texture();
+const models = { load: async () => ({ scene: new T.Group() }), release() {} };
 
 async function fixture(t, lean) {
   t.mock.method(globalThis, 'fetch', async () => ({ ok: false }));
-  t.mock.method(GLTFLoader.prototype, 'load', () => {});
-  t.mock.method(GLTFLoader.prototype, 'loadAsync', async () => ({ scene: new T.Group() }));
-  t.mock.method(T.TextureLoader.prototype, 'load', () => new T.Texture());
-  const solar = await createSolarScene({ lean, load });
+  const solar = await createSolarScene({ lean, load, models });
   t.after(() => solar.dispose());
   const camera = new T.PerspectiveCamera();
   const dimensions = new T.Vector2();

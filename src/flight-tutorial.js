@@ -1,6 +1,9 @@
-// The first three steps use motion accepted by the flight controller.
+// The first three steps use motion accepted by the flight controller. Four steps are enough for somebody who has just seen the film.
 // A page scroll, a key press without travel or a drifting camera cannot pass.
-const steps = ['look', 'in', 'out', 'web', 'discover', 'star'];
+const steps = ['look', 'in', 'back', 'star'], motions = 3;
+// How far to fly, as a share of the distance to what lies ahead. Far enough to feel the motion for a few seconds, and back again
+// to a view in which the rings of the stars are in reach.
+const reach = { in: .45, back: .42 };
 
 export function movementGoal(name) {
   let x = 0, y = 0;
@@ -11,9 +14,9 @@ export function movementGoal(name) {
       y += pitch;
       return Math.min(1, Math.hypot(x, y) / .12);
     }
-    const sign = name === 'in' ? 1 : name === 'out' ? -1 : 0;
-    x = Math.max(0, x + turn * sign);
-    return Math.min(1, x / .075);
+    if (!reach[name]) return 0;
+    x = Math.max(0, x + (name === 'in' ? turn : -turn));
+    return Math.min(1, x / reach[name]);
   };
 }
 
@@ -25,52 +28,80 @@ export function flightPrompt(name, touch, list = false) {
       : 'Click and drag the sky to turn your view.'];
     case 'in': return ['Fly closer', touch
       ? 'Spread two fingers on the sky to fly forwards.'
-      : 'Hold W to fly forwards.'];
-    case 'out': return ['Fly back', touch
-      ? 'Bring two fingers together to fly backwards.'
-      : 'Hold S to fly backwards.'];
-    case 'web': return ['Change scale', select + ' Cosmic Web to see galaxies beyond our own.'];
-    case 'discover': return ['Find our galaxy', select + ' Milky Way to return to the stars in the study.'];
+      : 'Hold W or scroll forwards to fly where you look.'];
+    case 'back': return ['Fly back', touch
+      ? 'Pinch two fingers together to fly backwards.'
+      : 'Hold S or scroll backwards to fly back out.'];
     case 'star': return list
-      ? ['Choose a star', select + ' Stars to open the study and choose a light curve.']
-      : ['Visit a star', select + ' the gold ring to see how this star dimmed.'];
+      ? ['Choose a star', select + ' Dimming stars to see which stars you can visit.']
+      : ['Visit a star', select + ' the bright ring to see how this star dimmed.'];
   }
 }
 
-// Keep the panel centred unless it would cover a real target. In that case
-// take the shortest shift that leaves a clear finger width around the target.
-export function centreOffset(width, height, card, target, clearTop = 10) {
-  const x = (width - card.width) / 2;
-  const y = (height - card.height) / 2;
-  const gap = 22;
-  const min = Math.ceil(clearTop - y), max = Math.floor(y - 10);
-  const middle = Math.max(0, min);
-  if (!target || target.right + gap < x || target.left - gap > width - x ||
-      target.bottom + gap < y + middle || target.top - gap > height - y + middle) return middle;
+// The middle of the picture belongs to the object on show. Keep the card in a
+// corner, first the lower left beside the dock that the later steps point to.
+// It never covers the target and avoids open panels. Beside a short dock it
+// shares the dock's lower edge, otherwise it sits just above it.
+const corners = ['low left', 'low right', 'high left', 'high right'];
+const shared = (a, b, gap) =>
+  Math.max(0, Math.min(a.right, b.right + gap) - Math.max(a.left, b.left - gap)) *
+  Math.max(0, Math.min(a.bottom, b.bottom + gap) - Math.max(a.top, b.top - gap));
 
-  // Keep the sound and caption controls clear. A pin that will not fit
-  // below the toolbar may still leave room for the card underneath it.
-  const up = Math.max(min, Math.floor(target.top - gap - card.height - y));
-  const down = Math.min(max, Math.ceil(target.bottom + gap - y));
-  const above = y + up + card.height <= target.top - 6;
-  const below = y + down >= target.bottom + 6 && down >= min;
-  if (above && (!below || Math.abs(up) <= Math.abs(down))) return up;
-  return below ? down : null;
+export function placeCard({ width, height, card, side = 18, gap = 12, head = 0, dock = null,
+  avoid = [], target = null, corner = null }) {
+  // On an upright phone both sides meet. Centre the card within thumb reach.
+  const upright = width - 2 * side < card.width * 1.35;
+  let best = null;
+  for (const name of corners) {
+    if (upright && name.endsWith('right')) continue;
+    const left = Math.round(upright ? (width - card.width) / 2
+      : name.endsWith('left') ? side : width - side - card.width);
+    const right = left + card.width;
+    const beside = dock && (right + gap <= dock.left || left - gap >= dock.right);
+    const floor = !dock ? height - gap : beside ? dock.bottom : dock.top - gap;
+    // The sound and caption controls stay clear, even on a very short screen.
+    const top = Math.max(Math.ceil(head + gap),
+      name.startsWith('low') ? Math.floor(floor - card.height) : 0);
+    const box = { left, top, right, bottom: top + card.height };
+    if (target && shared(box, target, 10)) continue;
+    let cost = dock ? shared(box, dock, 0) : 0;
+    for (const panel of avoid) cost += shared(box, panel, 6);
+    // Do not wander between free corners while a step is on screen.
+    if (!best || cost < best.cost || (cost === best.cost && name === corner)) {
+      best = { corner: name, left, top, cost };
+    }
+  }
+  return best;
+}
+
+// A thin line leads the eye from the card to the control. It starts at the rim
+// of the card and stops short of the ring. Null if both already touch.
+export function leadLine(card, target, round = false) {
+  const near = (value, low, high) => Math.max(low, Math.min(high, value));
+  const leave = (box, x, y, dx, dy) => Math.min(
+    dx ? ((dx > 0 ? box.right : box.left) - x) / dx : Infinity,
+    dy ? ((dy > 0 ? box.bottom : box.top) - y) / dy : Infinity);
+  const cx = (target.left + target.right) / 2, cy = (target.top + target.bottom) / 2;
+  const x = near(cx, card.left + 18, card.right - 18), y = near(cy, card.top + 18, card.bottom - 18);
+  const angle = Math.atan2(cy - y, cx - x), dx = Math.cos(angle), dy = Math.sin(angle);
+  const from = leave(card, x, y, dx, dy);
+  const rim = round ? (target.right - target.left) / 2 : leave(target, cx, cy, -dx, -dy);
+  const length = Math.hypot(cx - x, cy - y) - rim - 8 - from;
+  return length < 6 ? null : { left: x + dx * from, top: y + dy * from, length, angle };
 }
 
 const glyphs = {
   look: '<rect x="17" y="9" width="14" height="24" rx="7"/><path d="M24 13v5M3 23h10M7 19l-4 4 4 4m34-8 4 4-4 4m-6-4h10"/>',
   swipe: '<circle cx="24" cy="24" r="6"/><path d="M3 24h10M7 20l-4 4 4 4m34-8 4 4-4 4m-6-4h10"/>',
+  pinch: '<circle cx="12" cy="36" r="4"/><circle cx="36" cy="12" r="4"/><path d="M42 6L27 21m0-7v7h7M6 42l15-15m-7 0h7v7"/>',
   spread: '<circle cx="18" cy="30" r="4"/><circle cx="30" cy="18" r="4"/><path d="M35 13l7-7m-7 0h7v7M13 35l-7 7m7 0H6v-7"/>',
-  pinch: '<circle cx="11" cy="37" r="4"/><circle cx="37" cy="11" r="4"/><path d="M32 16l-7 7m7 0h-7v-7M16 32l7-7m-7 0h7v7"/>',
-  web: '<g fill="currentColor"><circle cx="9" cy="29" r="2"/><circle cx="25" cy="9" r="2"/><circle cx="39" cy="20" r="2"/><circle cx="27" cy="37" r="2"/><circle cx="21" cy="24" r="2"/></g><path d="M9 29l12-5 4-15 14 11-12 17-6-13 18-4"/>',
   discover: '<g transform="rotate(-32 24 24)"><ellipse cx="24" cy="24" rx="20" ry="10"/><ellipse cx="24" cy="24" rx="11" ry="5"/><circle cx="24" cy="24" r="2" fill="currentColor"/></g>',
   star: '<circle cx="24" cy="24" r="15"/><circle cx="24" cy="24" r="5" fill="currentColor"/><path d="M24 4v5m0 30v5"/>'
 };
 
 function icon(name, touch) {
-  if (!touch && (name === 'in' || name === 'out')) return '<kbd>' + (name === 'in' ? 'W' : 'S') + '</kbd>';
-  const id = touch ? ({ look: 'swipe', in: 'spread', out: 'pinch' }[name] || name) : name;
+  if (!touch && reach[name]) return '<kbd>' + (name === 'in' ? 'W' : 'S') + '</kbd>';
+  const id = touch ? ({ look: 'swipe', in: 'spread', back: 'pinch' }[name] || name) : name;
   return '<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' +
     glyphs[id] + '</svg>';
 }
@@ -81,13 +112,14 @@ export function createFlightTutorial({ input, release, quiet, finish }) {
   const root = byId('flightTutorial');
   const card = byId('flightCard');
   const spot = byId('flightSpot');
+  const lead = byId('flightLead');
   const title = byId('flightTitle');
   const task = byId('flightInstruction');
   const close = byId('endFlight');
   const skip = byId('skipFlightStep');
   const sound = byId('btnSound');
   const captions = byId('btnCc');
-  // A direct master switch leaves the central task clear, even on a phone.
+  // A direct master switch leaves the sky and the task clear, even on a phone.
   // Restore the mixer's own name and popup semantics on every exit.
   let restoreSound;
   function useMasterSwitch() {
@@ -105,9 +137,12 @@ export function createFlightTutorial({ input, release, quiet, finish }) {
   }
   const progress = byId('flightProgress');
   const status = byId('guideStatus');
-  let index, name, waiting, target, goal, lastTick, events, frame, layout, pins;
+  // Open panels and labels that keep their place while the card finds its own.
+  const panels = ['solarCard', 'nebulaCard', 'surveyLegend', 'qTools', 'qDepth', 'viewInfoPanel'].map(byId).filter(Boolean);
+  let index, name, waiting, target, goal, lastTick, events, frame, layout, pins, corner;
   let previousDescription, keyboard;
-  const moving = () => index < 3 && !waiting;
+  const moving = () => index < motions && !waiting;
+  const starList = () => document.querySelector('#qRow [data-key="stars"]');
 
   function setTarget(next) {
     if (target === next) return;
@@ -122,16 +157,20 @@ export function createFlightTutorial({ input, release, quiet, finish }) {
       target.classList.add('flight-target');
       target.setAttribute('aria-describedby', 'flightInstruction');
     }
+    // Without a dark veil the other rings step back, so one stands out.
+    app.classList.toggle('practise-star', !!target?.classList.contains('sky-pin'));
   }
 
   function paint() {
     const [heading, text] = waiting
-      ? waiting === 'web' ? ['Leaving the Milky Way', 'Watch our galaxy shrink to a point of light.']
-        : ['Returning home', 'Gold rings mark stars in the study.']
-      : flightPrompt(name, input.matches, target === byId('btnExploreStars'));
+      ? ['Returning home', 'Gold rings mark stars in the study.']
+      : flightPrompt(name, input.matches, !!target && target === starList());
     title.textContent = heading;
     task.textContent = text;
     byId('flightIcon').innerHTML = icon(waiting || name, input.matches);
+    // The sky shows the gesture itself until the first movement arrives.
+    byId('flightGesture').className = !moving() ? ''
+      : name === 'look' ? 'swipe' : !input.matches ? '' : name === 'in' ? 'spread' : 'pinch';
     const count = index + 1 + ' / ' + steps.length;
     byId('flightNumber').textContent = count;
     status.textContent = 'First flight. Step ' + (index + 1) + ' of ' + steps.length + '. ' + heading + '. ' + text;
@@ -141,45 +180,61 @@ export function createFlightTutorial({ input, release, quiet, finish }) {
     frame = 0;
     if (!events) return;
     const width = root.clientWidth, height = root.clientHeight;
-    const size = card.getBoundingClientRect();
-    const clearTop = Math.ceil(Math.max(sound.getBoundingClientRect().bottom, captions.getBoundingClientRect().bottom)) + 6;
+    const inset = getComputedStyle(root);
+    const head = Math.ceil(document.querySelector('.topbar').getBoundingClientRect().bottom);
+    const seen = el => { const r = el?.getBoundingClientRect(); return r?.width && r.height ? r : null; };
+    const room = {
+      width, height, corner, head,
+      card: card.getBoundingClientRect(),
+      side: parseFloat(inset.paddingLeft) || 0,
+      gap: parseFloat(inset.paddingBottom) || 0,
+      dock: seen(byId('qRow')),
+      avoid: panels.map(seen).filter(Boolean)
+    };
     let next = null;
     if (!waiting && name === 'star') {
       let best = Infinity;
       for (const pin of document.querySelectorAll('#explorePins:not([hidden]) .sky-pin.is-star[aria-controls="caseDrawer"]:not([hidden])')) {
         const box = pin.getBoundingClientRect();
-        if (!box.width || box.left < 0 || box.top < clearTop + 5 || box.right > width || box.bottom > height) continue;
-        const shift = centreOffset(width, height, size, box, clearTop);
-        if (shift === null) continue;
-        const score = Math.abs(shift) + (pin.dataset.side === 'dot' ? 18 : 0);
+        if (!box.width || box.left < 0 || box.top < head || box.right > width || box.bottom > height) continue;
+        // Prefer a ring that leaves the card where it is, then one with a name.
+        const fit = placeCard({ ...room, target: box });
+        if (!fit) continue;
+        const score = corners.indexOf(fit.corner) * 2 + (pin.dataset.side === 'dot' ? 1 : 0);
         if (pin === target) { next = pin; break; }
         if (score < best) { best = score; next = pin; }
       }
-      next ||= byId('btnExploreStars');
-    } else if (!waiting && !moving()) {
-      next = document.querySelector('.free-dom-btn[data-domain="' + name + '"]');
+      next ||= starList();
+      if (!next) { stop(true); return; }
     }
     if (next !== target) {
-      const wasList = target === byId('btnExploreStars');
+      const wasList = !!target && target === starList();
       const followFocus = keyboard && target && document.activeElement === target;
       setTarget(next);
       if (followFocus) (target || root).focus({ preventScroll: true });
-      if (wasList !== (target === byId('btnExploreStars'))) paint();
+      if (wasList !== (!!target && target === starList())) paint();
     }
-    if (target) {
-      const r = target.getBoundingClientRect();
-      if (!r.width || !r.height) { stop(true); return; }
-      const offset = centreOffset(width, height, size, r, clearTop) ??
-        Math.ceil(clearTop - (height - size.height) / 2);
-      card.style.setProperty('--shift', offset + 'px');
-      spot.style.cssText = 'left:' + (r.left - 5) + 'px;top:' + (r.top - 5) +
-        'px;width:' + (r.width + 10) + 'px;height:' + (r.height + 10) + 'px';
-      spot.classList.toggle('is-ring', target.classList.contains('sky-pin'));
-    } else {
-      card.style.setProperty('--shift', centreOffset(width, height, size, null, clearTop) + 'px');
-      spot.removeAttribute('style');
-      spot.classList.remove('is-ring');
-    }
+    const box = target?.getBoundingClientRect();
+    if (box && (!box.width || !box.height)) { stop(true); return; }
+    const place = placeCard({ ...room, target: box }) || placeCard(room);
+    corner = place.corner;
+    card.style.left = place.left + 'px';
+    card.style.top = place.top + 'px';
+    // On a narrow screen the card reaches across the middle, so the fingertips move above it.
+    const under = place.left < width / 2 && place.left + room.card.width > width / 2;
+    byId('flightGesture').style.top = under ? Math.min(height * 0.62, place.top - 92) + 'px' : '';
+    if (box) {
+      spot.style.cssText = 'left:' + (box.left - 5) + 'px;top:' + (box.top - 5) +
+        'px;width:' + (box.width + 10) + 'px;height:' + (box.height + 10) + 'px';
+    } else spot.removeAttribute('style');
+    const ring = !!target?.classList.contains('sky-pin');
+    spot.classList.toggle('is-ring', ring);
+    const line = box && leadLine({ left: place.left, top: place.top,
+      right: place.left + room.card.width, bottom: place.top + room.card.height }, box, ring);
+    if (line) {
+      lead.style.cssText = 'left:' + line.left.toFixed(1) + 'px;top:' + line.top.toFixed(1) +
+        'px;width:' + line.length.toFixed(1) + 'px;rotate:' + line.angle.toFixed(4) + 'rad';
+    } else lead.removeAttribute('style');
   }
 
   function reflow() {
@@ -191,9 +246,11 @@ export function createFlightTutorial({ input, release, quiet, finish }) {
     root.classList.toggle('travelling', !!waiting);
     app.classList.toggle('practise-sky', moving());
     root.classList.toggle('sky', moving() || !!waiting);
+    root.classList.remove('begun');
     skip.hidden = !moving();
     goal = movementGoal(name);
     lastTick = 0;
+    corner = null;
     Array.from(progress.children).forEach((part, i) => {
       part.className = i === index ? 'current' : '';
       part.style.setProperty('--fraction', i < index || (waiting && index && i === index) ? 1 : 0);
@@ -220,6 +277,7 @@ export function createFlightTutorial({ input, release, quiet, finish }) {
     if (tick >= 24) { next(); return; }
     if (tick === lastTick) return;
     lastTick = tick;
+    root.classList.add('begun');
     progress.children[index].style.setProperty('--fraction', tick / 24);
   }
 
@@ -239,7 +297,7 @@ export function createFlightTutorial({ input, release, quiet, finish }) {
     status.textContent = '';
     release(cancelled && !!waiting);
     finish(cancelled);
-    if (restore) byId('btnFreeGuide').focus({ preventScroll: true });
+    if (restore) byId('qMore')?.focus({ preventScroll: true });
   }
 
   function key(event) {
@@ -253,7 +311,7 @@ export function createFlightTutorial({ input, release, quiet, finish }) {
     }
     if (k === 'tab') {
       keyboard = true;
-      const items = [target, close, captions, sound, skip.hidden ? null : skip].filter(Boolean);
+      const items = [target, close, captions, sound, skip.hidden ? null : skip].filter(item => item && item.checkVisibility?.() !== false);
       const n = items.indexOf(document.activeElement);
       const next = n === -1 ? (event.shiftKey ? items.length - 1 : 0)
         : (n + (event.shiftKey ? -1 : 1) + items.length) % items.length;
@@ -271,8 +329,8 @@ export function createFlightTutorial({ input, release, quiet, finish }) {
       return;
     }
     if (k === 'm' || k === 'c' || /^f\d+$/.test(k)) return;
-    if ((name === 'in' && (k === 'w' || k === 'arrowup')) ||
-        (name === 'out' && (k === 's' || k === 'arrowdown'))) return;
+    if (name === 'in' && (k === 'w' || k === 'arrowup')) return;
+    if (name === 'back' && (k === 's' || k === 'arrowdown')) return;
     event.preventDefault();
     event.stopImmediatePropagation();
   }
@@ -283,12 +341,8 @@ export function createFlightTutorial({ input, release, quiet, finish }) {
       event.stopImmediatePropagation();
       return;
     }
-    // Let the highlighted button receive its native event. The next step
-    // starts when the engine reports a settled view, never on a timeout.
-    if (name === 'star') { stop(false, false); return; }
-    keyboard = event.detail === 0;
-    waiting = name;
-    show();
+    // Let the highlighted star receive its native event.
+    stop(false, false);
   }
 
   close.addEventListener('click', () => stop(true));
@@ -297,16 +351,15 @@ export function createFlightTutorial({ input, release, quiet, finish }) {
     get active() { return !!events; },
     get turning() { return moving() && name === 'look'; },
     turn: record,
-    travel(delta) { if (name === 'in' || name === 'out') record(delta); },
+    travel(delta) { if (reach[name]) record(delta); },
     acceptsPinch(ratio) {
       // Reversing the gesture can fly back without lifting either finger.
-      return name === 'in' && ratio < 1 || name === 'out' && ratio > 1;
+      return (name === 'in' && ratio < 1) || (name === 'back' && ratio > 1);
     },
     arrive(level) {
       if (waiting && waiting === level) {
         waiting = null;
-        if (index === 0) show();
-        else next();
+        show();
       }
     },
     stop,
@@ -325,7 +378,7 @@ export function createFlightTutorial({ input, release, quiet, finish }) {
       root.hidden = false;
       restoreSound = useMasterSwitch();
       app.classList.add('practising');
-      document.body.classList.remove('free-idle');
+      document.body.classList.remove('free-idle', 'q-idle');
       show();
       if (!events) return;
       root.focus({ preventScroll: true });
@@ -333,7 +386,7 @@ export function createFlightTutorial({ input, release, quiet, finish }) {
       window.addEventListener('click', click, { capture: true, signal });
       input.addEventListener('change', () => { paint(); reflow(); }, { signal });
       layout = new ResizeObserver(reflow);
-      for (const el of [root, card, byId('freeBar'), byId('freeStops')]) layout.observe(el);
+      for (const el of [root, card, byId('qRow'), ...panels]) if (el) layout.observe(el);
     }
   };
 }

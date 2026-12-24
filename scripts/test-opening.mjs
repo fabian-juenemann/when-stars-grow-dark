@@ -1,12 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { menuMusic, allowOpeningAudio, rememberOpeningSound, openingMuted } from '../src/opening-music.js';
-import { CUTS, TITLE, END, SCORE_RATE, visitFor, openingPoint, offerPrologue,
+import { MENU_LEVEL, OPENING_LEVEL, menuMusic, allowOpeningAudio, rememberOpeningSound, openingMuted } from '../src/opening-music.js';
+import { CUTS, TITLE, END, SCORE_RATE, openingAccents, openingPoint, offerPrologue,
   openingScale, openingIntensity, markPrologueSeen } from '../src/opening-sky.js';
 
 const load = name => JSON.parse(readFileSync(new URL('../data/' + name + '.json', import.meta.url), 'utf8'));
-const curves = load('showcase_lightcurves');
 const catalogue = load('walkable_1914_public').stars;
 
 test('The opening can be skipped, revisited and bypassed on a shared link', () => {
@@ -40,31 +39,38 @@ test('The introduction has time to read before the title chord and fades before 
   assert.ok(END > TITLE + 4 && END * SCORE_RATE < 28);
 });
 
-test('The six accents lead to real marked Gaia visits in the published data', () => {
-  const highlights = catalogue.flatMap(row => {
-    const visit = visitFor(row.source_id, curves);
-    return visit ? [[row.showcase_index, visit.epoch, visit.g, visit.delay]] : [];
-  }).sort((a,b) => a[3] - b[3]);
-  assert.deepEqual(highlights.map(v => v.slice(0, 3)), [
-    [32, 3163.831, 1.3792], [34, 3326.071, 1.7593], [33, 1789.876, 1.0714],
-    [21, 3167.104, .7512], [49, 2134.552, .5472], [5, 1929.377, .5279]
-  ]);
-  for (const [,,g, delay] of highlights) {
-    assert.equal(delay < 17, g > 1);
+test('Many real stars change, each by its own measured amount, the brighter ones first', () => {
+  const accents = openingAccents(catalogue), up = accents.filter(a => a.g > 1), down = accents.filter(a => a.g < 1);
+  assert.ok(up.length >= 12 && down.length >= 60, `${up.length} brighter, ${down.length} fainter`);
+  assert.equal(new Set(accents.map(a => a.star.source_id)).size, accents.length);
+  for (const { star, g } of accents) {
+    assert.equal(g > 1, star.event_sign === 'brightening');
+    assert.ok(Math.abs(Math.abs(g - 1) - Math.abs(star.g_depth)) < 1e-9);
     assert.equal(openingIntensity(g) > openingIntensity(1), g > 1);
   }
+  const [, , brighter, fainter] = CUTS.slice(1).map(c => c[0]);
+  assert.ok(up.every(a => a.delay >= brighter && a.delay + 1.7 + 1.1 < fainter + 1));
+  assert.ok(down.every(a => a.delay >= fainter && a.delay + .9 < TITLE - 1));
 });
 
-test('A missing, invalid, unmarked or blended observation never becomes an accent', () => {
-  const id = '2198108637988867072';
-  const base = { source_id: id, t_day: [1929.377], flux_g: [.5279], flags: [1], marked: [1] };
-  assert.ok(visitFor(id, { [id]: base }));
-  for (const patch of [{t_day: []}, {flux_g: [0]}, {flux_g: [null]}, {flux_g: [1.32]},
-    {marked: [0]}, {flags: [5]}, {flags: [9]}, {source_id: Number(id)}]) {
-    assert.equal(visitFor(id, { [id]: { ...base, ...patch } }), null);
+test('The changes happen around the text and never behind it', () => {
+  const accents = openingAccents(catalogue);
+  for (const way of [1, -1]) {
+    const near = accents.filter(a => way * (a.g - 1) > 0 && Math.hypot((a.x - .5) / .36, (a.y - .5) / .32) < 1);
+    assert.ok(near.length >= (way > 0 ? 4 : 20), `${near.length} close to the middle`);
   }
-  assert.equal(visitFor(id, null), null);
-  assert.equal(visitFor(0, curves), null);
+  assert.ok(accents.every(a => Math.abs(a.x - .5) >= .3 || Math.abs(a.y - .5) >= .085));
+  const away = a => Math.hypot((a.x - .5) * 1.7, a.y - .5);
+  const down = accents.filter(a => a.g < 1).sort((a, b) => away(a) - away(b));
+  assert.ok(down.every((a, i) => !i || a.delay >= down[i - 1].delay), 'from the middle outwards');
+});
+
+test('A fault of the measurement, a weak change or a star without a place never becomes an accent', () => {
+  const base = { source_id: '1', gal_l: 40, gal_b: 20, g_depth: .4, event_sign: 'dip' };
+  assert.equal(openingAccents([base]).length, 1);
+  for (const patch of [{ is_artefact: true }, { cause_kind: 'measurement' }, { g_depth: .1 }, { g_depth: null }, { g_depth: 1.2 },
+    { gal_l: null }, { event_sign: 'unknown' }]) assert.equal(openingAccents([{ ...base, ...patch }]).length, 0, JSON.stringify(patch));
+  assert.deepEqual(openingAccents(null), []);
 });
 
 test('Opening positions wrap in Galactic longitude and do not move on rotation', () => {
@@ -75,9 +81,6 @@ test('Opening positions wrap in Galactic longitude and do not move on rotation',
     assert.ok(x >= 0 && x < 1 && y >= 0 && y <= 1);
     const [a,b] = openingPoint(row.gal_l+360, row.gal_b);
     assert.ok(Math.hypot(x-a,y-b)<1e-10);
-    if (visitFor(row.source_id, curves)) {
-      assert.ok(Math.abs(y - .5) > .13 && y < .85 && x > .06 && x < .94);
-    }
   }
   for (const [w,h,dpr] of [[320,568,3],[390,844,3],[844,390,2],[1920,1080,2],[3840,2160,2]]) {
     const scale=openingScale(w,h,dpr);
@@ -124,6 +127,8 @@ test('The title overlaps the menu without starting a second loop', async () => {
   await music.start(() => END - 1);
   assert.equal(sources[0].startAt, 24.55);
   assert.equal(sources[0].offset, .8);
+  assert.ok(Math.abs(sources[0].volume.gain.target[0] - MENU_LEVEL * .9) < 1e-9, 'the menu follows the volume of the visitor');
+  assert.ok(MENU_LEVEL < OPENING_LEVEL, 'the music steps down towards the Story');
   assert.ok(sources[0].volume.gain.target[1] < END);
   context.currentTime = END;
   await music.start();

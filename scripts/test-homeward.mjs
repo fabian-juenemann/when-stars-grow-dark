@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import test from 'node:test';
 import * as T from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { fitVerticalFov } from '../../salt-engine/engine/viewport.js';
 import { EARTH_DOT_POS, SUN_POS } from '../src/solar-light.js';
 
@@ -54,8 +53,6 @@ test('the same time gives the same view after a seek or resize and leaves the so
 
 test('the homeward camera and the Europe shot meet with the same pose and velocity per second', async t => {
   t.mock.method(globalThis, 'fetch', async () => ({ ok: false }));
-  t.mock.method(T.TextureLoader.prototype, 'load', () => new T.Texture());
-  t.mock.method(GLTFLoader.prototype, 'loadAsync', async () => ({ scene: new T.Group() }));
   const gaia = await createEarthGaiaScene({ lean: true, load: async () => new T.Texture() });
   t.after(() => gaia.dispose());
   const route = fixture(), camera = new T.PerspectiveCamera();

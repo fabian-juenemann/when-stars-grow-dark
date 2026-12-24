@@ -1,85 +1,35 @@
-// Compact ESA-style inline SVG charts for the Methods, Limits & Caveats dialog.
-// Every figure comes strictly from Zenodo release v1.0.0-stage1-pk1896c
-// rule_comparison.json, docs/METHODS.md Sections 4-5, and docs/HIGHLIGHTS.md.
+// Compact inline charts for the page "Methods and limits".
+// Every number stands in README.md or METHOD.md of release 2.0 of the study catalogue, https://doi.org/10.5281/zenodo.25581101.
+
+const number = n => n.toLocaleString('en-GB');
+const LEVELS = [['1 · best supported', 764, '#e8c47a'], ['2 · strong candidate', 932, '#8ec8f6'], ['3 · cause still open', 365, '#7e8aa6'], ['4 · already known', 511, '#5ee6b8'], ['5 · no find, or undecided', 77, '#e06a6a']];
+const CAUSES = [['Two or more stars cover each other', 2114], ['Dark spots on the star', 192], ['Dust in front of the star', 115], ['A disc of gas around a hot star', 93], ['The measurement itself', 57],
+  ['The star swells and shrinks', 30], ['Still open', 20], ['An outburst', 10], ['A small dark body in front', 9], ['Rare causes and one quasar', 9]];
+const RHYTHM = [['Confirmed', 1227, '#e8c47a'], ['Seen in two surveys', 157, '#8ec8f6'], ['Seen in one survey', 377, '#7e8aa6'], ['Undecided', 321, '#5b6478'], ['Not confirmed', 3, '#e06a6a'], ['Check not possible', 564, '#353c4c']];
+const WAY = [['Searched by programs', 67.5e6, '67.5 million'], ['Changed suddenly', 46337], ['Chosen, with more telescopes', 18585], ['Examined one by one', 2649], ['Told as finds', 160]];
+export const EXAMINED = 2649;
+export const sums = { levels: LEVELS, causes: CAUSES, rhythm: RHYTHM };
+
+const row = (label, width, value) => `<div class="mc-row"><span class="mc-lbl">${label}</span><div class="mc-track"><i style="width:${width.toFixed(1)}%;background:#e8c47a"></i></div><span class="mc-val">${value}</span></div>`;
+const stack = list => `<div class="mc-stack">${list.map(([label, n, colour]) => `<i style="width:${(100 * n / EXAMINED).toFixed(2)}%;background:${colour}" title="${label}: ${number(n)}"></i>`).join('')}</div>
+        <div class="mc-leg">${list.map(([label, n, colour]) => `<span><i style="background:${colour}"></i>${label} ${number(n)}</span>`).join('')}</div>`;
+const card = (title, of, body, note) => `
+      <div class="mc-card">
+        <div class="mc-head"><span>${title}</span><b>${of}</b></div>
+        ${body}
+        <p class="mc-note">${note}</p>
+      </div>`;
 
 export function buildMethodsChartsHtml() {
+  const log = n => 100 * Math.log10(n) / Math.log10(WAY[0][1]);
   return `
-    <div class="mc-grid">
-      <div class="mc-card">
-        <div class="mc-head"><span>Three-Rule Comparison</span><b>Tier A (of 46,337)</b></div>
-        <div class="mc-bars">
-          <div class="mc-row">
-            <span class="mc-lbl">Historical rule</span>
-            <div class="mc-track"><i style="width:0%"></i></div>
-            <span class="mc-val">0 <em>(0/200 EB)</em></span>
-          </div>
-          <div class="mc-row">
-            <span class="mc-lbl">Colour descriptive</span>
-            <div class="mc-track"><i style="width:30%;background:#8ec8f6"></i></div>
-            <span class="mc-val">214 <em>(4/200 EB)</em></span>
-          </div>
-          <div class="mc-row">
-            <span class="mc-lbl">Individual (published)</span>
-            <div class="mc-track">
-              <i style="width:85.4%;background:#e8c47a"></i><i style="width:14.6%;background:#8ec8f6"></i>
-            </div>
-            <span class="mc-val">714 <em>(14/200 EB)</em></span>
-          </div>
-        </div>
-        <p class="mc-note">610 complete (gold) + 104 partial (blue). 500/714 (70.0%) enter Tier A only via the individual Test 4 pass outside calibrated Bin 3. Thresholds stayed fixed; 714 stars changed class. Bars are scaled to 714 = full width (714 is 1.5% of the 46,337 run list).</p>
-      </div>
-
-      <div class="mc-card">
-        <div class="mc-head"><span>Controls (200 Each)</span><b>Individual Rule</b></div>
-        <div class="mc-bars">
-          <div class="mc-row">
-            <span class="mc-lbl">Known EBs (pos.)</span>
-            <div class="mc-track">
-              <i style="width:7%;background:#e8c47a"></i><i style="width:93%;background:rgba(142,200,246,0.38)"></i>
-            </div>
-            <span class="mc-val">14 A / 186 B</span>
-          </div>
-          <div class="mc-row">
-            <span class="mc-lbl">Empty windows (neg.)</span>
-            <div class="mc-track">
-              <i style="width:83%;background:rgba(242,240,234,0.22)"></i><i style="width:17%;background:#d98a4e"></i>
-            </div>
-            <span class="mc-val">0 A / 200 B</span>
-          </div>
-        </div>
-        <p class="mc-note">166 of 200 empty windows are single-episode (grey) and only 34 are repeated (amber): weak Tier A false-alarm test.</p>
-      </div>
-
-      <div class="mc-card">
-        <div class="mc-head"><span>Bin 3 Calibration</span><b>15 &lt; G &le; 16</b></div>
-        <div class="mc-cal">
-          <div><span>1B · Scan angle</span><em>912/1000 · 381/500 · 33/1500</em><b class="is-dim">PENDING</b></div>
-          <div><span>4 · Time cluster</span><em>1000/1000 · 0/500 · 0/1500</em><b class="is-ok">PASS</b></div>
-          <div><span>5 · AF CCDs</span><em>0/1000 · 0/500 · 0/1000</em><b class="is-dim">INACTIVE</b></div>
-          <div><span>6 · BP/RP colour</span><em>661/1000 · 3/500 · 0/1500</em><b class="is-info">DESC.</b></div>
-        </div>
-        <p class="mc-note">Columns: dips recovered, artefacts passed, clean flagged. Only Test 4 met targets (other G bins uncalibrated).</p>
-      </div>
-
-      <div class="mc-card">
-        <div class="mc-head"><span>Two-Model Screen (1,914)</span><b>Same PNGs · Visual Filter</b></div>
-        <div class="mc-stack">
-          <i style="width:21.4%;background:#e8c47a" title="Uncatalogued clean (in_417_clean): 410 (21.4%)"></i>
-          <i style="width:45.5%;background:#8ec8f6" title="Other uncatalogued / tag-only: 871 (45.5%)"></i>
-          <i style="width:33.1%;background:#5ee6b8" title="Known / published: 633 (33.1%)"></i>
-        </div>
-        <div class="mc-leg">
-          <span><i style="background:#e8c47a"></i>Clean 410</span>
-          <span><i style="background:#8ec8f6"></i>Other uncat. 871</span>
-          <span><i style="background:#5ee6b8"></i>Known 633</span>
-        </div>
-        <div class="mc-stack" style="height:7px;margin-top:8px">
-          <i style="width:12.4%;background:#5ee6b8" title="Pixel audit CLEAN: 27"></i>
-          <i style="width:81.1%;background:#e8c47a" title="Pixel audit CAVEAT: 176"></i>
-          <i style="width:6.5%;background:#e06a6a" title="Pixel audit ARTEFACT: 14"></i>
-        </div>
-        <p class="mc-note">Visual screening filter on the same PNGs (Neon + Opus 5.5; not an independent measurement). 1,281 uncatalogued (410 clean + 871 other) vs 633 known; 575 shortlist (311 + 264); 217 pixel-audited (27 CLEAN / 176 CAVEAT / 14 ARTEFACT).</p>
-      </div>
+    <div class="mc-grid">${
+  card('From the search to the finds', 'Stars', `<div class="mc-bars is-wide">${WAY.map(([label, n, text]) => row(label, log(n), text ?? number(n))).join('')}</div>`,
+    'Each step of a bar stands for ten times as many stars (logarithmic). True to scale, the lower bars would be too short to see.')}${
+  card('How well supported', 'Levels of 2,649 stars', stack(LEVELS), 'The level speaks about the measurement, not about the cause. No astronomer has checked the results yet.')}${
+  card('What most likely happened', '2,649 stars', `<div class="mc-bars is-wide">${CAUSES.map(([label, n]) => row(label, 100 * n / CAUSES[0][1], number(n))).join('')}</div>`,
+    'The cause is an interpretation. The stars were chosen, so this does not show how common a cause is.')}${
+  card('Does the rhythm hold?', 'Calculated again for 2,649 stars', stack(RHYTHM), 'One telescope sets the clock. The others show whether the star really gets darker at the predicted times.')}
     </div>
   `;
 }

@@ -1,6 +1,6 @@
-import { menuMusic, allowOpeningAudio, openingMuted, rememberOpeningSound } from './opening-music.js';
+import { OPENING_LEVEL, menuMusic, allowOpeningAudio, openingMuted, rememberOpeningSound } from './opening-music.js';
 import { CUTS, END, TITLE, SCORE_RATE, markPrologueSeen, openingPoint, openingIntensity,
-  openingScale, openingHalo, offerPrologue, visitFor } from './opening-sky.js';
+  openingScale, openingHalo, offerPrologue, openingAccents } from './opening-sky.js';
 
 const byId = id => document.getElementById(id);
 const tones = ['186,211,255', '225,234,255', '255,243,221', '255,219,179', '249,186,148'];
@@ -23,24 +23,24 @@ function pointImage(rgb) {
   return sprite;
 }
 
-// One raster per viewport. Only the six small variable stars and the type
-// are animated. Never upload a second WebGL sky or wake the film renderer.
-function drawSky(root, catalogue, curves, animate, signal) {
+// One raster per viewport. Only the changing stars and the type are animated,
+// by the compositor, so that they keep moving while the scenes are prepared. Never upload a second WebGL sky or wake the film renderer.
+function drawSky(root, catalogue, animate, signal) {
   const canvas = byId('openingSky');
   const sky = byId('openingLights');
   const context = canvas.getContext('2d', { alpha: false });
   if (!context) return () => {};
   const images = new Map(tones.map(key => [key, pointImage(key)]));
-  const points = [];
+  const points = [], accents = new Map(openingAccents(catalogue).map(a => [a.star, a]));
   for (const s of catalogue || []) {
     const point = openingPoint(s.gal_l, s.gal_b);
     if (!point) continue;
     const [x, y] = point;
     const tint = colour(s.bp_rp);
-    const visit = visitFor(s.source_id, curves);
+    const accent = accents.get(s);
     const mag = Number.isFinite(s.g_mag) ? s.g_mag : 16;
     const weight = Math.max(.02, Math.min(1, (17 - mag) / 7));
-    if (!visit) {
+    if (!accent) {
       points.push({ x, y, image: images.get(tint), weight });
       continue;
     }
@@ -48,20 +48,21 @@ function drawSky(root, catalogue, curves, animate, signal) {
     star.style.left = (x * 100) + '%';
     star.style.top = (y * 100) + '%';
     star.style.setProperty('--colour', tint);
+    star.style.setProperty('--size', (.62 + .55 * weight).toFixed(3));
     sky.append(star);
-    const { delay, g } = visit;
-    // Keep the dimming examples visible well before their cue.
+    const { delay, g } = accent;
+    // A star that fades is clearly visible well before its cue.
     // The image scale is an editorial emphasis, not an angular diameter.
-    if (g < 1) star.className = 'opening-fade';
     const visible = value => ({
       opacity: Math.min(1, openingIntensity(value) * (g < 1 ? 1.65 : 1)),
       transform: 'scale(' + openingHalo(value).toFixed(4) + ')'
     });
     const quiet = visible(1), change = visible(g);
     Object.assign(star.style, quiet);
-    // Each fade is an editorial transition, without filling observation gaps.
-    animate(star, [quiet, change], delay, 1.18);
-    if (g > 1) animate(star, [change, quiet], delay + 1.85, 1.15, 'forwards');
+    // Each change is an editorial transition, without filling observation gaps.
+    // The brighter stars settle again, the missing light returns with the title.
+    animate(star, [quiet, change], delay, .9);
+    animate(star, [change, quiet], g > 1 ? delay + 1.7 : TITLE + .1, g > 1 ? 1.1 : 2.2, 'forwards');
   }
   let frame = 0;
   function paint() {
@@ -150,7 +151,7 @@ function openingScore(audio, url, seconds, signal, underTitle, message) {
       source.connect(volume).connect(context.destination);
       source.onended = () => { source.disconnect(); volume.disconnect(); };
       const { music } = audio.getMix();
-      const level = Math.min(1, music > 0 ? music : .85);
+      const level = OPENING_LEVEL * Math.min(1, music > 0 ? music : .85);
       const now = context.currentTime;
       const env = [[0, .88], [12, .91], [15, .95], [18, .80], [21, .5],
         [TITLE - .18, 1.09], [24, 1.04], [25.4, .72], [26.65, .12], [END, 0]];
@@ -185,7 +186,7 @@ export function prepareOpening(params, showGate) {
   const auto = showGate && supported && offerPrologue(params, storage, reduce.matches);
   if (auto) document.body.classList.add('opening-pending');
 
-  return function attach({ audio, url, catalogue, curves, menu }) {
+  return function attach({ audio, url, catalogue, menu, display = null }) {
     const replay = byId('btnGateIntro'), gate = byId('startGate'), root = byId('prologue');
     const words = byId('openingWords'), title = byId('openingTitle');
     const sound = byId('openingSound'), pause = byId('openingPause'), skip = byId('openingSkip');
@@ -197,7 +198,7 @@ export function prepareOpening(params, showGate) {
     let releaseSky;
     function prepareSky() {
       if (releaseSky || skyEvents.signal.aborted) return;
-      releaseSky = drawSky(field, catalogue, curves, (...cue) => cues.push(cue), skyEvents.signal);
+      releaseSky = drawSky(field, catalogue, (...cue) => cues.push(cue), skyEvents.signal);
     }
     function releaseBackdrop() {
       page.abort();
@@ -213,6 +214,7 @@ export function prepareOpening(params, showGate) {
     const page = new AbortController();
     const onPage = { signal: page.signal };
     let wantsMusic = false;
+    let calm = async () => {};
     const muted = openingMuted(storage);
     const canPlay = () => {
       const mix = audio.getMix();
@@ -270,7 +272,7 @@ export function prepareOpening(params, showGate) {
     else enterMenu(muted ? false : undefined, offerSound());
     // The full film rehearsal can still be running after the Story click.
     // The HUD releases the sky only once it has actually hidden the menu.
-    return { setSound, leave, releaseBackdrop };
+    return { setSound, leave, releaseBackdrop, calm: () => calm() };
 
     function show(replaying) {
       if (!root.hidden || !supported || gate.classList.contains('is-preparing')) return;
@@ -278,7 +280,7 @@ export function prepareOpening(params, showGate) {
       bed.stop(.23);
       const events = new AbortController();
       const { signal } = events;
-      const motions = [];
+      const motions = [], moves = [];
       let clock, userPaused = false, paused = false, audible = false;
       let choosing = !replaying;
       let preference = !replaying && muted ? false : undefined;
@@ -295,8 +297,26 @@ export function prepareOpening(params, showGate) {
           duration: duration * 1000, delay: delay * 1000, fill, easing: 'linear'
         });
         motions.push(motion);
+        for (let i = 1; i < frames.length; i++) {
+          const a = frames[i - 1], b = frames[i];
+          if (a.opacity === b.opacity && a.transform === b.transform) continue;
+          moves.push([delay + duration * (a.offset ?? 0), delay + duration * (b.offset ?? 1)]);
+        }
         return motion;
       }
+      // Resolves once nothing here moves for the next 0.7 s. The browser draws text, stars and the 3D
+      // scenes on one graphics thread, so a large upload during a fade would make it stutter.
+      calm = async () => {
+        while (clock && !paused && !signal.aborted) {
+          const now = seconds();
+          const move = moves.find(([from, to]) => from < now + .7 && to > now);
+          if (!move) return;
+          await new Promise(done => {
+            setTimeout(done, (move[1] - now) * 1000 + 20);
+            signal.addEventListener('abort', done, { once: true });
+          });
+        }
+      };
       function controls() {
         sound.dataset.audible = String(audible);
         sound.textContent = audible ? 'Mute' : 'Play with sound';
@@ -410,6 +430,8 @@ export function prepareOpening(params, showGate) {
         if (!choosing || signal.aborted) return;
         // Keep the audio resume in the original click or tap on iOS.
         try { begin(withSound); } catch { finish(); }
+        // The whole screen comes with the sound, from the same click. The start screen keeps the choice.
+        void display?.start({ on: withSound, last: false });
       }
       try {
         gate.classList.remove('is-visible');
@@ -428,6 +450,9 @@ export function prepareOpening(params, showGate) {
           root.setAttribute('aria-label', 'When Stars Grow Dark. Choose how to start');
           root.removeAttribute('aria-describedby');
           choice.hidden = false;
+          const full = display?.offered;
+          byId('openingListenText').textContent = full ? 'Start with sound and fullscreen' : 'Start with sound';
+          quiet.textContent = full ? 'Start without sound or fullscreen' : 'Continue without sound';
           listen.addEventListener('click', () => choose(true), { signal });
           quiet.addEventListener('click', () => choose(false), { signal });
         }
@@ -436,6 +461,7 @@ export function prepareOpening(params, showGate) {
         skip.addEventListener('click', finish, { signal });
         window.addEventListener('keydown', key, { capture: true, signal });
         window.addEventListener('pagehide', finish, { signal });
+        page.signal.addEventListener('abort', finish, { signal });
         document.addEventListener('visibilitychange', sync, { signal });
         root.focus({ preventScroll: true });
         if (replaying) begin(canPlay() && gateSound.getAttribute('aria-pressed') === 'true');

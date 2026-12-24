@@ -11,7 +11,7 @@ function section(first, after) {
   return source.slice(i, j);
 }
 const build = new Function('stage', 'renderer', 'setTimeout', 'clearTimeout',
-  'uploadViaBitmap', 'compileChunkForcedVisible', 'passTarget',
+  'uploadViaBitmap', 'compileChunkForcedVisible', 'passTarget', 'calm',
   'const lean = false, caps = {parallelCompile:true}, hud = {}, audio = {}, bootWarming = false;\n' +
   section('  const warmJobs = ', '  const caps = features') +
   section('  const waitingWarmups = ', '  // A spacecraft model') +
@@ -21,7 +21,7 @@ const flush = async () => { for (let i = 0; i < 5; i++) await Promise.resolve();
 function fixture() {
   const tasks = new Set(), handles = new Set(), timers = new Map(), calls = [], requests = [];
   let id = 0;
-  const state = { gl:'live', upload: async () => false, compile: async () => {}, active:false };
+  const state = { gl:'live', upload: async () => false, compile: async () => {}, calm: () => {}, active:false };
   const stage = {
     request(n) { requests.push(n); },
     own(h) { handles.add(h); },
@@ -47,7 +47,7 @@ function fixture() {
     key => timers.delete(key),
     t => { calls.push('upload ' + t.name); return state.upload(t); },
     mesh => { calls.push('compile ' + mesh.name); return state.compile(mesh); },
-    () => null);
+    () => null, () => state.calm());
   function start(label = 'solar') {
     const map = { isTexture:true, name:label };
     const mesh = { name:label, traverse(fn) { fn({ isMesh:true, material:{ map, envMap:map } }); } };
@@ -82,6 +82,33 @@ test('normal upload, duplicate texture and compile retain the original gaps', as
   await promise;
   assert.deepEqual(f.calls, ['upload solar', 'init solar', 'compile solar']);
   assert.deepEqual(f.requests, []);
+  f.empty();
+});
+
+test('a direct upload waits for a calm moment and for nothing else', async () => {
+  const f = fixture();
+  let quiet;
+  f.state.calm = () => new Promise(resolve => { quiet = resolve; });
+  const done = f.start();
+  await f.tick(80);
+  assert.deepEqual(f.calls, ['upload solar']);
+  // The context is lost while the upload waits. The old turn must not touch the new one.
+  f.context(true);
+  quiet(); await flush();
+  assert.deepEqual(f.calls, ['upload solar']);
+  f.context(false);
+  await f.draw();
+  quiet(); await flush();
+  assert.deepEqual(f.calls, ['upload solar', 'upload solar', 'init solar']);
+  await f.tick(80); await f.tick(88);
+  await done;
+  // A decoded picture has waited already.
+  f.state.upload = async () => true;
+  f.state.calm = () => assert.fail('no second wait');
+  const next = f.start('earthGaia');
+  await f.tick(120); await f.tick(80); await f.tick(88);
+  await next;
+  assert.deepEqual(f.calls.slice(3), ['compile solar', 'upload earthGaia', 'compile earthGaia']);
   f.empty();
 });
 
@@ -196,10 +223,10 @@ test('disposal releases queued, sleeping and unfinished work, including timer ze
 
 test('the Explore key detects camera, selection, labels and shader-visible grading changes', () => {
   const read = new Function('view',
-    'const {chart,lensSnap,lens,camera,_lensSm,freeStopKey,realGalaxiesVisible,locatedStar,sightline,hud}=view;\n' +
+    'const {chart,lensSnap,lens,camera,_lensSm,freeStopKey,realGalaxiesVisible,locatedStar,sightline,hud,cosmic,starBackdrop}=view;\n' +
     section('  function exploreViewKey()', '  const atStartGate') + 'return exploreViewKey();');
   const view = {
-    chart:{}, lens:{}, lensSnap:false, hud:{}, _lensSm:new Float64Array([.18, .96, .58, .22, 1.02, 1.05, 0, .09]),
+    cosmic:{starSets:{choice:'galaxy',status:'ready'}}, starBackdrop:.6, chart:{}, lens:{}, lensSnap:false, hud:{}, _lensSm:new Float64Array([.18, .96, .58, .22, 1.02, 1.05, 0, .09]),
     camera:{ matrixWorld:{elements:[1]}, projectionMatrix:{elements:[1]} }
   };
   const first = read(view);
@@ -209,6 +236,7 @@ test('the Explore key detects camera, selection, labels and shader-visible gradi
   for (const change of [
     { hud:{exploreLabels:true} }, { freeStopKey:'web' }, { realGalaxiesVisible:true },
     { chart:{current:{passageGain:1,record:{id:'b'}}} },
+    { cosmic:{starSets:{choice:'gaia',status:'ready'}} }, { cosmic:{starSets:{choice:'galaxy',status:'loading'}} }, { starBackdrop:.5 },
     { camera:{...view.camera,matrixWorld:{elements:[1 + Number.EPSILON]}} }
   ]) assert.notEqual(read({...view,...change}), first);
   for (let i = 0; i < view._lensSm.length; i++) {

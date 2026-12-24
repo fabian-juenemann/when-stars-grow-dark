@@ -4,10 +4,13 @@ import * as T from 'three';
 import { buildStellarDisc } from '/saltkit/engine/galaxy-warped.js';
 import { random, smooth, clamp } from '/saltkit/engine/math.js';
 import { fitVerticalFov } from '/saltkit/engine/viewport.js';
+import { steadyPoints } from '/saltkit/engine/steady-marks.js';
 import { equToGal, galToGalaxyUnits, LY_PER_PC, GALAXY_RADIUS_LY, SOLAR_X, SOLAR_Y, SOLAR_Z, DEG2RAD } from './config.js';
 import { ESA_CONTEXT } from './esa-context.js';
 import { paintGalaxy } from './galaxy-atlas.js';
-import { LAST_SCATTER_RADIUS } from './cosmic-scale.js';
+import { BRIDGE, neighbour } from './proof-cosmic.js';
+import { skyVeil } from './journey-light.js';
+import { GAIA } from './picture-caption.js';
 
 const sun = new T.Vector3(SOLAR_X,SOLAR_Y,SOLAR_Z);
 const KPC = LY_PER_PC*1000/GALAXY_RADIUS_LY;
@@ -19,7 +22,7 @@ function direction(ra,dec) {
 }
 
 // Position angle runs east from equatorial north. X is the line of nodes,
-// Y towards the near side (NW in M31, W in M33, NE in the LMC).
+// Y towards the near side (NW in M31, W in M33, NE in the LMC, E in the SMC).
 function orientation(ra,dec,pa,inc) {
   const los = direction(ra,dec);
   const east = direction(ra+90,0);
@@ -34,18 +37,9 @@ function orientation(ra,dec,pa,inc) {
 function host(id,pa,inc,radiusKpc,options) {
   const ref = ESA_CONTEXT.find(g=>g.id===id);
   const centre = new T.Vector3(ref.x,ref.y,ref.z);
-  const basis = orientation(ref.ra_deg,ref.dec_deg,pa??0,inc??0);
+  const basis = orientation(ref.ra_deg,ref.dec_deg,pa,inc);
   const profile = { id, name:ref.publicId, distLy:ref.distLy, x:centre.x,y:centre.y,z:centre.z,
     centre,basis,pa,inc,radiusKpc,radius:radiusKpc*KPC,...options };
-  if(id==='SMC') {
-    // The wing is projected towards the LMC. A thick, distorted volume is
-    // used here because the SMC has no single well-defined stellar plane.
-    const lmc=ESA_CONTEXT.find(g=>g.id==='LMC');
-    const toLmc=new T.Vector3(lmc.x,lmc.y,lmc.z).sub(centre);
-    basis.x.copy(toLmc).projectOnPlane(basis.los).normalize();
-    basis.y.crossVectors(basis.los,basis.x).normalize();
-    basis.z.copy(basis.los);
-  }
   if(options.region){
     const [ra,dec,width]=options.region;
     // Intersect the ICRS sightline with the adopted plane. Depth and
@@ -58,15 +52,20 @@ function host(id,pa,inc,radiusKpc,options) {
   return profile;
 }
 
+// The maps in assets/galaxies were projected onto exactly these planes. Position angle, inclination, distance,
+// radius and bend belong to the files: change them only together with scripts/pack-neighbours.mjs.
+// LMC: van der Marel & Kallivayalil (2014). SMC: line of nodes of the Cepheids, Subramanian & Subramaniam (2015),
+// with a gentler tilt and a thick layer, because its older stars form a rounder body.
+// turn rotates the painted fallback so that its bar and wing keep their direction on the sky.
 export const LOCAL_GROUP_SPECS = [
-  host('LMC',122.5,34.7,9.0,{seed:16309,height:.059,bend:.083,bulge:0,tint:[1,.87,.77],
-    light:.86,size:512,stars:17600,region:[hms(5,38,42.4),dms(-69,6,3),.022]}),
-  host('SMC',null,null,5.25,{seed:20002,height:.157,bend:-.19,bulge:0,tint:[.91,.86,.84],
-    light:.73,size:384,stars:10500,region:[hms(0,59,5.1),dms(-72,10,33),.021]}),
-  host('M31',37.5,77.5,31,{seed:31041,height:.019,bend:.043,bulge:1.34,tint:[1,.78,.57],
-    light:.89,size:896,stars:39200,region:[hms(0,40,33.8),dms(40,44,22),.018]}),
-  host('M33',22,54,11.3,{seed:33030,height:.038,bend:-.068,bulge:.134,tint:[.96,.89,.83],
-    light:.85,size:704,stars:27000,region:[hms(1,34,33.2),dms(30,47,5),.020]})
+  host('LMC',139.1,34,8.2,{seed:16309,height:.062,bend:.03,bulge:0,tint:[1,.87,.77],gain:1.7,turn:.344,
+    light:.86,size:640,stars:17600,region:[hms(5,38,42.4),dms(-69,6,3),.022]}),
+  host('SMC',155.3,45,6.4,{seed:20002,height:.125,bend:0,bulge:0,tint:[.95,.88,.82],gain:1.5,turn:.87,
+    light:.73,size:512,stars:15000,region:[hms(0,59,5.1),dms(-72,10,33),.021]}),
+  host('M31',37.5,77.5,25,{seed:31041,height:.021,bend:.012,bulge:1.34,tint:[1,.78,.57],
+    light:.89,size:896,stars:21900,region:[hms(0,40,33.8),dms(40,44,22),.018]}),
+  host('M33',22,54,9.6,{seed:33030,height:.040,bend:-.05,bulge:.134,tint:[.96,.89,.83],
+    light:.85,size:704,stars:16800,region:[hms(1,34,33.2),dms(30,47,5),.020]})
 ];
 
 // Use the measured sightlines even when the illustrative warp moves the
@@ -134,10 +133,23 @@ export const DWARFS = [
 ];
 export const NEIGHBOURS = new Map([...LOCAL_GROUP_SPECS,...DWARFS].map(g=>[g.id,g]));
 
+// A galaxy has no edge: its light thins out. Below a hundredth of the height of the picture it is a faint smudge
+// that nobody finds without its name. The radius counts against half the height, as in proof.js.
+export const LEAST = .01;
+
 // The linear Local Group has its own centres and radii. These are never
 // survey rows. In particular a sky photograph supplies no target here.
-const home = {id:'HOME',name:'Milky Way',centre:new T.Vector3(),radius:1};
-const nearbyTargets = new Map([home,...NEIGHBOURS.values()].map(spec => {
+// flatten is the thickness of the disc against its width, as for a flattened globe in picture-sight.js.
+export const HOME = {id:'HOME',name:'Milky Way',centre:new T.Vector3(),radius:1,flatten:.15};
+// Whether the disc of the Milky Way stands between the eye and a galaxy. The line of sight to its centre decides.
+// Nothing is behind the disc for an eye inside it. eye and centre are in the frame of the group.
+export function behindDisc(eye,centre,{radius,flatten}=HOME) {
+  const from=eye.clone(),to=centre.clone().sub(eye);
+  from.y/=flatten;to.y/=flatten;
+  const a=to.lengthSq(),b=from.dot(to),c=from.lengthSq()-radius**2,d=b*b-a*c;
+  return c>0&&b<0&&d>=0&&-b-Math.sqrt(d)<a;
+}
+const nearbyTargets = new Map([HOME,...NEIGHBOURS.values()].map(spec => {
   const {id,centre,radius,name} = spec;
   const {x,y,z} = centre;
   return [id,{local:true,centre,radius,record:{id,name,x,y,z,nucleus:null}}];
@@ -151,17 +163,20 @@ export function galaxyAtPointer(camera,xCss,yCss,width,height,pinId=''){
   if(!(width>0&&height>0&&xCss>=0&&xCss<width&&yCss>=0&&yCss<height))return null;
   if(pinId&&!nearbyTargets.has(pinId))return null;
   const range=camera.position.length();
-  // The Milky Way label remains a way home on the wider map, even
-  // beyond the disc renderer's range. A bare survey point stays a point.
-  const homePin=pinId==='HOME'&&range>=3.8&&range<=1.1*LAST_SCATTER_RADIUS;
-  if(!homePin&&!(range>.95&&range<205))return null;
-  const light=smooth(.95,2.15,range)*(1-smooth(112,205,range));
+  // The Milky Way label remains a way home on the wider map and from outside
+  // it, even beyond the disc renderer's range. A bare survey point stays a point.
+  const homePin=pinId==='HOME'&&range>=3.8;
+  if(!homePin&&!(range<205))return null;
+  // Halfway through the change of scale the survey row answers in place of the
+  // model, see CHOSEN in journey-light.js. A name still leads to its model.
+  // Close to the Sun the measured sky stands in front of the models.
+  const light=(1-skyVeil(camera.position.distanceTo(sun)))*(1-smooth(112,205,range)),least=pinId?.01:.5;
   const focal=.5*height*camera.projectionMatrix.elements[5];
   let nearest=null,best=Infinity;
   for(const body of nearbyTargets.values()){
     const id=body.record.id;
     if(pinId&&pinId!==id)continue;
-    if(id==='HOME'?range<1.05||(range>=190&&!homePin):light<.01)continue;
+    if(id==='HOME'?range<1.05||(range>=190&&!homePin):light<least)continue;
     const distance=camera.position.distanceTo(body.centre);
     const apparent=focal*body.radius/Math.max(distance,1e-8);
     if(!homePin&&apparent<=.38)continue;
@@ -279,7 +294,7 @@ export function neighbourView(id,aspect=1,angle='sky'){
     const blend = smooth(.6, 1.1, aspect);
     outward.set(.34 + .02 * blend, -.93 + .18 * blend, .105 + .545 * blend).normalize();
   }
-  const framing=host.kpc?8.7:id==='LMC'?2.08:id==='SMC'?2.34:id==='M31'?2.04:2.13;
+  const framing=host.kpc?8.7:id==='LMC'?1.95:id==='SMC'?1.75:id==='M31'?2.04:1.75;
   const extra=Math.max(1,.50/Math.max(.22,aspect));
   const camera=centre.clone().addScaledVector(outward,radius*framing*extra);
   return [...camera.toArray(),...centre.toArray()];
@@ -331,8 +346,10 @@ function spheroids(){
     m.name=g.name;
     return {m,g,eye,mat,depth};
   });
-  const rel=new T.Vector3();
-  return {meshes:items.map(it=>it.m),update(eyePos,focal,gain,inner){
+  const rel=new T.Vector3(),forward=new T.Vector3(),ray=new T.Vector3();
+  return {meshes:items.map(it=>it.m),update(eyePos,focal,gain,inner,camera){
+    // The ray through the centre of the picture, also for a shifted frustum.
+    forward.set(0,0,.5).applyMatrix4(camera.projectionMatrixInverse).applyQuaternion(camera.quaternion);
     for(const {m,g,eye,mat,depth} of items){
       const {x,y,z}=g.basis;
       rel.subVectors(eyePos,g.centre);
@@ -341,9 +358,16 @@ function spheroids(){
       m.visible=apparent>.38;
       if(!m.visible)continue;
       eye.set(rel.dot(x)/g.radius,rel.dot(y)/m.scale.y,rel.dot(z)/m.scale.z);
-      // Sagittarius is extended but has very low surface brightness
-      // (McConnachie 2012, table 3). Keep the close view independent of DPR.
-      const close=g.id==='SGR_D'?1-smooth(8,16,distance/g.radius):smooth(7,44,apparent);
+      // Sagittarius is extended but has very low surface brightness: 25.2 mag
+      // per square arcsecond (McConnachie 2012, table 3), a fifth of the disc
+      // at the Sun seen face on. Beside the disc it stays that faint. Only a close
+      // view whose centre ray crosses its half-light ellipse is exposed for longer,
+      // independent of DPR. The axes are scaled as in the shader, so the edge lies at 1.
+      ray.set(forward.dot(x)/g.radius,forward.dot(y)/m.scale.y,forward.dot(z)/m.scale.z).normalize();
+      // Behind the viewer the closest point is the viewer, not a point on the line.
+      const ahead=-ray.dot(eye),along=Math.max(0,ahead);
+      const aimed=smooth(-.5,.5,ahead)*(1-smooth(.5,1,eye.lengthSq()-along*along));
+      const close=g.id==='SGR_D'?aimed*(1-smooth(8,16,distance/g.radius)):smooth(7,44,apparent);
       const fade=g.id==='SGR_D'?Math.max(gain,inner*close):gain;
       mat.uniforms.uStrength.value=fade*smooth(.38,1.3,apparent)*
         (g.kpc>500?.82+.18*close:.105+.895*close);
@@ -383,7 +407,7 @@ function companions(lean) {
     // Include the outermost star and a margin for float camera transforms.
     // The shader's nearby weight vanishes at squared view distance five.
     const bound=Math.sqrt(extentSq)+.001;
-    blocks.push({centre,start:i-n,end:i,bound,reachSq:(Math.sqrt(5)+bound)**2});
+    blocks.push({name:g.name,centre,radius,start:i-n,end:i,bound,reachSq:(Math.sqrt(5)+bound)**2});
   }
   // OGLE-IV (Skowron et al. 2014) locates two concentrations
   // of young stars and a sparse extension towards the LMC. Gaia EDR3
@@ -449,6 +473,7 @@ function companions(lean) {
         gl_FragColor=vec4(vLight*exp2(-7.3*dot(uv,uv)),1.);
       }`
   });
+  steadyPoints(mat,{core:.314});
   const points=new T.Points(geo,mat);
   points.name='Satellite spheroidals and the Magellanic Bridge';
   const bridgeBound=Math.sqrt(bridgeSq)+.001,rotation=new T.Quaternion();
@@ -458,9 +483,10 @@ function companions(lean) {
     return p.z<=bound&&Math.abs(p.x)+p.z*tx<=bound*Math.sqrt(1+tx*tx)&&
       Math.abs(p.y)+p.z*ty<=bound*Math.sqrt(1+ty*ty);
   }
-  return {root:points,update(focal,opacity,eye,camera,height){
-    // The unparented camera receives its final aspect correction after this
-    // update. Use its current rotation and enclose both projections.
+  return {root:points,update(focal,opacity,eye,camera,height,resolved){
+    mat.uniforms.uStars.value=resolved?1230/n:0;
+    // A caller can ask before the camera has its final aspect correction.
+    // Use its current rotation and enclose both projections.
     rotation.copy(camera.quaternion).conjugate();
     const m=camera.projectionMatrix.elements;
     const ty=Math.max(1/m[5],Math.tan(fitVerticalFov(camera.fov,camera.aspect)*DEG2RAD*.5)/camera.zoom);
@@ -469,7 +495,7 @@ function companions(lean) {
     const centred=camera.isPerspectiveCamera&&!camera.view?.enabled&&!camera.filmOffset&&!m[8]&&!m[9];
     // Keep one contiguous range, including any intervening blocks.
     let start=bridgeStart,end=0;
-    for(const block of blocks){
+    if(resolved)for(const block of blocks){
       p.subVectors(block.centre,eye);
       if(p.lengthSq()>block.reachSq)continue;
       p.applyQuaternion(rotation);
@@ -485,61 +511,235 @@ function companions(lean) {
     geo.setDrawRange(start,Math.max(0,end-start));
     mat.uniforms.uFocal.value=focal;
     mat.uniforms.uGain.value=opacity;
+  },
+  // For "How do we know?": the Bridge if it can be seen, or else the first companion that can.
+  proof(light,camera){
+    const {start,count}=geo.drawRange,view=new T.Frustum().setFromProjectionMatrix(
+      new T.Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse),camera.coordinateSystem,camera.reversedDepth);
+    const parts=[{start:bridgeStart,end:total,centre:bridgeCentre,bound:bridgeBound},...blocks]
+      .map(part=>({...part,ball:new T.Sphere(part.centre.clone(),part.bound).applyMatrix4(points.matrixWorld)}));
+    const eye=points.worldToLocal(new T.Vector3().setFromMatrixPosition(camera.matrixWorld)),tall=camera.projectionMatrix.elements[5];
+    const seen=parts.filter(part=>part.start<start+count&&part.end>start&&view.intersectsSphere(part.ball)&&
+      (part.radius??part.bound)*tall>=LEAST*eye.distanceTo(part.centre)&&!behindDisc(eye,part.centre)),[first=parts[0]]=seen;
+    // Beside real stars the companions draw no points, and only the glow of the Bridge is left.
+    const drawn=seen.reduce((n,part)=>n+(part.name?part.end-part.start:0),0);
+    return {...first.name?neighbour(first.name,{drawn}):{...BRIDGE,...drawn>0&&{stars:{made:true}}},at:{light,balls:[first.ball],unseen:!seen.length}};
   },dispose(){geo.dispose();mat.dispose()}};
 }
 
 export const localAtlasSize = (spec,lean) => lean ? Math.round(spec.size*.625) : spec.size;
+export const localStarShare = lean => lean ? .46 : 1;
+// Side of the painted atlas that stands in while a file is on its way, as a share of the full side.
+const STAND_IN = .5;
 
-// An optional startAtlasPreload() hands over completed RGBA8 buffers once.
-// Consume them before the load rehearsal and paint any missing host here.
-export function buildLocalGroup({lean=false,atlasPreload}={}) {
-  const atlases=atlasPreload?.finish();
-  const group=new T.Group();
+// Whose maps a measured neighbour shows, for the caption of a saved picture.
+const mapCredit = id => id === 'M31' || id === 'M33' ? [GAIA, 'NASA/JPL-Caltech/WISE', 'NASA/JPL-Caltech/GALEX'] : [GAIA, 'NASA/JPL-Caltech/WISE'];
+
+// A sphere in front of the camera that covers more than a few pixels. The
+// position is relative to the eye.
+function onScreen(position,radius,camera,focal){
+  const p=position.clone().applyQuaternion(camera.quaternion.clone().conjugate()),m=camera.projectionMatrix.elements;
+  const beside=(x,t)=>Math.abs(x)>t*Math.max(0,-p.z)+radius*Math.sqrt(1+t*t);
+  // As for the satellites, the camera may still get its final angle after this update.
+  const ty=Math.max(1/m[5],Math.tan(fitVerticalFov(camera.fov,camera.aspect)*DEG2RAD*.5)/camera.zoom),tx=Math.max(1/m[0],ty*camera.aspect);
+  return focal*radius>1.5*p.length()&&p.z<radius&&!beside(p.x,tx)&&!beside(p.y,ty);
+}
+
+const FADE=700;
+// The Magellanic Clouds can fill the view on the way past them. While the view moves they take half of their steps.
+// After HOLD milliseconds without a movement more and more pixels take all of them, every one within RISE
+// milliseconds. FALL takes them back. HOLD outlasts the pauses of a slow drag, and with RISE it ends before a view
+// counts as resting. Less than MOVED pixels are no movement.
+const CLOUDS=new Set(['LMC','SMC']),MOVING=.5,HOLD=600,RISE=400,FALL=150,MOVED=.05;
+
+// An optional startAtlasPreload() hands over the RGBA8 buffers that are ready.
+// The scene never waits for the others. While a file is on its way, a small
+// painted atlas stands in. The measured disc takes its place later, at once
+// if nobody can see it and with a short fade if somebody can. After a failure
+// the painted model stays. With a measured map every point is a star from
+// Gaia. A painted atlas scatters synthetic points instead. `measured` counts
+// the stars of the first kind and `waiting` names the galaxies still to come.
+// prepare(texture) may bring a new atlas to the graphics card before it is
+// drawn, changed(id) hears of every galaxy that has arrived or failed.
+// With reducedMotion() a map changes places in one step, and the Magellanic Clouds keep all their steps in motion.
+export function buildLocalGroup({lean=false,atlasPreload,prepare,changed,invalidate,reducedMotion,now=()=>performance.now()}={}) {
+  const atlases=atlasPreload?.collect(receive);
+  const group=new T.Group(),measured=new Map(),waiting=new Set();
+  const eye=new T.Vector3(),v=new T.Vector3();
+  let closed=false,spent=null,focal=0,points=true,share=1,shareAt=0,movedAt=-Infinity,pose=null;
   group.name='Local Group';
   const satellites=companions(lean),light=spheroids();
-  const hosts=LOCAL_GROUP_SPECS.map(spec=>{
-    const size=localAtlasSize(spec,lean);
-    const ready=atlases?.get(spec.id);
+  // For the caption of a saved picture.
+  let lit=0;
+  // stars are the points of a disc. known counts those that stand where a catalogue has a star, 0 for a painted disc.
+  const shown=({id,name,radius,centre},{stars,known,data}={})=>camera=>({key:id,name,radius,open:true,least:LEAST,light:lit,data,reconstructed:'neighbouring galaxies',
+    unseen:!!camera&&behindDisc(group.worldToLocal(new T.Vector3().setFromMatrixPosition(camera.matrixWorld)),centre),
+    proof:neighbour(name,{drawn:stars?.visible?stars.geometry.drawRange.count:0,known})});
+  function build(spec,ready,share=1){
+    const full=localAtlasSize(spec,lean),valid=ready?.pixels?.byteLength===4*full*full;
+    const size=valid?full:Math.round(full*share);
+    const catalogue=valid&&ready.catalogue||undefined;
+    const clusters=magellanicClusters(spec),known=catalogue ? catalogue.light.length/2 : 0;
     const disc=buildStellarDisc({
-      pixels:ready?.byteLength===4*size*size?ready:paintGalaxy(spec,size),
-      size,seed:spec.seed,height:spec.height,bend:spec.bend,
-      clusters:magellanicClusters(spec),
-      tint:spec.tint,bulge:spec.bulge,count:Math.round(spec.stars*(lean?.46:1)),samples:lean?26:38
+      pixels:valid?ready.pixels:paintGalaxy(spec,size),
+      size,seed:spec.seed,height:spec.height,bend:spec.bend,clusters,catalogue,
+      tint:known&&spec.gain?spec.tint.map(v=>v*spec.gain):spec.tint,bulge:spec.bulge,samples:lean?26:38,
+      count:known?known+(clusters??[]).reduce((n,c)=>n+c.count,0):Math.round(spec.stars*localStarShare(lean))
     });
     const {x,y,z}=spec.basis;
     disc.root.name=spec.name;
     disc.root.position.copy(spec.centre);
     disc.root.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(x,y,z));
     disc.root.scale.setScalar(spec.radius);
+    disc.root.userData.shows=shown(spec,{stars:disc.stars,known,data:known?mapCredit(spec.id):undefined});
+    return {disc,known};
+  }
+  const hosts=LOCAL_GROUP_SPECS.map(spec=>{
+    const ready=atlases?.get(spec.id),late=!ready&&!!atlasPreload?.pending;
+    const {disc,known}=build(spec,ready,late?STAND_IN:1);
+    if(known)measured.set(spec.id,known);
+    if(late)waiting.add(spec.id);
     group.add(disc.root);
-    return {disc,spec};
+    // next is a disc that has arrived: first on its way to the graphics card, then ready, then fading in.
+    return {disc,spec,next:null,since:0,light:0};
   });
+  function receive(id,atlas){
+    const host=hosts.find(h=>h.spec.id===id);
+    if(closed||!host||!waiting.has(id))return;
+    if(!atlas){waiting.delete(id);changed?.(id);return}
+    const next=host.next={...build(host.spec,atlas),ready:false};
+    // The file has failed and the worker has painted the model in full size. The words say so at once.
+    if(!next.known){waiting.delete(id);changed?.(id)}
+    const done=()=>{if(!closed){next.ready=true;invalidate?.()}};
+    Promise.resolve(prepare?.(next.disc.volume.material.uniforms.uDisc.value)).then(done,done);
+  }
+  function exchange(host){
+    const {disc,known}=host.next,{id}=host.spec;
+    // Its large buffers go now. The last one replaced keeps its materials: if all four change places in a hidden
+    // frame, nobody else holds the shader programs, and the next view would stall while they are compiled again.
+    spent?.dispose();
+    spent=host.disc;
+    spent.root.removeFromParent();
+    const picture=spent.volume.material.uniforms.uDisc.value;
+    picture.dispose();picture.image=null;
+    for(const {geometry} of [spent.volume,spent.stars]){
+      geometry.dispose();
+      for(const name of Object.keys(geometry.attributes))geometry.deleteAttribute(name);
+    }
+    host.disc=disc;host.next=null;host.since=0;
+    march(share);
+    if(known)measured.set(id,known);
+    if(waiting.delete(id))changed?.(id);
+  }
+  function march(value){
+    share=value;
+    for(const {spec,disc,next} of hosts)if(CLOUDS.has(spec.id)){
+      disc.stepShare=share;
+      if(next)next.disc.stepShare=share;
+    }
+  }
+  // Whether the picture of the clouds has moved by more than MOVED pixels since the last pose that counted.
+  function moved({position,quaternion,projectionMatrix:{elements:m}}){
+    const lens=[m[0],m[5],m[8],m[9]];
+    if(pose){
+      let near=Infinity;
+      for(const {spec} of hosts)if(CLOUDS.has(spec.id))near=Math.min(near,Math.max(position.distanceTo(spec.centre)-spec.radius,.1*spec.radius));
+      const zoom=Math.max(...lens.map((x,i)=>Math.abs(x-pose.lens[i])));
+      if(focal*(position.distanceTo(pose.position)/near+quaternion.angleTo(pose.quaternion)+zoom)<=MOVED)return false;
+    }
+    const first=!pose;
+    pose={position:position.clone(),quaternion:quaternion.clone(),lens};
+    return !first;
+  }
+  // The next view opens with all steps.
+  function rested(){march(1);movedAt=-Infinity;pose=null}
+  // The light of a disc, and its points where they may be seen.
+  function draw(disc,light){
+    disc.sample(eye,focal,light);
+    if(!points)disc.stars.visible=false;
+  }
+  // Every map that is ready changes places now, without a fade. It takes the full light of the last view, since a
+  // saved picture is drawn without another update.
+  function settle(){
+    // The frames drawn for a saved picture take nothing back: the first one only notes the view.
+    rested();
+    for(const host of hosts)if(host.next?.ready){
+      group.add(host.next.disc.root);exchange(host);
+      if(group.visible&&focal)draw(host.disc,host.light);
+    }
+  }
+  light.meshes.forEach((mesh,i)=>{mesh.userData.shows=shown(DWARFS[i])});
+  satellites.root.userData.proof=camera=>satellites.proof(lit,camera);
   group.add(satellites.root,...light.meshes);
-  const eye=new T.Vector3(),v=new T.Vector3();
   return {
-    group,
-    update(opacity,camX,camY,camZ,r,camera,height){
-      const gain=clamp(opacity)*(1-smooth(112,205,r));
+    group,measured,waiting,settle,
+    // Call after update() in every frame, with the final camera. Only the view decides, in every mode: a click does
+    // not move it, and a single step is a cut, not a movement. True once the clouds have all their steps: the picture
+    // of a view at rest waits for that. Where no cloud is large in the view the change takes no time.
+    sharpen(camera){
+      if(reducedMotion?.()){rested();return true}
+      const at=now(),step=Math.max(0,at-shareAt)*(1-MOVING),recent=at-movedAt<HOLD,moves=moved(camera);
+      const goal=moves&&recent?MOVING:moves||recent?share:1;
+      shareAt=at;
+      if(moves)movedAt=at;
+      const seen=group.visible&&hosts.some(h=>CLOUDS.has(h.spec.id)&&h.large);
+      march(!seen?goal:goal<share?Math.max(goal,share-step/FALL):Math.min(goal,share+step/RISE));
+      return share===1;
+    },
+    // A map is about to take its place or on its way there. The view may not come to rest before that.
+    get fading(){return hosts.some(host=>host.next?.ready)},
+    // Another scene takes the screen. What arrives until the return needs no fade.
+    leave(){group.visible=false;settle()},
+    // What stands in for a measured map: 'awaited' while its file is on its way, 'painted' after a failure, '' for nothing.
+    part:id=>waiting.has(id)?'awaited':hosts.some(h=>h.spec.id===id)&&!measured.has(id)?'painted':'',
+    /** resolved = false: light without points, for a picture that counts the real stars on it. */
+    update(opacity,camX,camY,camZ,r,camera,height,resolved=true){
+      const gain=clamp(opacity)*(1-smooth(112,205,r)),before=group.visible;
+      points=resolved;
       group.visible=gain>.0002;
-      if(!group.visible)return;
+      lit=gain;
+      if(!group.visible){settle();return}
       eye.set(camX,camY,camZ);
-      const focal=.5*height*camera.projectionMatrix.elements[5];
-      for(const {disc,spec} of hosts) {
+      focal=.5*height*camera.projectionMatrix.elements[5];
+      for(const host of hosts) {
+        const {spec}=host;
         v.copy(spec.centre).sub(eye);
+        host.large=focal*spec.radius>30*v.length()&&onScreen(v,spec.radius,camera,focal);
         let through=1;
         if(r<27&&Math.abs(v.y)>.00001){
           const t=-eye.y/v.y;
           const radial=Math.hypot(eye.x+v.x*t,eye.z+v.z*t);
           through-=.94*(1-smooth(.36,1.04,radial))*smooth(.01,.06,t)*(1-smooth(.93,.99,t))*(1-smooth(18,27,r));
         }
-        disc.sample(eye,focal,gain*spec.light*through);
+        const light=host.light=gain*spec.light*through;
+        if(host.next?.ready){
+          const at=now();
+          if(!host.since){
+            group.add(host.next.disc.root);
+            if(before&&!reducedMotion?.()&&onScreen(v,spec.radius,camera,focal))host.since=at;
+            else exchange(host);
+          }
+          if(host.next){
+            const share=reducedMotion?.()?1:smooth(0,FADE,at-host.since);
+            draw(host.disc,light*(1-share));
+            draw(host.next.disc,light*share);
+            invalidate?.();
+            if(share<1)continue;
+            exchange(host);
+          }
+        }
+        draw(host.disc,light);
       }
-      light.update(eye,focal,gain,opacity);
-      satellites.update(focal,gain,eye,camera,height);
+      light.update(eye,focal,gain,opacity,camera);
+      satellites.update(focal,gain,eye,camera,height,resolved);
     },
     dispose(){
+      closed=true;
+      atlasPreload?.dispose?.();
+      waiting.clear();
+      spent?.dispose();spent=null;
       group.removeFromParent();
-      for(const {disc} of hosts) disc.dispose();
+      for(const host of hosts){host.disc.dispose();host.next?.disc.dispose();host.next=null}
       satellites.dispose();light.dispose();group.clear();
     }
   };

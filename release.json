@@ -1,10 +1,10 @@
 {
-  "buildTag": "v1.0.0-stage1-pk1896c",
-  "zenodoVersion": "v1.0.1",
-  "zenodoDoi": "10.5281/zenodo.25384688",
-  "zenodoUrl": "https://doi.org/10.5281/zenodo.25384688",
+  "buildTag": "v2.0.0",
+  "zenodoVersion": "v2.0.0",
+  "zenodoDoi": "10.5281/zenodo.25581101",
+  "zenodoUrl": "https://doi.org/10.5281/zenodo.25581101",
   "conceptDoi": "10.5281/zenodo.25324446",
   "conceptUrl": "https://doi.org/10.5281/zenodo.25324446",
-  "sha256sums": "8020266ed44f7e7d4351b364447f22358b0ad9dc868e9dd9dbd4143d7a323561",
+  "sha256sums": "6e02f74614730a8512a8bcdefecc96420df13321d630bce539eac0b2035c0499",
   "pipelineRepo": "https://github.com/fabian-juenemann/gaia-dr4-dip-candidates"
 }

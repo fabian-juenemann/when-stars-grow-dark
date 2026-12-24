@@ -4,7 +4,7 @@ The interactive model uses 10 August 2024, the date of the Webb sighting, as its
 
 ## What the paths mean
 
-The solid stellar paths show A and B orbiting their common centre of mass and Proxima following a much wider orbit around the pair. The long coral line in Full Triple is one estimate of that orbit. It fades in a close view or when there is too little space. The solid planetary paths show Proxima b and d. The two dashed paths show possible orbits for the disputed Proxima c and the candidate S1 near Alpha Centauri A. On 19 December 2026 the [NASA Exoplanet Archive](https://exoplanetarchive.ipac.caltech.edu/overview/alpha%20centauri) listed b and d as confirmed, c and the proposed planet around A as candidates and the old Bb claim as refuted. [Rajpaul, Aigrain and Roberts](https://doi.org/10.1093/mnrasl/slv164) explain how the observing pattern could produce the signal near B.
+The solid stellar paths show A and B orbiting their common centre of mass and Proxima following a much wider orbit around the pair. The long coral line in Whole system is one estimate of that orbit. It fades in a close view or when there is too little space. The solid planetary paths show Proxima b and d. The two dashed paths show possible orbits for the disputed Proxima c and the candidate S1 near Alpha Centauri A. On 19 December 2026 the [NASA Exoplanet Archive](https://exoplanetarchive.ipac.caltech.edu/overview/alpha%20centauri) listed b and d as confirmed, c and the proposed planet around A as candidates and the old Bb claim as refuted. [Rajpaul, Aigrain and Roberts](https://doi.org/10.1093/mnrasl/slv164) explain how the observing pattern could produce the signal near B.
 
 ### Alpha Centauri A and B
 
@@ -34,6 +34,28 @@ The wide ellipse uses the approximate outer orbit from [Akeson et al. (2021)](ht
 The same fit gives a radial velocity amplitude of 39.2 ± 5.7 cm/s for the motion of the star due to d. Relative to the sunlight reaching Earth, b receives 0.641 ± 0.065 times as much starlight and d receives 1.814 ± 0.098 times as much.
 
 The sky orientation remains unknown. The illustration assumes the same inclination as the estimated stellar spin axis, 47°, and chooses a common node of 311° for visibility. It rotates the local Proxima sky frame into the binary frame before applying the viewing angle.
+
+### The three views of Proxima b
+
+Nobody has seen Proxima b and no map exists. The views are hypotheses. Two show the result of a published climate simulation, the third is calculated for a planet without air.
+
+| | Nitrogen air | Carbon dioxide air |
+| --- | --- | --- |
+| Name in Del Genio et al. (2019) | Control | Pure CO2 |
+| File at NASA GISS | `ANN3900-3999.aijProxCenb04bTL.nc` | `ANN3900-3999.aijProxCenb04bCO2TL.nc` |
+| Size, SHA-256 | 5,580,636 bytes, `65f6113702eb65b7c0edb57bd922fd2669438a438b9b5b154e0875428b52b0ce` | 6,657,612 bytes, `79dd2eb7b0cf8c7f30fa1759c9bcd75b2912be26de8400334637526bd6cabae2` |
+| Air | 0.984 bar nitrogen, 376 ppmv carbon dioxide | 0.984 bar carbon dioxide |
+| Open sea | 41.8 per cent | 100 per cent |
+| Cloud cover | 96.8 per cent | 85.7 per cent |
+
+- **Source.** Publisher NASA Goddard Institute for Space Studies, model ROCKE-3D. Both files were downloaded on 22 December 2026 from `https://data.giss.nasa.gov/rocke3d/maps/input/datasets/` followed by the file name. The licence is a permission in plain words, quoted in `THIRD_PARTY_LICENSES.md`.
+- **Grid and units.** 72 x 46 cells of 5 x 4 degrees, means of 100 model years. Longitude and latitude are planetary, the star stands at 180 degrees east on the equator. Water in kg/m2, shares in per cent.
+- **Processing.** `scripts/pack-proxima-climate.mjs INPUT_DIRECTORY` keeps the open water, the brightness of the ice, the cloud cover, the cloud water and the share of high cloud. The ice brightness comes from the visual ground albedo of cells with at most a quarter of open water and is spread from there. The packed file `assets/proxima/climate.bin` has 33,120 bytes and SHA-256 `b9e666094bed95a57c15e314e1d6238374b06d81e35dd81ab574fa91dc5becba`. The same input always gives the same file.
+- **From cloud water to brightness.** Opacity is `t / (1 + t)` with `t = k x water`. `k` is 10 and 20, the brightness of thick cloud 0.6 and 0.7. These four numbers are fitted to the visual albedo of the model. They miss it by 5.1 and 9.4 points of albedo per cell (root mean square, weighted by area and starlight).
+- **Air.** Rayleigh depth from Hansen and Travis (1974), scaled to 0.984 bar and 10.98 m/s2. Carbon dioxide scatters 1.60 times as much as nitrogen. Path through the air after Rozenberg (1966), reflection on the sea after Cox and Munk (1954) with a wind of 6 m/s.
+- **Bare rock.** Even ground with an albedo of 0.1 as in [Kreidberg and Loeb (2016)](https://arxiv.org/abs/1608.07345), no air, no relief of known origin. 70 degrees Celsius under the star follows from this albedo and 0.641 times the starlight of Earth without any transport of heat.
+- **Illustration.** Every shape smaller than a cell: the edge of the ice, single clouds, their shadows, the drift of the clouds, gusts on the sea and the grain of the rock. It is soft noise around the published mean of each cell. Broad waves bend the edges between cells by about 1 degree and nowhere by a whole cell. That changes the open share of the sea by less than 0.1 per cent of the planet. The blue of the ice is a choice between bare ice and snow. Bare rock appears 1.9 times as bright as the same exposure would show it, and bright reflections of the star are compressed.
+- **Limits.** The model assumes a planet of 7,127 km radius covered by an ocean 900 m deep, without land and with one side always facing the star. Radius, air, water and rotation of the real planet are not measured. The star may have removed air and water long ago.
 
 ### Proxima c
 
@@ -80,13 +102,13 @@ In the planetary views the host star returns to its physical radius on the local
 
 One binary revolution takes 74 simulation seconds. Both stellar orbits share this clock. A and B complete roughly 6,400 revolutions during one orbit of Proxima. At normal playback the wide orbit would take almost five and a half days, so Proxima appears nearly still. The inner planets share a clock of 3.8 seconds per orbital day. S1 runs at 15 seconds per orbital year and c takes 118 seconds per revolution. The clocks slow to 27 per cent speed on entering a planetary portrait. Pausing the orbits leaves stellar rotation, flares and cloud motion running.
 
-The individual A and B views isolate the selected star. The Proxima view includes its planetary system in visible light. The hydrogen alpha and coronagraph views illustrate stellar activity. All surface patterns, colours, eruptions and weather are artistic choices. The possible synchronous rotation of b and d, the water and ice on b, the impact basins on d and the atmospheres of the candidates remain speculative. [Ribas et al.](https://arxiv.org/abs/1608.06813) and [Turbet et al.](https://arxiv.org/abs/1608.06827) discuss possible rotation states and climates for Proxima b.
+The individual A and B views isolate the selected star. The Proxima view includes its planetary system in visible light. The hydrogen alpha and coronagraph views illustrate stellar activity. Surface patterns, colours, eruptions and the weather of the candidates are artistic choices. Sea, ice and clouds on Proxima b follow the published simulations described above. The possible synchronous rotation of b and d, the climate of b, the impact basins on d and the atmospheres of the candidates remain speculative. [Ribas et al.](https://arxiv.org/abs/1608.06813) and [Turbet et al.](https://arxiv.org/abs/1608.06827) discuss possible rotation states and climates for Proxima b.
 
 ## Light and shadow
 
 The three stars emit their own light. Limb darkening and starspots account for darker areas on their discs. At closest approach the flux from A at the surface of B amounts to less than four parts in ten million of B's own surface flux. The model neglects this mutual heating.
 
-Each planet receives light from all three stars. For each source the shader follows the direction from the planet's centre towards the displayed star. This keeps the lit hemisphere aligned with the visible source during a camera turn. The separate display scales can change the apparent bearing of a distant secondary star. The calculation restores the physical positions in au before evaluating the irradiance of each star as `L / r²`, with luminosity in solar units and irradiance relative to Earth. It uses the luminosities above and `10^−2.82` for Proxima.
+Each planet receives light from all three stars, except that the shader of Proxima b uses Proxima alone. There A and B together add less than a thousandth of a per cent. For each source the shader follows the direction from the planet's centre towards the displayed star. This keeps the lit hemisphere aligned with the visible source during a camera turn. The separate display scales can change the apparent bearing of a distant secondary star. The calculation restores the physical positions in au before evaluating the irradiance of each star as `L / r²`, with luminosity in solar units and irradiance relative to Earth. It uses the luminosities above and `10^−2.82` for Proxima.
 
 | World | Quiescent host irradiance relative to Earth | Angular radius of the host |
 | --- | --- | --- |
@@ -97,7 +119,7 @@ Each planet receives light from all three stars. For each source the shader foll
 
 These are calculations from the adopted stellar parameters. The small differences from the published estimates for b and d lie within the reported uncertainties. For S1, even combining the closest stellar separation with the greatest distance from A gives an upper bound of 2.2 per cent for B's contribution relative to A. Near the initial epoch, A and B together supply less than 0.0024 per cent of Proxima's contribution at the orbit of c. Even at Proxima's closest approach to the pair this ratio stays below 0.021 per cent in the model.
 
-The apparent radius `asin(R / r)` controls how far a stellar disc remains visible across the horizon. Relief changes the local slope on b and d. A raised slope in full shadow cannot collect direct light from a star below the horizon. The model approximates a uniform stellar disc, ignores atmospheric refraction and uses parallel rays across each planet. It omits mutual eclipse shadows because planetary radii and orbital alignments remain uncertain.
+The apparent radius `asin(R / r)` controls how far a stellar disc remains visible across the horizon. Relief changes the local slope on d and on the bare rock view of b. A raised slope in full shadow cannot collect direct light from a star below the horizon. The model approximates a uniform stellar disc, ignores atmospheric refraction and uses parallel rays across each planet. It omits mutual eclipse shadows because planetary radii and orbital alignments remain uncertain.
 
 One exposure adjustment per planet preserves the relative contributions of the three stars. The display also adjusts the stellar portraits for legibility. Screen brightness cannot be used to measure luminosity. An illustrative flare on Proxima rotates with its active region and brightens a planet only while that region faces it. The model omits light travel time.
 
@@ -105,6 +127,6 @@ Run `node --test scripts/test-alpha-lighting.mjs` to check the directions, dista
 
 ## Sources and reuse
 
-The stage generates its own surfaces and orbital guides locally. It uses published measurements and original calculations. It includes no copied images, observational files, article text, tables or third party analysis code.
+The stage generates its own surfaces and orbital guides locally. It uses published measurements and original calculations. The one exception is `assets/proxima/climate.bin`, the climate maps of Proxima b described above. The stage includes no copied images, observational files, article text or third party analysis code.
 
 Credit for Gaia astrometry goes to the European Space Agency's Gaia mission and the Gaia Data Processing and Analysis Consortium. The [Gaia manuscript](https://arxiv.org/abs/2612.03619v2) and the [NIRPS paper](https://www.aanda.org/articles/aa/pdf/2025/08/aa53728-25.pdf) state [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The [AAS journal policy](https://journals.aas.org/faq-accessible/) covers the 2025 Webb papers under the same licence. The 2021 binary paper predates that policy. No rights to reuse third party illustrations or other linked material are assumed.

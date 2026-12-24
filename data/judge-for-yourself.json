@@ -1,0 +1,713 @@
+{
+ "about": "Texts of the voluntary part Judge for yourself. Written for this app after the study, not a file of the study. How to change a star: JUDGE-FOR-YOURSELF.md.",
+ "options": [
+  {
+   "id": "dust",
+   "title": "Dust in front of the star",
+   "text": "A disc or cloud of dust drifts through the line of sight."
+  },
+  {
+   "id": "companion",
+   "title": "A companion passing by",
+   "text": "A second body orbits the star and covers part of it."
+  },
+  {
+   "id": "star",
+   "title": "The star itself is changing",
+   "text": "Nothing is in the way. The star gives off less light."
+  },
+  {
+   "id": "open",
+   "title": "Cannot say",
+   "text": "More evidence is needed."
+  }
+ ],
+ "notes": {
+  "level": [
+   {
+    "text": "100% is the middle value (median) of all visits that the study did not mark.",
+    "from": [
+     "lightcurves_1914.json: _meta.normalization",
+     "computed: usual level"
+    ]
+   }
+  ],
+  "colours": [
+   {
+    "text": "The percentages in the text are the median of the visits that the study marked, worked out for this view.",
+    "from": [
+     "computed: loss of BP, marked",
+     "computed: loss of RP, marked"
+    ]
+   }
+  ]
+ },
+ "telescopes": {
+  "ztf": {
+   "file": "ztf_showcase_lc.json",
+   "credit": "ZTF DR24 (NASA/IPAC IRSA)",
+   "note": [
+    {
+     "text": "100% is the usual level in the ZTF data, set by the study for each colour. It is not the 100% of Gaia.",
+     "from": [
+      "computed: usual level",
+      "ztf_showcase_lc.json: _meta.tuple_format",
+      "ztf_showcase_lc.json: _meta.baseline_note"
+     ]
+    },
+    {
+     "text": "Small dots: one night. Large dots: median of 30 days, worked out for this view.",
+     "from": [
+      "computed: days of a median"
+     ]
+    }
+   ],
+   "bands": [
+    {
+     "band": "g",
+     "colour": "blue",
+     "name": "blue-green light",
+     "key": "Blue-green light (ZTF g)"
+    },
+    {
+     "band": "r",
+     "colour": "red",
+     "name": "red light",
+     "key": "Red light (ZTF r)"
+    }
+   ]
+  }
+ },
+ "stars": [
+  {
+   "gaia": "2202637663822785792",
+   "dataset": {
+    "name": "Study catalogue v1.0.1",
+    "doi": "10.5281/zenodo.25384688"
+   },
+   "telescope": "ztf",
+   "look": {
+    "title": "This star faded. Why?",
+    "text": [
+     {
+      "text": "Every dot is one visit by the Gaia spacecraft.",
+      "from": [
+       "methods.json: sections[0].body"
+      ]
+     },
+     {
+      "text": "The star was steady for four years.",
+      "from": [
+       "showcase_50_meta.json: lay_hook_en"
+      ]
+     },
+     {
+      "text": "In 2019 it dimmed and lost about 7% of its light.",
+      "from": [
+       "showcase_50_meta.json: lay_hook_en",
+       "computed: loss of G, marked"
+      ]
+     }
+    ]
+   },
+   "colour": {
+    "title": "Blue light faded more than red",
+    "text": [
+     {
+      "text": "Gaia also measures blue and red light.",
+      "from": [
+       "methods.json: sections[0].body"
+      ]
+     },
+     {
+      "text": "During the dip about 11% of the blue light was missing, but only about 4% of the red.",
+      "from": [
+       "computed: loss of BP, marked",
+       "computed: loss of RP, marked"
+      ]
+     },
+     {
+      "text": "Single blue and red dots scatter more than the white ones before.",
+      "from": [
+       "computed: spread of the colours"
+      ]
+     }
+    ]
+   },
+   "earth": {
+    "title": "A telescope on Earth saw it too",
+    "text": [
+     {
+      "text": "ZTF, a telescope on the ground, recorded the same dip independently.",
+      "from": [
+       "showcase_50_meta.json: lay_hook_en",
+       "ztf_showcase_lc.json: summary"
+      ]
+     },
+     {
+      "text": "The star recovered in 2020 to 2021.",
+      "from": [
+       "showcase_50_meta.json: lay_hook_en"
+      ]
+     },
+     {
+      "text": "No second dip of this size came up to 2025, but from 2022 to 2025 the star stayed slightly fainter than before.",
+      "from": [
+       "showcase_50_meta.json: lay_hook_en"
+      ]
+     },
+     {
+      "text": "The 100% level leaves out the dip and the years from 2022 on.",
+      "from": [
+       "computed: usual level",
+       "ztf_showcase_lc.json: _meta.baseline_note"
+      ]
+     }
+    ]
+   },
+   "study": {
+    "title": "The study leaves the cause open",
+    "text": [
+     {
+      "text": "The study lists the star as Tier B: a candidate, not an established object.",
+      "from": [
+       "walkable_1914_public.json: candidate_class = TIER_B",
+       "methods.json: sections[0].body"
+      ]
+     },
+     {
+      "text": "Two AI models looked at the same picture of this light curve, and both answered “worth a closer look”.",
+      "from": [
+       "walkable_1914_public.json: neon_verdict = worth_closer_look",
+       "walkable_1914_public.json: opus_verdict = worth_closer_look",
+       "methods.json: sections[2].body"
+      ]
+     },
+     {
+      "text": "That is a first filter, not a measurement.",
+      "from": [
+       "methods.json: sections[2].body"
+      ]
+     }
+    ],
+    "ideas": [
+     {
+      "model": "dust-disk",
+      "answer": "dust",
+      "title": "A disc of dust",
+      "pro": [
+       {
+        "text": "The dip lasted about 300 days, with a flat floor of 150 days, and the light turned redder.",
+        "from": [
+         "showcase_50_meta.json: competing_models[dust-disk].pro_en"
+        ]
+       },
+       {
+        "text": "A dusty disc or a broad cloud crossing the star fits that.",
+        "from": [
+         "showcase_50_meta.json: competing_models[dust-disk].pro_en"
+        ]
+       }
+      ],
+      "con": [
+       {
+        "text": "On the magnitude scale of astronomers, ZTF saw blue-green light fade 2.44 times as much as red light. Usual dust between the stars gives about 1.44.",
+        "from": [
+         "showcase_50_meta.json: competing_models[dust-disk].contra_en"
+        ]
+       },
+       {
+        "text": "The grains would have to be smaller than usual.",
+        "from": [
+         "showcase_50_meta.json: competing_models[dust-disk].contra_en"
+        ]
+       }
+      ]
+     },
+     {
+      "model": "dust-cloud",
+      "answer": "dust",
+      "title": "A single cloud of dust",
+      "pro": [
+       {
+        "text": "One passing cloud explains the 1,600 calm days before the dip and the recovery in 2020 to 2021.",
+        "from": [
+         "showcase_50_meta.json: competing_models[dust-cloud].pro_en"
+        ]
+       }
+      ],
+      "con": [
+       {
+        "text": "It does not explain why Gaia measures an acceleration in the motion of the star.",
+        "from": [
+         "showcase_50_meta.json: competing_models[dust-cloud].contra_en"
+        ]
+       }
+      ]
+     },
+     {
+      "model": "eclipsing-binary",
+      "answer": "companion",
+      "title": "A companion",
+      "pro": [
+       {
+        "text": "Gaia measures an acceleration in the motion of the star across the sky.",
+        "from": [
+         "showcase_50_meta.json: competing_models[eclipsing-binary].pro_en"
+        ]
+       },
+       {
+        "text": "If a hotter, bluer companion is the one that gets covered, blue light naturally fades much more.",
+        "from": [
+         "showcase_50_meta.json: competing_models[eclipsing-binary].pro_en"
+        ]
+       }
+      ],
+      "con": [
+       {
+        "text": "No second dip of this size came between 2019 and late 2025.",
+        "from": [
+         "showcase_50_meta.json: competing_models[eclipsing-binary].contra_en"
+        ]
+       },
+       {
+        "text": "One orbit would have to take more than about 6 years, or later dips fell into gaps between observing seasons.",
+        "from": [
+         "showcase_50_meta.json: competing_models[eclipsing-binary].contra_en"
+        ]
+       }
+      ]
+     }
+    ],
+    "overturn": [
+     {
+      "text": "A spectrum during a future dip that shows no change of colour, or an image that reveals a bright star close beside it.",
+      "from": [
+       "showcase_50_meta.json: falsification_en"
+      ]
+     },
+     {
+      "text": "Either would overturn the idea of fine dust or of a blue companion.",
+      "from": [
+       "showcase_50_meta.json: falsification_en"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "gaia": "2036041311249996160",
+   "dataset": {
+    "name": "Study catalogue v1.0.1",
+    "doi": "10.5281/zenodo.25384688"
+   },
+   "telescope": "ztf",
+   "look": {
+    "title": "Two dips, more than a year apart. Why?",
+    "text": [
+     {
+      "text": "Every dot is one visit by the Gaia spacecraft.",
+      "from": [
+       "methods.json: sections[0].body"
+      ]
+     },
+     {
+      "text": "The star lost about 3% of its light in 2017 and again in 2018, each time for four to five months.",
+      "from": [
+       "showcase_50_meta.json: lay_hook_en"
+      ]
+     },
+     {
+      "text": "The two dips came 455 days apart.",
+      "from": [
+       "showcase_50_meta.json: lay_hook_en"
+      ]
+     }
+    ]
+   },
+   "colour": {
+    "title": "Blue light faded slightly more than red",
+    "text": [
+     {
+      "text": "Gaia also measures blue and red light.",
+      "from": [
+       "methods.json: sections[0].body"
+      ]
+     },
+     {
+      "text": "During the first dip about 3% of the blue light was missing and about 2% of the red.",
+      "from": [
+       "computed: loss of BP, marked",
+       "computed: loss of RP, marked"
+      ]
+     },
+     {
+      "text": "Single blue and red dots scatter more than the white ones before.",
+      "from": [
+       "computed: spread of the colours"
+      ]
+     }
+    ]
+   },
+   "earth": {
+    "title": "Then the star went quiet",
+    "text": [
+     {
+      "text": "ZTF, a telescope on the ground, caught the second dip in 2018.",
+      "from": [
+       "ztf_showcase_lc.json: summary"
+      ]
+     },
+     {
+      "text": "After that the star stayed flat: 1,360 measurements from 2019 to 2025 show no third dip.",
+      "from": [
+       "showcase_50_meta.json: competing_models[ringed-companion].contra_en"
+      ]
+     },
+     {
+      "text": "A steady repeat every 455 days is ruled out.",
+      "from": [
+       "showcase_50_meta.json: falsification_en"
+      ]
+     }
+    ]
+   },
+   "study": {
+    "title": "The study leaves the cause open",
+    "text": [
+     {
+      "text": "The study lists the star as Tier B: a candidate, not an established object.",
+      "from": [
+       "walkable_1914_public.json: candidate_class = TIER_B",
+       "methods.json: sections[0].body"
+      ]
+     },
+     {
+      "text": "Two AI models looked at the same picture of this light curve, and both answered “worth a closer look”.",
+      "from": [
+       "walkable_1914_public.json: neon_verdict = worth_closer_look",
+       "walkable_1914_public.json: opus_verdict = worth_closer_look",
+       "methods.json: sections[2].body"
+      ]
+     },
+     {
+      "text": "That is a first filter, not a measurement.",
+      "from": [
+       "methods.json: sections[2].body"
+      ]
+     }
+    ],
+    "ideas": [
+     {
+      "model": "dust-cloud",
+      "answer": "dust",
+      "title": "Two clouds of dust",
+      "pro": [
+       {
+        "text": "Two similar, reddened dips without a strict rhythm fit two clumps or streams of dust on a much longer or irregular path.",
+        "from": [
+         "showcase_50_meta.json: competing_models[dust-cloud].pro_en"
+        ]
+       }
+      ],
+      "con": [
+       {
+        "text": "The dips are strikingly alike: about 3% deep and about 120 to 150 days long.",
+        "from": [
+         "showcase_50_meta.json: competing_models[dust-cloud].contra_en"
+        ]
+       },
+       {
+        "text": "For unrelated clouds that is an unusual coincidence.",
+        "from": [
+         "showcase_50_meta.json: competing_models[dust-cloud].contra_en"
+        ]
+       }
+      ]
+     },
+     {
+      "model": "ringed-companion",
+      "answer": "companion",
+      "title": "A companion with rings",
+      "pro": [
+       {
+        "text": "The flat floors and the matching colours fit something wide that lets some light through.",
+        "from": [
+         "showcase_50_meta.json: competing_models[ringed-companion].pro_en"
+        ]
+       },
+       {
+        "text": "On a very stretched orbit it could stay away for more than 6 years.",
+        "from": [
+         "showcase_50_meta.json: competing_models[ringed-companion].pro_en"
+        ]
+       }
+      ],
+      "con": [
+       {
+        "text": "No third dip came in 1,360 ZTF measurements from 2019 to 2025.",
+        "from": [
+         "showcase_50_meta.json: competing_models[ringed-companion].contra_en"
+        ]
+       },
+       {
+        "text": "Gaia also saw normal light at two moments when a 455-day clock would need a dip.",
+        "from": [
+         "showcase_50_meta.json: competing_models[ringed-companion].contra_en",
+         "showcase_50_meta.json: repeat_window.note"
+        ]
+       }
+      ]
+     },
+     {
+      "model": "dust-disk",
+      "answer": "dust",
+      "title": "A warped disc of dust",
+      "pro": [
+       {
+        "text": "Clumps in a warped inner disc can cause a burst of dips, followed by quiet years.",
+        "from": [
+         "showcase_50_meta.json: competing_models[dust-disk].pro_en"
+        ]
+       }
+      ],
+      "con": [
+       {
+        "text": "Two signs of such a disc still have to be looked for: extra infrared light, and light from gas falling onto the star.",
+        "from": [
+         "showcase_50_meta.json: competing_models[dust-disk].contra_en"
+        ]
+       }
+      ]
+     }
+    ],
+    "overturn": [
+     {
+      "text": "Light from another star mixed into the measurement, or a slow cycle of spots on the star.",
+      "from": [
+       "showcase_50_meta.json: falsification_en"
+      ]
+     },
+     {
+      "text": "Either would rule out passing clouds.",
+      "from": [
+       "showcase_50_meta.json: falsification_en"
+      ]
+     }
+    ],
+    "notes": {
+     "star": [
+      {
+       "text": "The study does not list a change in the star itself among its explanations.",
+       "from": [
+        "showcase_50_meta.json: competing_models"
+       ]
+      },
+      {
+       "text": "It only says that a slow cycle of spots would rule out passing clouds.",
+       "from": [
+        "showcase_50_meta.json: falsification_en"
+       ]
+      }
+     ]
+    }
+   }
+  },
+  {
+   "gaia": "4468485284733308032",
+   "dataset": {
+    "name": "Study catalogue v1.0.1",
+    "doi": "10.5281/zenodo.25384688"
+   },
+   "telescope": null,
+   "look": {
+    "title": "This star was still fading. Why?",
+    "text": [
+     {
+      "text": "Every dot is one visit by the Gaia spacecraft.",
+      "from": [
+       "methods.json: sections[0].body"
+      ]
+     },
+     {
+      "text": "The star lost about 12% of its light over five years, and 8% of its light went in the final 550 days alone.",
+      "from": [
+       "showcase_50_meta.json: lay_hook_en"
+      ]
+     },
+     {
+      "text": "It had not recovered when the measurements ended in early 2020.",
+      "from": [
+       "showcase_50_meta.json: lay_hook_en"
+      ]
+     }
+    ]
+   },
+   "colour": {
+    "title": "Blue light faded more than red",
+    "text": [
+     {
+      "text": "Gaia also measures blue and red light.",
+      "from": [
+       "methods.json: sections[0].body"
+      ]
+     },
+     {
+      "text": "Near the end about 9% of the blue light was missing, but only about 5% of the red.",
+      "from": [
+       "computed: loss of BP, marked",
+       "computed: loss of RP, marked"
+      ]
+     },
+     {
+      "text": "Single blue and red dots scatter more than the white ones before.",
+      "from": [
+       "computed: spread of the colours"
+      ]
+     }
+    ]
+   },
+   "earth": {
+    "title": "No second telescope yet",
+    "text": [
+     {
+      "text": "The study has not compared this star with ZTF, a telescope on the ground.",
+      "from": [
+       "walkable_1914_public.json: ztf_status = not_staged_ztf",
+       "showcase_50_meta.json: falsification_en"
+      ]
+     },
+     {
+      "text": "That matters, because fades late in the mission cluster across the whole data set.",
+      "from": [
+       "showcase_50_meta.json: competing_models[dust-disk].contra_en"
+      ]
+     },
+     {
+      "text": "The star stays on a waiting list until ZTF data are checked.",
+      "from": [
+       "showcase_50_meta.json: competing_models[dust-disk].contra_en"
+      ]
+     }
+    ]
+   },
+   "study": {
+    "title": "The study leaves the cause open",
+    "text": [
+     {
+      "text": "The study lists the star as Tier B: a candidate, not an established object.",
+      "from": [
+       "walkable_1914_public.json: candidate_class = TIER_B",
+       "methods.json: sections[0].body"
+      ]
+     },
+     {
+      "text": "Two AI models looked at the same picture of this light curve, and both answered “worth a closer look”.",
+      "from": [
+       "walkable_1914_public.json: neon_verdict = worth_closer_look",
+       "walkable_1914_public.json: opus_verdict = worth_closer_look",
+       "methods.json: sections[2].body"
+      ]
+     },
+     {
+      "text": "That is a first filter, not a measurement.",
+      "from": [
+       "methods.json: sections[2].body"
+      ]
+     }
+    ],
+    "ideas": [
+     {
+      "model": "dust-disk",
+      "answer": "dust",
+      "title": "A huge disc or cloud of dust",
+      "pro": [
+       {
+        "text": "The drop speeds up and the light turns redder.",
+        "from": [
+         "showcase_50_meta.json: competing_models[dust-disk].pro_en"
+        ]
+       },
+       {
+        "text": "That fits a star going behind a huge cloud of dust, or a long eclipse by a disc.",
+        "from": [
+         "showcase_50_meta.json: competing_models[dust-disk].pro_en"
+        ]
+       }
+      ],
+      "con": [
+       {
+        "text": "The fade lies at the very end of the record, where many fades in this data set cluster.",
+        "from": [
+         "showcase_50_meta.json: competing_models[dust-disk].contra_en"
+        ]
+       },
+       {
+        "text": "A check with ZTF is still missing.",
+        "from": [
+         "showcase_50_meta.json: competing_models[dust-disk].contra_en"
+        ]
+       }
+      ]
+     },
+     {
+      "model": "pulsating-star",
+      "answer": "star",
+      "title": "The star itself is changing",
+      "pro": [
+       {
+        "text": "A very slow magnetic cycle, or a star that varies slowly and irregularly, can drift fainter over five years.",
+        "from": [
+         "showcase_50_meta.json: competing_models[pulsating-star].pro_en"
+        ]
+       }
+      ],
+      "con": [
+       {
+        "text": "The fade clearly speeds up in the final 550 days, and the light turns redder at the same time.",
+        "from": [
+         "showcase_50_meta.json: competing_models[pulsating-star].contra_en"
+        ]
+       }
+      ]
+     },
+     {
+      "model": "be-star-envelope",
+      "answer": null,
+      "title": "A disc that builds up or fades away",
+      "pro": [
+       {
+        "text": "A disc around the star that builds up or fades away could slowly dim it over several years.",
+        "from": [
+         "showcase_50_meta.json: competing_models[be-star-envelope].pro_en"
+        ]
+       }
+      ],
+      "con": [
+       {
+        "text": "No catalogue classes it as a star with bright emission lines, and ZTF data after 2020 still have to be checked.",
+        "from": [
+         "showcase_50_meta.json: competing_models[be-star-envelope].contra_en"
+        ]
+       }
+      ]
+     }
+    ],
+    "overturn": [
+     {
+      "text": "ZTF measurements from 2020 to 2025.",
+      "from": [
+       "showcase_50_meta.json: falsification_en"
+      ]
+     },
+     {
+      "text": "They would separate an eclipse that lasts for years from a slow drift at the edge of the record.",
+      "from": [
+       "showcase_50_meta.json: falsification_en"
+      ]
+     }
+    ]
+   }
+  }
+ ]
+}

@@ -39,7 +39,7 @@ const lessons = {
   discover: {
     title: 'Milky Way',
     task: 'Choose a gold ring to see how a star dimmed.',
-    more: 'Open Stars for the full study, the film stars and their light curves.',
+    more: 'Open Dimming stars below to visit stars of the study and see their light curves.',
     routes: [study, stars, places]
   },
   earth: {
@@ -49,7 +49,7 @@ const lessons = {
   },
   horizon: {
     title: 'Observable Universe',
-    task: 'Compare the oldest light with the galaxies mapped inside the sphere. The web beyond it is illustrative.',
+    task: 'The Milky Way sits in the middle. The points end where the survey data end. The oldest light lies behind them all.',
     routes: [['observable', 'Whole sphere'], oldest, galaxies]
   },
   web: {
@@ -61,18 +61,18 @@ const lessons = {
   },
   survey: {
     title: 'Survey view',
-    task: 'The colours show which survey recorded each point. Switch off Survey Only to fly into a model.',
+    task: 'The colours show which survey recorded each point. Under More, switch off Measured galaxies only to fly into a model.',
     routes: [['survey', 'Show models'], quasars]
   },
   source: {
     title: 'A closer look',
-    task: 'Drag to look around. Select the name at the top to see what was measured. Previous view takes you back.',
+    task: 'Drag to look around. The i at the right edge tells what was measured. Previous view takes you back.',
     routes: [['record', 'View measurements'], ['back', 'Go back']]
   },
   close: {
     title: 'Inside the Milky Way',
     task: ['Drag to look around. Select a marker for details.', 'Drag to look around. Tap a marker for details.'],
-    more: 'Return to the Milky Way for a wider view, or open Stars to explore a light curve.',
+    more: 'Return to the Milky Way for a wider view, or open Dimming stars to explore a light curve.',
     routes: [galaxy, stars, places]
   },
   nearby: {
@@ -83,7 +83,7 @@ const lessons = {
   },
   solar: {
     title: 'Solar System',
-    task: 'Choose a planet, then Fly closer. Open Comets & Probes to visit a spacecraft.',
+    task: 'Choose a planet below to fly there. Open Spacecraft to visit a probe.',
     more: 'Once in orbit, drag to move around the planet. Release lets you fly freely again.',
     routes: [saturn, earth, webb]
   },
@@ -95,8 +95,8 @@ const lessons = {
   },
   map: {
     title: 'Star Map',
-    task: 'Drag to turn the map. Choose a star to see its light curve, or follow a narrated tour.',
-    more: 'Search by name or use Filters to choose which stars appear.',
+    task: 'Drag to turn the map. Choose a star to see its light curve, or follow a guided tour.',
+    more: 'Search by name, or pick a star from the list.',
     routes: [['list', 'Search stars'], tour]
   },
   star: {
@@ -106,7 +106,7 @@ const lessons = {
   },
   alpha: {
     title: 'Alpha Centauri',
-    task: 'Choose the close pair or the more distant Proxima. Drag to orbit your selection.',
+    task: 'Choose the close pair or Proxima, which orbits far outside it. Drag to orbit your selection.',
     routes: [['proxima', 'Visit Proxima'], ['pair', 'See the pair']]
   },
   giants: {
@@ -138,14 +138,14 @@ export function guideLesson(level, { touch = false, markers = true, canReturn = 
   let task = words(entry.task, touch);
   let routes = entry.routes;
   if (!markers && (home || level === 'solar')) {
-    task = home ? 'Open Stars to visit a star. Turn on Markers to see the gold rings.'
-      : 'Choose a destination below or turn on Markers to find planets in the sky.';
+    task = home ? 'Open Dimming stars below. Under More, turn on Names in the picture to see the gold rings.'
+      : 'Choose a destination below. Under More, turn on Names in the picture to find planets in the sky.';
   }
   if (!markers && (level === 'nearby' || level === 'close')) {
-    task = 'Turn on Markers for details. Drag to look around.';
+    task = 'Under More, turn on Names in the picture for details. Drag to look around.';
   }
   if (level === 'source' && !canReturn) {
-    task = 'Drag to look around. Select the name at the top to see what was measured.';
+    task = 'Drag to look around. The i at the right edge tells what was measured.';
     routes = [routes[0], galaxies];
   }
   const orbit = ['orbit', 'map', 'star', 'alpha', 'giants', 'object'].includes(level);
@@ -197,7 +197,8 @@ export function flightLesson(stop, domain, focus, selected, survey, picking) {
   return 'discover';
 }
 
-export function createExploreGuide({ navigate, openGuide, markersVisible, mode, rehearsing, release, quiet }) {
+/** tips: whether a new place may explain itself without being asked. The guide opens either way. */
+export function createExploreGuide({ navigate, openGuide, markersVisible, mode, rehearsing, release, quiet, tips = true }) {
   const byId = id => document.getElementById(id);
   const tip = byId('exploreHint');
   const dialog = byId('exploreIntro');
@@ -207,8 +208,14 @@ export function createExploreGuide({ navigate, openGuide, markersVisible, mode, 
   const short = matchMedia('(max-height: 740px)');
   function placeCaseTip() {
     const slot = byId('caseGuideSlot');
-    if (short.matches) byId('caseName').after(slot);
-    else byId('caseEvidence').before(slot);
+    if (!slot) return;
+    // On a low screen the chart lesson must come before the chart, but not between
+    // the facts and their class. Every other tip waits below the actions, so the
+    // choices stay in the first view.
+    const next = byId('caseEvidence'), facts = byId('caseClassSecond');
+    if (short.matches && tip.dataset.lesson === 'star') {
+      if (facts.nextElementSibling !== slot) facts.after(slot);
+    } else if (next.previousElementSibling !== slot) next.before(slot);
   }
   let storage;
   try { storage = window.localStorage; } catch {}
@@ -229,6 +236,17 @@ export function createExploreGuide({ navigate, openGuide, markersVisible, mode, 
     const returnHome = current !== 'discover';
     practice.start(returnHome);
     if (returnHome) navigate('discover');
+  }
+  // Whoever has just seen the film has not flown yet: one short lesson, once, as soon as the free flight stands still at the Milky Way.
+  let lessonDue = false;
+  function firstFlight() {
+    if (!lessonDue || current !== 'discover' || mode() !== 'free') return;
+    lessonDue = false;
+    if (!progress.offer('practice')) return;
+    // Whoever has opened something by then is on the way already.
+    setTimeout(() => {
+      if (current === 'discover' && mode() === 'free' && !rehearsing() && !practice.active && !blocked() && byId('qMenu')?.hidden !== false) practise();
+    }, 250);
   }
   let events, pending, frame, waiting, modeKey;
   function lesson(level = current) {
@@ -257,6 +275,7 @@ export function createExploreGuide({ navigate, openGuide, markersVisible, mode, 
     // The star drawer already has a permanent How we know button.
     routes(byId('tipRoutes'), level === 'star' ? page.routes.filter(([id]) => id !== 'evidence') : page.routes);
     tip.dataset.lesson = level;
+    placeCaseTip();
     status.textContent = page.title + '. ' + message;
   }
   function cancelWait() {
@@ -279,7 +298,7 @@ export function createExploreGuide({ navigate, openGuide, markersVisible, mode, 
   function focusTarget() {
     if (mode() === 'map') return byId('mapDock').hidden ? byId('btnExpandDock') : byId('btnCollapseDock');
     if (mode() === 'case') return byId('btnCloseCase');
-    return byId('btnFreeGuide');
+    return byId('qMore') || byId('btnFreeGuide');
   }
   function dismiss() {
     if (tip.hidden) return false;
@@ -322,7 +341,6 @@ export function createExploreGuide({ navigate, openGuide, markersVisible, mode, 
     events = new AbortController();
     const { signal } = events;
     if (modeKey === 'case') {
-      placeCaseTip();
       short.addEventListener('change', placeCaseTip, { signal });
     }
     // Do not eat the action that teaches the visitor how the controls work.
@@ -349,7 +367,8 @@ export function createExploreGuide({ navigate, openGuide, markersVisible, mode, 
       if (modeKey === 'free') { practice.arrive(level); return; }
       practice.stop(false, false);
     }
-    if (!level || !enabled || !dialog.hidden) return;
+    firstFlight();
+    if (!tips || !level || !enabled || !dialog.hidden) return;
     const home = level === 'discover';
     const offer = teachFlight && home && progress.offer('practice') ? 'practice'
       : afterStory && home ? 'story' : level;
@@ -404,10 +423,12 @@ export function createExploreGuide({ navigate, openGuide, markersVisible, mode, 
     openGuide(false);
   });
   return {
-    activate(story = false, firstFlight = true) {
+    activate(story = false, flight = true) {
       enabled = true;
       afterStory = story;
-      teachFlight = firstFlight;
+      teachFlight = flight;
+      lessonDue = story;
+      firstFlight();
     },
     practice, practise,
     arrive, dismiss, hide, focusTarget, lesson, fullPage,

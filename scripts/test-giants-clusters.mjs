@@ -19,7 +19,8 @@ const hooks = registerHooks({
 });
 const previous = globalThis.window;
 globalThis.window ??= {};
-const { buildScaleGiantsStage } = await import('../src/stage-scale-giants.js');
+const { buildScaleGiantsStage, SCALE_GIANTS_LIST } = await import('../src/stage-scale-giants.js');
+const { setGlobalStarFilter } = await import('../src/star-assets.js');
 const { equToGal } = await import('../src/config.js');
 const { createOpeningFlight } = await import('../src/opening-flight.js');
 hooks.deregister();
@@ -326,6 +327,39 @@ function fixture(t, lean) {
     return { n, xyz: [...xyz], attr, cluster: field.material.uniforms.uCluster.value, g };
   };
 }
+
+test('with reduced motion every giant stands still, and moves again without it', t => {
+  t.mock.method(T.TextureLoader.prototype, 'load', () => new T.Texture());
+  const kept = [], stage = buildScaleGiantsStage(true, item => { kept.push(item); return item; }), camera = new T.PerspectiveCamera(50, 16 / 9, .01, 200);
+  t.after(() => { setGlobalStarFilter('true'); stage.dispose(); kept.reverse().forEach(item => item.dispose()); });
+  camera.position.set(0, 1, 9); camera.lookAt(0, 0, 0); camera.updateMatrixWorld();
+  let time = 100;
+  const frame = (step, still) => stage.update(0, time += step, 1, camera, 720, 1280, 1, { still });
+  // Every place, turn and number that a shader receives.
+  const look = () => {
+    const all = [];
+    stage.group.traverseVisible(o => {
+      all.push(...o.position, ...o.quaternion);
+      for (const { value } of Object.values(o.material?.uniforms ?? {})) if (typeof value === 'number') all.push(value);
+    });
+    return all;
+  };
+  const moves = (a, b) => a.length !== b.length || a.some((x, i) => Math.abs(x - b[i]) > 1e-9);
+  for (const filter of ['true', 'coronagraph']) for (const { id } of SCALE_GIANTS_LIST) {
+    setGlobalStarFilter(filter);
+    stage.configure({ initialGiantId: id });
+    frame(1, true); frame(.1, true);
+    const first = look();
+    // Long enough for an outburst of the corona. A long break changes nothing either.
+    for (let k = 0; k < 60; k++) frame(k === 30 ? 40 : .5, true);
+    assert.ok(!moves(first, look()), id + ' ' + filter);
+    frame(.1, false);
+    const start = look();
+    let moved = false;
+    for (let k = 0; k < 60; k++) { frame(.5, false); moved ||= moves(start, look()); }
+    if (['jupiter', 'sun', 'betelgeuse'].includes(id)) assert.ok(moved, id + ' moves');
+  }
+});
 
 const deg = Math.PI / 180;
 const packed = value => Math.round(Math.round(value * 10000) * .0001 * 26213.6);

@@ -7,7 +7,7 @@ LICENSING SUMMARY (CODE VS. DATA)
    Under Section 4(c) and 4(d), any redistribution or derivative work must
    credit Fabian Juenemann and retain this copyright notice and the NOTICE file.
 
-2. Embedded Gaia DR4 data files (data/*.json, data/*.csv, data/*.bin):
+2. Embedded Gaia DR4 data files (data/*.json, data/*.csv, data/*.bin, data/gaia-field.*):
    Licensed separately under Creative Commons Attribution-NonCommercial 4.0
    International (CC BY-NC 4.0, https://creativecommons.org/licenses/by-nc/4.0/),
    derived from ESA Gaia DR4 (CC BY-NC 3.0 IGO). Attribution to Fabian Juenemann

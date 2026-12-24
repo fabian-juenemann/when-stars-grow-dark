@@ -7,6 +7,9 @@ import { makeStarAsset, getGlobalStarFilter } from './star-assets.js';
 import { clamp, smooth } from '/saltkit/engine/math.js';
 import { fitVerticalFov } from '/saltkit/engine/viewport.js';
 import { prebake, takeBaked } from './bake-slice.js';
+import { makeProximaB, ensureProximaClimate, stepProximaClimate } from './proxima-climate.js';
+import { FROM, drawn, rebuilt, supposed } from './proof-sources.js';
+import { GAIA } from './picture-caption.js';
 
 const DEG = Math.PI / 180;
 const TAU = Math.PI * 2;
@@ -22,9 +25,12 @@ const SOLAR_RADIUS_AU = 695700 / 149597870.7;
 const AB_MAJOR_AU = 17.493 / 0.75081;
 const OUTER_DISTANCE_AU = 12060.259;
 const OUTER_AU_PER_UNIT = OUTER_DISTANCE_AU / 12.3;
+const A_SOLAR = 1.2175, B_SOLAR = 0.8591, P_SOLAR = 0.141; // measured radii in solar radii
 const A_RADIUS = 0.70;
-const B_RADIUS = A_RADIUS * 0.8591 / 1.2175;
+const B_RADIUS = A_RADIUS * B_SOLAR / A_SOLAR;
 const P_RADIUS = 0.255;
+// In these views Proxima b is on screen, so its climate maps are needed.
+const NEAR_PROXIMA = new Set(['proxima', 'pd', 'pb']);
 
 function solveKepler(M, e) {
   let E = M + e * Math.sin(M);
@@ -354,9 +360,9 @@ const EXO_NOISE_GLSL = `
   }
 `;
 
-// One unit sphere for all four worlds. The two giant planet scenarios share a shader.
+// One unit sphere for all four worlds. The two giant planet scenarios share a shader. Proxima b has its own in proxima-climate.js.
 function makeExoplanetMesh({ geo, radius, style, track, name, noiseTex, craterMap = null }) {
-  const needsBasis = style === 'eyeball' || style === 'rock';
+  const needsBasis = style === 'rock';
   const uniforms = {
     uSunDir: { value: new T.Vector3() },
     uSecondDir: { value: new T.Vector3() },
@@ -436,46 +442,6 @@ function makeExoplanetMesh({ geo, radius, style, track, name, noiseTex, craterMa
       col *= 0.74 + 0.41 * fibres + 0.23 * rolls;
       rimCol = mix(vec3(1.0, 0.77, 0.50), vec3(0.43, 0.77, 1.0), uIce);
       rimAmt = 0.24;
-    `;
-  } else if (style === 'eyeball') {
-    extraHeader = 'varying vec3 vBasisX; varying vec3 vBasisY; varying vec3 vBasisZ;';
-    bodyGlsl = `
-      float sub = ndl0;
-      float cont = fbm4(q * 3.1 + vec3(1.4, -0.8, 2.1));
-      float detail = fbm3(q * 10.5 - vec3(2.2, 3.1, -1.7));
-      float ridge = ridged3(q * 8.4 + vec3(0.5, 4.1, -2.3));
-      float scree = n3(q * 88.0 + detail * 2.4);
-      float elev = cont * 0.63 + detail * 0.22 + ridge * 0.12 + scree * 0.03;
-      float seaLvl = 0.485;
-      float isLand = smoothstep(seaLvl - 0.007, seaLvl + 0.009, elev);
-      float depth = clamp((seaLvl - elev) * 12.0, 0.0, 1.0);
-      vec3 ocean = mix(vec3(0.025, 0.15, 0.23), vec3(0.008, 0.052, 0.13), depth);
-      vec3 land = mix(vec3(0.34, 0.245, 0.17), vec3(0.17, 0.12, 0.10), smoothstep(0.49, 0.67, elev));
-      land *= 0.72 + 0.46 * scree + 0.18 * ridge;
-      float iceEdge = 0.28 + (cont - 0.5) * 0.53 + (detail - 0.5) * 0.23 + isLand * 0.12 + (scree - 0.5) * 0.045;
-      float iceMask = 1.0 - smoothstep(iceEdge - 0.044, iceEdge + 0.081, sub);
-      vec3 ice = mix(vec3(0.68, 0.82, 0.94), vec3(0.92, 0.96, 1.0), 0.58 + detail * 0.42) - vec3(0.12, 0.08, 0.04) * smoothstep(0.64, 0.88, ridge) * 0.32;
-      vec3 surf = mix(mix(ocean, land, isLand), ice, iceMask);
-      vec3 cq = q * vec3(4.5, 6.7, 4.5) + vec3(uTime * 0.014, 0.0, -uTime * 0.009);
-      float cWarp = fbm3(cq * 1.23);
-      vec3 drift = cq + vec3(cWarp * 1.9, -cWarp * 1.4, cWarp * 0.88);
-      float c1 = fbm4(drift) + 0.12 * (n3(drift * 12.0) - 0.5);
-      float clouds = smoothstep(0.46, 0.72, c1 + 0.063 * sub);
-      col = mix(surf, vec3(0.88, 0.89, 0.92), clouds * 0.89);
-      float bScale = isLand * (1.0 - iceMask) * (1.0 - clouds * 0.72) * 0.028;
-      if (bScale > 0.0005) {
-        vec3 up = abs(q.y) < 0.96 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
-        vec3 tL = normalize(cross(up, q));
-        vec3 bL = cross(q, tL);
-        float eps = 0.007;
-        float gx = clamp((fbm3(normalize(q + tL * eps) * 10.5 - vec3(2.2, 3.1, -1.7)) - detail) / eps, -10.0, 10.0);
-        float gy = clamp((fbm3(normalize(q + bL * eps) * 10.5 - vec3(2.2, 3.1, -1.7)) - detail) / eps, -10.0, 10.0);
-        vec3 nL = normalize(q - (tL * gx + bL * gy) * bScale);
-        n = normalize(vBasisX * nL.x + vBasisY * nL.y + vBasisZ * nL.z);
-      }
-      specAmt = (1.0 - isLand) * (1.0 - iceMask) * (1.0 - clouds) * 0.74;
-      rimCol = vec3(0.31, 0.59, 0.92);
-      rimAmt = 0.60;
     `;
   } else {
     extraHeader = 'uniform sampler2D uCraterMap; varying vec3 vBasisX; varying vec3 vBasisY; varying vec3 vBasisZ;';
@@ -654,25 +620,32 @@ export function buildAlphaCentauriStage(lean, track) {
   anchorB.add(hzB);
   proxSys.add(hzP);
 
-  const stellar = (parent, radius, bpRp, archetype, spotActivity, name, seed, customSpots) => {
-    const star = makeStarAsset({ radius, bpRp, archetype, spotActivity, customSpots, lean, name, seed, starOrder: 2, coronaOrder: 3, track });
+  const stellar = (parent, radius, bpRp, archetype, spotActivity, name, kelvin, solarRadii, customSpots, measured) => {
+    const star = makeStarAsset({ radius, bpRp, archetype, spotActivity, customSpots, lean, name, seed: kelvin, starOrder: 2, coronaOrder: 3, track });
+    star.setTemperature(kelvin, measured);
+    star.setGrain(kelvin, solarRadii);
     parent.add(star.root);
+    // The natural colour comes from spectra by Gaia, those of the filters do not. Without the planets and the guides
+    // the stars are all that is drawn, so they name the place as well.
+    star.root.userData.shows = () => [{ key: 'ALPHA_CEN', place: 'Alpha Centauri', illustrated: 'Alpha Centauri' },
+      getGlobalStarFilter() === 'true' && { data: GAIA, of: [star.body, star.corona, star.glint] }];
     return star;
   };
   // Illustrative active regions rotate with the photospheres. Proxima's first pair
   // shares the flare longitude. None of these surface features has been resolved.
-  const starA = stellar(anchorA, A_RADIUS, 0.80, 'solar-g', 0.39, 'Alpha Centauri A', 5790, [
+  // Proxima is drawn in the colour of its own Gaia spectrum, at BP minus RP 3.80. A and B are too bright for one.
+  const starA = stellar(anchorA, A_RADIUS, 0.80, 'solar-g', 0.39, 'Alpha Centauri A', 5790, A_SOLAR, [
     [-19, 103, 0.058], [-21, 107, 0.032], [-13, 159, 0.046], [11, -63, 0.048], [-16, -100, 0.044]
   ]);
-  const starB = stellar(anchorB, B_RADIUS, 1.12, 'orange-k', 0.55, 'Alpha Centauri B', 5260, [
+  const starB = stellar(anchorB, B_RADIUS, 1.12, 'orange-k', 0.55, 'Alpha Centauri B', 5260, B_SOLAR, [
     [-26, 154, 0.081], [-28, 147, 0.042], [-18, 87, 0.059], [15, 125, 0.052],
     [6, -64, 0.074], [-13, -100, 0.065]
   ]);
-  const starP = stellar(proxSys, P_RADIUS, 3.15, 'red-dwarf-m', 1.03, 'Proxima Centauri', 3050, [
+  const starP = stellar(proxSys, P_RADIUS, 3.15, 'red-dwarf-m', 1.03, 'Proxima Centauri', 3050, P_SOLAR, [
     [-24, 37, 0.13], [-19, 30, 0.062], [-46, -1, 0.153], [9, -15, 0.074],
     [-52, 90, 0.097], [28, 133, 0.14], [-15, 125, 0.076], [-40, -85, 0.103],
     [38, -157, 0.18], [-36, 16, 0.083], [12, -94, 0.12]
-  ]);
+  ], 3.80);
   const flareDir = new T.Vector3().copy(starP.bodyMat.uniforms.uSpots.value[0]).normalize();
   const flareWorld = new T.Vector3(), toEye = new T.Vector3();
   const flare = { dir: flareDir, wave: 0, erupt: 0 };
@@ -687,8 +660,26 @@ export function buildAlphaCentauriStage(lean, track) {
   };
   const planetS1 = world(s1Plane, 0.137, 'gas', 'Alpha Cen A S1 candidate');
   const planetD = world(proxSys, 0.052, 'rock', 'Proxima d');
-  const planetB = world(proxSys, 0.078, 'eyeball', 'Proxima b');
+  const planetB = makeProximaB({ geo, radius: 0.078, track, name: 'Proxima b' });
+  proxSys.add(planetB.mesh);
   const planetC = world(pcPlane, 0.115, 'ice', 'Proxima c candidate');
+
+  // How each part is known. Proxima b speaks for itself.
+  const prove = (proof, ...objects) => { for (const object of objects) object.userData.proof = proof; };
+  // The light that the visitor chose decides what is still measured in it.
+  const LOOKS = { true: 'Sizes and colours follow measurements, the surfaces are drawn.', halpha: 'Sizes follow measurements, the red light of hydrogen is drawn.',
+    coronagraph: 'Sizes follow measurements, the covering discs and the faint light around the stars are drawn.' };
+  for (const [{ root }, name] of [[starA, 'Alpha Centauri A'], [starB, 'Alpha Centauri B'], [starP, 'Proxima Centauri']]) {
+    const looks = Object.fromEntries(Object.entries(LOOKS).map(([filter, note]) => [filter, drawn(name, [FROM.alphaCen, FROM.nearStars], { many: 'stars', note })]));
+    prove(() => looks[getGlobalStarFilter()] ?? looks.true, root);
+  }
+  prove(rebuilt('the orbits', [FROM.alphaCen, FROM.nearStars], { note: 'The lines follow orbits that were fitted to observations.', at: { still: true, thin: true } }), pathA, pathB, pathP, pathPb, pathD);
+  prove(drawn('the habitable zones', FROM.habitable, { at: { still: true } }), hzA, hzB, hzP);
+  prove(supposed('the possible planet S1', FROM.s1), planetS1.mesh);
+  prove(supposed('the possible planet S1', FROM.s1, { at: { still: true, thin: true } }), pathS1);
+  prove(drawn('Proxima d', FROM.proximaD, { note: 'Proxima d is a real planet, but its surface is imagined.' }), planetD.mesh);
+  prove(supposed('the disputed planet Proxima c', FROM.proximaC), planetC.mesh);
+  prove(supposed('the disputed planet Proxima c', FROM.proximaC, { at: { still: true, thin: true } }), pathC);
 
   const bodies = [];
   const byKey = new Map();
@@ -715,9 +706,9 @@ export function buildAlphaCentauriStage(lean, track) {
     star.au = new T.Vector3();
     return { star, luminosity, radius: radius * SOLAR_RADIUS_AU, tint };
   }
-  const sunA = source(a, 1.5059, 1.2175, 1.04, 0.97, 0.88);
-  const sunB = source(b, 0.4981, 0.8591, 1.08, 0.91, 0.74);
-  const sunP = source(p, 10 ** -2.82, 0.141, 1.11, 0.76, 0.55);
+  const sunA = source(a, 1.5059, A_SOLAR, 1.04, 0.97, 0.88);
+  const sunB = source(b, 0.4981, B_SOLAR, 1.08, 0.91, 0.74);
+  const sunP = source(p, 10 ** -2.82, P_SOLAR, 1.11, 0.76, 0.55);
   function lightSources(planet, auPerUnit, host, second, third) {
     const u = planet.world.mat.uniforms;
     planet.au = new T.Vector3();
@@ -786,7 +777,7 @@ export function buildAlphaCentauriStage(lean, track) {
   const sheetLayout = globalThis.matchMedia?.('(max-width: 640px)');
   const compactLayout = globalThis.matchMedia?.('(max-width: 960px)');
   const halfTan = Math.tan(cam.fov * 0.5 * DEG);
-  let starPixelScale = 1, outerOpacity = 0;
+  let outerOpacity = 0;
   const paths = [
     { mesh: pathA, major: aA, e: AB_E, pad: A_RADIUS },
     { mesh: pathB, major: aB, e: AB_E, pad: B_RADIUS },
@@ -796,13 +787,18 @@ export function buildAlphaCentauriStage(lean, track) {
   ];
   for (const path of paths) path.minor = path.major * Math.sqrt(1 - path.e * path.e);
   let focusMode = 'full', focus = null;
-  let orbitsPaused = false, simAcc = 0, lastT = null;
+  // Reduced motion: nothing moves until the visitor starts the orbits. choice is what the button said, if anything.
+  let still = false, choice = null, simAcc = 0, lastT = null;
+  // Seconds that the stars stood still as well. Their surfaces, spots and winds go on from there.
+  let lag = 0;
+  const orbitsPaused = () => choice ?? still;
   let transition = 1, duration = 1, fromDist = cam.dist, travel = 0;
   let fromA = A_RADIUS, fromP = P_RADIUS;
   let lastPrepared = null;
 
   function setFocus(mode) {
     const next = byKey.has(mode) || mode === 'ab' ? mode : 'full';
+    if (NEAR_PROXIMA.has(next)) void ensureProximaClimate();
     if (focusMode === next) return next;
     focusMode = next;
     focus = byKey.get(next) || null;
@@ -855,9 +851,15 @@ export function buildAlphaCentauriStage(lean, track) {
   // Run before scene-hypotheses samples the aim. This avoids one frame of trailing error
   // when following a small moving planet, including at the lowest supported frame rates.
   function prepareCamera(time, width, height, wide = 0, state) {
-    const snap = lastT === null;
-    const dt = snap ? 0 : clamp(time - lastT, 0, 0.1);
+    const first = lastT === null;
+    const dt = first ? 0 : clamp(time - lastT, 0, 0.1);
+    still = !!state?.still;
+    if (still && orbitsPaused() && !first) lag += time - lastT;
     lastT = lastPrepared = time;
+    // Without motion the next view is there at once.
+    const snap = first || still;
+    // The wide view shows the planet too.
+    if (NEAR_PROXIMA.has(focusMode) || planetB.mesh.visible) stepProximaClimate(dt);
     const aspect = Math.max(0.1, width / Math.max(1, height));
     const phone = sheetLayout?.matches ?? (width <= 640);
     const compact = compactLayout?.matches ?? (width <= 960);
@@ -867,7 +869,6 @@ export function buildAlphaCentauriStage(lean, track) {
     cam.fov = phone ? clamp(2 * Math.atan(0.31 * aspect) / DEG, 11, 40) : 40;
     const baseTan = Math.tan(cam.fov * 0.5 * DEG);
     const tanY = Math.tan(fitVerticalFov(cam.fov, aspect) * DEG * 0.5);
-    starPixelScale = baseTan / tanY;
     const tanX = tanY * aspect;
     const shift = phone ? 0 : compact ? 0.46 : 0.335;
     const lift = phone ? 0.485 : 0;
@@ -877,7 +878,7 @@ export function buildAlphaCentauriStage(lean, track) {
     cam.shiftX = shift * tanX / (Math.min(aspect, 2.2) * baseTan);
     viewport.set(Math.max(1, width), Math.max(1, height));
     scene.rotation.z = -(phone ? 31 : 11) * DEG;
-    if (!orbitsPaused) simAcc += dt * (focus?.world ? 0.27 : 1);
+    if (!orbitsPaused()) simAcc += dt * (focus?.world ? 0.27 : 1);
     placeAt(simAcc);
     const filter = getGlobalStarFilter();
     let az = 0, elev = 0, dist;
@@ -947,7 +948,7 @@ export function buildAlphaCentauriStage(lean, track) {
     framedAim.copy(aim);
     // The shared host reduces horizontal offsets on tablets even with the side drawer open.
     if (wide < 1 && shift > 0) {
-      const azimuth = cam.az + (state?.yaw || 0) + Math.sin(time * 0.11) * cam.driftAz;
+      const azimuth = cam.az + (state?.yaw || 0) + (still ? 0 : Math.sin(time * 0.11) * cam.driftAz);
       const correction = shift * (1 - wide) * cam.dist * (state?.zoom || 1) * tanX;
       framedAim.x += correction * Math.cos(azimuth);
       framedAim.z -= correction * Math.sin(azimuth);
@@ -984,7 +985,7 @@ export function buildAlphaCentauriStage(lean, track) {
   }
   let lastRender = null;
   function updateGuides(time, filter) {
-    const k = lastRender === null ? 1 : 1 - Math.exp(-clamp(time - lastRender, 0, 0.1) * 9);
+    const k = time === null || lastRender === null ? 1 : 1 - Math.exp(-clamp(time - lastRender, 0, 0.1) * 9);
     lastRender = time;
     const visible = filter === 'true' && !focus?.world;
     const ab = visible && !focus;
@@ -1004,9 +1005,10 @@ export function buildAlphaCentauriStage(lean, track) {
     guide(hzP, proxima ? 0.023 : 0, k);
   }
 
-  function shade(body, time, pulse) {
+  function shade(body, time, pulse, still) {
     const u = body.world.mat.uniforms;
-    u.uTime.value = time;
+    // Clouds and weather hold still with reduced motion.
+    if (!still) u.uTime.value = time;
     for (let i = 0; i < 3; i++) {
       const light = body.sources[i];
       // Match the visible bearing of each star, including after a turn of the entire scene.
@@ -1026,13 +1028,19 @@ export function buildAlphaCentauriStage(lean, track) {
     group, cam, lens, prepareCamera,
     setFocus,
     getFocus: () => focusMode,
-    setPaused(pause) { orbitsPaused = !!pause; return orbitsPaused; },
-    isPaused: () => orbitsPaused,
+    setPaused(pause) { choice = !!pause; return choice; },
+    isPaused: () => orbitsPaused(),
     getAimOffset(out) { return out.copy(framedAim); },
+    // The stars can be reached. Their planets and the wide views keep the framed limits.
+    stars: [starA, starB, starP],
+    getStar: () => !focus || focus.world ? null : focus === a ? starA : focus === b ? starB : focus === p ? starP : null,
+    getPivot(out) { return out.copy(aim); },
+    getStarCentre(out) { return out.copy(aim); },
     configure() {
       focusMode = 'full';
       focus = null;
-      orbitsPaused = false;
+      choice = null;
+      lag = 0;
       transition = 1;
       lastT = lastRender = lastPrepared = null;
       cam.az = cam.elev = 0;
@@ -1076,11 +1084,14 @@ export function buildAlphaCentauriStage(lean, track) {
     update(_phase, time, _flux, camera, height = 720, width = height * (camera?.aspect || 16 / 9), wide = 0, state) {
       // Retain compatibility with stage hosts that only implement update.
       if (lastPrepared !== time) prepareCamera(time, width, height, wide, state);
+      const guides = still ? null : time;
+      time -= lag;
       const filter = getGlobalStarFilter();
       const broad = filter === 'true', cor = filter === 'coronagraph';
       const cycle = (time * 0.057 + 0.025 * Math.sin(time * 0.21)) % 1;
-      const pulse = smooth(0, 0.018, cycle) * Math.exp(-Math.max(0, cycle - 0.018) * 21) * (1 - smooth(0.16, 0.27, cycle));
-      const cme = cycle < 0.41 ? cycle / 0.41 : 0;
+      // No flashes with reduced motion.
+      const pulse = still ? 0 : smooth(0, 0.018, cycle) * Math.exp(-Math.max(0, cycle - 0.018) * 21) * (1 - smooth(0.16, 0.27, cycle));
+      const cme = !still && cycle < 0.41 ? cycle / 0.41 : 0;
       // Individual stellar portraits isolate the photosphere and the filter views.
       // Keep Proxima's planets together in the visible light view of their system.
       const subject = focus && (focus.host || focus);
@@ -1096,24 +1107,22 @@ export function buildAlphaCentauriStage(lean, track) {
       for (const body of bodies) {
         if (!body.world) continue;
         body.object.visible = focus === body || (system && body.host.object.visible);
-        if (body.object.visible) shade(body, time, pulse);
+        if (body.object.visible) shade(body, time, pulse, state?.still);
       }
-      const detail = focus && !focus.world ? 1 : 0;
-      starA.bodyMat.uniforms.uIntensity.value = broad ? 0.85 - detail * 0.21 : 0.94;
-      starB.bodyMat.uniforms.uIntensity.value = broad ? 0.73 - detail * 0.19 : 0.92;
-      starP.bodyMat.uniforms.uIntensity.value = (broad ? 0.65 : 0.92) + pulse * flareView * 0.13;
-      starA.coronaMat.uniforms.uIntensity.value = cor ? 1.02 : 0.68;
-      starB.coronaMat.uniforms.uIntensity.value = cor ? 1.00 : 0.54;
-      starP.coronaMat.uniforms.uIntensity.value = (cor ? 1.05 : 0.58) + pulse * flareView * 0.31;
+      starA.bodyMat.uniforms.uIntensity.value = broad ? 1 : 0.94;
+      starB.bodyMat.uniforms.uIntensity.value = broad ? 0.96 : 0.92;
+      starP.bodyMat.uniforms.uIntensity.value = (broad ? 0.94 : 0.92) + pulse * flareView * 0.13;
+      starA.coronaMat.uniforms.uIntensity.value = cor ? 1.02 : 0.95;
+      starB.coronaMat.uniforms.uIntensity.value = cor ? 1.00 : 0.85;
+      starP.coronaMat.uniforms.uIntensity.value = (cor ? 1.05 : 0.75) + pulse * flareView * 0.31;
       flare.wave = smooth(0, 0.13, cycle);
       flare.erupt = broad ? 0 : pulse;
       starP.setFlare?.(pulse * 1.12, flare);
       if (cor) starP.setCmePhase?.(cme, flareDir);
-      const scaledHeight = height * starPixelScale;
-      if (anchorA.visible) starA.update(time, camera, scaledHeight);
-      if (anchorB.visible) starB.update(time, camera, scaledHeight);
-      if (anchorP.visible) starP.update(time, camera, scaledHeight);
-      updateGuides(time, filter);
+      if (anchorA.visible) starA.update(time, camera, height);
+      if (anchorB.visible) starB.update(time, camera, height);
+      if (anchorP.visible) starP.update(time, camera, height);
+      updateGuides(guides, filter);
     }
   };
 }

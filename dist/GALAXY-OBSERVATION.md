@@ -1,6 +1,6 @@
 # Galaxy photographs and reconstructions
 
-The two square fields compare the Digitized Sky Survey 2 with the app’s [Local Group models](LOCAL-GROUP.md). These are ground-based photographs distributed by ESA/Hubble. Both views use the bearing from the Solar System. The reconstruction supplies the depth, colours and light distribution. Its spiral arms and individual stars are illustrative.
+The two square fields compare the Digitized Sky Survey 2 with the app’s [Local Group models](LOCAL-GROUP.md). These are ground-based photographs distributed by ESA/Hubble. Both views use the bearing from the Solar System. The reconstruction supplies the depth, the colours and the display brightness. Its old light, young stars, dust and glow follow maps from WISE and GALEX, and its single points are stars from Gaia DR3. While the map of a galaxy is on its way, or after it has failed to load, a painted model stands in. Its spiral arms, dust and points are illustrative, and the comparison says so under “How the views align”.
 
 ## Image credits
 

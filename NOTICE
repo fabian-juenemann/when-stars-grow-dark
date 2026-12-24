@@ -8,10 +8,10 @@ created and architected by Fabian Juenemann
 Under Section 4(c) and Section 4(d) of the Apache License, Version 2.0,
 any redistribution or derivative work must retain this attribution notice.
 
-Powered by Salt Engine (saltkit-webgl v2.2.0, Apache-2.0, Copyright 2026
+Powered by Salt Engine (saltkit-webgl v2.3.0, Apache-2.0, Copyright 2026
 Fabian Juenemann, https://github.com/fabian-juenemann/salt-engine).
 See SALT_NOTICE.txt for bundled upstream engine notices.
 
-Embedded Gaia DR4 dip candidate data files are licensed separately under
-CC BY-NC 4.0 (derived from ESA Gaia DR4, CC BY-NC 3.0 IGO).
+Embedded Gaia DR4 data files (data/*.json, data/*.csv, data/*.bin,
+data/gaia-field.*) are licensed separately under CC BY-NC 4.0 (derived from ESA Gaia DR4, CC BY-NC 3.0 IGO).
 See THIRD_PARTY_LICENSES.md for complete asset and data credits.

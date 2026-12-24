@@ -13,7 +13,7 @@ function section(path, first, after) {
   return source.slice(i, j);
 }
 const build = new Function('stage', 'performance', 'activeSceneKey', 'document', 'createGpuSampleCursor',
-  "let mode='film', bootWarming=false; const glare={update(){}},frameLights=null,emptyLights=[],lens={}," +
+  "let mode='film', bootWarming=false; const glare={update(){}},proof={before(){}},frameLights=null,emptyLights=[],lens={}," +
   "withoutGlare=0,simTime=0,renderer={},camera={},dimensions={},rest={fine:false},clamp=(n,a,b)=>Math.max(a,Math.min(n,b));\n" +
   section('scene-cosmic.js', '  const galaxyGov = {', '  let galaxyOpacity = ') +
   "const cosmic={galaxyGovernor:galaxyGov,before(_,info){galaxyGov.active=true;governGalaxy(info.frameMs,info.gpuMs,true);}};\n" +

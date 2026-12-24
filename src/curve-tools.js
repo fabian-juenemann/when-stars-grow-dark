@@ -1,7 +1,8 @@
 import { closestVisit } from './observations.js';
 import { faintestSample } from './faintest-sample.js';
 import { planSonification, playSonification } from './sonification.js';
-import { MODEL_LABELS, OBSERVATIONAL_STAGES, gaiaDayToUtc } from './pk1895-data.js';
+import { MODEL_LABELS, OBSERVATIONAL_STAGES, causeName, gaiaDayToUtc } from './pk1895-data.js';
+import { isActiveNucleus } from './stellar-surface.js';
 
 // Only show an illustration when the visitor deliberately chose one or
 // the case has a defined physical example. Observational labels describe
@@ -71,7 +72,7 @@ export function createCurveTools({$,callbacks,full,choose,getWindow,getPhase}){
     faintest.hidden=!sample;
     faintest.textContent=sample?.excludedLower?'Low point':'Faintest point';
     if(root.hidden)return;
-    const choices=star.isShowcase&&!star.is_artefact&&!known[star.stageType]
+    const choices=star.hasCauses&&!star.is_artefact&&!known[star.stageType]&&!['undecided','other'].includes(star.cause_kind)&&!isActiveNucleus(star)
       ? (star.competing_models||[]).filter(m=>physical(m.id)):[];
     hasModels=choices.length>0;
     showModel=hasModels||(!star.is_artefact&&physical(star.stageType));
@@ -85,7 +86,7 @@ export function createCurveTools({$,callbacks,full,choose,getWindow,getPhase}){
         selector.append(node);
       };
       option('',physical(star.stageType)?MODEL_LABELS[star.stageType]:'Choose an illustration');
-      for(const m of choices)option(m.id,MODEL_LABELS[m.id]);
+      for(const m of choices)option(m.id,causeName(star,m.id));
     }
     model.parentElement.hidden=!showModel;
     model.parentElement.parentElement.classList.toggle('is-measured',!showModel);
@@ -133,7 +134,7 @@ export function createCurveTools({$,callbacks,full,choose,getWindow,getPhase}){
     }
     model.textContent=example!==null?'≈ '+example.toFixed(2)+'×':hasModels?'Select below':'Unavailable';
     if(example!==null){
-      note.textContent=(known[id]||MODEL_LABELS[id])+'. Scaled to the event for illustration. The measurements have not been fitted.';
+      note.textContent=(known[id]||causeName(star,id))+'. Scaled to the event for illustration. The measurements have not been fitted.';
     }else if(hasModels){
       note.textContent='Compare a possible cause at the same Gaia visit. The curve alone cannot establish what happened.';
     }else{

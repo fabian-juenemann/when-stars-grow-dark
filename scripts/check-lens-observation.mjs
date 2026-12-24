@@ -83,6 +83,8 @@ async function check(sizes, touch) {
       // The cards link directly to each other. Reverse the order on rotation.
       for (const field of size === sizes[0] ? LENS_FIELDS : [...LENS_FIELDS].reverse()) {
         const expected = reference[field.id];
+        // Small screens open the card with its details closed.
+        if (current && current !== field.id && await $('#btnSolDetails').getAttribute('aria-expanded') === 'false') await press($('#btnSolDetails'));
         if (current && current !== field.id) await press($('#solChildren .sol-chip').filter({ hasText: expected.name }));
         current = field.id;
         await page.waitForFunction(id => {

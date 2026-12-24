@@ -6,14 +6,14 @@ export const SITE = {
   subtitle: 'A Private Search Through Gaia DR4',
   author: 'Created & architected by Fabian Juenemann',
   authorYear: '2026',
-  version: 'v1.0.0-stage1-pk1896c',
-  doi: '10.5281/zenodo.25384688',
-  doiUrl: 'https://doi.org/10.5281/zenodo.25384688',
+  // The stars and their numbers come from release 2.0 of the study catalogue.
+  version: 'v2.0.0',
+  doi: '10.5281/zenodo.25581101',
+  doiUrl: 'https://doi.org/10.5281/zenodo.25581101',
   conceptDoi: '10.5281/zenodo.25324446',
   conceptDoiUrl: 'https://doi.org/10.5281/zenodo.25324446',
-  sha256sums: '8020266ed44f7e7d4351b364447f22358b0ad9dc868e9dd9dbd4143d7a323561',
+  sha256sums: '6e02f74614730a8512a8bcdefecc96420df13321d630bce539eac0b2035c0499',
   pipelineRepo: 'https://github.com/fabian-juenemann/gaia-dr4-dip-candidates',
-  doiPlaceholder: 'Zenodo DOI 10.5281/zenodo.25384688 (v1.0.0-stage1-pk1896c)',
   licence: 'CC BY-NC 4.0',
   gaiaLicence: 'CC BY-NC 3.0 IGO',
   gaiaCredit: 'ESA/Gaia/DPAC',
@@ -25,6 +25,14 @@ export const SITE = {
   audioRoot: './audio/'
 };
 
+// The credited 2K map of Jupiter. Both OPAL sizes share one longitude grid. The public alias keeps
+// its old name, so distinguish the credited pixels from older caches.
+// A custom root on the exported site serves the same audited alias.
+// Source previews always use the local derivative, even if a separate
+// development server supplies their other maps.
+export const JUPITER_2K = globalThis.__GAIA_STANDALONE__ || SITE.mediaRoot === './media/' ? 'space/jupiter.webp?v=b37e0e0b'
+  : './vendor-media/space/jupiter-opal-2k.webp';
+
 // Release feature switches. Deep Dive (verbatim technical narration cut) is withdrawn for now:
 // its mode button, guide-toast button and ?cut=deep deep link stay off until set back to true.
 // Setting it back also needs the two-cut sentence in data/methods.json and README.md restored.
@@ -32,7 +40,7 @@ export const FEATURES = {
   deepDive: false
 };
 
-// Verified constants from Zenodo release v1.0.0 (stage 1, build v1.0.0-stage1-pk1896c)
+// The first search and its classes, from release 1.0.1 (doi:10.5281/zenodo.25384688).
 // README.md, docs/METHODS.md, and docs/HIGHLIGHTS.md.
 export const STATS = {
   // Gaia DR4 epoch-photometry span & scan grouping (METHODS.md Section 2)
@@ -163,7 +171,7 @@ export const KM_PER_LY = 9.4607304725808e12;
 export const KM_PER_SEC_C = 299_792.458;
 export const DEG2RAD = Math.PI / 180;
 
-// Gaia epoch offset: BJD(TCB) - 2455197.5 (2010-01-01T00:00:00Z, approximately)
+// Epoch offset of release 2.0: BJD(TDB) - 2455197.5 (2010-01-01T00:00:00Z, approximately)
 export const GAIA_EPOCH_MS = Date.UTC(2010, 0, 1, 0, 0, 0);
 
 /** Convert (raDeg, decDeg) ICRS J2000 -> Galactic (lDeg, bDeg) using Hipparcos/IAU rotation matrix. */

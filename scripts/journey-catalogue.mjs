@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
+import { inFlight, press } from './quiet-edges.mjs';
 
 // Start at the loaded gate. Keep both catalogue entry points and the return
 // from a real flight in the same visit, including on a touch profile.
 export async function catalogueJourney(page, shot) {
   const $ = selector => page.locator(selector);
   const touch = await page.evaluate(() => navigator.maxTouchPoints > 0);
-  const use = selector => touch ? $(selector).tap() : $(selector).click();
+  const use = selector => press(page, selector, css => touch ? $(css).tap() : $(css).click());
   const wait = async (fn, arg) => (await page.waitForFunction(fn, arg, { timeout: 35000 })).dispose();
   const result = { touch, views: [], categories: {} };
   const measure = async name => {
@@ -29,7 +30,7 @@ export async function catalogueJourney(page, shot) {
   await $('#btnStartExplore').waitFor();
   await use('#btnStartExplore');
   await wait(() => window.__GAIA_DOKU__.engine.mode === 'free' && !window.__GAIA_DOKU__.engine.inFlight);
-  await use('#endFlight');
+  await inFlight(page);
   async function quasars() {
     await use('#chooseStop');
     await use('#destKinds [data-kind="quasars"]');
@@ -42,7 +43,7 @@ export async function catalogueJourney(page, shot) {
   await quasars();
   await count('1 to 5 of 8,000');
   await page.keyboard.press('Escape');
-  await $('#chooseStop:focus').waitFor();
+  await $('#qFind:focus').waitFor();
   await quasars();
   await use('#chartSkies [data-sky="north"]');
   await count('1 to 5 of 7,378');

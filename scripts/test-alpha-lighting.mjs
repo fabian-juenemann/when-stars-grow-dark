@@ -41,10 +41,11 @@ const flare = proxima.material.uniforms;
 const eye = new T.Vector3();
 let time = 0;
 
+let still = false;
 function frame(dt, angle, phone = false, eyeOverride = null) {
   time += dt;
   const [width, height] = phone ? [393, 852] : [1440, 900];
-  const state = { yaw: angle, pitch: 0.43 * Math.sin(angle), zoom: 1 + 0.55 * Math.cos(angle) };
+  const state = { yaw: angle, pitch: 0.43 * Math.sin(angle), zoom: 1 + 0.55 * Math.cos(angle), still };
   stage.prepareCamera(time, width, height, phone ? 0 : 1, state);
   const aim = stage.getAimOffset(new T.Vector3());
   const { dist, az, elev, fov } = stage.cam;
@@ -224,6 +225,53 @@ test('focus changes, flight, pause and all stellar filters preserve the directio
   }
 });
 
+test('with reduced motion nothing moves until the visitor starts the orbits', () => {
+  const look = () => [
+    ...planets.map(({ mesh }) => pos(mesh)), ...stars.map(pos), camera.position.clone(),
+    ...stars.map(star => { const { x, y, z } = find(star.name + ' Body').rotation; return new T.Vector3(x, y, z); }),
+    new T.Vector3(flare.uTime.value, flare.uFlareStrength.value, flare.uIntensity.value)
+  ];
+  const moved = (a, b) => Math.max(...a.map((v, i) => v.distanceTo(b[i])));
+  setGlobalStarFilter('true');
+  still = true;
+  try {
+    for (const filter of ['true', 'halpha', 'coronagraph']) {
+      setGlobalStarFilter(filter);
+      stage.configure();
+      frame(0, 0);
+      assert.equal(stage.isPaused(), true);
+      const first = look();
+      // Long enough for several flares of Proxima. A long break between two frames changes nothing either.
+      for (let k = 0; k < 400; k++) frame(k === 200 ? 30 : 0.1, 0);
+      assert.ok(moved(first, look()) < 1e-9, filter);
+    }
+    setGlobalStarFilter('true');
+    // A new view is there in the first frame and stays.
+    for (const focus of ['ab', 'proxima', 'pb', 's1', 'full']) {
+      stage.setFocus(focus);
+      frame(0.016, 0);
+      const there = look();
+      for (let k = 0; k < 30; k++) frame(0.1, 0);
+      assert.ok(moved(there, look()) < 1e-9, focus);
+      checkRays();
+    }
+    // The button starts the orbits. Flashes and camera drift stay away.
+    stage.setPaused(false);
+    const before = pos(planets[1].mesh);
+    for (let k = 0; k < 200; k++) { frame(0.1, 0); close(flare.uFlareStrength.value, 0); }
+    assert.ok(before.distanceTo(pos(planets[1].mesh)) > 1e-3);
+    // A new visit begins at rest again.
+    stage.configure();
+    frame(0, 0);
+    assert.equal(stage.isPaused(), true);
+  } finally {
+    still = false;
+  }
+  stage.configure();
+  frame(0, 0);
+  assert.equal(stage.isPaused(), false);
+});
+
 test('turning through full, quarter and new phase changes the visible side without moving the light', () => {
   setGlobalStarFilter('true');
   stage.configure();
@@ -244,6 +292,15 @@ test('turning through full, quarter and new phase changes the visible side witho
     }
     // Check the actual shader uses the geometric horizon for diffuse light, glints and the rim.
     const shader = mesh.material.fragmentShader;
+    if (mesh.name === 'Proxima b') {
+      // Its climate shader works in the frame of the planet, where the star stands still.
+      assert.match(mesh.material.vertexShader, /vSun = normalize\(transpose\(mat3\(modelMatrix\)\) \* uSunDir\)/);
+      assert.match(shader, /float sun = dot\(p, vSun\)/);
+      assert.match(shader, /float day = smoothstep\(-uSinRadius\.x, uSinRadius\.x, sun\)/);
+      assert.match(shader, /float lit = day \* max\(0\.0, sun\)/);
+      assert.match(shader, /float glint = day \*/);
+      continue;
+    }
     assert.match(shader, /vec3 s = uSunDir/);
     assert.match(shader, /vec3 n0 = normalize\(vWorldN\)/);
     assert.match(shader, /float ndl0 = dot\(n0, s\)/);
@@ -270,7 +327,7 @@ test('the flare and ejection rotate with the same spot and the far side receives
   assert.ok(flare.uIntensity.value > 0.77);
   checkRays();
   frame(0, Math.PI, false, pos(proxima).addScaledVector(active, -3));
-  close(flare.uIntensity.value, 0.65);
+  close(flare.uIntensity.value, 0.94);
   checkRays();
   for (const [j, { mesh }] of planets.entries()) close(before[j].distanceTo(mesh.material.uniforms.uIrradiance.value), 0);
   setGlobalStarFilter('coronagraph');

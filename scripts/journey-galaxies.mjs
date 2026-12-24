@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
+import { inFlight, press } from './quiet-edges.mjs';
 
 // Only read the scene to check positions and the camera after real input.
 export async function galaxyJourney(page, shot) {
   const $ = selector => page.locator(selector);
   const touch = await page.evaluate(() => navigator.maxTouchPoints > 0);
-  const use = selector => touch ? $(selector).tap() : $(selector).click();
+  const use = selector => press(page, selector, css => touch ? $(css).tap() : $(css).click());
+  // The entry of a chosen galaxy opens from the panel at the edge.
+  const about = async () => { await use('#viewInfoBtn'); await use('#viewInfoMore'); };
   const centre = [0, 0, 0];
   const dwarf = [-1.106674273808517, -.4137806252509065, .15958085283533746];
   const orion = [.5509013156424483, -.007140217504944803, -.011581557069137995];
@@ -88,12 +91,12 @@ export async function galaxyJourney(page, shot) {
   await use('#btnStartExplore');
   const ready = await page.waitForFunction(() => window.__GAIA_DOKU__.engine.mode === 'free');
   await ready.dispose();
-  await use('#endFlight');
+  await inFlight(page);
   await settled('discover');
   await choose('Observable Universe', 'observable');
   const sky = await pose();
   const hadBack = await $('#chartBack').isVisible();
-  assert.match(await $('#scaleRibbon').innerText(), /observable universe/i);
+  assert.match(await $('#viewInfoTitle').textContent(), /observable universe/i);
   const sphere = await aimed(centre, 'Observable Universe');
   const span = Math.tan(sky.fov * Math.PI / 360) * Math.min(1, sphere.aspect);
   results.horizonFraction = 560 / (span * Math.sqrt(sphere.distance ** 2 - 560 ** 2));
@@ -154,6 +157,7 @@ export async function galaxyJourney(page, shot) {
 
   async function checkReturnControl(view, atCore) {
     await $('#mwBeacon').waitFor();
+    await $('#qAsk').waitFor();
     const result = await page.evaluate(() => {
       const beacon = document.querySelector('#mwBeacon'), r = beacon.getBoundingClientRect();
       const x = r.left + r.width / 2, y = r.top + r.height / 2;
@@ -171,7 +175,7 @@ export async function galaxyJourney(page, shot) {
       }
       return {x, y, alignment, accessible: beacon.contains(document.elementFromPoint(x, y)),
         gap: Math.min(r.left, r.top, innerWidth - r.right, innerHeight - r.bottom,
-          ...Array.from(document.querySelectorAll('.topbar, #scaleRibbon, #freeBar'), gap))};
+          ...Array.from(document.querySelectorAll('#qTools, #qAsk, #qRow, #viewInfoPanel'), gap))};
     });
     assert(result.accessible && result.gap >= 8 && result.alignment > .9999,
       view + ' return control ' + JSON.stringify(result));
@@ -179,7 +183,7 @@ export async function galaxyJourney(page, shot) {
     return result;
   }
 
-  async function fly(id, name, source, kind, target, landed = false) {
+  async function fly(id, name, source, kind, target) {
     await $('#chartDetails').waitFor();
     assert.match(await $('#chartTitle').textContent(), new RegExp(name, 'i'));
     const ref = await $('#chartRef').textContent();
@@ -187,13 +191,8 @@ export async function galaxyJourney(page, shot) {
     await use('#chartScience summary');
     assert.match(await $('#chartCaveat').innerText(), /modelled/i);
     assert.match(await $('#chartCaveat').innerText(), /host galaxy is not shown/i);
-    if (landed) {
-      assert.match(await $('#chartFly').innerText(), /view from earth/i);
-      await use('#chartClose');
-    } else {
-      assert.match(await $('#chartFly').innerText(), /fly to source/i);
-      await use('#chartFly');
-    }
+    assert.match(await $('#chartFly').innerText(), /fly to source/i);
+    await use('#chartFly');
     await settled(id);
     const record = await page.evaluate(() => {
       const e = window.__GAIA_DOKU__.engine;
@@ -207,28 +206,27 @@ export async function galaxyJourney(page, shot) {
     assert.equal(record.family, null, 'A nucleus alone cannot establish the host morphology');
     assert(record.xyz.every((x,i) => Math.abs(x-target[i]) < 1e-10), 'Wrong catalogue position');
     assert(record.weight > .95, 'The close model should be visible');
-    const caption = await $('#scaleRibbon').innerText();
-    assert(caption.includes(id) && /model/i.test(caption), 'Identify the model and catalogue row');
+    const caption = await $('#viewInfoTitle').textContent() + '. ' + await $('#viewInfoSummary').textContent();
+    assert(caption.startsWith(name) && /model/i.test(caption), 'Name the source and say that it is a model: ' + caption);
     const model = await aimed(target, name);
     assert(model.distance > 0 && model.distance < .005, 'The camera should have reached the source');
     await shot?.('galaxies-' + kind);
     return model.distance;
   }
 
-  // One click or tap reaches the source. Its name opens the entry.
+  // From here the quasar stands in a crowd. A click there says so, and the list leads to it.
   const point = await project(quasar);
   assert(point.exposed, 'The quasar position is obscured ' + JSON.stringify(point));
   if (touch) await page.touchscreen.tap(point.x, point.y);
   else {
     await page.mouse.move(point.x, point.y);
-    await $('#chartSpot span').waitFor();
-    assert.match(await $('#chartSpot span').innerText(), /Quasar.*SDSS/i);
     await page.mouse.click(point.x, point.y);
   }
-  await settled('RGAL:63735');
-  assert.equal(await $('#chartDialog[open]').count(), 0);
-  await use('#scaleRibbon');
-  results.quasar = await fly('RGAL:63735', 'Quasar', 'SDSS', 'quasar', quasar, true);
+  await $('#chartSpot span').waitFor();
+  assert.match(await $('#chartSpot span').innerText(), /Fly closer to pick one/);
+  await use('#chartFind');
+  await use('#chartPresets [data-row="RGAL:63735"]');
+  results.quasar = await fly('RGAL:63735', 'Quasar', 'SDSS', 'quasar', quasar);
   const close = await pose();
   results.returnAtQuasar = await checkReturnControl('Quasar', false);
   assert.match(await $('#chartApproach').innerText(), /core/i);
@@ -243,11 +241,12 @@ export async function galaxyJourney(page, shot) {
   assert(results.core < results.quasar / 3, 'Approaching the core should move the camera closer');
   results.returnAtCore = await checkReturnControl('Core', true);
   await shot?.('galaxies-core');
-  await use('#scaleRibbon');
+  await about();
   await $('#chartDialog[open]').waitFor();
   assert(!await $('#chartEnter').isVisible(), 'The current core view should not be offered twice');
   await use('#chartClose');
-  await $('#scaleRibbon:focus').waitFor();
+  await $('#viewInfoMore:focus').waitFor();
+  await use('#viewInfoClose');
   await back(close);
   await checkReturnControl('Previous view', false);
   await back(sky);

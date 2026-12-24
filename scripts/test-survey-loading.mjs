@@ -5,9 +5,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { setImmediate as flush } from 'node:timers/promises';
-import { Scene } from 'three';
+import { PerspectiveCamera, Scene } from 'three';
 import { matchShapes, matchKs, create2MRSReader } from '../src/survey-detail.js';
 import { createSurveyField } from '../src/survey-field.js';
+import { creditOf, layersIn } from '../src/picture-caption.js';
 import { createRestFrame } from '../../salt-engine/engine/rest-frame.js';
 
 const core = ['real-galaxies', 'real-clusters'];
@@ -94,7 +95,27 @@ function checkReady({ layer, scene }) {
   assert.equal(status.measurementBytes, tables.ks.byteLength);
   assert.equal(status.measurementBytes, status.count * 3);
   assert.equal(attrs.aKs.count, status.count);
+  layer.draw(720, 1, 1, true, 0);
+  assert.equal(credit(scene), surveys + ' · DESI DR1 (CC BY 4.0)');
+  assert.equal(credit(scene, new PerspectiveCamera()), surveys.replace(' · SDSS', ''));
+  // From here the leading rows are not drawn, and these are all of Cosmicflows-4.
+  layer.draw(720, 1, 1, false, 1);
+  assert.equal(credit(scene), surveys.replace('Cosmicflows-4 · ', '') + ' · DESI DR1 (CC BY 4.0)');
+  for (const [pure, local] of [[true, 1], [false, .9]]) {
+    layer.draw(720, 1, 1, pure, local);
+    assert.ok(credit(scene).startsWith(surveys));
+  }
+  layer.draw(720, 0, 0, true, 0);
+  assert.equal(credit(scene), '');
 }
+// A saved picture credits each catalogue that is in it, and no other.
+const surveys = 'Data in this scene: Cosmicflows-4 · 2MRS · 6dFGS · SDSS · MCXC';
+// From far outside every catalogue is in the frame. A narrow view from the middle has no row of SDSS,
+// which lies in another part of the sky.
+const far = new PerspectiveCamera(50, 1, .1, 1e5);
+far.position.z = 1e4;
+far.updateMatrixWorld();
+const credit = (scene, camera = far) => creditOf(layersIn(scene, camera));
 
 test('Core positions appear before any extras and each arrival keeps the existing buffers', async t => {
   const f = fixture(t), { layer, scene, requests } = f;
@@ -213,6 +234,8 @@ test('The deadline stops a stalled transfer and the next attempt has its own sig
   f.timers.values().next().value.callback();
   await pending;
   assert.ok(stuck.signal.aborted);
+  f.layer.draw(720, 1, 1, true, 0);
+  assert.equal(credit(f.scene), surveys, 'DESI did not arrive');
   assert.ok(f.layer.status.partial && f.layer.status.loaded && !f.layer.status.loading);
   assert.equal(f.timers.size, 0);
   const retry = f.layer.ensure(true);
@@ -251,6 +274,9 @@ test('A stationary view can rest during transfers and wakes when each layer arri
   const getter = source.match(/get\s+pendingVisuals\s*\(\)\s*\{([^}]+)\}/);
   assert.ok(getter);
   assert.doesNotMatch(getter[1], /survey\.status\.loading/);
+  assert.match(getter[1], /localGroup\.fading/);
+  // Another scene never waits for the map: nothing in it would draw a hidden map.
+  assert.match(readFileSync(new URL('../src/engine.js', import.meta.url), 'utf8'), /&&\s*!\(activeSceneKey==='cosmic'&&cosmic\.pendingVisuals\)&&/);
   let wakes = 0;
   const stage = { continuous: true, request() {} };
   const f = fixture(t, () => { if (!stage.continuous) ++wakes; });

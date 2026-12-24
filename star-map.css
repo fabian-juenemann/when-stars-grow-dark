@@ -87,7 +87,7 @@ body.hud-hidden :is(#mapDock, #btnExpandDock, #hrPanel) { visibility: hidden; }
 #mapDock #caseSearch::placeholder { color: var(--ui-muted); opacity: 1; }
 #mapDock .map-actions {
   grid-area: actions; display: grid;
-  grid-template-columns: 1fr .9fr 1.12fr;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   gap: 4px;
 }
 #mapDock .map-actions button {
@@ -101,6 +101,9 @@ body.hud-hidden :is(#mapDock, #btnExpandDock, #hrPanel) { visibility: hidden; }
 }
 #mapDock .map-actions [aria-expanded="true"]::after { transform: rotate(225deg); margin-top: 3px; }
 #mapDock #btnStartTour, #mapDock #btnDockFilters.is-filtered { color: var(--ui-gold); }
+/* The longest names of a kind take two lines. */
+#mapDock #btnDockFilters.is-filtered { white-space: normal; line-height: 1.2; text-align: left; }
+#mapDock #btnDockFilters::after { flex: none; }
 #mapDock #btnStartTour svg { width: 10px; height: 12px; }
 #mapDock :is(#caseList, #ctxStrip, #dockMore) {
   grid-area: items; min-width: 0; min-height: 0;
@@ -161,16 +164,16 @@ body.hud-hidden :is(#mapDock, #btnExpandDock, #hrPanel) { visibility: hidden; }
 #mapDock :is(#dockMore, #ctxStrip) p {
   margin: 8px 3px; color: var(--ui-muted); font: 400 12.5px/1.45 var(--font-sans);
 }
-#mapDock :is(.filter-pills, .theme-pills, #dockQuick, .ctx-more-grid) {
+#mapDock :is(.filter-pills, #dockQuick, .ctx-more-grid) {
   display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
   margin: 0; padding: 0; border: 0; gap: 5px;
   max-height: none; overflow: visible; background: none;
 }
-#mapDock :is(.f-pill, .t-pill, .ctx-btn, summary, #btnWarpToggle) {
+#mapDock :is(.f-pill, .ctx-btn, summary, #btnWarpToggle) {
   border-color: #d5e6ff1f; background: #d5e6ff06;
   font-size: 12.5px; overflow-wrap: anywhere;
 }
-#mapDock :is(.f-pill, .t-pill) b { font-size: 11px; margin-left: 2px; color: inherit; }
+#mapDock .f-pill b { font-size: 11px; margin-left: 2px; color: inherit; }
 #mapDock #ctxStrip > .ctx-btn { margin: 0 1px 5px 0; min-width: 28%; }
 #mapDock .ctx-3d-chk {
   color: #d7e1ef; min-height: var(--map-hit); gap: 9px;
@@ -219,6 +222,8 @@ body.dock-collapsed #hrPanel { left: var(--map-left); }
   }
 }
 @media (max-width: 760px) and (orientation: portrait) {
+  /* The open list fills this corner. The button comes back when the list closes. */
+  body.in-map:not(.dock-collapsed) #viewInfoBtn { display: none; }
   #mapDock {
     top: auto; bottom: var(--map-bottom);
     width: min(440px, calc(100vw - 2 * var(--map-left)));

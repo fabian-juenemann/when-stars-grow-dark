@@ -91,7 +91,7 @@ function mapFixture(t) {
   tip.hidden = true;
   const labels = createMapLabels({
     host, tip, canvas: new EventTarget(), blockers: [], sun,
-    visit: id => visits.push(id), accepts: () => true, isNucleus: () => false
+    visit: id => visits.push(id), isNucleus: () => false
   });
   return { labels, host, tip, visits };
 }

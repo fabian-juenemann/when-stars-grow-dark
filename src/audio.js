@@ -130,7 +130,8 @@ const dbToGain = (db) => Math.pow(10, db / 20);
 
 const DIP_STAGES = new Set([
   'eclipsing-binary', 'plateau-eclipse', 'dust-disk', 'dust-cloud',
-  'ringed-companion', 'exoplanet-transit', 'white-dwarf-debris', 'be-star-envelope'
+  'ringed-companion', 'exoplanet-transit', 'white-dwarf-debris', 'be-star-envelope',
+  'triple-system', 'quadruple-system', 'tilting-orbit', 'hot-companion', 'dust-ring', 'worlds-collide', 'breaking-planet', 'comet-swarm'
 ]);
 
 function makeSoftSatCurve(amount = 2.2, samples = 2048) {
@@ -356,6 +357,9 @@ export class DocAudio {
     this._voiceLoad = null;
     this._voiceEvents = null;
     this._directVoice = null;
+    this._voicePool = new Set();        // elements that a click has opened for playback
+    this._freeVoices = [];              // those not in use
+    this._voiceSources = new WeakMap(); // an element feeds the same Web Audio source for life
     this._filmPaused = false;
     this._voicePausedByCtx = false;
     this.onNarrationBlocked = null;
@@ -465,15 +469,16 @@ export class DocAudio {
   /** Linear trim that brings one narration clip to VOICE_TARGET_LUFS (clamped to +/-8 dB). */
   _voiceClipTrim(rel) {
     const key = String(rel || '').split('/').pop().replace(/\.mp3$/i, '');
-    const lufs = Number.isFinite(VOICE_LUFS[key]) ? VOICE_LUFS[key] : VOICE_REF_LUFS;
+    const lufs = this.voiceLevels?.[key] ?? VOICE_LUFS[key] ?? VOICE_REF_LUFS;
     return dbToGain(Math.max(-8, Math.min(8, VOICE_TARGET_LUFS - lufs)));
   }
 
   /** Route a narration element into the voice bus; returns false (direct element output) on failure. */
   _attachVoice(el, rel) {
-    if (!this._voiceRouted || !this.ctx || !this.voiceBus || this.ctx.state !== 'running') return false;
+    let src = this._voiceSources.get(el);
+    if (!this._voiceRouted || !this.ctx || !this.voiceBus || (!src && this.ctx.state !== 'running')) return false;
     try {
-      const src = this.ctx.createMediaElementSource(el);
+      if (!src) this._voiceSources.set(el, src = this.ctx.createMediaElementSource(el));
       const trim = this.ctx.createGain();
       trim.gain.value = this._voiceClipTrim(rel);
       src.connect(trim).connect(this.voiceBus);
@@ -481,6 +486,21 @@ export class DocAudio {
       return true;
     } catch {
       return false;
+    }
+  }
+
+  // Safari and browsers with a strict playback rule only let an element play that a click has opened, and the
+  // first line may be due long after that click. Open three here (the clip playing, the next one and the one
+  // fading out) and use them for the whole visit. load() during the click is enough. WebKit lifts the rule for the
+  // element there (HTMLMediaElement::prepareForLoad), Chrome already when the click creates it.
+  _openVoices() {
+    if (this._appleTouch || this._voicePool.size || typeof Audio !== 'function') return;
+    if (typeof navigator !== 'undefined' && navigator.userActivation && !navigator.userActivation.isActive) return;
+    for (let i = 0; i < 3; i++) {
+      const el = new Audio();
+      try { el.load(); } catch {}
+      this._voicePool.add(el);
+      this._freeVoices.push(el);
     }
   }
 
@@ -495,6 +515,7 @@ export class DocAudio {
         }
       } catch {}
       if (node) { try { node.src?.disconnect(); node.trim.disconnect(); } catch {} }
+      if (this._voicePool.has(el) && !this._freeVoices.includes(el)) this._freeVoices.push(el);
     };
     if (node && this.ctx && this.ctx.state === 'running' && !el.paused && !el.ended) {
       rampDiscrete(node.trim.gain, 0.0001, this.ctx.currentTime, 0.012);
@@ -815,6 +836,7 @@ export class DocAudio {
       return false;
     }
     if (!this.ctx && !this._createContext()) return false;
+    this._openVoices();
     // iOS 17+: a 'playback' audio session keeps narration audible with the ringer switch on (Web Audio
     // defaults to 'ambient', which the silent switch mutes). Set only when sound is turned on: the graph
     // is now built at boot, and a 'playback' session would stop other apps' audio for visitors who never
@@ -1485,7 +1507,7 @@ export class DocAudio {
     }
     if (this._appleTouch) return;
     try {
-      const el = new Audio();
+      const el = this._freeVoices.pop() || new Audio();
       el.preload = 'auto';
       el.src = this._resolveUrl(cue.audio);
       el.load();
@@ -1514,7 +1536,9 @@ export class DocAudio {
     else this.stopVoice();
   }
 
-  getFilmTimeScale(cue, time, dtSec = 0.016) {
+  // slack: how many seconds a line may still sound after its slot, for a film with a pause behind every line. The film then
+  // runs in real time, and slows down only for a voice that is later than that. Without it the film waits for every line.
+  getFilmTimeScale(cue, time, dtSec = 0.016, slack = 0) {
     if (!this.enabled || !this.voiceEnabled || !cue || !cue.audio || this.missing.has(cue.audio)) {
       return 1.0;
     }
@@ -1540,7 +1564,7 @@ export class DocAudio {
     if (this.voiceKind !== 'film' || this.activeCueId !== cue.id) {
       if (this.available?.has(baseName) && !this._playBlocked && time - (cue.start ?? 0) < 0.25) {
         const dur = this.getCueDuration(cue);
-        if (dur > slot) return Math.max(0.12, Math.min(1.0, slot / (dur + 0.30)));
+        if (dur > slot + slack) return Math.max(0.12, Math.min(1.0, slot / (dur + 0.30)));
       }
       return 1.0;
     }
@@ -1567,6 +1591,10 @@ export class DocAudio {
 
     const dur = this.getCueDuration(cue);
     if (!dur) return 1.0;
+    if (slack) {
+      const left = Math.max(0, dur - this.voiceEl.currentTime);
+      return left <= remSlot + slack ? 1 : Math.max(0, Math.min(1, remSlot / (left - slack * .5)));
+    }
     const remAudio = Math.max(0, dur - this.voiceEl.currentTime) + 0.28;
     if (remSlot <= 0.08 && remAudio > 0.20) return 0.0;
     if (remAudio > remSlot && remAudio > 0.05) {
@@ -1723,7 +1751,7 @@ export class DocAudio {
         this.ctx.state === 'running') this._retireStems();
     if (this.musicEnabled && this.musicVolume > 0) {
       const film = mode === 'film';
-      const musicAct = film ? musicChapter(time, actIndex, edition, rate) : actIndex;
+      const musicAct = film ? musicChapter(time, actIndex, edition, rate, 4.5, this.storyMusic) : actIndex;
       const desired = this._pickStem(mode, musicAct);
       if (desired === this.activeStemKey) {
         this._pendingStem = null;
@@ -1738,7 +1766,7 @@ export class DocAudio {
       }
       // After a seek the sole deck can still belong to the old chapter.
       const next = film && !paused && this._stemDecks.size === 1 && this._stemDecks.has(desired)
-        ? this._pickStem(mode, musicChapter(time, actIndex, edition, rate, 13)) : null;
+        ? this._pickStem(mode, musicChapter(time, actIndex, edition, rate, 13, this.storyMusic)) : null;
       const warm = next === desired ? null : next;
       if (warm !== this._primedStem) this._primeStem(warm);
     }
@@ -2019,7 +2047,8 @@ export class DocAudio {
   _startMediaVoice(cue, offsetSec, prepared = null) {
     // Reuse a single direct element on Apple devices. A new play permission
     // must not be required for every change of chapter or narration clip.
-    const el = this._appleTouch ? (this._directVoice ??= new Audio()) : (prepared || new Audio());
+    const el = this._appleTouch ? (this._directVoice ??= new Audio())
+      : prepared || this._freeVoices.pop() || new Audio();
     const generation = this._voiceGeneration;
     const current = () => this.voiceEl === el && generation === this._voiceGeneration;
     this.voiceEl = el;
@@ -2122,6 +2151,8 @@ export class DocAudio {
       try { this._directVoice.removeAttribute('src'); this._directVoice.load(); } catch {}
       this._directVoice = null;
     }
+    this._voicePool.clear();
+    this._freeVoices.length = 0;
     for (const [key, deck] of this._stemDecks) this._releaseDeck(key, deck);
     if (this._ambience) {
       releaseAmbience(this._ambience, 0);

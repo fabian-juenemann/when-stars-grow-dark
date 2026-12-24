@@ -6,6 +6,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { skyReading } from '../src/sky-reading.js';
 import { indexFieldNotes } from '../src/field-notes.js';
+import { inFlight, press } from './quiet-edges.mjs';
 
 const args = process.argv.slice(2);
 const samples = [
@@ -78,10 +79,8 @@ async function check(browser, entry, out, touch) {
     ...(touch ? { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 Version/18.5 Mobile/15E148 Safari/604.1' } : {}) });
   const report = { viewport, checks: [], shots: [], requests: [], errors: [], failures: [] };
   const $ = selector => page.locator(selector);
-  const click = async target => {
-    const el = typeof target === 'string' ? $(target) : target;
-    await (touch ? el.tap() : el.click());
-  };
+  const hit = el => touch ? el.tap() : el.click();
+  const click = target => typeof target === 'string' ? press(page, target, css => hit($(css))) : hit(target);
   const escape = () => page.keyboard.press('Escape');
   const focus = selector => page.waitForFunction(s => document.activeElement?.matches(s), selector);
   const settle = () => page.waitForFunction(() => {
@@ -123,7 +122,7 @@ async function check(browser, entry, out, touch) {
       return { mode: window.__GAIA_DOKU__.engine.mode, focus: active.id || active.className || active.localName,
         size: [root.clientWidth, root.clientHeight], panes, clip, problems };
     });
-    if (capture) await shot(label, touch || selector === '#scaleRibbon' ? undefined : data.clip);
+    if (capture) await shot(label, touch || selector === '#viewInfoPanel' ? undefined : data.clip);
     report.checks.push({ label, ...data });
     for (const issue of data.problems) report.failures.push(label + ' ' + issue);
     console.log(viewport.width, label, data.size, data.problems);
@@ -205,12 +204,15 @@ async function check(browser, entry, out, touch) {
     await page.waitForFunction(() => window.__GAIA_DOKU__ && !document.body.classList.contains('loading'), null, { timeout: 85000 });
     await click('#btnStartExplore');
     await settle();
-    await click('#endFlight');
+    await inFlight(page);
     assert.equal(await page.evaluate(() => innerWidth), viewport.width);
-    await openReading('#scaleRibbon', skyReading('discover'));
+    await click('#viewInfoBtn');
+    await openReading('#viewInfoMore', skyReading('discover'));
     await inspect('scale', '#readingDialog');
     await escape();
-    await focus('#scaleRibbon');
+    await focus('#viewInfoMore');
+    await escape();
+    await focus('#qAsk');
 
     await visit('view:M31', 'M31', 'M31');
     // The light travel note shares a distance reference with the disc.
@@ -287,20 +289,21 @@ async function check(browser, entry, out, touch) {
     await settle();
     await $('#skySight').waitFor();
     assert.equal(await $('dialog[open]').count(), 0);
-    assert.equal(await $('#scaleRibbon b').textContent(), landmark.title);
-    await inspect('direction', '#scaleRibbon', true);
+    await click('#viewInfoBtn');
+    assert.equal(await $('#viewInfoTitle').textContent(), landmark.title);
+    await inspect('direction', '#viewInfoPanel', true);
     report.camera = await page.evaluate(() => {
       const { freePos, camera } = window.__GAIA_DOKU__.engine;
       return { position: freePos.toArray(), forward: camera.getWorldDirection(camera.position.clone()).toArray() };
     });
     assert.ok(distance(report.camera.position, [.53, .0013, 0]) < .00001, 'Direction starts at the Sun');
     assert.ok(distance(report.camera.forward, bearing(landmark)) < .001, 'Camera points towards the selected landmark');
-    await click('#scaleRibbon');
+    await click('#viewInfoMore');
     assert.equal(await $('#fieldSearch').inputValue(), '#' + landmark.rank);
     assert.equal(await $('.field-entry strong').textContent(), landmark.title);
     await click('#closeFieldNotes');
-    await focus('#scaleRibbon');
-    await click('#scaleRibbon');
+    await focus('#viewInfoMore');
+    await click('#viewInfoMore');
     await click('.field-entry');
     await click('.field-stars');
     await $('#starIndex[open]').waitFor();

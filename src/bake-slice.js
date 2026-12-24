@@ -16,6 +16,20 @@ export function drainBake(gen) {
   return r.value;
 }
 
+/** Run a baker with a pause for the page after every `budgetMs`. Resolves with its result. */
+export async function bakeInSlices(gen, budgetMs = 5) {
+  let sliceStart = performance.now();
+  let r = gen.next();
+  while (!r.done) {
+    if (performance.now() - sliceStart > budgetMs) {
+      await nextTask();
+      sliceStart = performance.now();
+    }
+    r = gen.next();
+  }
+  return r.value;
+}
+
 /**
  * Bake `key` in the background in slices of about `budgetMs`. Resolves when the result is cached.
  * Safe to call repeatedly; a second call for the same key joins the running bake.
@@ -24,17 +38,7 @@ export function prebake(key, makeGen, budgetMs = 5) {
   if (baked.has(key)) return Promise.resolve();
   if (pending.has(key)) return pending.get(key);
   const job = (async () => {
-    const gen = makeGen();
-    let sliceStart = performance.now();
-    let r = gen.next();
-    while (!r.done) {
-      if (performance.now() - sliceStart > budgetMs) {
-        await nextTask();
-        sliceStart = performance.now();
-      }
-      r = gen.next();
-    }
-    baked.set(key, r.value);
+    baked.set(key, await bakeInSlices(makeGen(), budgetMs));
   })().finally(() => pending.delete(key));
   pending.set(key, job);
   return job;

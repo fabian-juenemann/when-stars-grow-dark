@@ -1,4 +1,6 @@
-import { LOCAL_GROUP_SPECS, localAtlasSize } from './local-group.js';
+import { SITE } from './config.js';
+import { LOCAL_GROUP_SPECS, localAtlasSize, localStarShare } from './local-group.js';
+import { NEIGHBOUR_MAPS } from './neighbour-maps.js';
 
 // Shared by the optional first job and the scene's synchronous fallback.
 export function filamentOptions(lean = false) {
@@ -10,12 +12,17 @@ function completeBuffer(array, Type, length) {
     array.byteOffset === 0 && array.byteLength === array.buffer.byteLength;
 }
 
-// Start alongside the sky and shader warmup. Take the optional field once
-// before finish() hands off the atlases. There is no mandatory wait.
+const validCatalogue = stars => stars === null || stars?.position instanceof Int16Array && stars.light instanceof Uint8Array &&
+  stars.light.length > 0 && 3 * stars.light.length === 2 * stars.position.length;
+
+// Start alongside the sky and shader warmup. Take the optional field once.
+// collect() hands over the galaxies that are ready and passes each later one
+// to its caller. Nothing waits for them: a file may take as long as it needs.
 // The stage can also own this handle and dispose it on an early exit.
 export function startAtlasPreload({ lean = false, filaments = false } = {}) {
-  let ready = new Map(), worker = null, field = null;
+  let ready = new Map(), worker = null, field = null, later = null;
   let first = filaments ? filamentOptions(lean) : null, taken = false, waiters;
+  const missing = new Set();
   function notify() {
     if (waiters) for (const done of waiters) done();
   }
@@ -39,6 +46,10 @@ export function startAtlasPreload({ lean = false, filaments = false } = {}) {
     worker.terminate();
     worker = null;
     notify();
+    // Whoever still waits for a galaxy learns that it will not come.
+    const tell = later;
+    later = null;
+    if (tell) for (const id of missing) tell(id, null);
   }
   function takeField() {
     // A synchronous fallback consumes the slot too. Drop any late field
@@ -49,19 +60,26 @@ export function startAtlasPreload({ lean = false, filaments = false } = {}) {
     notify();
     return result;
   }
-  function finish() {
-    stop();
-    first = field = null;
+  // Once. Returns the galaxies that are ready. While the worker is still at it, each later one goes to
+  // receive(id, { pixels, catalogue }), or receive(id, null) after a failure of the worker itself.
+  function collect(receive) {
     const result = ready;
     ready = null;
+    if (result && worker && receive) later = receive;
+    else if (!later) dispose();
     return result;
+  }
+  function dispose() {
+    later = null;
+    stop();
+    first = field = ready = null;
   }
   const handle = {
     get pending() { return worker !== null; },
     waitForField,
     takeField,
-    finish,
-    dispose() { finish(); }
+    collect,
+    dispose
   };
   if (typeof Worker !== 'function') return handle;
   try {
@@ -74,10 +92,14 @@ export function startAtlasPreload({ lean = false, filaments = false } = {}) {
 
     // Keep the nominal spec.size for the noise lattice at both resolutions.
     // Send only the generator inputs. Each host has an independent seed.
-    const jobs = LOCAL_GROUP_SPECS.map(({ id, seed, size, radiusKpc, complex }) => {
-      const spec = { id, seed, size, radiusKpc, complex };
-      return { spec, size: localAtlasSize(spec, lean) };
+    const share = localStarShare(lean);
+    const jobs = LOCAL_GROUP_SPECS.map(({ id, seed, size, radiusKpc, distLy, inc, complex, turn, height, bend, stars }) => {
+      const spec = { id, seed, size, radiusKpc, distLy, inc, complex, turn, height, bend, stars };
+      const { file, bytes, sha256 } = NEIGHBOUR_MAPS[id];
+      const map = { url: new URL(SITE.assetRoot + file, globalThis.document?.baseURI ?? globalThis.location.href).href, bytes, sha256 };
+      return { spec, size: localAtlasSize(spec, lean), share, map };
     }).sort((a, b) => a.size - b.size);
+    for (const { spec } of jobs) missing.add(spec.id);
     worker = new Worker(url, { type: 'module', name: 'Local Group atlases' });
     worker.onerror = event => { event.preventDefault(); stop(); };
     worker.onmessageerror = stop;
@@ -96,13 +118,15 @@ export function startAtlasPreload({ lean = false, filaments = false } = {}) {
         return;
       }
       const job = jobs.find(({ spec }) => spec.id === data?.id);
-      if (!job || ready.has(data.id) || !(data.pixels instanceof Uint8Array) ||
-          data.pixels.byteLength !== 4 * job.size * job.size) {
+      if (!job || !missing.has(data.id) || !(data.pixels instanceof Uint8Array) ||
+          data.pixels.byteLength !== 4 * job.size * job.size || !validCatalogue(data.catalogue)) {
         stop();
         return;
       }
-      ready.set(data.id, data.pixels);
-      if (ready.size === jobs.length) stop();
+      missing.delete(data.id);
+      const atlas = { pixels: data.pixels, catalogue: data.catalogue }, tell = later;
+      if (!missing.size) stop();
+      if (tell) tell(data.id, atlas); else ready.set(data.id, atlas);
     };
     worker.postMessage(first ? [{ filaments: first }, ...jobs] : jobs);
   } catch {

@@ -1,3 +1,4 @@
+import { attempt } from './optional-asset.js';
 import { PLANCK_FIELD as field, loadPlanckField, planckColour, planckPixel, planckSample } from './planck-field.js';
 
 function node(tag, id, text) {
@@ -249,7 +250,7 @@ function createPanel() {
     status.textContent = 'Loading Planck measurements…';
     try {
       if (!data) {
-        const samples = await loadPlanckField(undefined, { signal });
+        const samples = await attempt(signal => loadPlanckField(undefined, { signal }), { ms: 30000, closing: signal });
         if (signal.aborted || !dialog.open) return;
         paint(map, samples);
         data = samples;

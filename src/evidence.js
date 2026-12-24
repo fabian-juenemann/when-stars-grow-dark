@@ -8,14 +8,15 @@ import { skyReading } from './sky-reading.js';
 import { describeStellarSurface, stellarSurfaceSource } from './stellar-surface.js';
 import { studyReading } from './study-reading.js';
 
-export function createEvidence({resolveLc,caseInfo,openStars,look,renderModel}){
+export function createEvidence({resolveLc,caseInfo,openStars,look,renderModel,painted=()=>false}){
   const $=id=>document.getElementById(id);
   const notes=createFieldNotes({
     onDirection:row=>{close();look(row)},
     onStars:()=>{close();openStars()}
   });
   const reader=createReading({onFieldNotes:button=>notes.open(button)});
-  let solar=null,nebula=null,scale=null,star=null;
+  let solar=null,nebula=null,scale=null,star=null,shown=null;
+  const read=(button,data)=>{shown=data;return reader.open(button,data)};
 
   function close(){
     $('galaxyObservation')?.close();
@@ -42,8 +43,14 @@ export function createEvidence({resolveLc,caseInfo,openStars,look,renderModel}){
     }
     return data?{title,...data}:null;
   }
+  const neighbour=id=>typeof id==='string'?id.match(/^(?:view:)?(LMC|SMC|M31|M33)(?::(?:pole|edge))?$/)?.[1]:null;
+  // One of the four neighbour galaxies whose measured map is not on screen.
+  function standIn(id){
+    const host=neighbour(id);
+    return !!host&&painted(host);
+  }
   function sky(id,title,info){
-    const data=skyReading(id,info);
+    const data=skyReading(id,standIn(id)?{...info,painted:true}:info);
     const lens=LENS_FIELDS.find(field=>field.id===id);
     const light=lightTravel(id);
     if(data&&light){
@@ -51,23 +58,37 @@ export function createEvidence({resolveLc,caseInfo,openStars,look,renderModel}){
       data.sources=[...data.sources];
       for(const src of light.sources)if(!data.sources.some(s=>s.url===src.url))data.sources.push(src);
     }
-    const host=typeof id==='string'?id.match(/^(?:view:)?(M31|M33)(?::(?:pole|edge))?$/)?.[1]:null;
-    const offer=host&&renderModel?{id:'openGalaxyField',label:'Compare the photograph and model',
+    const host=neighbour(id);
+    const offer=(host==='M31'||host==='M33')&&renderModel?{id:'openGalaxyField',label:'Compare the photograph and model',
       open:button=>openGalaxyObservation(host,button,renderModel)}:lens?{id:'openLensField',label:'See the '+lens.instrument+' image',open:button=>openLensObservation(id,button)}:id==='cmb'||id==='observable'||id==='horizon'?
       {id:'openPlanckField',label:'Explore Planck temperature readings',open:openPlanckWindow}:null;
-    return data&&title?{title,...data,offer}:null;
+    return data&&title?{title,...data,offer,host,painted:standIn(id),proxima:info?.focus==='pb',again:()=>sky(id,title,info)}:null;
   }
-  $('readNebula').addEventListener('click',e=>reader.open(e.currentTarget,nebula));
+  function openScale(button){
+    if(scale?.row){notes.open(button,{collection:'landmarks',query:'#'+scale.row.rank});return true;}
+    if(scale){read(button,sky(scale.id,scale.title));return true;}
+    return false;
+  }
+  $('readNebula').addEventListener('click',e=>read(e.currentTarget,nebula));
   $('seeLens').addEventListener('click',e=>openLensObservation(e.currentTarget.dataset.field,e.currentTarget));
-  $('readSolar').addEventListener('click',e=>reader.open(e.currentTarget,solar));
-  $('readCase').addEventListener('click',e=>reader.open(e.currentTarget,forStar(star,caseInfo())));
-  $('scaleRibbon').addEventListener('click',e=>{
-    if(scale?.row)notes.open(e.currentTarget,{collection:'landmarks',query:'#'+scale.row.rank});
-    else if(scale)reader.open(e.currentTarget,scale);
-  });
+  $('readSolar').addEventListener('click',e=>read(e.currentTarget,solar));
+  $('readCase').addEventListener('click',e=>read(e.currentTarget,forStar(star,caseInfo())));
+  $('scaleRibbon').addEventListener('click',e=>openScale(e.currentTarget));
   return {
     close,
     notes:button=>notes.open(button),
+    hasScale:()=>!!scale,
+    openScale,
+    // The map of a neighbour galaxy has arrived or failed while its text may be open. Only a new text is written again.
+    renew(id){
+      if(shown?.host===id&&shown.painted!==standIn(id)&&reader.isOpen())reader.refresh(shown=shown.again());
+    },
+    // Another view of Proxima b, or the arrival of its maps, changes the open text as well.
+    renewProxima(){
+      if(!shown?.proxima||!reader.isOpen())return;
+      const next=shown.again(),words=data=>JSON.stringify([data.intro,data.sections]);
+      if(words(next)!==words(shown))reader.refresh(shown=next);
+    },
     setCase(obj,film,scene){
       star=film?null:obj;
       const data=forStar(star,caseInfo());
@@ -75,8 +96,10 @@ export function createEvidence({resolveLc,caseInfo,openStars,look,renderModel}){
       $('caseIntro').textContent=star&&!star.isContext?data?.intro||'':'';
       $('watchCase').hidden=!star||!scene;
     },
-    setSolar(id,title){
-      solar=sky(id,title);$('readSolar').hidden=!solar;
+    setSolar(id,title,substitute=''){
+      solar=sky(id,title);
+      if(solar&&substitute&&!standIn(id))solar.sections=[{heading:'What is missing',text:substitute},...solar.sections];
+      $('readSolar').hidden=!solar;
       const button=$('seeLens'),lens=LENS_FIELDS.find(field=>field.id===id);
       button.hidden=!lens;button.dataset.field=lens?id:'';
       if(lens)button.textContent='See the '+lens.instrument+' image';
@@ -85,7 +108,8 @@ export function createEvidence({resolveLc,caseInfo,openStars,look,renderModel}){
       nebula=sky(item.id,item.publicId);$('readNebula').hidden=!nebula;
     },
     setScale(id,title,row){
-      scale=row?{row}:sky(id,title);
+      // Written again when it is opened, because a map may have arrived by then.
+      scale=row?{row}:sky(id,title)&&{id,title};
       const button=$('scaleRibbon');
       button.disabled=!scale;
       button.title=scale?(row?'Return to field notes':'How we know'):'';
@@ -93,7 +117,7 @@ export function createEvidence({resolveLc,caseInfo,openStars,look,renderModel}){
     },
     pin(id,item,title,button){
       const data=item?.source_id&&!item.isContext?forStar(item):sky(id,title,item);
-      return data&&reader.open(button,data);
+      return data&&read(button,data);
     },
     starIntro:obj=>studyReading(obj)?.intro||''
   };

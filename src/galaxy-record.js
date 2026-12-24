@@ -36,6 +36,12 @@ const TYPES = {
   16: 'Irregular II', 20: 'Unspecified spiral'
 };
 
+export function surveyName(row){
+  if(row.nucleus)return row.nucleus==='quasar'?'Quasar':'Active nucleus';
+  return row.family==='elliptical'?'Elliptical galaxy':row.family==='lenticular'?'Lenticular galaxy':
+    row.family==='spiral'?'Spiral galaxy':row.family==='irregular'?'Irregular galaxy':'Galaxy';
+}
+
 // Picking accepts all valid source classes including nuclei. The arrays
 // are the decoded catalogue positions without their binary headers.
 export function isSurveyTarget(catalogue, index, records) {

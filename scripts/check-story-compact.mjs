@@ -1,3 +1,4 @@
+// Written for the film of versions 1.0 and 1.1. It does not fit the film of version 2.0.
 // node --import ../cosmos-chrome-guard.mjs scripts/check-story-compact.mjs LOCAL_URL --run NEW_DIRECTORY
 // One paused Story, two landscape sizes, four Act 6 moments and both drawer states.
 import assert from 'node:assert/strict';

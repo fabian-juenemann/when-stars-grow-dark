@@ -46,16 +46,34 @@ const cloudVertex = `
   }
 `;
 
+// Days of one turn, second of the fly-by, former rate, radius in km and seconds
+// until the winds stop shearing the map. Positive longitude on SphereGeometry
+// rotates about local +Y. Moving a feature east therefore requires a decreasing
+// offset in the texture read. Local +Y is the IAU north pole of each body.
+// Uranus turns clockwise about it, and so do the retrograde cloud tops of Venus.
+// Their period is the mean motion in the ten ultraviolet images behind the map,
+// 72.9 degrees a day.
+const CLOUDS = {
+  jupiter: [.41354, 37.312, .002, 71492, 85],
+  saturn: [.44401, 36.080, .002, 60268, 50],
+  uranus: [-.71833, 34.752, .0008],
+  neptune: [.67125, 33.440, .0012],
+  venus: [-4.94, 40.800, .00016],
+  mars: [1.02595676, 39.648, .0003],
+  mercury: [58.6462, 40.800, .00008]
+};
+
 // Wind references
 // https://www.jpl.nasa.gov/images/pia01113-winds-near-jupiters-belt-zone-boundary/
 // https://doi.org/10.1016/j.icarus.2010.11.018
 // https://www.nature.com/articles/ncomms13262
-// https://science.nasa.gov/resource/newly-processed-views-of-venus-from-mariner-10/
-export function makeCloudMotion({ jupiter, saturn, uranus, neptune, venus, mars, mercury }, spotU = .207) {
+// https://doi.org/10.17597/isas.darts/vco-00016
+export function makeCloudMotion(planets, spotU = .207) {
   const maps = [];
   let explorePhase = null;
-  function add(body, days, cue, previousRate, radiusKm = 0, limit = 0) {
+  function add(key) {
     // Leave Salt's procedural fallback and the distant point meshes alone.
+    const body = planets[key], [days, cue, previousRate, radiusKm = 0, limit = 0] = CLOUDS[key];
     if (!body?.uniforms?.globe?.value) return;
     const rate = DAYS_PER_SECOND / days;
     // Preserve the staged meridian at the original fly-by time in a normal
@@ -66,13 +84,13 @@ export function makeCloudMotion({ jupiter, saturn, uranus, neptune, venus, mars,
       const material = body.shell.material;
       turns = material.uniforms.uWindTurns = { value: 0 };
       material.vertexShader = cloudVertex;
-      if (body === jupiter && material.uniforms.uWeather) {
+      if (key === 'jupiter' && material.uniforms.uStart) {
         // At the Jupiter cue the camera lies at [-25.032, -6.328,
         // -51.936] in the radial frame. Place the storm one third
         // of the way from the facing meridian towards the subsolar
         // meridian. Only the texture moves. The OPAL mosaic shows
         // illustrative weather and is independent of the orbit date.
-        spot = 1 + spotU - material.uniforms.uWeather.value.x - .43;
+        spot = 1 + spotU - material.uniforms.uStart.value - .43;
       }
     }
     maps.push({
@@ -82,18 +100,10 @@ export function makeCloudMotion({ jupiter, saturn, uranus, neptune, venus, mars,
     });
   }
 
-  // Positive longitude on SphereGeometry rotates about local +Y. Moving a
-  // feature east therefore requires a decreasing offset in the texture read.
-  // Uranus already has its tilted axis. Venus shows the retrograde cloud tops.
-  add(jupiter, .41354, 37.312, .002, 71492, 85);
-  add(saturn,  .44401, 36.080, .002, 60268, 50);
-  add(uranus,  .71833, 34.752, .0008);
-  add(neptune, .67125, 33.440, .0012);
-  add(venus,     -4.5, 40.800, .00016);
-  add(mars,   1.02595676, 39.648, .0003);
-  add(mercury, 58.6462, 40.800, .00008);
+  for (const key of Object.keys(CLOUDS)) add(key);
 
-  return function updateCloudMotion(time, camera, outwardU = null, free = false) {
+  return updateCloudMotion;
+  function updateCloudMotion(time, camera, outwardU = null, free = false) {
     const seconds = Number.isFinite(outwardU) ? OUTWARD_SECONDS * Math.max(0, Math.min(1, outwardU)) : null;
     if (seconds === null && !free) explorePhase = null;
     for (let i = 0; i < maps.length; ++i) {

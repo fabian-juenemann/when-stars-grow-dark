@@ -28,7 +28,7 @@ function description(item, context, nucleus) {
   const change = metric.endsWith('%') ? metric.replace(/^[+-]/, '') +
     (art ? ' apparent change' : bright ? ' rise' : ' dip') : '';
   // The six-digit abbreviations in the catalogue can coincide. The final
-  // eight digits distinguish all 1,915 public entries in this edition.
+  // eight digits differ for all but a few of the 2,648 stars.
   const source = String(item.source_id || item.id || '');
   const code = /^\d{9,}$/.test(source) ? 'Gaia …' + source.slice(-8) : item.shortId || title;
   const named = item.isShowcase || item.showcase_title;
@@ -42,7 +42,7 @@ function description(item, context, nucleus) {
   };
 }
 
-export function createMapLabels({host, tip, canvas, blockers, sun, visit, accepts, isNucleus}) {
+export function createMapLabels({host, tip, canvas, blockers, sun, visit, isNucleus}) {
   host.removeAttribute('aria-hidden');
   host.setAttribute('role', 'group');
   host.setAttribute('aria-label', 'Gaia sources and reference objects on the map');
@@ -421,11 +421,11 @@ export function createMapLabels({host, tip, canvas, blockers, sun, visit, accept
   // catalogue selection match. Panels, focus and reference objects can
   // still change independently of that projection.
   const layoutFrame = {revision:0, references:[]};
-  function unchanged(projected, solar, places, activeId, hideArtefacts, mapDist, theme, focusId) {
+  function unchanged(projected, solar, places, activeId, hideArtefacts, mapDist, focusId) {
     const f = layoutFrame, version = projected.mapLayoutVersion;
     if (!version) { f.revision = 0; return false; }
     let same = f.revision === version && f.stars === projected &&
-      f.active === activeId && f.focus === focusId && f.theme === theme &&
+      f.active === activeId && f.focus === focusId &&
       f.hideArtefacts === hideArtefacts && f.dist === mapDist &&
       f.sunVisible === solar?.visible && f.sunX === solar?.x && f.sunY === solar?.y &&
       f.count === places.length;
@@ -445,7 +445,6 @@ export function createMapLabels({host, tip, canvas, blockers, sun, visit, accept
     f.stars = projected;
     f.active = activeId;
     f.focus = focusId;
-    f.theme = theme;
     f.hideArtefacts = hideArtefacts;
     f.dist = mapDist;
     f.sunVisible = solar?.visible;
@@ -455,14 +454,14 @@ export function createMapLabels({host, tip, canvas, blockers, sun, visit, accept
     return false;
   }
 
-  function update(projected, solar, places, activeId, hideArtefacts, mapDist = 1.8, theme = 'all') {
+  function update(projected, solar, places, activeId, hideArtefacts, mapDist = 1.8, rareKind = false) {
     if (!open) { dirty = true; open = true; host.style.display = 'block'; }
     if (dirty) {
       if (!tip.hidden) dismiss();
       measure();
     }
     const focusId = document.activeElement?.dataset?.pinId;
-    if (unchanged(projected, solar, places, activeId, hideArtefacts, mapDist, theme, focusId)) return;
+    if (unchanged(projected, solar, places, activeId, hideArtefacts, mapDist, focusId)) return;
     count = nStars = nPlaces = nBlackHoles = 0;
     used.clear();
     for (const level of levels) level.length = 0;
@@ -477,7 +476,6 @@ export function createMapLabels({host, tip, canvas, blockers, sun, visit, accept
       home.points[home.count++] = p;
       const item = p.caseObj;
       if (hideArtefacts && p.id !== activeId && artefact(item)) continue;
-      if (!accepts(item)) continue;
       if (p.id === focusId || p.id === activeId) choose(p, item, false, true);
       else consider(p, home);
     }
@@ -490,9 +488,17 @@ export function createMapLabels({host, tip, canvas, blockers, sun, visit, accept
       else if (lm.kind !== 'black-hole') levels[2].push(p);
       else levels[lm.featuredBh ? 3 : 4].push(p);
     }
+    const starLimit = bounds(Math.round(area / (compact ? 41000 : 72000)), compact ? 4 : 7, compact ? 8 : 18);
+    // A kind with only a few stars shows them before the Sun and the places, or none would be left where they all stand close to the Sun.
+    if (focusId === sun.id) choose(solar, sun, true, true);
+    if (rareKind) {
+      for (const p of projected) {
+        if (nStars >= starLimit) break;
+        choose(p, p.caseObj, false, true);
+      }
+    }
     choose(solar, sun, true, true);
     for (const p of levels[0]) choose(p, p.lm, true);
-    const starLimit = bounds(Math.round(area / (compact ? 41000 : 72000)), compact ? 4 : 7, compact ? 8 : 18);
     const placeLimit = compact ? 3 : 6;
     incumbents.clear();
     for (const cell of order) {

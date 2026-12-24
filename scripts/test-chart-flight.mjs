@@ -30,7 +30,7 @@ function navigationModule(source) {
     const SOLAR_X=.53, SOLAR_Y=.0013, SOLAR_Z=0, NEIGHBOURS=new Map();
     const COSMIC_GAL_SET=new Set(), COSMIC_STOPS=new Set(), SURVEY_STOPS=new Set(['web']);
     const chartAim = {model:null};
-    const stage = {request(){}}, hud = {}, rest = {wake(){}}, chartUI = {dismiss(){}};
+    const stage = {request(){}}, hud = {}, rest = {wake(){}}, chartUI = {dismiss(){}, forgetTap(){}};
     const audio = {}, warp = null, cosmic = {setState(){}}, clearSolarFocus = ()=>{};
     const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)), lerp=(a,b,t)=>a+(b-a)*t;
     const smooth=(a,b,x)=>{const u=clamp((x-a)/(b-a),0,1);return u*u*(3-2*u)};
@@ -40,6 +40,8 @@ function navigationModule(source) {
     let freeHoldSec=0, freeBoostSmooth=1, freeBaseSmooth=-1, motionYaw=null;
     let enteringStar=false, preCaseReturn=null, arrival=null;
     let locatedStar=null, focusNebula=null, focusNeighbour=null, sightline=null;
+    // Where the eye was whenever the next frame had to start without a past.
+    const cuts = [], forgetPast = () => { cuts.push(freePos.clone()); };
     // This navigation rig supplies the same optional probe to forward and
     // return requests. Shader compilation has a separate lifecycle test.
     const rehearseNucleus = () => Promise.resolve();
@@ -57,7 +59,7 @@ function navigationModule(source) {
       clear(){this.current=null;this.cancel()},
       select(row,prepared){this.current=prepared||states.get(row.id);return this.current}
     };
-  ` + block('  function cancelPassage()', '  function voiceOf(')
+  ` + block('  let opened = Infinity', '  let rewarmSky') + block('  function cancelPassage()', '  function voiceOf(')
     + block('  const resetFreeSpeed = ', '  let solarFovSmooth')
     + block('  function setSurveyMode(on)', '  function warpToCase(')
     + block('  function rememberView()', '    if(neb){') + `
@@ -78,8 +80,8 @@ function navigationModule(source) {
       }
     }
     return {
-      goFreeStop, previousView, stopHere, advance, gesture, camera, chart, trail, stage,
-      get flight(){return freeGlide},
+      goFreeStop, previousView, stopHere, advance, gesture, camera, chart, trail, stage, cuts,
+      get flight(){return freeGlide}, get travels(){return travels},
       state(){return {pos:freePos.clone(),angles:freeEuler.clone(),model:chart.current,
         key:freeStopKey,speed:freeMul,survey:realGalaxiesVisible}}
     };
@@ -324,6 +326,7 @@ test('The previous view restores the exact off-axis camera, survey mode and spee
     r.advance(20);
     assert.equal(r.state().key, ids[3]);
     assert.equal(r.state().survey, false);
+    const there = r.state().pos;
     assert.equal(await r.previousView(), true);
     assert.equal(!!r.flight, !reduced);
     if (!reduced) {
@@ -334,6 +337,8 @@ test('The previous view restores the exact off-axis camera, survey mode and spee
     assert.deepEqual(r.state(), start);
     assert.equal(r.trail.length, 0);
     assert.equal(await r.previousView(), false);
+    // Without a flight both changes are jumps, and the light of the old view goes before the eye moves.
+    assert.deepEqual(r.cuts, reduced ? [start.pos, there] : []);
   }
 });
 
@@ -367,9 +372,10 @@ test('Stopping on either side of the transfer retains the current model and a re
 test('A cancelled or stale preparation cannot take over a newer request', async () => {
   const start = initial(states.get(ids[3])), r = rig(api, start);
   const old = r.goFreeStop(ids[4]);
-  assert.equal(r.chart.waiting, ids[4]);
+  assert.deepEqual([r.chart.waiting, r.travels], [ids[4], 1]);
   assert.equal(r.stopHere(), true);
   await old;
+  assert.equal(r.travels, 0, 'no choice stays open');
   assert.equal(r.flight, null);
   assert.deepEqual(r.state(), start);
   assert.equal(r.trail.length, 0);
@@ -378,8 +384,10 @@ test('A cancelled or stale preparation cannot take over a newer request', async 
   r.advance(20);
   assert.equal(r.state().model.record.id, ids[1]);
   const pending = r.previousView();
+  assert.equal(r.travels, 1);
   r.stage.disposed = true;
   assert.equal(await pending, false);
+  assert.equal(r.travels, 0);
   assert.equal(r.flight, null);
   assert.equal(r.trail.length, 1);
 });

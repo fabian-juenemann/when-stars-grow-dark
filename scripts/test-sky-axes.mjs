@@ -235,18 +235,19 @@ test('Both sky textures place real stellar peaks on the expected side of each ax
   }
 });
 
-// SIMBAD centres, then position angle and inclination in degrees. The SMC
-// wing points towards the LMC. Zero inclination for a satellite describes model geometry,
-// with its observed ellipticity in the plane of the sky.
-// https://arxiv.org/abs/astro-ph/0105339 (LMC)
+// SIMBAD centres, then position angle and inclination in degrees. The SMC has the line of nodes of its
+// Cepheids and a declared inclination between that young disc and the rounder old body, see LOCAL-GROUP.md.
+// Zero inclination for a satellite describes model geometry, with its observed ellipticity in the plane of the sky.
+// https://arxiv.org/abs/1305.4641 (LMC, proper motions with velocities of old stars)
+// https://arxiv.org/abs/1410.7588 (SMC, line of nodes)
 // https://arxiv.org/abs/2508.01127 (M31)
 // https://arxiv.org/abs/2507.01158 (M33)
 // https://arxiv.org/abs/1204.1562 (satellites, tables 1 to 3)
 // Near sides follow van der Marel et al., table 1. M33 is less certain.
 // https://assets.science.nasa.gov/content/dam/science/missions/hubble/releases/2012/05/STScI-01EVSRDK9HAKSRTDFGD1YE7QJ4.pdf#page=37
 const centres = {
-  LMC: [80.89416667, -69.75611111, 122.5, 34.7],
-  SMC: [13.15833333, -72.80027778, null, null],
+  LMC: [80.89416667, -69.75611111, 139.1, 34],
+  SMC: [13.15833333, -72.80027778, 155.3, 45],
   M31: [10.68470833, 41.26875, 37.5, 77.5],
   M33: [23.46206906, 30.66017511, 22, 54],
   M32: [10.67427, 40.86517, 159, 0],
@@ -268,8 +269,8 @@ test('The actual Local Group meshes preserve the line of nodes, near side and ha
   // Avoid generating full atlases. Uniform data keeps the real volume shader,
   // instance transforms and texture upload convention without a WebGL context.
   const atlases = new Map(LOCAL_GROUP_SPECS.map(s =>
-    [s.id, new Uint8Array(4 * localAtlasSize(s, true) ** 2).fill(255)]));
-  const local = buildLocalGroup({ lean: true, atlasPreload: { finish: () => atlases } });
+    [s.id, { pixels: new Uint8Array(4 * localAtlasSize(s, true) ** 2).fill(255), catalogue: null }]));
+  const local = buildLocalGroup({ lean: true, atlasPreload: { collect: () => atlases } });
   t.after(() => local.dispose());
   local.group.updateMatrixWorld(true);
   const distances = [], offsets = [];
@@ -283,15 +284,12 @@ test('The actual Local Group meshes preserve the line of nodes, near side and ha
     assert.ok(arcmin < (id === 'SMC' ? 2 : .2), id);
     assert.ok(x.clone().cross(y).dot(z) > .999999999, id);
     assert.ok(Math.abs(line.dot(x)) < 1e-8, id);
-    if (pa === null) {
-      const wing = NEIGHBOURS.get('LMC').centre.clone().sub(s.centre).projectOnPlane(line);
-      assert.ok(separation(x, wing) < .001, id);
-    } else {
-      assert.ok(Math.abs(wrap(positionAngle(x, ra, dec) - pa)) < .01, id);
-      assert.ok(Math.abs(separation(z, line) - inclination) < .001, id);
-      if (inclination) {
-        assert.ok(y.dot(line) < 0 && Math.abs(wrap(positionAngle(y, ra, dec) - pa + 90)) < .01, id);
-      }
+    // North turns by 0.03 degrees between the two centres in use for the SMC.
+    const fine = id === 'SMC' ? .04 : .01;
+    assert.ok(Math.abs(wrap(positionAngle(x, ra, dec) - pa)) < fine, id);
+    assert.ok(Math.abs(separation(z, line) - inclination) < .001, id);
+    if (inclination) {
+      assert.ok(y.dot(line) < 0 && Math.abs(wrap(positionAngle(y, ra, dec) - pa + 90)) < fine, id);
     }
     if (!knots[id]) continue;
     const [label, targetRa, targetDec] = knots[id];

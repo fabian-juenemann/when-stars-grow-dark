@@ -1,0 +1,70 @@
+/* The bar below Sagittarius A*: two views, a clock and live figures for the star S2. */
+#centreView {
+  --cv-hit: 34px;
+  position: absolute; z-index: 16; bottom: max(24px, env(safe-area-inset-bottom));
+  /* --cv-free is the width left of the open card, set by the script. */
+  left: calc(var(--cv-free, 100vw) / 2); transform: translateX(-50%);
+  width: min(620px, calc(var(--cv-free, 100vw) - 20px)); box-sizing: border-box;
+  display: grid; gap: 8px; padding: 9px 11px;
+  border: 1px solid #d5e6ff24; border-radius: 12px; background: #070c15d9;
+  color: #f2f0ea; font: 400 14px/1.4 var(--font-sans);
+}
+#centreView[hidden], #centreView [hidden], body:is(.hud-hidden, .cinema-view) #centreView { display: none; }
+#centreView p { margin: 0; }
+#centreView b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.cv-row, .cv-time { display: flex; align-items: center; gap: 10px 14px; }
+.cv-row { justify-content: space-between; flex-wrap: wrap; }
+.cv-views { display: flex; gap: 3px; padding: 3px; border-radius: 9px; background: #0007; }
+.cv-views button, .cv-play {
+  min-height: var(--cv-hit); border: 0; border-radius: 7px; background: none; color: #cfd8e4;
+  font: 500 14px/1 var(--font-sans); cursor: pointer;
+}
+.cv-views button { padding: 0 14px; }
+#centreView button:hover { background: #dceaff15; color: #fff; }
+.cv-views button[aria-pressed="true"] { background: #ffda9326; color: #ffe9bd; }
+#centreView :is(button, input):focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+.cv-span, .cv-star { color: #bbc8d8; }
+.cv-span b, .cv-star b { color: #f2f0ea; }
+.cv-play { flex: none; width: var(--cv-hit); padding: 0; display: grid; place-items: center; }
+.cv-play::before {
+  content: ""; width: 0; height: 0; border-style: solid; border-width: 7px 0 7px 11px;
+  border-color: transparent transparent transparent currentColor; margin-left: 2px;
+}
+.cv-play.is-playing::before { width: 12px; height: 14px; margin: 0; border: 0; background: linear-gradient(90deg, currentColor 4px, transparent 4px 8px, currentColor 8px); }
+.cv-track { position: relative; flex: 1 1 auto; min-width: 0; padding-bottom: 13px; }
+.cv-track input { display: block; width: 100%; height: 22px; margin: 0; accent-color: #9fc4ff; cursor: pointer; }
+.cv-marks { position: absolute; left: 8px; right: 8px; bottom: 0; height: 14px; pointer-events: none; font-size: 11px; line-height: 14px; color: #aebccd; }
+.cv-marks i { position: absolute; top: -5px; width: 1.5px; height: 6px; margin-left: -.75px; background: #9fc4ff; }
+.cv-marks span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+.cv-year { flex: none; min-width: 62px; display: grid; gap: 3px; justify-items: end; }
+.cv-year b { font: 600 20px/1 var(--font-sans); font-variant-numeric: tabular-nums; }
+.cv-year em { font: 400 11px/1 var(--font-sans); color: #ffdb96; visibility: hidden; }
+.cv-year em.is-on { visibility: visible; }
+.cv-star { display: flex; flex-wrap: wrap; gap: 1px 14px; font-variant-numeric: tabular-nums; }
+.cv-star > span:first-of-type { min-width: 7.4ch; color: #f2f0ea; }
+@media (pointer: coarse) { #centreView { --cv-hit: 44px; } }
+@media (max-width: 1000px) {
+  .cv-span span:first-child { display: none; }
+  #centreView { padding: 7px 9px; gap: 5px; font-size: 13px; }
+}
+@media (max-width: 640px) {
+  /* The card takes the lower half of an upright phone. The bar stays above it, below the top bar. */
+  #centreView:not(.is-beside) { left: 8px; right: 8px; width: auto; transform: none; bottom: auto; top: calc(52px + max(6px, env(safe-area-inset-top))); }
+}
+@media (max-height: 430px) {
+  /* A phone on its side: one line of figures is enough. The rest stays readable for screen readers. */
+  #centreView { bottom: max(8px, env(safe-area-inset-bottom)); gap: 2px; }
+  .cv-more, .cv-row .cv-span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
+@media (max-width: 640px) {
+  /* The card leaves a band for the picture between itself and the bar. */
+  body.in-case:has(#centreView:not([hidden], .is-beside)) .case-drawer {
+    max-height: max(min(98px, calc(100dvh - var(--cv-bottom, 0px) - 14px)), min(55dvh, calc(100dvh - var(--cv-bottom, 0px) - 72px))) !important;
+  }
+}
+@media (min-width: 480px) and (max-width: 640px) and (max-height: 430px) {
+  /* Wide and low: the views and the clock share one row. */
+  #centreView:not(.is-beside, [hidden]) { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; padding-block: 3px; }
+  #centreView:not(.is-beside) .cv-time { flex: 1; }
+  #centreView:not(.is-beside) .cv-star { flex: 1 0 100%; font-size: 12px; line-height: 16px; }
+}

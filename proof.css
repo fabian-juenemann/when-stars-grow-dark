@@ -1,0 +1,329 @@
+/* Quiet on-demand view information: a small round "i" button at the right edge and a disclosure panel. */
+#proofLine {
+  position: absolute;
+  z-index: 15;
+  right: max(12px, var(--ui-side, 12px));
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  flex-direction: row-reverse;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+  font: 400 13.5px/1.45 var(--font-sans);
+  color: var(--ivory, #f2f0ea);
+}
+#proofLine[hidden], #proofLine [hidden],
+body:is(.hud-hidden, .cinema-view) #proofLine,
+#app:has(#flightTutorial:not([hidden])) #proofLine,
+#app:has(#solarCard:not([hidden]), #caseDrawer:not([hidden]), #nebulaCard:not([hidden])) #proofLine {
+  display: none;
+}
+#proofLine.is-away:not(.is-open) { opacity: 0; visibility: hidden; }
+
+/* Small round "i" button: 44 x 44 px, quiet, no box around it. */
+.vi-btn {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  box-shadow: none;
+  color: var(--ivory-70, rgba(242, 240, 234, .74));
+  font: 500 17px/1 Georgia, 'Times New Roman', serif;
+  font-style: italic;
+  text-shadow: 0 0 2px #04060a, 0 1px 5px #04060ae6, 0 0 12px #04060acc;
+  cursor: pointer;
+  pointer-events: auto;
+  touch-action: manipulation;
+  transition: color .2s ease, opacity .2s ease;
+}
+.vi-btn { position: relative; }
+.vi-btn::before {
+  content: '';
+  position: absolute;
+  inset: 9px;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  opacity: .5;
+  box-shadow: 0 0 6px #04060a99;
+}
+#proofLine.is-away .vi-row:not([data-row="stars"]) { opacity: .45; }
+.vi-btn:hover, .vi-btn[aria-expanded="true"] {
+  color: var(--ivory, #f2f0ea);
+}
+.vi-btn:focus-visible,
+.vi-panel :is(button, a, summary):focus-visible {
+  outline: 2px solid var(--focus-ring, #ffd993);
+  outline-offset: 2px;
+}
+.vi-btn:focus-visible { outline-offset: -2px; }
+
+/* Right-edge panel: at most 340 px wide, height fits content, at most 70% of window height. */
+.vi-panel {
+  box-sizing: border-box;
+  width: min(340px, calc(100vw - 72px));
+  max-width: 340px;
+  height: auto;
+  max-height: 70dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  padding: 12px 14px 10px;
+  border: 1px solid var(--ui-edge, #d5e6ff2b);
+  border-radius: 15px;
+  background: var(--ui-panel, #090f19f5);
+  box-shadow: 0 12px 40px #0009;
+  pointer-events: auto;
+  text-align: left;
+  transition: opacity .18s ease;
+}
+
+.vi-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+.vi-title {
+  margin: 4px 0 0;
+  font: 500 16px/1.25 var(--font-sans);
+  color: var(--ivory, #f2f0ea);
+  letter-spacing: 0;
+}
+.vi-close {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  margin: -4px -6px 0 0;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ui-muted, #b8c5d5);
+  font: 400 21px/1 var(--font-sans);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.vi-close:hover { background: var(--ui-hover, #dceaff15); color: #fff; }
+
+.vi-summary {
+  margin: 5px 0 10px;
+  color: var(--ui-muted, #b8c5d5);
+  font: 400 13px/1.45 var(--font-sans);
+  text-wrap: pretty;
+}
+
+.vi-rows {
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--ui-edge, #d5e6ff2b);
+}
+.vi-row {
+  border-bottom: 1px solid var(--ui-edge, #d5e6ff2b);
+}
+.vi-row:last-child { border-bottom: 0; }
+
+.vi-row-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 40px;
+  padding: 6px 2px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ivory, #f2f0ea);
+  font: 500 13.5px/1.3 var(--font-sans);
+  text-align: left;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.vi-row-btn:hover { color: var(--ui-gold, #ffdb96); }
+.vi-glyph {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+}
+.vi-row-btn svg {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  overflow: visible;
+  color: var(--ui-muted, #b8c5d5);
+}
+.vi-row.is-open > .vi-row-btn { color: var(--ui-gold, #ffdb96); }
+.vi-row.is-open > .vi-row-btn svg { color: var(--ui-gold, #ffdb96); }
+.vi-row-btn::after {
+  content: "";
+  flex: none;
+  width: 6px;
+  height: 6px;
+  margin-left: auto;
+  margin-right: 4px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(-45deg);
+  opacity: .75;
+}
+.vi-row.is-open > .vi-row-btn::after { transform: rotate(45deg); }
+.vi-row-more > .vi-row-btn { color: var(--ui-gold, #ffdb96); }
+
+.vi-row-body {
+  padding: 2px 2px 11px;
+  color: #dbe3ee;
+  font: 400 13px/1.48 var(--font-sans);
+}
+.vi-class-text { margin: 0; text-wrap: pretty; }
+
+.vi-photo-credit {
+  margin: 0 0 8px;
+  color: var(--ivory, #f2f0ea);
+}
+.vi-sources {
+  margin: 0;
+  padding-left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.vi-sources a, .vi-photo-credit a {
+  color: #e6ebf2;
+  text-decoration-color: #e6ebf266;
+  text-underline-offset: 3px;
+}
+.vi-sources a:hover, .vi-photo-credit a:hover { color: #ffeac4; }
+.vi-stars-note {
+  margin: 8px 0 0;
+  color: var(--ui-muted, #b8c5d5);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The choice of stars, open above the rows. */
+.vi-panel #starSets:not([hidden]) { margin: 0 0 10px; }
+.vi-panel .star-sets { font: 13px/1.42 var(--font-sans); color: var(--ivory, #f2f0ea); }
+.vi-panel .star-sets .ss-short { display: none; }
+.vi-panel .star-sets fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
+.vi-panel .star-sets legend {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.vi-panel .ss-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 10px;
+  border: 1px solid var(--ui-edge, #d5e6ff2b);
+  background: rgba(4, 8, 15, .72);
+}
+.vi-panel .ss-row label {
+  position: relative;
+  flex: 1 1 auto;
+  display: grid;
+  place-items: center;
+  min-height: 32px;
+  padding: 4px 8px;
+  border-radius: 7px;
+  text-align: center;
+  cursor: pointer;
+}
+.vi-panel .ss-row input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.vi-panel .ss-row label:has(:checked) { background: rgba(255, 217, 147, .16); color: #ffe6ba; }
+.vi-panel .ss-row label:has(:focus-visible) { outline: 2px solid var(--focus-ring, #ffd993); outline-offset: 1px; }
+.vi-panel .ss-line { margin: 8px 0 0; color: #dbe3ee; text-wrap: pretty; }
+.vi-panel .star-sets details { margin: 6px 0 0; color: var(--ui-muted, #b8c5d5); }
+.vi-panel .star-sets summary {
+  cursor: pointer;
+  min-height: 28px;
+  list-style: none;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.vi-panel .star-sets details p { margin: 5px 0; color: #dbe3ee; }
+.vi-panel .ss-act {
+  font: inherit;
+  color: var(--ui-gold, #ffdb96);
+  background: none;
+  border: 0;
+  padding: 0;
+  text-decoration: underline;
+  cursor: pointer;
+  min-height: 32px;
+}
+
+/* Only for screen readers, which hear the class answer from here. */
+.pl-live {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Names and markers step back with the picture while a class row is open. */
+:is(#explorePins, #starPins, #solarPins, #earthPins) { transition: opacity .45s ease; }
+body.is-proving :is(#explorePins, #starPins, #solarPins, #earthPins) { opacity: .3; }
+
+/* A low screen has no room for the badge below the star while Judge for yourself is open. */
+@media (max-height: 510px) {
+  body.in-case #app:has(#caseDrawer.is-judging) #occulterBadge { display: none; }
+}
+
+@media (pointer: coarse) {
+  .vi-close { width: 44px; height: 44px; }
+  .vi-row-btn { min-height: 44px; }
+  .vi-panel .ss-row label, .vi-panel .ss-act, .vi-panel .star-sets summary { min-height: 44px; }
+  .vi-panel .ss-act { display: block; margin-top: 4px; }
+  .vi-panel .star-sets summary { display: flex; align-items: center; }
+}
+
+/* On phones: button at right edge above the lowest bar; panel opens as a sheet from below, max 45% height. */
+@media (max-width: 640px) {
+  #proofLine {
+    top: auto;
+    right: max(10px, env(safe-area-inset-right));
+    bottom: var(--vi-bottom, calc(112px + env(safe-area-inset-bottom)));
+    transform: none;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 6px;
+  }
+  #proofLine.is-open {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 25;
+  }
+  #proofLine.is-open .vi-btn {
+    margin-right: max(10px, env(safe-area-inset-right));
+  }
+  .vi-panel {
+    width: 100%;
+    max-width: none;
+    max-height: 45dvh;
+    border-radius: 16px 16px 0 0;
+    border-left: 0;
+    border-right: 0;
+    border-bottom: 0;
+    padding: 12px 16px max(12px, env(safe-area-inset-bottom));
+  }
+}
+
+/* Reduced motion: no sliding or transitions. */
+@media (prefers-reduced-motion: reduce) {
+  #proofLine, #proofLine *, body :is(#explorePins, #starPins, #solarPins, #earthPins) {
+    transition: none;
+    animation: none;
+  }
+}

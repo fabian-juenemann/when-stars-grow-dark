@@ -1,0 +1,513 @@
+/* The info panels: the case drawer, the card beside a planet or galaxy and
+   the card of a telescope image. All three read in the same order: the name,
+   one plain sentence, the facts that matter most, the class of evidence and
+   the next actions. Depth waits behind quiet, labelled disclosures.
+   No text here is smaller than 12 px. The film keeps its own compact card. */
+.case-drawer, .nebula-card {
+  --panel-text: #d6deea;
+  --panel-quiet: #bbc8d8;
+  --panel-line: #d5e6ff24;
+  --panel-hit: 32px;
+}
+:is(.case-drawer, .nebula-card) :is(.evidence-line, .sol-stats, .g-ratio, .g-wrap, .g-tiers, .case-crumb,
+  .case-actions, .case-action, .case-hero-metric, .drawer-acc, .learn-button, .pb-views, .pb-clouds, .pb-state)[hidden],
+.drawer-foot[hidden], #solExtras[hidden] { display: none !important; }
+body.from-film #caseDrawer :is(.star-facts, .star-note, #caseFoundBlock, .drawer-acc, .evidence-line, .case-lead, .case-actions, .case-crumb, .g-wrap,
+  .pb-views, #caseFacts, #caseRatio) { display: none !important; }
+
+/* The status line for screen readers. It never takes any room. */
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* The class of evidence: one line per panel, a word first and a colour second */
+.evidence-line {
+  --class: var(--ice);
+  position: relative;
+  margin: 0 0 10px;
+  padding-left: 16px;
+  color: var(--panel-quiet);
+  font: 400 12px/1.45 var(--font-sans);
+  text-wrap: pretty;
+}
+.evidence-line::before {
+  content: '';
+  position: absolute;
+  left: 1px;
+  top: .4em;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--class);
+}
+.evidence-line b { color: var(--class); font-weight: 500; }
+.evidence-line b::after { content: ' ·'; color: var(--panel-quiet); }
+/* Nothing to classify yet: an open ring instead of a coloured dot */
+.evidence-line:is([data-class="waiting"], [data-class="missing"]) { --class: var(--panel-text); }
+.evidence-line:is([data-class="waiting"], [data-class="missing"])::before { border: 1.5px solid var(--panel-quiet); background: none; }
+.evidence-line[data-class="reconstruction"] { --class: #93d3b9; }
+.evidence-line[data-class="hypothesis"] { --class: var(--gold); }
+.evidence-line[data-class="illustration"] { --class: #e2b4f6; }
+
+/* Three facts, without boxes */
+.sol-stats { gap: 0; margin: 0 0 10px; grid-template-columns: repeat(auto-fit, minmax(74px, 1fr)); }
+.sol-stat { gap: 2px; padding: 0 8px; border: 0; border-left: 1px solid var(--panel-line); border-radius: 0; background: none; }
+.sol-stat:first-child { padding-left: 0; border-left: 0; }
+.sol-stat small {
+  color: var(--panel-quiet);
+  opacity: 1;
+  font: 400 12px/1.3 var(--font-sans);
+  letter-spacing: 0;
+  text-transform: none;
+  white-space: normal;
+}
+.sol-stat b {
+  font: 500 13px/1.3 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* Quiet disclosures */
+body:not(.from-film) :is(.case-drawer, .nebula-card) .drawer-acc {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-top: 1px solid var(--panel-line);
+  border-radius: 0;
+  background: none;
+}
+:is(.case-drawer, .nebula-card) .drawer-acc > summary {
+  min-height: 38px;
+  padding: 6px 2px;
+  gap: 8px;
+  color: #e7edfc;
+  font: 500 13px/1.35 var(--font-sans);
+  letter-spacing: 0;
+  text-transform: none;
+  touch-action: manipulation;
+}
+:is(.case-drawer, .nebula-card) .drawer-acc > summary::after { color: var(--panel-quiet); }
+:is(.case-drawer, .nebula-card) .drawer-acc > summary:hover { color: #ffe19d; }
+:is(.case-drawer, .nebula-card) .drawer-acc-body { padding: 0 2px 12px; gap: 9px; }
+:is(.case-drawer, .nebula-card) .drawer-acc-body > p,
+.sol-summary, .sol-highlight, .neb-desc {
+  margin: 0;
+  color: var(--panel-text);
+  font: 400 13px/1.52 var(--font-sans);
+  text-wrap: pretty;
+}
+:is(.sol-highlight, .neb-desc) { margin-bottom: 10px; }
+.sol-summary { margin-bottom: 7px; }
+.sol-highlight { padding: 0 0 0 10px; border-radius: 0; background: none; border-left: 2px solid #ffdb9680; }
+.panel-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
+.panel-actions .learn-button { margin: 0 !important; min-height: var(--panel-hit) !important; }
+.learn-button, .study-actions .learn-button { font-size: 12px; }
+
+/* The spectral filter and the kinds of giants share one control */
+.sf-bar, .sf-bar.is-sol, .g-tiers {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.sf-bar.is-sol { margin-bottom: 10px; }
+.sf-bar.is-halpha, .sf-bar.is-cor { background: none; }
+.sf-lbl { flex: 0 0 38px; color: var(--panel-quiet); font: 400 12px/1.3 var(--font-sans); letter-spacing: 0; text-transform: none; }
+.sf-seg { flex: 1 1 200px; flex-wrap: wrap; padding: 2px; border-radius: 8px; }
+.sf-btn { flex: 1 1 auto; min-height: 28px; padding: 3px 8px; border-radius: 6px; font: 500 12px/1.2 var(--font-sans); letter-spacing: 0; }
+.sf-tag, :is(#solVenusView, #solJupiterView) .sf-tag { font: 400 12px/1.35 var(--font-sans); letter-spacing: 0; white-space: normal; }
+
+/* The case drawer outside the film */
+body.in-case:not(.from-film) #caseDrawer :is(.case-stage-lbl, .case-cls, .case-badges, .case-status-pill) { display: none; }
+body.in-case:not(.from-film) #caseDrawer .case-head { margin-bottom: 8px !important; }
+body.in-case:not(.from-film) #caseDrawer .case-pubid {
+  margin: 0 0 2px;
+  color: var(--panel-quiet);
+  font: 400 12px/1.35 var(--font-sans);
+  letter-spacing: 0;
+}
+body.in-case:not(.from-film) #caseDrawer .case-pubid:empty { display: none; }
+body.in-case:not(.from-film) #caseDrawer .case-name { margin: 0; font-size: 21px !important; line-height: 1.2 !important; }
+.case-lead { margin: 5px 0 0; color: var(--panel-text); font: 400 13.5px/1.48 var(--font-sans); text-wrap: pretty; }
+.case-lead:empty { display: none; }
+/* What a star probably is, its rhythm and its next dimming, one line each. */
+.star-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 3px 12px; margin: 2px 0 10px; font: 400 13px/1.4 var(--font-sans); }
+.star-facts[hidden] { display: none; }
+.star-facts dt { color: var(--panel-quiet, #9aa6b8); }
+.star-facts dd { margin: 0; color: var(--panel-text); }
+.star-facts dt:first-child, .star-facts dt:first-child + dd { color: #ffd98a; }
+/* The numbers of a star with their source, one below the other. */
+.report-words { margin: 8px 0 0; font: 400 13px/1.45 var(--font-sans); }
+.report-words dt { margin-top: 8px; color: var(--panel-quiet, #9aa6b8); }
+.report-words dd { margin: 0; color: var(--panel-text); }
+.star-numbers { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, max-content); gap: 6px 14px; margin: 10px 0 0; font: 400 13px/1.4 var(--font-sans); }
+.star-numbers:empty { display: none; }
+.star-numbers dt { color: var(--panel-text); }
+.star-numbers dd { max-width: 19ch; margin: 0; color: #fff; text-align: right; }
+.star-numbers small { display: block; color: var(--panel-quiet, #9aa6b8); font-size: 12px; }
+.star-note { margin: -4px 0 10px; color: var(--panel-quiet, #9aa6b8); font: 400 12px/1.4 var(--font-sans); }
+body.in-case:not(.from-film) #caseDrawer .case-hero-metric {
+  margin-bottom: 8px !important;
+  padding: 0 !important;
+  border: 0;
+  background: none;
+}
+body.in-case:not(.from-film) #caseDrawer .metric-big { font-size: 21px !important; }
+body.in-case:not(.from-film) #caseDrawer .metric-unit { color: var(--panel-quiet); font: 400 12.5px/1.35 var(--font-sans); letter-spacing: 0; }
+.case-crumb {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+  margin: 0 0 2px;
+  padding: 2px 0;
+  color: var(--gold);
+  font: 500 12.5px/1.3 var(--font-sans);
+  cursor: pointer;
+}
+.case-crumb:hover { color: #fff0cb; text-decoration: underline; text-underline-offset: 3px; }
+.case-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 6px; margin: 0 0 10px; }
+.case-action {
+  min-height: 38px;
+  padding: 5px 10px;
+  border: 1px solid var(--ui-edge);
+  border-radius: 9px;
+  background: #d5e6ff0a;
+  color: #edeff5;
+  font: 500 13px/1.25 var(--font-sans);
+  text-wrap: balance;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.case-action:not([hidden]):first-of-type, #btnFlySolar, #btnGiantFly {
+  border-color: #ffdb9659;
+  background: var(--ui-selected);
+  color: var(--ui-gold);
+}
+.case-action:is(:hover, :focus-visible) { color: #fff; background: var(--ui-hover); }
+body.in-case:not(.from-film) .case-reading { margin: 0 0 12px; }
+
+/* The panel already offers the routes of these three tips, so one line is enough. */
+#caseGuideSlot #exploreHint:is([data-lesson="alpha"], [data-lesson="giants"], [data-lesson="object"]):not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 2px 0 10px;
+  padding: 0;
+  border: 0;
+  font-size: 13px;
+  line-height: 1.45;
+}
+#caseGuideSlot #exploreHint:is([data-lesson="alpha"], [data-lesson="giants"], [data-lesson="object"]) :is(#tipTitle, #tipRoutes, #btnExploreHint) { display: none; }
+#caseGuideSlot #exploreHint:is([data-lesson="alpha"], [data-lesson="giants"], [data-lesson="object"]) .tip-head { order: 2; margin: 0; }
+#caseGuideSlot #exploreHint:is([data-lesson="alpha"], [data-lesson="giants"], [data-lesson="object"]) #exploreHintMessage { margin: 0; }
+
+/* The nine views of Alpha Centauri */
+.ac-focus-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; margin: 0; }
+.ac-fbtn { min-height: 32px; padding: 4px 6px; border-radius: 8px; font: 500 12px/1.25 var(--font-sans); touch-action: manipulation; }
+.ac-legend { gap: 4px 12px; color: var(--panel-quiet); font: 400 12px/1.4 var(--font-sans); letter-spacing: 0; }
+.ac-legend i.is-dash { width: 18px; height: 2px; border: 0; background: repeating-linear-gradient(90deg, #f4cf86 0 4px, transparent 4px 7px); }
+
+/* The three views of Proxima b. The first row keeps its height when the bare rock has no clouds to switch. */
+.pb-views { --pb-row: 30px; margin: 0 0 9px; padding-top: 5px; border-top: 1px solid var(--panel-line); }
+#caseClassLine + #caseFacts { padding-top: 10px; border-top: 1px solid var(--panel-line); }
+.pb-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: var(--pb-row); }
+.pb-title { margin: 0; color: #e7edfc; font: 500 13px/1.35 var(--font-sans); letter-spacing: 0; }
+.pb-seg { display: flex; flex-wrap: nowrap; margin: 2px 0 9px; }
+.pb-btn {
+  flex: 1 1 auto;
+  min-height: max(32px, var(--pb-row));
+  padding: 3px 7px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--panel-text);
+  font: 500 12px/1.2 var(--font-sans);
+  text-wrap: balance;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background .14s, color .14s;
+}
+.pb-btn:hover { background: #ffffff0d; color: #fff; }
+.pb-btn.is-active { background: var(--ui-selected); box-shadow: inset 0 0 0 1px #ffdb9699; color: var(--ui-gold); }
+.pb-clouds {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--pb-row);
+  padding: 0 2px 0 8px;
+  border: 0;
+  background: none;
+  color: var(--panel-text);
+  font: 400 12px/1.3 var(--font-sans);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.pb-clouds:hover { color: #fff; }
+.pb-clouds::after {
+  content: '';
+  width: 28px;
+  height: 16px;
+  border-radius: 8px;
+  background: radial-gradient(circle at 8px 50%, var(--panel-text) 5px, transparent 5.6px), #d5e6ff2e;
+}
+.pb-clouds[aria-checked="true"]::after { background: radial-gradient(circle at 20px 50%, #1b1608 5px, transparent 5.6px), var(--ui-gold); }
+.pb-state { margin: 0 0 8px; color: var(--panel-quiet); font: 400 12px/1.4 var(--font-sans); }
+.pb-views .sol-stats { margin: 0; }
+
+/* The size comparison */
+.g-wrap { margin: 0 0 12px; padding: 0 !important; border: 0; background: none; }
+.g-head-row { margin-bottom: 5px; }
+.panel-label, .g-counter, .sol-children-lbl {
+  color: var(--panel-quiet);
+  opacity: 1;
+  font: 400 12px/1.35 var(--font-sans);
+  letter-spacing: 0;
+  text-transform: none;
+}
+.g-picker-row { gap: 6px; }
+.g-select { min-height: 34px; font-size: 13px; }
+.g-step { min-width: 36px; min-height: 34px; font-size: 14px !important; }
+.g-rail { margin: 8px 0 0; }
+/* The names from the ruler, while an open sheet covers their usual place */
+.g-legend { display: flex; flex-wrap: wrap; gap: 2px 14px; margin-top: 8px; }
+.g-legend .gr-chip { line-height: 1.5; }
+:is(.g-legend, .neb-img-btn)[hidden] { display: none; }
+/* Nothing to see or to enlarge until the photograph is there */
+.neb-img-btn:disabled { cursor: default; }
+.neb-img-btn:disabled > * { visibility: hidden; }
+/* Without the picture the credit moves up beside the close button. */
+.neb-img-btn[hidden] + .neb-credit { padding-right: 56px; }
+.g-ratio { margin: 0 0 10px; padding: 8px 10px; }
+.g-ratio-head { gap: 10px; color: var(--panel-quiet); font: 400 12px/1.35 var(--font-sans); letter-spacing: 0; }
+.g-ratio-head b { text-align: right; }
+.g-ratio-row { color: var(--panel-text); font-size: 12px; line-height: 1.35; }
+.g-ratio-row > span { flex-basis: 128px; white-space: normal; }
+
+/* Checks, facts and limits */
+.case-checks { margin: 0; }
+.case-checks div { display: grid; gap: 1px; }
+.case-checks dt { color: #e7edfc; font: 500 12.5px/1.4 var(--font-sans); }
+.case-checks dd { margin: 0; color: var(--panel-quiet); font: 400 12.5px/1.48 var(--font-sans); }
+body.in-case:not(.from-film) #caseDrawer :is(.sg-lbl, .ev-cell b) {
+  color: var(--panel-quiet);
+  font: 400 12px/1.35 var(--font-sans);
+  letter-spacing: 0;
+  text-transform: none;
+}
+body.in-case:not(.from-film) #caseDrawer :is(.sg-val, .ev-cell span) {
+  color: #e7edfc;
+  font: 400 12.5px/1.4 var(--font-sans);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+#caseTechAcc .stat-grid { margin: 0; }
+body.in-case:not(.from-film) #caseDrawer :is(.copy-block h3, .drawer-subhead, .repeat-box b, .hyp-inline-head b, .cite-box b) {
+  margin-bottom: 3px;
+  color: #e7edfc;
+  font: 500 12.5px/1.4 var(--font-sans);
+  letter-spacing: 0;
+  text-transform: none;
+}
+body.in-case:not(.from-film) #caseDrawer :is(.copy-block p, .hc-pro, .hc-con) { font-size: 13px !important; line-height: 1.52 !important; }
+body.in-case:not(.from-film) #caseDrawer :is(.tiny-note, .cite-box, .cite-box code, .tests-legend, .hyp-inline-head span, .case-id,
+  .model-views, .repeat-box, .mini-btn, .ext-link, .tests-strip span, .lc-title, .lc-flux, .lc-caption, .drawer-hint) {
+  font-size: 12px !important;
+  letter-spacing: 0 !important;
+  line-height: 1.45;
+}
+body.in-case:not(.from-film) #caseDrawer :is(.ext-link, .data-actions .mini-btn, .case-id-row .mini-btn) {
+  min-height: 28px;
+  padding: 3px 9px;
+  border-radius: 7px;
+  font-family: var(--font-sans);
+}
+body.in-case:not(.from-film) #caseDrawer .tab-btn { min-height: 32px; font: 500 12.5px/1.3 var(--font-sans); letter-spacing: 0; text-transform: none; }
+body.in-case:not(.from-film) #caseDrawer .hyp-btn { min-height: 30px; font-size: 12px; }
+body.in-case:not(.from-film) #caseDrawer .hyp-inline { box-shadow: none; }
+body.in-case:not(.from-film) #caseDrawer .tour-bar-txt :is(b, span) { font: 400 12px/1.4 var(--font-sans); letter-spacing: 0; }
+
+/* Folded, a panel keeps its name, its main fact and its class of evidence.
+   A second class keeps its sentence, which says what it belongs to. */
+.case-drawer.is-compact :is(.case-lead, .star-facts, .star-note, #caseClassLine span, #caseRatio, .case-actions, .pb-views),
+.case-drawer.is-compact #caseClassLine b::after { display: none !important; }
+
+/* A short panel covers no more of the sky than its text needs */
+@media (min-width: 641px) {
+  body.in-case:not(.from-film) #caseDrawer.is-compact { bottom: auto; max-height: calc(100dvh - 92px); }
+}
+@media (min-width: 641px) and (min-height: 511px) {
+  body.in-case:not(.from-film) #caseDrawer[data-panel="object"] { bottom: auto; max-height: calc(100dvh - 92px); }
+}
+
+/* Beside a planet or galaxy, and beside a telescope image */
+.sol-body, .neb-body { padding: 12px 14px 11px; }
+.sol-head-row { gap: 2px 10px; margin-bottom: 2px; }
+#visitTitle { padding-right: 28px; }
+.sol-badge { padding: 0; border: 0; background: none; color: var(--panel-quiet); font: 400 12px/1.4 var(--font-sans); letter-spacing: 0; }
+.sol-parent-btn {
+  min-height: 26px;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: var(--gold);
+  font: 500 12px/1.3 var(--font-sans);
+}
+.sol-parent-btn:hover { background: none; color: #fff0cb; text-decoration: underline; text-underline-offset: 3px; }
+.sol-body h3, .neb-body h3 { margin: 0 0 3px; font-size: 20px; line-height: 1.2; letter-spacing: 0; }
+.sol-tagline { margin-bottom: 9px; color: var(--panel-text); font: 400 13px/1.45 var(--font-sans); text-wrap: pretty; }
+.sol-children-wrap { margin-bottom: 10px; }
+.sol-children-lbl { margin-bottom: 5px; }
+.sol-children { gap: 5px; }
+.sol-chip { min-height: 28px; padding: 3px 10px; font: 400 12px/1.3 var(--font-sans); }
+:is(.sol-foot, .neb-foot) { padding-top: 8px; border-top: 1px solid var(--panel-line); }
+:is(.sol-foot, .neb-foot) .mini-btn { min-height: var(--panel-hit); padding: 3px 10px; font: 500 12px/1.2 var(--font-sans); letter-spacing: 0; }
+.sol-hint { color: var(--panel-quiet); font: 400 12px/1.4 var(--font-sans); letter-spacing: 0; }
+#solarCard .sol-hint .fk-foc { color: inherit; }
+.neb-close { width: 32px !important; height: 32px !important; font-size: 16px !important; }
+
+/* Labels over the picture */
+.srb-txt :is(b, em, span), .occulter-badge, .hyp-override-banner { font-size: 12px; letter-spacing: 0; }
+.srb-txt em, .occulter-badge { font-family: var(--font-sans); }
+.srb-txt span, .occulter-badge em { color: var(--panel-quiet, #bbc8d8); }
+.gr-chip { font-size: 12.5px; }
+.gr-chip em, .gr-t, .gr-note, .gr-credit { font: 400 12px/1.35 var(--font-sans); letter-spacing: 0; color: #d6deea; }
+.gr-note { margin-top: 20px; }
+/* Above an open sheet: the scale, its two ends and the credit. The sheet lists the names. */
+.giants-ruler.is-tight { gap: 1px; }
+body:not(.from-film) .is-tight .gr-legend { display: none; }
+.is-tight .gr-t { top: 9px; }
+.is-tight .gr-bar-wrap { padding-bottom: 15px; }
+.is-tight .gr-credit { line-height: 1.25; text-align: center; }
+.topbar .tel-lbl { font-size: 12px; letter-spacing: 0; }
+.topbar .tel-val { font-size: 12px; }
+.scale-ribbon :is(b, span) { font-size: 12px; }
+.scale-ribbon b { letter-spacing: .06em; }
+.topbar .brand-sub { font-size: 12px; letter-spacing: .03em; }
+@media (min-width: 1100px) {
+  .topbar #btnCc, #freeBar :is(#freeMul, .fk-free, .fk-foc) { font-size: 12px; }
+}
+
+/* The open study stays while a destination loads, so the message stands beside it */
+@media (min-width: 641px) {
+  body.in-case #visitCard {
+    top: 82px;
+    right: calc(min(392px, 46vw) + 36px);
+    bottom: auto;
+    width: min(334px, calc(54vw - 56px));
+  }
+}
+@media (min-width: 2200px) {
+  body.in-case #visitCard { right: calc(min(442px, 28vw) + 44px); }
+}
+
+/* A finger needs 44 px */
+@media (pointer: coarse) {
+  .case-drawer, .nebula-card { --panel-hit: 44px; }
+  .pb-views { --pb-row: 44px; }
+  body.in-case:not(.from-film) #caseDrawer { --study-hit: 44px; }
+  :is(.case-drawer, .nebula-card) .drawer-acc > summary,
+  :is(.case-action, .case-crumb, .ac-fbtn, .sol-chip, .sf-btn, .sol-parent-btn, .g-select, .g-step, .learn-button),
+  body.in-case:not(.from-film) #caseDrawer :is(.tab-btn, .hyp-btn, .ext-link, .data-actions .mini-btn, .case-id-row .mini-btn, .tour-bar .mini-btn),
+  .neb-credit summary { min-height: 44px; }
+  .g-step, #btnTourExit { min-width: 44px; }
+  /* The credit links of a telescope image stand apart, so that no two share a touch. */
+  .neb-credit { padding-block: 0; }
+  .credit-line { display: flex; flex-wrap: wrap; column-gap: 16px; }
+  .credit-line > span { display: none; }
+  :is(.credit-line, .credit-links) a { display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; }
+  body.in-case:not(.from-film) #phaseSlider { min-height: 44px; }
+  .neb-close { top: 2px; right: 2px; width: 44px !important; height: 44px !important; }
+  .sol-head-row, #visitTitle { padding-right: 40px; }
+  /* The finger keeps its 44 px, the line above the name stays as low as the others. */
+  .sol-head-row > .sol-parent-btn { position: relative; z-index: 1; margin-block: -12px; }
+  #exploreHint button, #exploreHint #btnDismissExploreHint { min-height: 44px; }
+  #exploreHint #btnDismissExploreHint { width: 44px; }
+  .g-rail { pointer-events: none; }
+}
+
+/* On a phone the picture needs the room, so the card starts with the name,
+   its sentence and the two ways to learn more. */
+@media (max-width: 680px), (max-height: 510px) and (orientation: landscape) {
+  .solar-card:not(.is-open) .sol-stats { display: none; }
+  .sol-hint { display: none; }
+  /* The hint explains how to fold the card. Folded, its row belongs to the text. */
+  #caseDrawer.is-compact .drawer-hint { display: none; }
+  body.in-case:not(.from-film) #caseDrawer.is-compact:has(#caseClassSecond:not([hidden])) { max-height: min(232px, 48dvh) !important; }
+}
+@media (max-width: 640px) {
+  /* Below the row with the speed and the distance */
+  .solar-card, body.has-mission-tray .solar-card { top: max(72px, calc(env(safe-area-inset-top) + 66px)); }
+}
+@media (max-height: 510px) and (orientation: landscape) and (min-width: 681px) {
+  /* The hint moves beside the button it names. That frees a row for the actions. It takes no click from its neighbours. */
+  body.in-case:not(.from-film) #caseDrawer:not(.is-compact):has(#btnReplayCase[hidden]) .drawer-hint {
+    position: absolute;
+    z-index: 6;
+    top: 7px;
+    left: 130px;
+    right: 70px;
+    pointer-events: none;
+    display: grid;
+    height: var(--study-hit);
+    padding: 0;
+    place-content: center;
+    border: 0;
+    background: none;
+  }
+  body.in-case:not(.from-film) #caseDrawer .drawer-top { margin-bottom: 2px !important; }
+  body.in-case:not(.from-film) #caseDrawer .case-lead { margin-top: 2px; line-height: 1.4; }
+  body.in-case:not(.from-film) #caseDrawer .evidence-line { margin-bottom: 7px; line-height: 1.4; }
+  .gr-legend { gap: 0 11px; padding: 3px 12px; border-radius: 12px; }
+  .gr-chip { font-size: 12px; line-height: 1.35; }
+  .solar-card, body.has-mission-tray .solar-card {
+    bottom: max(88px, calc(env(safe-area-inset-bottom) + 80px));
+    max-height: calc(100dvh - 88px - 52px);
+  }
+  /* Beside its picture, the name of a nebula shows without scrolling. */
+  body.in-free #nebulaCard {
+    bottom: max(88px, calc(env(safe-area-inset-bottom) + 80px));
+    max-height: calc(100dvh - 88px - 52px);
+  }
+  #nebulaCard:not([hidden]) { display: grid; grid-template-columns: 124px minmax(0, 1fr); align-content: start; }
+  #nebulaCard :is(.neb-img-btn[hidden] + .neb-credit, .neb-body) { grid-column: 1 / -1; }
+  #nebulaCard .neb-credit { padding-right: 34px; }
+  #nebulaCard .neb-img-btn img { position: absolute; inset: 0; height: 100%; }
+  /* Two lines instead of three, so that the star keeps its upper edge. */
+  .scale-ref-badge { padding: 4px 11px; }
+  .scale-ref-badge svg { display: none; }
+  .srb-txt { display: block; line-height: 1.35; }
+  .srb-txt b::after { content: ' · '; }
+  .srb-txt span { display: block; }
+  .occulter-badge.is-below-scale { top: max(116px, calc(env(safe-area-inset-top) + 104px)); }
+}
+@media (max-height: 510px) and (orientation: landscape) and (max-width: 960px) {
+  /* Below the star and above the spoken line, so that nothing covers the star. Wider screens keep the models there. */
+  body.in-case:not(.from-film) .occulter-badge.is-below-scale { top: auto; bottom: 84px; }
+}
+@media (max-height: 510px) and (orientation: landscape) and (min-width: 780px) {
+  /* Beside Replay the same hint takes two short lines. */
+  body.in-case:not(.from-film) #caseDrawer:not(.is-compact):has(#btnReplayCase:not([hidden])) .drawer-hint {
+    position: absolute;
+    z-index: 6;
+    top: 7px;
+    left: 112px;
+    right: 122px;
+    pointer-events: none;
+    display: grid;
+    height: var(--study-hit);
+    padding: 0;
+    place-content: center;
+    border: 0;
+    background: none;
+    text-align: center;
+    text-wrap: balance;
+  }
+  body.in-case:not(.from-film) #caseDrawer:has(#btnReplayCase:not([hidden])) .hint-touch > i { display: none; }
+  body.in-case:not(.from-film) #caseDrawer:has(#btnReplayCase:not([hidden])) .hint-touch > span { display: block; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .drawer-acc summary::after, .g-bar i, .g-dot, .pb-btn { transition: none; }
+}

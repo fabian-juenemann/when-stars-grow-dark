@@ -5,18 +5,31 @@
 - **Embedded Gaia DR4 data files (`data/*.json`, `data/*.csv`, `data/*.bin`):** Licensed separately under CC BY-NC 4.0 (derived from ESA Gaia DR4, CC BY-NC 3.0 IGO; not legally reviewed).
 
 ## Catalogue & Astronomy Data
-- Gaia DR4 dip candidate catalogue (v1.0.0, stage 1, build v1.0.0-stage1-pk1896c; Zenodo v1.0.1 version DOI 10.5281/zenodo.25384688, https://doi.org/10.5281/zenodo.25384688; concept DOI 10.5281/zenodo.25324446, https://doi.org/10.5281/zenodo.25324446; SHA256SUMS 8020266ed44f7e7d4351b364447f22358b0ad9dc868e9dd9dbd4143d7a323561), by Fabian Juenemann: data and documentation CC BY-NC 4.0 (not legally reviewed). Companion pipeline repo (Apache-2.0): https://github.com/fabian-juenemann/gaia-dr4-dip-candidates.
+- Gaia DR4 dip candidate catalogue, release 2.0 (DOI 10.5281/zenodo.25581101, https://doi.org/10.5281/zenodo.25581101; DOI of all versions 10.5281/zenodo.25324446, https://doi.org/10.5281/zenodo.25324446; SHA-256 of its list of checksums 6e02f74614730a8512a8bcdefecc96420df13321d630bce539eac0b2035c0499), by Fabian Juenemann: data and documentation CC BY-NC 4.0 (not legally reviewed). Method and programs (Apache-2.0): https://github.com/fabian-juenemann/gaia-dr4-dip-candidates.
 - Gaia DR4 content: Credit ESA/Gaia/DPAC (CC BY-NC 3.0 IGO).
-- ZTF DR24 (doi:10.26131/IRSA598): Zwicky Transient Facility DR24 binned pilot light-curve overlays (catflags == 0).
+- Real stars at the Milky Way, two sets from Gaia Data Release 4: its main source table `gaiadr4.gaia_source` and, for the extinction of hot stars (4,079 in `data/gaia-luminous.bin`), `gaiadr4.ap_hot` and `gaiadr4.ap_xp`. Publisher European Space Agency, queried on 22 December 2026 at https://gea.esac.esa.int/tap-server/tap. Licence CC BY-NC 3.0 IGO (https://www.cosmos.esa.int/web/gaia-users/license), commercial use needs a request to ESA. Changed: selected, converted to distances, rounded and packed. This work has made use of data from the European Space Agency (ESA) mission Gaia (https://www.cosmos.esa.int/gaia), processed by the Gaia Data Processing and Analysis Consortium (DPAC, https://www.cosmos.esa.int/web/gaia/dpac/consortium). Funding for the DPAC has been provided by national institutions, in particular the institutions participating in the Gaia Multilateral Agreement. Rules, processing and limits: `STAR-POSITIONS.md`.
+  - `data/gaia-luminous.bin`, 2,719,436 bytes, SHA-256 `b6ad9e6305ff7332be5046e9f572f84d63642ceb4306b8707bd2e36cbd7bde6c`: 302,156 luminous stars with a distance known to within 100 parsecs, or 330 light years. They are not part of the study.
+  - `data/study-stars.bin`, 453,278 bytes, SHA-256 `b08bc5564734794e2a1ccc4e5dd8d4a797d532c89d2426253f77a8a3be5b403c`: places, brightness and colours of the 46,337 checked stars. The list and the classes come from tables 15 and 16 of the study catalogue v1.0.1 (https://doi.org/10.5281/zenodo.25384688, CC BY-NC 4.0). The marks of the 2,648 stars looked at closely come from release 2.0 (https://doi.org/10.5281/zenodo.25581101, CC BY-NC 4.0).
+- Star colours (`src/star-colours.js`): measured from sampled mean spectra of Gaia DR3, credit ESA/Gaia/DPAC (CC BY-NC 3.0 IGO). Converted to display colours, median per colour index. Source files, processing and limits are recorded in `STELLAR-SURFACES.md`, checksums in `scripts/star-colour-sources.txt`.
+- ZTF DR24 (doi:10.26131/IRSA598): Zwicky Transient Facility. The reports of release 2.0 rest on it among others. The app shows their results, not the ZTF measurements.
+  - Acknowledgement in the words of the [DR24 release notes](https://irsa.ipac.caltech.edu/data/ZTF/docs/releases/dr24/ztf_release_notes_dr24.pdf): "Based on observations obtained with the Samuel Oschin Telescope 48-inch and the 60-inch Telescope at the Palomar Observatory as part of the Zwicky Transient Facility project. ZTF is supported by the National Science Foundation under Grants No. AST-1440341 and AST-2034437 and a collaboration including current partners Caltech, IPAC, the Oskar Klein Center at Stockholm University, the University of Maryland, University of California, Berkeley, the University of Wisconsin at Milwaukee, University of Warwick, Ruhr University, Cornell University, Northwestern University and Drexel University. Operations are conducted by COO, IPAC, and UW." References: Bellm et al. (2019), PASP 131, 018002; Masci et al. (2019), PASP 131, 018003.
+- Other telescopes behind the reports of release 2.0. The app shows the results of the reports, not these measurements.
+  - ASAS-SN Sky Patrol V3: Shappee et al. 2014, Kochanek et al. 2017 and Shappee et al., in preparation. ASAS-SN is supported by the Gordon and Betty Moore Foundation through grants GBMF5490 and GBMF10501, by the Alfred P. Sloan Foundation through grants G-2021-14192 and G-2026-79678, and by the U.S. National Science Foundation through grant AST-2407205.
+  - TESS light curves of SPOC (doi:10.17909/t9-nmc8-f686), TESS-SPOC (doi:10.17909/t9-wpz1-8s54) and QLP (doi:10.17909/t9-r086-e880), Ricker et al. 2015. This work includes data collected with the TESS mission, obtained from the MAST data archive at the Space Telescope Science Institute (STScI). Funding for US Institutions for the TESS mission is provided by the NASA Explorer Program. STScI is operated by the Association of Universities for Research in Astronomy, Inc., under NASA contract NAS5-26555.
+  - WISE, NEOWISE (doi:10.26131/IRSA144) and 2MASS (doi:10.26131/IRSA2). This work makes use of data products from the Wide-field Infrared Survey Explorer, which is a joint project of the University of California, Los Angeles, and the Jet Propulsion Laboratory/California Institute of Technology, funded by the National Aeronautics and Space Administration. This work makes use of data products from the Near-Earth Object Wide-field Infrared Survey Explorer (NEOWISE), which is a joint project of the Jet Propulsion Laboratory/California Institute of Technology and the University of California Los Angeles. NEOWISE is funded by the National Aeronautics and Space Administration. This work makes use of data products from the Two Micron All Sky Survey, which is a joint project of the University of Massachusetts and the Infrared Processing and Analysis Center/California Institute of Technology, funded by the National Aeronautics and Space Administration and the National Science Foundation. This work has made use of the NASA/IPAC Infrared Science Archive, which is funded by the National Aeronautics and Space Administration and operated by the California Institute of Technology.
+  - Public spectra named in the study. The study names 244 stars for which a public spectrum exists, without analysing it: 189 in LAMOST DR11 and 56 in GALAH DR4 (Buder et al. 2025), one star in both. Guoshoujing Telescope (the Large Sky Area Multi-Object Fiber Spectroscopic Telescope LAMOST) is a National Major Scientific Project built by the Chinese Academy of Sciences. Funding for the project has been provided by the National Development and Reform Commission. LAMOST is operated and managed by the National Astronomical Observatories, Chinese Academy of Sciences.
 - gaiadr4.bh_two_body_orbit (arXiv:2612.04279): Gaia Collaboration et al. (2026), 26 level-1 solid dormant Gaia DR4 black holes (Gaia BH1 to BH26) shown in the separate ESA Context layer (not part of the dip-candidate dataset).
-- The radial map compresses distance using the Planck 2018 cosmology. Its 97,319 survey rows represent 95,496 different packed positions. Overlap and peculiar velocities prevent these counts from identifying the number of individual galaxies. Symbols, brightness and colours are models.
+- The radial map compresses distance using the Planck 2018 cosmology. Its 97,319 survey rows represent 95,496 different packed positions. Overlap and peculiar velocities prevent these counts from identifying the number of individual galaxies. Measured shapes and near-infrared brightness guide the 43,448 2MRS rows, 2,547 nearby galaxies show processed Legacy Surveys photographs in the interactive map, and the separate 300,017 DESI DR1 rows carry measured redshift-corrected colours; other symbols, display brightness and colours are models.
 - 2MASS Redshift Survey ([Huchra et al. 2012](https://heasarc.gsfc.nasa.gov/W3Browse/catalog/twomassrsc.html), via NASA HEASARC), 43,448 rows. Isophotal shapes in 2mrs-shapes.bin use the 2MASS Extended Source Catalog from [IPAC IRSA](https://irsa.ipac.caltech.edu/Missions/2mass.html).
-- [Cosmicflows-4](https://arxiv.org/abs/2209.11238), Tully et al. (2023), 871 measurements. [6dF Galaxy Survey](https://heasarc.gsfc.nasa.gov/w3browse/all/sixdfgs.html), Jones et al. (2004, MNRAS 355, 747 and 2009, MNRAS 399, 683), 24,000 entries. [SDSS DR18](https://www.sdss.org/dr18/data_access/), Almeida et al. (2023), 29,000 spectroscopic galaxy and quasar records.
-- [MCXC](https://heasarc.gsfc.nasa.gov/W3Browse/rosat/mcxc.html), Piffaretti et al. (2011), 1,743 X-ray cluster positions. Four Virgo profiles from the [ATLAS3D project](https://groups.physics.ox.ac.uk/atlas3d/tables.html), with a model of the [M87 jet](https://arxiv.org/abs/1308.4633).
+  - Acknowledgement in the words of [IRSA](https://irsa.ipac.caltech.edu/Missions/2mass.html): "This publication makes use of data products from the Two Micron All Sky Survey, which is a joint project of the University of Massachusetts and the Infrared Processing and Analysis Center/California Institute of Technology, funded by the National Aeronautics and Space Administration and the National Science Foundation." Reference: Skrutskie et al. (2006).
+- [Cosmicflows-4](https://arxiv.org/abs/2209.11238), Tully et al. (2023), 871 measurements. [6dF Galaxy Survey (6dFGS)](https://heasarc.gsfc.nasa.gov/w3browse/all/sixdfgs.html), Jones et al. (2004, MNRAS 355, 747 and 2009, MNRAS 399, 683), 24,000 entries. [SDSS DR18](https://www.sdss.org/dr18/data_access/), Almeida et al. (2023), 29,000 spectroscopic galaxy and quasar records.
+- [MCXC](https://heasarc.gsfc.nasa.gov/W3Browse/rosat/mcxc.html), Piffaretti et al. (2011), 1,743 X-ray cluster positions. Four Virgo profiles from the [ATLAS3D project](https://groups.physics.ox.ac.uk/atlas3d/tables.html), with a model of the [M87 jet](https://arxiv.org/abs/1308.4633). Its seven knots stand at the distances that Meyer et al. (2013), Table 1, measured in NASA/ESA Hubble images.
 - [Quipu and Sloan tracers](./GIANTS.md) include adapted Quipu positions (Böhringer et al. 2025, CC BY 4.0), 2MASS measurements and a separate DESI DR1 selection.
-- [DESI DR1](https://data.desi.lbl.gov/doc/releases/dr1/), 300,017 Bright Galaxy Survey redshifts. Reprojected, quantised and reordered, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). [Selection, changes and full acknowledgements](./DESI.md).
+- [DESI DR1](https://data.desi.lbl.gov/doc/releases/dr1/), 300,017 Bright Galaxy Survey redshifts and measured galaxy colours. Positions reprojected, quantised and reordered, colours corrected for redshift, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The correction uses the galaxy spectra of [Brown et al. (2014), MAST](https://doi.org/10.17909/t9-5bxk-dh29), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), named in saved pictures as "Galaxy spectra: Brown et al. (2014)", and filter curves from [speclite 1.0.0](https://github.com/desihub/speclite/tree/v1.0.0), BSD 3-Clause. [Selection, changes and full acknowledgements](./DESI.md).
+- [DESI Legacy Imaging Surveys](https://www.legacysurvey.org/acknowledgment/), Data Release 11. Images: Legacy Surveys / D. Lang (Perimeter Institute), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Photographs of nearby galaxies in `assets/cosmos/galaxy-photos.webp`, cut out, turned, scaled, cleaned of foreground stars by a heuristic that can leave a star or replace a real star cluster, and adjusted in brightness and colour. SHA-256 `021e744f4403e48c86405af39493787bdca25f0852a3105e87981f435b4012ae`, table of places `galaxy-photos.bin` `054d1a8df77acc3e2164e096748cf6c63fdfd481938f6819982cdff4bad76f58`. The colours come from bands g, r and z, so they differ from what an eye would see. [Selection, processing, checksums and full acknowledgement](./GALAXY-PHOTOS.md).
 
 - External catalogues & tools: ESA SPICE (gaia_flp, DE440s), MPCORB (200-asteroid JPL Horizons control), AAVSO VSX, SIMBAD (Harvard CfA mirror), ATLAS forced photometry, Kepler (Villanova), TESS, ZTF Chen et al. (2020, CC BY 4.0).
+  - TESS, acknowledgement in the words of [MAST](https://archive.stsci.edu/publishing/mission-acknowledgements): "This paper includes data collected with the TESS mission, obtained from the MAST data archive at the Space Telescope Science Institute (STScI). Funding for US Institutions for the TESS mission is provided by the NASA Explorer Program. STScI is operated by the Association of Universities for Research in Astronomy, Inc., under NASA contract NAS5-26555."
 - European country borders (`data/esa-borders.json`): simplified from Natural Earth 50m Admin 0 Countries (`ne_50m_admin_0_countries`, public domain, https://www.naturalearthdata.com/).
 
 ## All-Sky Milky Way Cubemap & Observable-Universe Horizon
@@ -24,36 +37,31 @@
 - [Planck 2018 all-sky map](https://www.esa.int/media/planck-s-view-of-the-cosmic-microwave-background). Credit ESA/Planck Collaboration. The published Mollweide image was reprojected in Galactic coordinates, filtered at the joining meridian and encoded using 64 source colours. The film uses its own false-colour palette and transparent view. [ESA Standard Licence](https://www.esa.int/terms-and-conditions/terms-and-conditions-for-images-and-videos).
 - [Native Planck SMICA temperature field](https://irsa.ipac.caltech.edu/data/Planck/release_3/all-sky-maps/previews/COM_CMB_IQU-smica_2048_R3.00_full/index.html). ESA, Planck Collaboration. 16,384 samples extracted, reordered and displayed in false colour. [CC BY-NC 3.0 IGO](https://creativecommons.org/licenses/by-nc/3.0/igo/) and [ESA archive terms](https://www.cosmos.esa.int/web/esdc/terms-and-conditions).
 
-## ESA Gaia 3D Spacecraft Model (`assets/gaia.glb`)
-Source: Sara-Managed-Projects/space-radar
+## Space & Planetary Textures (`media/space/`, `assets/planets/`, `assets/sun/`, `assets/proxima/`)
 
-MIT License
+`assets/sun/photosphere-4k.webp`, `assets/sun/faculae-2k.webp` and `assets/sun/ar13664-1k.webp`: maps of the Sun made from 120 images, "HMI Colorized Intensitygram - Flattened", taken from 25 April to 24 May 2024. Courtesy of NASA/SDO and the AIA, EVE, and HMI science teams. SDO images are not copyrighted unless explicitly noted (https://sdo.gsfc.nasa.gov/data/rules.php). Reprojected to heliographic coordinates, joined, converted to relative brightness and compressed. Source, processing and limits are recorded in `STELLAR-SURFACES.md`.
 
-Copyright (c) 2026 Space Radar contributors
+`assets/sun/corona-4k.webp` and `assets/sun/prominences-2k.webp`: maps of the solar corona and prominences made from the photograph "Solar corona" of the total eclipse on 8 April 2024 by Carolin Liefke, published by the Office of Astronomy for Education of the International Astronomical Union (https://astro4edu.org/resources/media/ve826f38D945/), licensed under Creative Commons Attribution 4.0 International (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/). Changes: unwrapped around the Sun, divided by the mean of each ring, dust, stars and grain removed, prominences separated by colour, compressed. Source, processing and limits are recorded in `STELLAR-SURFACES.md`.
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+`assets/proxima/climate.bin`: maps of sea, ice and clouds from two published climate simulations of Proxima b with the NASA ROCKE-3D model, the simulations Control and Pure CO2 of Del Genio, A.D., M.J. Way, D.S. Amundsen, I. Aleinov, M. Kelley, N.Y. Kiang, and T.L. Clune, 2019: Habitable Climate Scenarios for Proxima Centauri b with a Dynamic Ocean. Astrobiology, 19, no. 1, 99-125, doi:10.1089/ast.2017.1760. Made available by NASA GISS (https://data.giss.nasa.gov/rocke3d/maps/) with these words: "These results are freely available for public use. We request that if you use them in any publication or online application, you acknowledge the NExSS ROCKE-3D project and cite:" Way, M.J., I. Aleinov, D.S. Amundsen, M.A. Chandler, T. Clune, A.D. Del Genio, Y. Fujii, M. Kelley, N.Y. Kiang, L. Sohl, and K. Tsigaridis, 2017: Resolving Orbital and Climate Keys of Earth and Extraterrestrial Environments with Dynamics 1.0: A general circulation model for simulating the climates of rocky planets. Astrophys. J. Supp. Series, 231, no. 1, 12, doi:10.3847/1538-4365/aa7a06. The providers name no standard licence. Changes: five fields per simulation selected, the point of land at the south pole replaced by the sea ice around it, the brightness of the ice derived, rounded to 8 bits. Source, processing and limits are recorded in `ALPHA-CENTAURI.md`.
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+High-resolution equirectangular planetary textures (`assets/planets/`): `jupiter-4k.webp` and the 2K fallback `media/space/jupiter.webp` derived from NASA/ESA Hubble Space Telescope OPAL 2019 global cylindrical map (`heic1914b`, credit NASA, ESA, A. Simon (Goddard Space Flight Center), and M.H. Wong (University of California, Berkeley), CC BY 4.0, https://esahubble.org/images/heic1914b/), polar caps (>78 deg) seamlessly feathered from Solar System Scope / Cassini. `mars-4k.webp`, `saturn-4k.webp` and `mercury-4k.webp` (downsampled from 8K MESSENGER): derived from Solar System Scope (https://www.solarsystemscope.com/textures/), based on NASA elevation and imagery data, licensed under Creative Commons Attribution 4.0 International (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/). Color-graded, resized, and converted to WebP for web delivery.
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+Hubble OPAL maps (`assets/planets/uranus-opal-1k.webp` and `neptune-opal-1k.webp`): derived from the global maps of the Outer Planet Atmospheres Legacy programme (publisher: Mikulski Archive for Space Telescopes at the Space Telescope Science Institute, https://archive.stsci.edu/hlsp/opal, DOI https://doi.org/10.17909/T9G593, version v1, files `hlsp_opal_hst_wfc3-uvis_uranus-2026a_f657n`, `_f547m` and `_f467m_v1_globalmap.fits`, observed on 19 October 2026, and the same three filters of `neptune-2019a`, observed on 28 September 2019). Credit: NASA, ESA, A.A. Simon, M.H. Wong. Licence: CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Changes: three filters converted to visible colour, joins softened, unseen latitudes filled from the nearest measured latitudes, resized and converted to WebP. This work used data acquired from the NASA/ESA HST Space Telescope, associated with OPAL program (PI: Simon, GO13937), and archived by the Space Telescope Science Institute, which is operated by the Association of Universities for Research in Astronomy, Inc., under NASA contract NAS 5-26555. All maps are available at http://dx.doi.org/10.17909/T9G593. The conversion uses the albedo spectra of E. Karkoschka (NASA Planetary Data System, ESO-J/S/N/U-SPECTROPHOTOMETER-4-V2.0, DOI https://doi.org/10.17189/2bp8-k793) and the CIE 1931 colour-matching functions and illuminant D65 (International Commission on Illumination, CC BY-SA 4.0, DOI https://doi.org/10.25039/CIE.DS.xvudnb9b and https://doi.org/10.25039/CIE.DS.hjfjmt59) for calculation only. None of these tables is included. Coordinates, processing, limits and hashes are in PLANET-IMAGERY.md.
 
-## Space & Planetary Textures (`media/space/`, `assets/planets/`)
+Akatsuki cloud map of Venus (`assets/planets/venus-uvi-1k.webp`): derived from the Venus Climate Orbiter Akatsuki UVI Longitude-Latitude Map Data v1.1 (publisher: ISAS/JAXA, Data Archives and Transmission System, DOI https://doi.org/10.17597/isas.darts/vco-00016, volume `vcouvi_7008`, ten level 3b images at 365 nm observed from 19 to 23 February 2018). Credit: ISAS/JAXA, S. Murakami, K. Ogohara, M. Takagi, H. Kashimura, M. Yamada, T. Kouyama, T. Horinouchi and T. Imamura, shortened to S. Murakami et al. in the credits of a picture. Licence: CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Changes: light over the disc flattened, ten images shifted with the clouds and joined, unseen polar latitudes filled from the nearest measured latitudes, resized and converted to WebP. The natural colour is calculated from the albedos of A. Mallama, B. Krobusek and H. Pavlov (https://arxiv.org/abs/1609.05048, Table 7) and the CIE tables named above. None of these tables is included.
 
-High-resolution equirectangular planetary textures (`assets/planets/`): `jupiter-4k.webp` and the 2K fallback `media/space/jupiter.webp` derived from NASA/ESA Hubble Space Telescope OPAL 2019 global cylindrical map (`heic1914b`, credit NASA, ESA, A. Simon (Goddard Space Flight Center), and M.H. Wong (University of California, Berkeley), CC BY 4.0, https://esahubble.org/images/heic1914b/), polar caps (>78 deg) seamlessly feathered from Solar System Scope / Cassini. `mars-4k.webp`, `saturn-4k.webp`, `venus-4k.webp`, `mercury-4k.webp` (downsampled from 8K MESSENGER), `uranus-2k.webp` (enhanced with subtle Hubble OPAL-faithful northern polar hood & bands), and `neptune-2k.webp` (enhanced with subtle cirrus streaks): derived from Solar System Scope (https://www.solarsystemscope.com/textures/), based on NASA elevation and imagery data, licensed under Creative Commons Attribution 4.0 International (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/). Color-graded, resized, and converted to WebP for web delivery.
+Magellan radar map of Venus (`assets/planets/venus-magellan-4k.webp`): derived from the Venus Magellan Global C3-MDIR Synthetic Color Mosaic 4641m (publisher: USGS Astrogeology Science Center, https://astrogeology.usgs.gov/search/map/venus_magellan_global_c3_mdir_synthetic_color_mosaic_4641m). Credit: NASA, JPL, USGS Astrogeology Science Center. Public domain. Changes: resized and converted to WebP. The colour is simulated and does not show the ground as the eye would see it. Coordinates, processing, limits and hashes of both maps are in PLANET-IMAGERY.md.
 
-Major moon & dwarf-planet textures (`assets/planets/moons/*.webp`, 21 bodies including Ceres & Pluto plus Earth's Moon in `media/space/`) and lazy-loaded 3D spacecraft/asteroid models (`assets/spacecraft/*.glb`): derived from public-domain / CC0 NASA, JPL-Caltech, USGS, LPI, and ESA/DLR mission archives (no copyright): Io, Ganymede, and Callisto global mosaics from USGS Astrogeology Science Center (Voyager/Galileo SSI); Europa global color mosaic (Wikimedia Commons `File:Moon Europa color map.jpg`, CC0, derived from NASA/USGS Voyager/Galileo); Mimas, Enceladus, Tethys, Dione, Rhea, and Iapetus Cassini enhanced-color global mosaics (NASA/JPL-Caltech/SSI/LPI, P. Schenk, PIA18434-PIA18439, color-balanced for natural rendering); Titan global ISS surface mosaic (NASA/JPL-Caltech/SSI, veiled beneath stylized golden haze); Triton Voyager 2 global mosaic (NASA/JPL/USGS/LPI, P. Schenk); Pluto and Charon New Horizons global mosaics (NASA/JHUAPL/SwRI/LPI); Phobos Viking global mosaic (NASA/JPL/DLR); 1 Ceres Dawn HAMO global mosaic (NASA/JPL-Caltech/UCLA/MPS/DLR/IDA, PIA20354, converted to natural grayscale); Deimos and Uranus's five major moons (Miranda, Ariel, Umbriel, Titania, Oberon) plus the 10 spacecraft/asteroid GLBs (including ESA Rosetta) from NASA 3D Resources (`github.com/nasa/NASA-3D-Resources`, public domain; Rosetta fallback PNG copies stripped while preserving embedded WebP textures and Draco geometry). Comets 67P/Churyumov-Gerasimenko and 1P/Halley and the Alpha Centauri triple-star & exoplanet showcase (context only, referencing published NASA/JWST/ESO/Gaia figures including Beichman & Sanghi 2025 for candidate S1) are rendered procedurally. Unimaged polar winter caps on Pluto, Charon, Triton, and Uranus's moons are softly feathered with low-detail fill solely to avoid hard mosaic borders. Textures resized, seam-wrapped, and converted to WebP for web delivery.
+Rings of Saturn (`assets/planets/saturn-rings.bin`): derived from three tables of the NASA PDS Ring-Moon Systems Node (publisher: NASA Planetary Data System, SETI Institute, https://pds-rings.seti.org/). `UVIS_HSP_2008_343_BETCEN_I_TAU10KM.TAB` of the data set CO-SR-UVIS-HSP-2/4-OCC-V3.0 gives the opacity from a star occultation seen by Cassini UVIS. `IS2_P0001_V01_KM010.TAB` and `IS1_P0001_V01_KM010.TAB` of the volume VG_2810 (Showalter, M.R., and M.K. Gordon, NASA PDS, 2004) give the brightness of the lit and the unlit side seen by the Voyager cameras. Credit: NASA/JPL-Caltech, Cassini UVIS and Voyager ISS teams, PDS Ring-Moon Systems Node. Licence: Creative Commons Zero, as NASA states for data of its missions without another notice (https://science.data.nasa.gov/about/license). Changes: averaged over 4,096 steps in radius and stored as light held back and scattering strength. The colour is an approximation. The brightness scale uses the geometric albedo of Saturn from A. Mallama, B. Krobusek and H. Pavlov (https://arxiv.org/abs/1609.05048, Table 7), which is not included. Coordinates, processing, limits and hashes are in PLANET-IMAGERY.md.
+
+Second map of Jupiter (`assets/planets/jupiter-cassini-4k.webp` and `jupiter-cassini-2k.webp`): derived from "Merged Cassini and Juno global map of Jupiter" (`jupiter_map_css_plus_juno_bj.png`, publisher: The Planetary Society, 2018, https://www.planetary.org/space-images/merged-cassini-and-juno). Credit: NASA/JPL-Caltech/SSI/SwRI/MSSS/ASI/INAF/JIRAM/Björn Jónsson. Licence: Creative Commons Attribution 3.0 Unported (CC BY 3.0, https://creativecommons.org/licenses/by/3.0/). Changes: resized and converted to WebP, contrast raised 1.5 times when it is displayed.
+
+Heights of Mars (`assets/planets/mars-relief.webp`): derived from the Mission Experiment Gridded Data Record `megt90n000eb.img`, version 2.0 (publisher: NASA PDS Geosciences Node, https://pds-geosciences.wustl.edu/missions/mgs/megdr.html). Credit: NASA/JPL/GSFC, Mars Global Surveyor, MOLA Science Team, D.E. Smith and others. Public domain, as the node states for data sets archived in the PDS (https://pds-geosciences.wustl.edu/faq.html). Heights of the Moon (`assets/planets/moon-relief.webp`): derived from `ldem_16_uint.tif` of the CGI Moon Kit (publisher: NASA Goddard Scientific Visualization Studio, https://science.nasa.gov/svs/cgi-moon-kit/). Credit: NASA/GSFC, Ernie Wright (USRA), Lunar Reconnaissance Orbiter LOLA team. Public domain. Changes to both: resized to 2048 by 1024 heights and packed in two bands of 8 bits. Coordinates, units, processing, limits and hashes of these maps are in PLANET-IMAGERY.md.
+
+Changes to seven moon maps (`triton.webp`, `deimos.webp`, `miranda.webp`, `ariel.webp`, `umbriel.webp`, `titania.webp` and `oberon.webp` in `assets/planets/moons/`): the parts that no camera has seen show one plain tone with a soft edge. On Deimos two straight steps in brightness were evened out. Sources, credits and terms stay as listed below.
+
+Major moon & dwarf-planet textures (`assets/planets/moons/*.webp`, 21 bodies including Ceres & Pluto plus Earth's Moon in `media/space/`) and lazy-loaded 3D spacecraft/asteroid models (`assets/spacecraft/*.glb`): derived from public-domain / CC0 NASA, JPL-Caltech, USGS, LPI, and ESA/DLR mission archives (no copyright): Io, Ganymede, and Callisto global mosaics from USGS Astrogeology Science Center (Voyager/Galileo SSI); Europa global color mosaic (Wikimedia Commons `File:Moon Europa color map.jpg` by Seek9750, CC0, derived from NASA/USGS Voyager/Galileo); Mimas, Enceladus, Tethys, Dione, Rhea, and Iapetus Cassini enhanced-color global mosaics (NASA/JPL-Caltech/SSI/LPI, P. Schenk, PIA18434-PIA18439, color-balanced for natural rendering); Titan global ISS surface mosaic (NASA/JPL-Caltech/SSI, veiled beneath stylized golden haze); Triton Voyager 2 global mosaic (NASA/JPL/USGS/LPI, P. Schenk); Pluto and Charon New Horizons global mosaics (NASA/JHUAPL/SwRI/LPI); Phobos Viking global mosaic (NASA/JPL/DLR); 1 Ceres Dawn HAMO global mosaic (NASA/JPL-Caltech/UCLA/MPS/DLR/IDA, PIA20354, converted to natural grayscale); Deimos and Uranus's five major moons (Miranda, Ariel, Umbriel, Titania, Oberon) plus the 10 spacecraft/asteroid GLBs (including ESA Rosetta) from NASA 3D Resources (`github.com/nasa/NASA-3D-Resources`, public domain; Rosetta fallback PNG copies stripped while preserving embedded WebP textures and Draco geometry). Comets 67P/Churyumov-Gerasimenko and 1P/Halley and the Alpha Centauri triple-star & exoplanet showcase (context only, referencing published NASA/JWST/ESO/Gaia figures including Beichman & Sanghi 2025 for candidate S1) are rendered procedurally, apart from the climate maps of Proxima b named above. Unimaged polar winter caps on Pluto and Charon are softly feathered with low-detail fill solely to avoid hard mosaic borders. Textures resized, seam-wrapped, and converted to WebP for web delivery.
 
 ## Cover artwork
 
@@ -74,12 +82,72 @@ Resized, cropped where needed and compressed as a square WebP image. The viewer 
 - [Bubble Nebula (NGC 7635)](https://esahubble.org/images/heic1608a/). NASA, ESA, Hubble Heritage Team. [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). [Image policy](https://esahubble.org/copyright/). [Filter information](https://science.nasa.gov/asset/hubble/bubble-nebula-ngc-7635/).
 - [Pillars of Creation (M16)](https://esahubble.org/images/heic1501b/). NASA, ESA/Hubble and the Hubble Heritage Team. [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). [Image policy](https://esahubble.org/copyright/). [Filter information](https://science.nasa.gov/asset/webb/pillars-of-creation-in-visible-and-near-infrared-hubble/).
 
+## Round pictures of the places
+
+The small pictures in Explore (`assets/places/`) are derived from material credited in this file. The nebulae are crops of the telescope images above and keep their licences. The planets and moons show the maps listed under Space & Planetary Textures on a shaded ball. All others are crops of the application's own rendering, with the maps, models and photographs credited for those scenes. The pictures of possible causes (`kind_*.webp`) are drawn models, not photographs.
+
 ## Nearby galaxies and the microwave sky
 
 - [Andromeda · M31](https://esahubble.org/images/heic1502b/). NASA, ESA, Digitized Sky Survey 2 (Acknowledgement: Davide De Martin). [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). [Image policy](https://esahubble.org/copyright/). The viewer crops the original photograph. Optional circles mark M32 and M110.
 - [Triangulum · M33](https://esahubble.org/images/heic1901f/). ESO/Digitized Sky Survey 2. Acknowledgement: Davide De Martin. [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). [Image policy](https://esahubble.org/copyright/). The viewer crops the original tiles and turns the picture 90° clockwise. An optional circle marks NGC 604.
 - [Planck temperature field](PLANCK-FIELD.md) and [galaxy image calibration](GALAXY-OBSERVATION.md).
 - [2MRS shapes](2MRS-SHAPES.md), [DESI survey selection](DESI.md) and [light travel time](LIGHT-TRAVEL.md).
+
+## Measured maps of the neighbour galaxies
+
+`assets/galaxies/lmc.bin`, `smc.bin`, `m31.bin` and `m33.bin` are derived from the sources below by `scripts/pack-neighbours.mjs`. Checksums of the four files are in `src/neighbour-maps.js`. [The Local Group notes](LOCAL-GROUP.md) list coordinates, selection, processing and limits. No picture made by ESA or NASA is reproduced.
+
+- Gaia Data Release 3, table `gaiadr3.gaia_source_lite`, ESA Gaia archive, queried on 22 December 2026 (https://gea.esac.esa.int/archive/). ICRS at epoch 2016.0. Credit: ESA/Gaia/DPAC. The [Gaia licence page](https://www.cosmos.esa.int/web/gaia-users/license), read on the same day, says: "Gaia data are distributed under the CC BY-NC 3.0 IGO license." The four files are therefore distributed under [CC BY-NC 3.0 IGO](https://creativecommons.org/licenses/by-nc/3.0/igo/) and are excluded from the licence of the code (not legally reviewed). Changes: selected, counted per sky cell, projected and scaled for display.
+- AllWISE Atlas images at 3.4 and 12 micrometres (M31, M33) and 22 micrometres (both Clouds) through NASA SkyView (https://skyview.gsfc.nasa.gov/). Public domain. This publication makes use of data products from the Wide-field Infrared Survey Explorer, which is a joint project of the University of California, Los Angeles, and the Jet Propulsion Laboratory/California Institute of Technology, funded by the National Aeronautics and Space Administration.
+- GALEX far and near ultraviolet images from the MAST archive through NASA SkyView (https://skyview.gsfc.nasa.gov/). Public domain. Credit: NASA/JPL-Caltech/GALEX, MAST at STScI.
+
+All SkyView pictures were fetched on 22 December 2026 from `https://skyview.gsfc.nasa.gov/current/cgi/runquery.pl` with `Return=FITS`, `Scaling=Linear` and `Sampler=Clip`. Position is right ascension and declination in degrees (J2000), size is the side in degrees.
+
+| Files | `Survey` | `position` | `Size` | `Pixels` |
+| --- | --- | --- | ---: | ---: |
+| `m31-w1`, `m31-w3` | `WISE 3.4`, `WISE 12` | 10.684708,41.268750 | 4.6 | 1100 |
+| `m31-fuv`, `m31-nuv` | `GALEX Far UV`, `GALEX Near UV` | 10.684708,41.268750 | 4.6 | 1100 |
+| `m33-w1`, `m33-w3` | `WISE 3.4`, `WISE 12` | 23.462042,30.660222 | 1.6 | 800 |
+| `m33-fuv`, `m33-nuv` | `GALEX Far UV`, `GALEX Near UV` | 23.462042,30.660222 | 1.6 | 800 |
+| `smc-w4` | `WISE 22` | 13.1583,-72.8003 | 6 | 480 |
+| `lmc-w4a` | `WISE 22` | 85.99,-68.0 | 4 | 320 |
+| `lmc-w4b` | `WISE 22` | 75.79,-68.0 | 4 | 320 |
+| `lmc-w4d` | `WISE 22` | 74.79,-71.4 | 4 | 320 |
+| `lmc-w4e` | `WISE 22` | 88.5,-70.8 | 3 | 240 |
+| `lmc-w4f` | `WISE 22` | 82.4,-71.0 | 2.6 | 208 |
+
+SHA-256 of the inputs:
+
+- `lmc.csv` 5f9b25c93f71486ebf7390db559099d6898d2b7f824908136b982fa99a83b2ba
+- `lmc-stars.csv` 6812e68add7fc6a826e64e3ac81e85ee426c18412226fcb481f4403f2c03ce14
+- `smc.csv` fd7c00aa2f2dbab3441d009830d8013ddae2c1244cd968aae190c45e47c9db5f
+- `smc-stars.csv` 906b3c27a64e1e67a4d3e80c4b553a8d56f422070d38f892408dec4e87c1b10b
+- `m31.csv` 5223ee888ada1b3c293d525cbe7ea62c1a44fb38cfd295c91723c50ae36351dd
+- `m33.csv` 49576fc4c786b8c17f1b76eae01ebe3904518f2a0bd81efae1cdf601a5262e21
+- `m31-w1.fits` 511e5850df35562663051d3eb8a1ff4f87ff6088e4da27c41cd769cc2c8dac81
+- `m33-w1.fits` 90a15ad947c81cdb2d0c188328d06f4dbf7efac36336e57d1cb606645144a4c3
+- `m31-w3.fits` f25a7171d3f1a7d75c6f3a98f6bd9e361af43fc1988e971fbdceaf0c934bf440
+- `m33-w3.fits` b59a57fa7268b22c4165cbcb65c9dfe6da36b59f31d0a756905d0a12b14c04ef
+- `m31-fuv.fits` 3ec8c4b9dab6ccc0b64a5699d9f44364e12129057e653f7a774d62bd4f72d17e
+- `m33-fuv.fits` 4d4715c1bde9fe055d5cc9cbb00ed9563a9161074c93ebc28a1f28b530b1e8e8
+- `m31-nuv.fits` 8cc8f3a6aa9150fff03f49899107f2d34a9362cf990b0dfbc29abf74585b618d
+- `m33-nuv.fits` 9816094c34ea9d2d2c6289349ddafe0e80e6bb378aa75e14e9bb08972ae0c5cf
+- `smc-w4.fits` c33031eee664b5341491090bd87cef79026280a40ecfbbe21720cd3543a495b0
+- `lmc-w4a.fits` 5b34b512d1848be5d94465378e29419616aed11246e51768e994385fcc039b5b
+- `lmc-w4b.fits` 2bc610f66c3525b37e3d7f2c00fcf99b5c9840e1dde5b1ccae06287455979df8
+- `lmc-w4d.fits` 84a822818d45143bc4f8af73c4ae6a0debd181bdb04486ba6480001ae3930eef
+- `lmc-w4e.fits` fcb31a06ecb234ed522418debcc85d199677e9a5a97e3f1c1e6512942b406a2a
+- `lmc-w4f.fits` 325d988078e3fad044dad63fe3df34e1d253e0b42cbb9f5e1bc1dd34663b6b83
+
+## Stellar orbits around Sagittarius A*
+
+Orbital elements, magnitudes and the mass and distance of the black hole are transcribed into `src/galactic-centre-orbits.js`. Sizes for the stars of the third source are derived from their periods. No figures or text are reproduced. Licence for all three: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Read on 22 December 2026 from the arXiv source packages.
+
+- GRAVITY Collaboration, "Improving constraints on the extended mass distribution in the Galactic Center with stellar orbits", 2024. https://arxiv.org/abs/2409.12261 (SHA-256 71f615b374ac4eb6b117ab55044824b5b5989620795ea9b8c882b2da089bb3c7)
+- K. Abd El Dayem and colleagues, "Discovery of a star sensitive to the spin of Sgr A*", 2026. https://arxiv.org/abs/2607.12664 (SHA-256 62185f01cfcce32dc4c2ec4a211a8a32c56e1cd61b2a06deeff78f499b9285ba)
+- S. von Fellenberg and colleagues, "The young stars in the Galactic Center", 2022. https://arxiv.org/abs/2205.07595 (SHA-256 c5fe912f9e834e1c408f11708f9c9cc2fc0be304b69fd6f9e955d4fffaf2285e)
+
+[The orbit notes](BLACK-HOLES.md) list units, processing and limits.
 
 ## Gravitational lenses
 
@@ -89,6 +157,8 @@ Resized, cropped where needed and compressed as a square WebP image. The viewer 
 
 Top 20 Cosmic Giants reference images (`assets/giants/`, context only, not part of the Gaia DR4 dip candidate catalogue): `tarantula.webp` (30 Doradus / Tarantula Nebula, `weic2212a`, credit NASA, ESA, CSA, and STScI, CC BY 4.0, https://esawebb.org/images/weic2212a/); `condor.webp` (NGC 6872 Condor Galaxy & IC 4970, `PIA16613`, credit NASA's Goddard Space Flight Center / ESO / JPL-Caltech / DSS, public domain). Radially feathered and converted to WebP for web delivery.
 
+The notice below is copied verbatim from `vendor-media/space/CREDITS.txt`. Of the files it names, `earth-height.webp`, `sun.webp` and `galaxy.webp` are not part of the published site (Earth elevation is packed into `earth-surface.webp` and `earth-surface-2k.webp`, and the Sun uses the NASA/SDO maps in `assets/sun/`).
+
 Voyage space textures
 
 Source attribution and transformations
@@ -97,7 +167,7 @@ Packed maps combine the night, water and elevation layers in RGB order.
 Mobile derivatives average 2x2 texels, with colour averaged in linear light.
 See space.json for exact input and output hashes and channel conventions.
 
-earth-day.webp, earth-day-2k.webp
+earth-day.webp, earth-day-2k.webp, earth-day-256.webp
 NASA Earth Observatory. Blue Marble Next Generation, August 2004. Reto Stöckli, NASA Goddard Space Flight Center. Terra MODIS base mosaic, resized without relief or added colour grading.
 https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/base-map/
 https://assets.science.nasa.gov/content/dam/science/esd/eo/images/bmng/bmng-base/august/world.200408.3x5400x2700.jpg
@@ -107,10 +177,11 @@ NASA Earth Observatory. Black Marble 2016, grayscale. Joshua Stevens, using Suom
 https://science.nasa.gov/earth/earth-observatory/earth-at-night/maps/
 https://assets.science.nasa.gov/content/dam/science/esd/eo/images/imagerecords/144000/144897/BlackMarble_2016_3km_gray.jpg
 
-earth-clouds.webp
-NASA Earth Observatory. The Blue Marble (2002). Cloud layer by Reto Stöckli, enhancements by Robert Simmon. Visible and thermal infrared composite. Converted to a scalar opacity proxy.
-https://science.nasa.gov/earth/earth-observatory/the-blue-marble-true-color-global-imagery-at-1km-resolution/
-https://assets.science.nasa.gov/content/dam/science/esd/eo/content-feature/bluemarble/images/cloud_combined_2048.jpg
+earth-clouds-20260320.webp, earth-clouds-20260320-2k.webp, earth-clouds-20260320-256.webp
+NASA VIIRS Atmosphere SIPS. VIIRS/NOAA20 Cloud Properties 6-min L2 Swath 750 m, version 1.1, distributed by NASA LAADS DAAC. Cloud optical thickness, mainly of 20 March 2026, with a strip along the date line and one south of India from 19 March. Converted to cloud reflectance. Small gaps inside clouds, an estimated 1.5 percent of the globe, filled with the mean of their neighbours. Orbit borders softened by a smooth taper on the brighter side, both polar caps beyond about 80 degrees filled with neighbouring clouds of 19 March. Places without a retrieved thickness add no reflectance. Over an estimated 18 percent of the globe, counted after this filling and before the final filtering, there was no thickness and the cloud mask of the same satellite (CLDMSK_L2_VIIRS_NOAA20) was less than 66 percent confident of a clear sky.
+We acknowledge the use of imagery provided by services from NASA's Global Imagery Browse Services (GIBS), part of NASA's Earth Science Data and Information System (ESDIS).
+https://doi.org/10.5067/VIIRS/CLDPROP_L2_VIIRS_NOAA20.011
+https://gibs.earthdata.nasa.gov/
 
 earth-water.webp, earth-surface.webp, earth-surface-2k.webp
 Made with Natural Earth. 1:10m physical land polygons. Four by four coverage samples per texel.
@@ -149,6 +220,8 @@ https://assets.science.nasa.gov/content/dam/science/cds/svs/a000000/a004800/a004
 
 Source terms
 
+LAADS DAAC provides its data products without charge, copyright or restrictions on subsequent use or redistribution, and asks for a citation.
+https://modaps.modaps.eosdis.nasa.gov/services/faq/LAADS_Data-Use_Citation_Policies.pdf
 NASA Earth Science permits reuse including commercial republication except where a copyright is indicated. None was identified on these Earth layers.
 https://science.nasa.gov/earth/faq/
 NASA SVS identifies its visualizations as public domain unless otherwise indicated. These selections contain no audio or separate ESA artwork.
@@ -164,12 +237,11 @@ https://www.ngdc.noaa.gov/mgg/global/dem_faq.html
 ambientCG (CC0 1.0 Universal).
 
 ## Software Libraries
-- Salt Engine / `saltkit-webgl` v2.2.0 (Apache-2.0, Copyright 2026 Fabian Juenemann, https://github.com/fabian-juenemann/salt-engine). Full upstream third-party notices for bundled engine modules are shipped in `SALT_NOTICE.txt`.
+- Salt Engine / `saltkit-webgl` v2.3.0 (Apache-2.0, Copyright 2026 Fabian Juenemann, https://github.com/fabian-juenemann/salt-engine). Full upstream third-party notices for bundled engine modules are shipped in `SALT_NOTICE.txt`.
 - Three.js 0.187.0 (MIT License)
-- meshoptimizer / MeshoptDecoder (MIT License)
 - Google Draco WASM decoder (`assets/draco/`, Apache-2.0 License, bundled with Three.js)
 
 ## Narration, Score & Sound Design (`audio/`)
 - [The film music](SCORE.md) uses the three original piano and string recordings from v1.0.6.
 - The opening uses an original cue generated with Eleven Music. See [the music terms](https://elevenlabs.io/music-terms) and [the cue notes](SCORE.md).
-- 110 MP3 files (English documentary narration, ambient score stems, and transition sound effects) generated via ElevenLabs (elevenlabs.io). Attribution: elevenlabs.io. Non-commercial educational presentation; redistribution terms are subject to the creator's ElevenLabs plan and Terms of Service (https://elevenlabs.io/terms-of-use).
+- 114 MP3 files (English documentary narration, ambient score stems, and transition sound effects) generated via ElevenLabs (elevenlabs.io). Attribution: elevenlabs.io. Non-commercial educational presentation; redistribution terms are subject to the creator's ElevenLabs plan and Terms of Service (https://elevenlabs.io/terms-of-use).

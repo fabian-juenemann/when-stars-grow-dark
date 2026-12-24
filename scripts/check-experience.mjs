@@ -1,34 +1,27 @@
 // Local browser regression checks. Serve the built app first, then run
-// node scripts/check-experience.mjs [http://127.0.0.1:4184/] [--full] [--resources] [--timing] [--loops]
-// Use --timing for a short seek probe or --full --timing for the complete
-// performance and the probe. Only timing checks need the local cue sheet.
+// node scripts/check-experience.mjs [http://127.0.0.1:4184/] [--full] [--resources] [--seeks] [--loops]
+// --parts=keyboard,early,phone,direct,guide runs only the named basic parts.
+// Use --seeks for a short probe of direct jumps and --full for the complete performance.
 // The soundtrack is checked separately from narration and effects.
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright-core';
 import { RedFormat, RGBAFormat } from 'three';
-import { filmSeconds, storySeconds, STORY_SPANS, STORY_END } from '../src/story-score.js';
+import { inFlight, press } from './quiet-edges.mjs';
 
 const args = process.argv.slice(2);
 const base = new URL(args.find(arg => !arg.startsWith('--')) || 'http://127.0.0.1:4184/');
 assert.ok(['127.0.0.1', 'localhost', '[::1]'].includes(base.hostname), 'Use a local build');
-const timing = args.includes('--timing') ? await import('./story-timing.mjs') : null;
-const plan = timing?.storyTiming();
-if (plan) {
-  assert.deepEqual(plan.cues.map(c => [c.id, c.filmStart, c.filmEnd, c.start, c.slotEnd]),
-    STORY_SPANS, 'The speech recordings and the seek bar use different timings');
-  assert.equal(plan.filmEndSeconds, STORY_END, 'Check the final Story clock reading');
-}
-// The outward view of the Sun and the final sky map have distinct readings.
-for (const m of plan?.markers ?? []) if (m.id === 'return' && m.film < 70) m.id = 'returnSun';
 const recordings = {
   wonder: { file: 'score-wonder.mp3', seconds: 79.744 },
   precision: { file: 'score-precision.mp3', seconds: 80.294 },
   stellarAwe: { file: 'score-stellar-awe.mp3', seconds: 75.244 }
 };
 const stems = Object.keys(recordings);
+// The pieces of the film in their order, and the moments at which they change.
+const order = ['wonder', 'precision', 'stellarAwe', 'wonder'], cuts = [118.98, 209.987, 317.62];
 const musicFiles = new Set(Object.values(recordings).map(r => r.file));
 const downloads = new WeakMap();
-const changeAt = (cut, rate = 1) => filmSeconds(storySeconds(cut) - 4.5 * rate);
+const changeAt = (cut, rate = 1) => cut - 4.5 * rate;
 const browser = await chromium.launch({
   channel: 'chrome', headless: true,
   args: ['--disable-background-networking', '--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist',
@@ -118,12 +111,7 @@ async function visibleTree(client) {
 // the signal further downstream. Count a title only when its deck plays alone.
 function watchMusic({ recordings, continuous = false }) {
   const { audio, engine } = window.__GAIA_DOKU__;
-  const report = { peak: {}, maxHeld: 0, maxDecks: 0, changes: [], fades: [], issues: [] };
-  const views = [
-    { start: 28, end: 44, seconds: 31, labels: [], musicOnly: 0 },
-    { start: 69.6, end: 70, seconds: 30, labels: [], musicOnly: 0 }
-  ];
-  if (continuous) report.views = views;
+  const report = { peak: {}, maxHeld: 0, maxDecks: 0, musicOnly: 0, changes: [], fades: [], issues: [] };
   let meter, samples, lastSample = -Infinity, previous, fadeAt, isolated, isolatedAt, frame;
   function issue(message) {
     if (!report.issues.includes(message)) report.issues.push(message);
@@ -172,14 +160,6 @@ function watchMusic({ recordings, continuous = false }) {
       report.fades.push(now - fadeAt);
       fadeAt = null;
     }
-    if (continuous) for (const view of views) {
-      if (film >= view.start && film < view.end) {
-        view.entered ??= now;
-        const label = document.querySelector('#scaleRibbon:not([hidden]) b')?.textContent;
-        if (engine.activeSceneKey === 'solar' && label && !view.labels.includes(label))
-          view.labels.push(label);
-      } else if (film >= view.end && view.entered != null) view.elapsed ??= now - view.entered;
-    }
     if (now - lastSample < .08) return;
     lastSample = now;
     meter.getFloatTimeDomainData(samples);
@@ -195,15 +175,7 @@ function watchMusic({ recordings, continuous = false }) {
     }
     if (single && now - isolatedAt > .2)
       report.peak[single] = Math.max(report.peak[single] ?? 0, peak);
-    // The return has one narrated recording with intentional gaps. Inspect
-    // the music bus during a measured gap, including on an active voice deck.
-    const innerSilence = audio.activeCueId === 's02_01' &&
-      audio.voiceEl?.currentTime > 4 && audio.voiceEl.currentTime < 9.9;
-    const outerSilence = audio.activeCueId === 's02_05' &&
-      audio.voiceEl?.currentTime > 14.15 && audio.voiceEl.currentTime < 16.8;
-    if (continuous && (!audio.isVoiceSpeaking() || innerSilence || outerSilence)) for (const view of views) {
-      if (film > view.start && film < view.end) view.musicOnly = Math.max(view.musicOnly, peak);
-    }
+    if (continuous && !audio.isVoiceSpeaking()) report.musicOnly = Math.max(report.musicOnly, peak);
   }
   const probe = window.originalMusic = { report, solo, peak: 0, stop() {
     cancelAnimationFrame(frame);
@@ -230,12 +202,30 @@ async function verifyMusic(page, names = stems) {
   return result;
 }
 
+function appState() {
+  const { engine, audio, hud } = window.__GAIA_DOKU__ ?? {};
+  const gate = document.getElementById('startGate');
+  return {
+    loading: document.body.classList.contains('loading'), focus: document.activeElement?.id,
+    gate: gate && !gate.hidden && gate.className, busy: gate?.getAttribute('aria-busy'),
+    preparing: engine?.filmPrepPending, progress: document.getElementById('gatePrep')?.textContent, rehearsal: hud?.rehearsalState,
+    mode: engine?.mode, scene: engine?.activeSceneKey, time: engine?.time, playing: engine?.playing,
+    sound: audio && [audio.enabled, audio.ctx?.state, audio.activeCueId, audio.isVoiceSpeaking(), audio._playBlocked],
+    voice: audio?.voiceEl && [audio.voiceEl.paused, audio.voiceEl.readyState, audio.voiceEl.currentTime, audio.voiceEl.error?.message],
+    visible: document.visibilityState, focused: document.hasFocus()
+  };
+}
+
 async function checkKeyboard() {
   const page = await pageFor();
   const client = await page.context().newCDPSession(page);
   await client.send('Accessibility.enable');
+  // Hold back the narration, so that the loader stays for as long as this looks at it.
+  let release;
+  const held = new Promise(done => { release = done; });
+  await page.route('**/narration.json*', async route => { await held; await route.continue(); });
   await page.goto(new URL('index.html?intro=0', base).href, { waitUntil: 'domcontentloaded' });
-  await page.waitForSelector('body.loading.ui-rehearsal');
+  await page.waitForSelector('body.loading');
   for (const key of ['Tab', 'Shift+Tab', 'Enter', 'Space']) {
     await page.keyboard.press(key);
     assert.ok(await page.evaluate(() => !document.activeElement?.closest('#app, #startGate')));
@@ -243,19 +233,27 @@ async function checkKeyboard() {
   const during = await visibleTree(client);
   assert.ok(during.some(([role]) => role === 'status'), 'The loader is exposed');
   assert.ok(!during.some(([role]) => ['main', 'button', 'dialog', 'slider'].includes(role)), 'Hidden controls leaked');
-  await ready(page);
+  release();
   await page.waitForFunction(() => document.activeElement?.id === 'startGate');
-  assert.deepEqual(await page.evaluate(() => window.testLoading), { gate: true, leaks: 0 });
-  assert.equal(await page.evaluate(() => window.__GAIA_DOKU__.hud.rehearsalState), 'complete');
+  assert.equal(await page.evaluate(() => typeof window.__GAIA_DOKU__), 'undefined', 'The start screen waited for the engine');
+  assert.deepEqual(await page.evaluate(() => window.testLoading), { gate: false, leaks: 0 });
   assert.equal(await page.locator('#gatePrepWrap').getAttribute('aria-live'), 'polite');
   const gate = await visibleTree(client);
   assert.ok(gate.some(([role, name]) => role === 'dialog' && /WHEN STARS/i.test(name)));
   assert.ok(!gate.some(([role]) => role === 'main'));
-  for (const id of ['btnStartStory', 'btnStartExplore', 'btnGateSound', 'btnGateCc', 'btnGateFull']) {
+  for (const id of ['btnStartStory', 'btnStartMap', 'btnStartExplore', 'btnGateSound', 'btnGateCc', 'btnGateFull']) {
     await page.keyboard.press('Tab');
     assert.equal(await focused(page), id);
   }
+  await ready(page);
+  assert.equal(await page.evaluate(() => window.__GAIA_DOKU__.hud.rehearsalState), 'complete');
+  assert.equal(await focused(page), 'btnGateFull', 'The finished engine took the focus');
   console.log('Keyboard and accessibility tree during loading and at the gate passed');
+  // The button is a choice for the start. Switched off and on again, it fills the screen at once.
+  assert.equal(await page.locator('#btnGateFull').getAttribute('aria-pressed'), 'true');
+  await page.keyboard.press('Enter');
+  assert.equal(await page.locator('#btnGateFull').getAttribute('aria-pressed'), 'false');
+  assert.equal(await page.evaluate(() => !!document.fullscreenElement), false);
   await page.keyboard.press('Enter');
   await page.waitForFunction(() => !!document.fullscreenElement);
   await page.keyboard.press('f');
@@ -273,6 +271,25 @@ async function checkKeyboard() {
   await verifyMusic(page, ['wonder']);
   console.log('Native fullscreen, keyboard start and separate desktop music passed');
   await page.close();
+}
+
+// A visitor may choose before the 3D scenes exist. The start screen then waits, says so and does what was asked.
+async function checkEarlyChoice() {
+  for (const [button, mode] of [['btnStartExplore', 'free'], ['btnStartMap', 'map'], ['btnStartStory', 'film']]) {
+    const page = await pageFor();
+    await page.goto(new URL('index.html?intro=0', base).href, { waitUntil: 'domcontentloaded' });
+    await page.locator('#' + button).click();
+    const waiting = await page.evaluate(() => ({
+      early: !window.__GAIA_DOKU__, busy: document.getElementById('startGate').getAttribute('aria-busy'),
+      progress: !document.getElementById('gatePrepWrap').hidden, app: document.getElementById('app').inert
+    }));
+    assert.deepEqual(waiting, { early: true, busy: 'true', progress: true, app: true });
+    await ready(page);
+    await page.waitForFunction(mode => window.__GAIA_DOKU__.engine.mode === mode && !document.getElementById('app').inert &&
+      document.getElementById('startGate').hidden, mode);
+    await page.close();
+  }
+  console.log('Choices made before the engine is ready passed');
 }
 
 async function checkPhone() {
@@ -307,7 +324,7 @@ async function checkPhone() {
   console.log('Mobile portrait, landscape and cinema controls passed');
 
   await page.waitForFunction(() => window.__GAIA_DOKU__.audio.isVoiceSpeaking());
-  await page.evaluate(() => window.__GAIA_DOKU__.engine.seek(29.48, true));
+  await page.evaluate(() => window.__GAIA_DOKU__.engine.seek(21.5, true));
   await page.waitForFunction(() => {
     const { audio, narration } = window.__GAIA_DOKU__;
     return audio.activeCueId === narration.cuesStory[3].id && audio.isVoiceSpeaking() && audio.voiceEl.currentTime > 0.6;
@@ -338,12 +355,11 @@ async function checkPhone() {
   await page.waitForFunction(t => window.__GAIA_DOKU__.audio.voiceEl.currentTime > t + 0.25, position);
   console.log('Private storage, chapter two narration, pause and resume passed');
 
-  // The short Solar sentence may end while the recovery controls are in use.
-  // Continue the route test on the longer European passage.
-  await page.evaluate(() => window.__GAIA_DOKU__.engine.seek(45.2, true));
+  // Continue the route test on a long sentence.
+  await page.evaluate(() => window.__GAIA_DOKU__.engine.seek(74.8, true));
   await page.waitForFunction(() => {
     const { audio } = window.__GAIA_DOKU__;
-    return audio.activeCueId === 's02_02' && audio.isVoiceSpeaking('film');
+    return audio.activeCueId === 'f03_4' && audio.isVoiceSpeaking('film');
   });
   // The faster, pitch-preserving route must offer a way back if native play fails.
   await page.locator('#btnRate').tap();
@@ -367,27 +383,29 @@ async function checkPhone() {
   await client.send('Emulation.setSafeAreaInsetsOverride', { insets: { left: 59, right: 59, top: 0, bottom: 21 } });
   for (const [mode, button] of [['film', '#btnSmallFull'], ['free', '#btnFull'], ['map', '#btnFull']]) {
     if (mode === 'free') await page.locator('#modeFree').tap();
-    if (mode === 'map') await page.locator('#modeMap').tap();
+    if (mode === 'map') await press(page, '#modeMap', css => page.locator(css).tap());
     await page.waitForFunction(mode => window.__GAIA_DOKU__.engine.mode === mode, mode);
-    if (mode === 'free') await page.locator('#endFlight').tap();
-    const target = page.locator(button);
+    if (mode === 'free') await inFlight(page);
+    const target = page.locator(mode === 'free' ? '#qFull' : button);
     await target.waitFor({ state: 'visible' });
     const box = await target.boundingBox();
     assert.ok(box.x >= 59 && box.x + box.width <= 852 - 59, 'Control inside the safe area in ' + mode);
     await target.tap();
-    if (mode === 'free') assert.equal(await page.locator('#freeBar').isVisible(), false);
+    if (mode === 'free') for (const id of ['#freeBar', '#qRow', '#qTools', '#qDepth', '#qMenu']) assert.equal(await page.locator(id).isVisible(), false, id);
     await page.locator('#btnLeaveCinema').tap();
-    assert.ok(await target.isVisible());
+    await page.locator(mode === 'free' ? '#qTools' : button).waitFor();
   }
   console.log('Landscape safe areas and cinema in Story, Explore and Star Map passed');
 
+  // The stars of release 2.0 have no recordings, so the interruption meets a long sentence of the film.
   await page.evaluate(() => {
-    const { engine, narration } = window.__GAIA_DOKU__;
-    engine.warpToCase(Object.keys(narration.caseCues)[0], true);
+    const { engine } = window.__GAIA_DOKU__;
+    engine.setMode('film');
+    engine.seek(74.8, true);
   });
   await page.waitForFunction(() => {
     const { audio } = window.__GAIA_DOKU__;
-    return audio.isVoiceSpeaking('case') && audio.voiceEl.currentTime > 0.5;
+    return audio.isVoiceSpeaking('film') && audio.voiceEl.currentTime > 0.5;
   });
   await page.evaluate(() => window.__GAIA_DOKU__.audio.ctx.suspend());
   await page.waitForFunction(() => window.__GAIA_DOKU__.audio._voicePausedByCtx);
@@ -403,10 +421,10 @@ async function checkPhone() {
     ]);
     const silent = voice.paused;
     audio.setHidden(false);
-    return { silent, offset: Math.abs(voice.currentTime - t), speaking: audio.isVoiceSpeaking('case') };
+    return { silent, offset: Math.abs(voice.currentTime - t), speaking: audio.isVoiceSpeaking('film') };
   });
   assert.ok(resumed.silent && resumed.speaking && resumed.offset < 0.1);
-  console.log('An interrupted star description resumed at the same position after returning');
+  console.log('An interrupted sentence resumed at the same position after returning');
   await page.close();
 }
 
@@ -442,18 +460,18 @@ async function checkGuide() {
   await ready(page);
   await page.locator('#btnStartExplore').click();
   await page.waitForFunction(()=>window.__GAIA_DOKU__.engine.mode==='free');
-  await page.locator('#flightTutorial[data-step="look"]').waitFor();
-  assert.equal(await page.locator('#exploreIntro').isVisible(), false);
-  await page.keyboard.press('Escape');
-  assert.equal(await focused(page), 'btnFreeGuide');
-  await page.locator('#btnFreeGuide').click();
+  await inFlight(page);
+  // Nothing explains itself unasked, apart from one line at the top.
+  for (const id of ['#flightTutorial', '#exploreIntro', '#exploreHint', '#freeBar']) assert.equal(await page.locator(id).isVisible(), false, id);
+  assert.match(await page.locator('#qHint').textContent(), /drag/);
+  await page.keyboard.press('g');
   await page.locator('#btnEiNext').click();
   await page.keyboard.press('w');
   assert.ok(await page.locator('#eiBody [data-step="move"].is-done').count());
   await page.locator('#btnEiNext').click();
   await page.locator('#btnEiNext').click();
   assert.equal(await page.locator('#exploreIntro').isVisible(), false);
-  await page.locator('#btnFreeGuide').click();
+  await page.keyboard.press('g');
   assert.equal(await page.locator('#exploreIntro').isVisible(), true);
   await page.keyboard.press('Escape');
   assert.equal(await page.locator('#exploreIntro').isVisible(), false);
@@ -461,49 +479,37 @@ async function checkGuide() {
   console.log('Explore guide, movement mark and reopening passed');
 }
 
-// Compare the two render paths at exactly the same camera and simulation time.
+// Compare the one-channel map of the Moon with its four-channel original at exactly the same camera and time.
 // Changing the texture format is restricted to this isolated test page.
-function comparePixels({ checkMasks, sunInView, red, rgba }) {
+function comparePixels({ red, rgba }) {
   const { engine } = window.__GAIA_DOKU__;
   const { stage, renderer, activeScene } = engine;
   const gl = renderer.getContext();
-  const pass = stage.pass;
-  const current = pass.final;
   const maps = new Set();
-  if (sunInView) {
-    window.litCamera = current;
-    if (!current.uniforms.saltGlareCount?.value) throw new Error('Expected a visible light');
-  } else if (current === window.litCamera || window.litCamera.uniforms.saltGlareCount.value) {
-    throw new Error('Expected a camera without glare sources');
-  }
-  if (checkMasks) {
-    activeScene.traverseVisible(object => {
-      for (const mat of [object.material].flat()) {
-        for (const { value } of Object.values(mat?.uniforms || {})) {
-          if (value?.isTexture && /earth-water|earth-clouds|moon-height/.test(value.name)) maps.add(value);
-        }
+  activeScene.traverseVisible(object => {
+    for (const mat of [object.material].flat()) {
+      for (const { value } of Object.values(mat?.uniforms || {})) {
+        if (value?.isTexture && /earth-water|moon-height/.test(value.name)) maps.add(value);
       }
-    });
-    if (maps.size !== 3 || [...maps].some(t => t.format !== red)) throw new Error('Expected three red-channel textures');
-  }
-  function draw(reference) {
-    const format = reference ? rgba : red;
+    }
+  });
+  if (!maps.size || [...maps].some(t => t.format !== red)) throw new Error('Expected a red-channel texture');
+  function draw(format) {
     for (const map of maps) {
       if (map.format === format) continue;
       map.format = format;
       map.needsUpdate = true;
       renderer.initTexture(map);
     }
-    pass.final = reference ? window.litCamera : current;
-    pass.render(stage);
+    stage.pass.render(stage);
     const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight;
     const pixels = new Uint8Array(w * h * 4);
     gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
     return pixels;
   }
-  const actual = draw(false);
-  const reference = draw(true);
-  const repeat = draw(false);
+  const actual = draw(red);
+  const reference = draw(rgba);
+  const repeat = draw(red);
   let changed = 0, unstable = 0, lit = 0;
   for (let i = 0; i < actual.length; i++) {
     if (actual[i] !== reference[i]) changed++;
@@ -530,15 +536,15 @@ async function checkMapPins(page) {
     for (const button of filters) {
       const shown = await select(button.dataset.filter);
       if (window.__GAIA_DOKU__.engine.mapFilter !== button.dataset.filter) throw Error('Filter selection failed');
-      if (button.dataset.filter === 'default426' && shown.some(pin => pin.classList.contains('is-art'))) {
-        throw Error('Unexpected artefact in the default view');
-      }
+      if (!shown.length) throw Error('Empty layer ' + button.dataset.filter);
     }
-    const known = await select('known633');
-    const knownOnly = known.length > 0 && known.every(pin => pin.classList.contains('is-exo'));
-    const artefacts = await select('artefacts185');
-    const artefactsOnly = artefacts.length > 0 && artefacts.every(pin => pin.classList.contains('is-art'));
-    const all = await select('all1915');
+    // Each kind of cause shows its own stars and no others.
+    const kindOf = new Map(window.__GAIA_DOKU__.engine.allStars.map(star => [star.id, star.cause_kind]));
+    let ownOnly = true;
+    for (const { dataset } of filters.filter(button => button.dataset.filter.startsWith('kind:'))) {
+      for (const pin of await select(dataset.filter)) ownOnly &&= 'kind:' + kindOf.get(pin.dataset.pinId) === dataset.filter;
+    }
+    const all = await select('all');
     const before = all.map(pin => [pin, pin.style.left, pin.style.top]);
     let changes = 0;
     const observer = new MutationObserver(list => { changes += list.length; });
@@ -549,9 +555,9 @@ async function checkMapPins(page) {
     orbit.tAz += 0.1;
     for (let i = 0; i < 10; i++) await frame();
     const moved = before.some(([pin, x, y]) => pin.style.left !== x || pin.style.top !== y);
-    return { filters: filters.length, knownOnly, artefactsOnly, changes, moved };
+    return { filters: filters.length, ownOnly, changes, moved };
   });
-  assert.deepEqual(result, { filters: 14, knownOnly: true, artefactsOnly: true, changes: 0, moved: true });
+  assert.deepEqual(result, { filters: 12, ownOnly: true, changes: 0, moved: true });
   console.log('Star Map selection, idle labels and motion passed');
 }
 
@@ -566,9 +572,14 @@ async function checkResources(phone) {
   });
   await page.evaluate(watchMusic, { recordings });
   const frame = () => page.evaluate(() => window.__GAIA_DOKU__.engine.stage.frame);
-  const initial = await frame();
-  await page.waitForTimeout(1000);
-  assert.equal(await frame(), initial, 'The static opening view should stay idle');
+  // A map that arrives late may still draw one more picture. After that the view stays idle.
+  let initial = -1, later = await frame();
+  for (let i = 0; i < 8 && later !== initial; i++) {
+    initial = later;
+    await page.waitForTimeout(1000);
+    later = await frame();
+  }
+  assert.equal(later, initial, 'The static opening view should stay idle');
   const normal = page.viewportSize();
   await page.setViewportSize({ width: normal.width - 12, height: normal.height });
   await page.waitForFunction(before => window.__GAIA_DOKU__.engine.stage.frame > before, initial);
@@ -618,16 +629,12 @@ async function checkResources(phone) {
   assert.ok(result.effectSeconds > 54 && result.effectSeconds < 60, 'Unexpected effects buffer size');
   const channelSeconds = result.bytes / (result.rate * Float32Array.BYTES_PER_ELEMENT);
   assert.ok(channelSeconds > 208 && channelSeconds < 243, 'Unexpected opening PCM allocation');
-  // Lay down a reference with the distant Sun in view. Check the three
-  // one-channel maps in the Earth and Moon shot, where they are resolved.
-  // Repeat the comparison against the same lens over the cosmic background.
-  for (const [time, sunInView, checkMasks] of [[29.65, true, false], [41.19, false, true], [4, false, false]]) {
-    const before = await frame();
-    await page.evaluate(t => window.__GAIA_DOKU__.engine.seek(t, false), time);
-    await page.waitForFunction(n => window.__GAIA_DOKU__.engine.stage.frame > n + 4, before);
-    const pixels = await page.evaluate(comparePixels, { checkMasks, sunInView, red: RedFormat, rgba: RGBAFormat });
-    assert.deepEqual(pixels, { changed: 0, unstable: 0, blank: false, error: 0 });
-  }
+  // The Moon behind the Earth, where its map is resolved.
+  const before = await frame();
+  await page.evaluate(() => window.__GAIA_DOKU__.engine.seek(70, false));
+  await page.waitForFunction(n => window.__GAIA_DOKU__.engine.stage.frame > n + 4, before);
+  const pixels = await page.evaluate(comparePixels, { red: RedFormat, rgba: RGBAFormat });
+  assert.deepEqual(pixels, { changed: 0, unstable: 0, blank: false, error: 0 });
   await hearOriginal(page, 'wonder');
   const opening = await verifyMusic(page, ['wonder']);
   assert.equal(opening.maxHeld, 1, 'A second recording was decoded while idle at the opening');
@@ -638,63 +645,26 @@ async function checkResources(phone) {
     (result.bytes / 1048576).toFixed(2) + ' MiB in music and effects buffers at ' + result.rate + ' Hz');
 }
 
-// The loop transport is independent of narration. Measure its actual
-// entries and crossfades alongside the picture and speech observations.
-async function reportStoryTiming(page, stats) {
-  const watch = await page.evaluate(timing.readStoryWatch);
-  const measured = timing.compareStory(plan, watch);
-  const cues = measured.cues.map(c => ({
-    id: c.id, startDelta: c.start.delta, endDelta: c.end.delta, voiceDelay: c.delay,
-    music: stats.changes.filter(x => x.film <= plan.cues.find(p => p.id === c.id).filmStart).at(-1)?.name
-  }));
-  const chapters = measured.chapters.map(c => ({
-    id: c.id, startDelta: c.start.delta, endDelta: c.end.delta, spanDelta: c.spanDelta
-  }));
-  const markers = measured.markers.map(m => ({
-    id: m.id, pictureDelta: m.delta
-  }));
-  console.log(JSON.stringify({
-    test: 'story-timing', units: 'seconds', continuous: measured.continuous,
-    playback: measured.playback, interruption: watch.interruption, chapters, cues, markers, visuals: watch.visuals,
-    music: stats
-  }));
-  assert.ok(measured.continuous, 'The timing observer missed part of the continuous Story');
-  assert.ok(cues.every(c => c.music && Number.isFinite(c.startDelta)), 'Missing cue or music observation');
-  assert.ok(markers.every(m => Number.isFinite(m.pictureDelta)), 'Missing camera marker');
-}
-
 function checkContinuousMusic(stats) {
-  assert.deepEqual(stats.changes.map(c => c.name), stems);
+  assert.deepEqual(stats.changes.map(c => c.name), order);
   assert.equal(stats.maxHeld, 2, 'The original decks did not overlap');
-  assert.equal(stats.fades.length, 2, 'Expected exactly two fades');
-  for (const [i, cut] of [70, 194].entries()) {
-    const actual = stats.changes[i + 1].film;
-    const lead = storySeconds(cut) - storySeconds(actual);
+  assert.equal(stats.fades.length, cuts.length, 'Expected one fade for each change');
+  for (const [i, cut] of cuts.entries()) {
+    const lead = cut - stats.changes[i + 1].film;
     assert.ok(Math.abs(lead - 4.5) < .5, 'Unexpected music lead at ' + cut + ' of ' + lead);
     assert.ok(Math.abs(stats.fades[i] - 9) < .8, 'Unexpected crossfade duration ' + stats.fades[i]);
   }
-  const names = [
-    ['THE SUN', 'MERCURY', 'VENUS', 'EARTH AND MOON'],
-    ['MARS', 'ASTEROID BELT', 'JUPITER', 'SATURN', 'URANUS', 'NEPTUNE', 'THE SUN']
-  ];
-  for (const [i, view] of stats.views.entries()) {
-    assert.ok(view.elapsed >= view.seconds - .6 && view.elapsed <= view.seconds * 1.12,
-      'Unexpected Solar journey duration ' + JSON.stringify(view));
-    assert.deepEqual(view.labels.filter(l => names[i].includes(l)), names[i]);
-    assert.ok(view.musicOnly > .0002, 'Expected audible music without narration over the planets');
-  }
+  assert.ok(stats.musicOnly > .0002, 'Expected audible music between the sentences');
 }
 
-// Use an independent paused frame on either side of the change. The 30 s
-// outer flight occupies just 0.4 units of the transport, so use the inverse
-// performance clock for all three listening rates.
+// Use an independent paused frame on either side of the change, for all three listening rates.
 async function checkMusicChanges(page) {
   const tests = [];
-  for (const [i, cut] of [70, 194].entries()) {
+  for (const [i, cut] of cuts.entries()) {
     for (const rate of [1, 1.5, 2]) {
       const centre = changeAt(cut, rate);
       for (const sign of [-1, 1]) {
-        const film = filmSeconds(storySeconds(centre) + sign * .35);
+        const film = centre + sign * .35;
         const first = await page.evaluate(async ({ film, rate }) => {
           const { engine, audio } = window.__GAIA_DOKU__;
           await engine.seek(film, false);
@@ -704,11 +674,11 @@ async function checkMusicChanges(page) {
         }, { film, rate });
         await page.waitForFunction(n => window.__GAIA_DOKU__.engine.stage.frame > n + 1, first);
         const name = await page.evaluate(() => window.__GAIA_DOKU__.audio.activeStemKey);
-        assert.equal(name, stems[sign < 0 ? i : i + 1], 'Wrong track at ' + film + ' and ' + rate + 'x');
+        assert.equal(name, order[sign < 0 ? i : i + 1], 'Wrong track at ' + film + ' and ' + rate + 'x');
         tests.push({ cut, rate, centre, film, name });
       }
     }
-    await hearOriginal(page, stems[i + 1]);
+    await hearOriginal(page, order[i + 1]);
   }
   console.log(JSON.stringify({ test: 'music-changes', tests }));
 }
@@ -726,35 +696,26 @@ async function checkTimedSeeks() {
       return audio.isVoiceSpeaking('film');
     });
     await hearOriginal(page, 'wonder');
-    const clock = timing.storyClock();
-    // Cover direct seeks into both guided flights, including a spoken planet.
-    const points = [29.95, 35, 38.44, 41.19, 47, 69.69, 69.9, 121, 186.5,
-      ...plan.stars.map(star => star.filmModel), 267, 6.5];
-    const checks = points.map(t => clock.seek(t));
-    // Let an intentional backwards jump settle before moving into Act 6.
-    // The test should never need to hold three distant tracks at once.
+    // Jump into the middle of sentences in every chapter, forwards and backwards.
+    // The voice has to enter at the word that belongs to the picture.
     const seeks = [];
-    for (const batch of [checks.slice(0, 5), checks.slice(5)]) {
-      seeks.push(...await page.evaluate(timing.probeStorySeek, { plan, checks: batch }));
-      await hearOriginal(page, 'wonder');
+    for (const id of ['f02_4', 'f03_4', 'f04_3', 'f05_2', 'f06_2', 'f07_4', 'f08_3', 'f09_2', 'f10_1', 'f11_2', 'f12_4', 'f01_2']) {
+      const cue = await page.evaluate(id => {
+        const { narration, engine } = window.__GAIA_DOKU__;
+        const { start, end } = narration.cuesStory.find(c => c.id === id);
+        engine.seek((start + end) / 2, true);
+        return { id, start };
+      }, id);
+      await page.waitForFunction(({ id, start }) => {
+        const { audio, engine } = window.__GAIA_DOKU__;
+        if (audio.activeCueId !== id || !audio.isVoiceSpeaking('film') || !(audio.voiceEl.currentTime > .3)) return false;
+        window.seekDelta = audio.voiceEl.currentTime - (engine.time - start);
+        return true;
+      }, cue);
+      seeks.push({ id, delta: await page.evaluate(() => window.seekDelta) });
     }
-    const voices = seeks.map(({ cue, film, expected, score, wait, delta, scene }) =>
-      ({ cue, film, expected, voiceTime: score, wait, delta, scene }));
-    console.log(JSON.stringify({ test: 'story-seeks', units: 'seconds', seeks: voices }));
-    assert.equal(seeks.length, checks.length);
-    assert.ok(seeks.every(s => !s.missing), 'Missing narration after a seek');
-    assert.ok(seeks.every(s => Number.isFinite(s.delta)), 'No voice clock after seeking');
-    for (const [film, step] of [[32.55, .1], [69.79, .005]]) {
-      await page.evaluate(t => window.__GAIA_DOKU__.engine.seek(t, true), film);
-      await page.waitForFunction(t => {
-        const { engine, audio } = window.__GAIA_DOKU__;
-        return engine.time >= t && engine.activeSceneKey === 'solar' &&
-          ((audio.activeCueId === 's02_01' && audio.voiceEl.currentTime > 4 && audio.voiceEl.currentTime < 9.9) ||
-           (audio.activeCueId === 's02_05' && audio.voiceEl.currentTime > 14.15 && audio.voiceEl.currentTime < 16.8)) &&
-          window.originalMusic.peak > .0002;
-      }, film + step);
-      await hearOriginal(page, 'wonder');
-    }
+    console.log(JSON.stringify({ test: 'story-seeks', units: 'seconds', seeks }));
+    assert.ok(seeks.every(s => Math.abs(s.delta) < .25), 'The voice is away from the picture after a seek');
     await checkMusicChanges(page);
     await verifyMusic(page);
   } finally {
@@ -776,7 +737,7 @@ async function checkOriginalLoops(rate) {
     }, rate);
     const originals = [
       ['wonder', 0, .8, 4, 5.5, '6566102e82e0aac570f52d2c4d49d3432294186ec2b3a05205679ae2d13885e7'],
-      ['precision', 90, 3.75, .5, 5.5, 'cc3d37c6603aabb1cd6a65df59c42e76000d5ea80e4cf60f9b70fa1f1eb61379'],
+      ['precision', 130, 3.75, .5, 5.5, 'cc3d37c6603aabb1cd6a65df59c42e76000d5ea80e4cf60f9b70fa1f1eb61379'],
       ['stellarAwe', 217, .8, 9, 5, 'cbf554612889cb56cb31d5d09f419b3161618b5b5717fcac86d4c1d8f85f0e47']
     ];
     await page.goto(new URL('index.html?intro=0', base).href);
@@ -866,7 +827,6 @@ async function checkWholeStory() {
   await page.goto(new URL('index.html?intro=0', base).href);
   await ready(page);
   await page.evaluate(watchMusic, { recordings, continuous: true });
-  if (timing) await page.evaluate(timing.startStoryWatch, plan);
   await page.locator('#btnStartStory').tap();
   await page.waitForFunction(() => window.__GAIA_DOKU__.audio.enabled);
   await page.evaluate(() => {
@@ -921,21 +881,16 @@ async function checkWholeStory() {
     }
     requestAnimationFrame(sample);
   });
-  console.log('Measuring all Story clips and original music at normal speed (about nine minutes)');
+  console.log('Measuring all Story clips and original music at normal speed (about seven minutes)');
   await page.waitForFunction(() => window.storyCheck.done, null, { polling: 1000, timeout: 625000 });
   const result = await page.evaluate(() => ({ ...window.storyCheck, mediaStarts: window.mediaStarts }));
   const music = await verifyMusic(page);
   checkContinuousMusic(music);
-  if (timing) await reportStoryTiming(page, music);
   assert.equal(result.blocked, false);
   assert.equal(result.rewinds, 0);
   assert.equal(result.mediaStarts, 0);
-  assert.equal(result.clips.length, 20);
-  assert.equal(new Set(result.clips.map(c => c.file)).size, 20);
-  const solar = result.clips.find(c => c.id === 's02_01');
-  const outer = result.clips.find(c => c.id === 's02_05');
-  assert.ok(solar && Math.abs(solar.duration - 27.429) < .12, 'Missing the inner planet narration');
-  assert.ok(outer && Math.abs(outer.duration - 29.806) < .12, 'Missing the return past the outer planets');
+  assert.equal(result.clips.length, 54);
+  assert.equal(new Set(result.clips.map(c => c.file)).size, 54);
   for (const [i, clip] of result.clips.entries()) {
     assert.ok(downloads.get(page).has(clip.file), 'Missing speech recording ' + clip.id);
     assert.ok(Math.abs(clip.expected - clip.duration) < .15, 'Wrong speech duration in ' + clip.id);
@@ -951,17 +906,21 @@ async function checkWholeStory() {
 }
 
 try {
-  await checkKeyboard();
-  await checkPhone();
-  await checkDirect();
-  await checkGuide();
+  const parts = { keyboard: checkKeyboard, early: checkEarlyChoice, phone: checkPhone, direct: checkDirect, guide: checkGuide };
+  const only = args.find(arg => arg.startsWith('--parts='))?.slice(8).split(',').filter(Boolean) ?? Object.keys(parts);
+  for (const name of only) await parts[name]().catch(async err => {
+    // A bare timeout does not say what the app was waiting for.
+    for (const page of browser.contexts().flatMap(context => context.pages()))
+      console.error(name + ' stopped at ' + JSON.stringify(await page.evaluate(appState).catch(e => e.message)));
+    throw err;
+  });
   if (args.includes('--resources')) {
     await checkResources(false);
     await checkResources(true);
   }
   if (args.includes('--loops')) for (const hz of [44100, 48000]) await checkOriginalLoops(hz);
   if (args.includes('--full')) await checkWholeStory();
-  if (timing) await checkTimedSeeks();
+  if (args.includes('--seeks')) await checkTimedSeeks();
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();

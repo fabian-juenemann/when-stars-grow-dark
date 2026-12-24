@@ -63,8 +63,95 @@ line-of-sight motion also contributes to the measured redshift.
    when drawing fewer points. The ordering changes no coordinates.
 
 The output contains positions only. It drops identifiers, redshifts,
-weights and the other source columns after conversion. Point colour,
-size and brightness in the viewer are display choices.
+weights and the other source columns after conversion. Point size and
+brightness in the viewer are display choices. The colour is measured.
+
+The viewer draws one triangle for each galaxy and leaves out only those
+outside the picture. A mark ends where its light has fallen to about a
+hundredth of the middle, so 0.16 % of its light is not drawn.
+
+## Measured colours
+
+`assets/cosmos/desi-colour.bin` gives each of the 300,017 galaxies its own
+colour, in the row order of the positions. It is a **measured colour with a
+redshift correction from measured template spectra**: the colour that the
+light of the whole galaxy has at the galaxy itself. Measured galaxies only keeps its
+violet marker colour.
+
+**Measurement.** The two DESI tables above also hold the fluxes
+`flux_g_dered`, `flux_r_dered` and `flux_z_dered` in nanomaggies, on the AB
+system and corrected for dust in the Milky Way. They come from the imaging
+surveys that chose the DESI targets: BASS and MzLS in the north (`PHOTSYS`
+N, 81,135 galaxies), DECaLS with DECam in the south (S, 218,882 galaxies).
+Two colours follow, `g-r = 2.5 log10(r / g)` and `r-z = 2.5 log10(z / r)`.
+
+**Why a correction.** Expansion shifts the light of a distant galaxy to
+longer wavelengths. The median observed g-r rises from 0.99 to 1.68 between
+the near and the far side of this sample. Shown directly, the outer shell
+would look red only because it is far away.
+
+**Correction.** Brown et al. (2014) published spectra of 129 nearby
+galaxies of many kinds, from ellipticals to blue compact dwarfs.
+
+1. Shift each of the 129 spectra to the redshift of the DESI galaxy and
+   measure its g-r and r-z through the filter curves of the survey that
+   observed this galaxy. The curves include the atmosphere.
+2. Mix the spectra that come close to the galaxy in both colours. The
+   weights add up to 1 and reproduce the two measured colours on average (a
+   locally weighted linear regression, Gaussian widths 0.08 mag in g-r and
+   0.15 mag in r-z). For 852 galaxies with fewer than three close spectra,
+   the plain mean of a wider circle replaces the mix.
+3. Turn the mixed spectrum at rest, 380 to 780 nm, into CIE 1931 XYZ and
+   linear sRGB with the white point D65. The observer uses the fits of
+   [Wyman, Sloan and Shirley (2013)](https://jcgt.org/published/0002/02/01/),
+   as the stars do. Against the CIE table, the fits change blue over red by
+   less than 3 per cent for all 129 spectra, typically by 0.4 per cent.
+
+| Redshift | Galaxies | Median observed g-r | Median ln(blue / red) at rest |
+| --- | ---: | ---: | ---: |
+| 0.10 to 0.15 | 12,826 | 0.989 | -0.499 |
+| 0.15 to 0.20 | 24,534 | 1.125 | -0.485 |
+| 0.20 to 0.25 | 38,439 | 1.282 | -0.477 |
+| 0.25 to 0.30 | 55,172 | 1.429 | -0.474 |
+| 0.30 to 0.35 | 73,293 | 1.547 | -0.470 |
+| 0.35 to 0.40 | 95,753 | 1.680 | -0.462 |
+
+**One byte.** Galaxy colours form a narrow sequence. The byte is the place
+on it: `ln(blue / red) = -0.765 + 0.0054 level`, in linear display light.
+Level 0 is as red as the reddest of the 129 spectra. A table of 18 colours
+holds the median green of the galaxies along the sequence. Leaving out each
+galaxy's own distance from this line changes its colour by a CIELAB
+difference of 0.4 in the median and 2.4 at the 99th percentile. About 2.3
+is just noticeable on large areas.
+
+**Display.** All colours have the luminance of the neutral light that the
+points had before. Brightness still says nothing about a galaxy. The
+colours are not stretched: this sample holds luminous galaxies, and most of
+them are pale orange.
+
+**Error.** DESI's own spectra of 633 of these galaxies, in 16 sky cells
+chosen at random among those with at least 30 galaxies, cover the visible light at rest directly. They served
+only as a test.
+
+| CIELAB difference to the DESI spectrum | Median | 95th percentile |
+| --- | ---: | ---: |
+| Correction alone | 1.0 | 3.5 |
+| Correction and survey photometry, as stored in the file | 1.5 | 5.1 |
+| No correction | 30 | 45 |
+
+The second row includes two real differences: a fibre sees the middle of a
+galaxy, the photometry all of it, and the two are calibrated separately.
+The median of ln(blue / red) is 0.017 higher than in the spectra, which is
+2 per cent. The difference between two galaxies of similar colour is
+therefore uncertain, the difference between the red and the blue galaxies
+is not (correlation 0.79).
+
+**Limits.** One colour stands for a whole galaxy. Dust inside the galaxy is
+part of its colour. The atlas holds nearby galaxies, while the light of this
+sample left up to 4.5 billion years ago. Its optical spectra end near 690 nm
+and continue as fitted models. The atlas authors fit their spectra to
+photometry corrected for Milky Way dust, but do not state the correction of
+each published file. The test above found no shift that would suggest a gap.
 
 ## Catalogue overlap
 
@@ -84,12 +171,28 @@ slightly different positions for the same object.
 
 The DESI Collaboration releases DR1 under
 [Creative Commons Attribution 4.0 International](https://creativecommons.org/licenses/by/4.0/).
-The same licence applies to these repacked DESI positions. The changes
+The same licence applies to these repacked DESI positions and to the
+colours derived from DESI fluxes. The changes
 are described above. Keep this notice with redistributed copies.
 
 Please cite DESI Collaboration et al. (2026),
 [*Data Release 1 of the Dark Energy Spectroscopic Instrument*](https://doi.org/10.3847/1538-3881/ae4c43),
 The Astronomical Journal, 171, 285.
+
+The redshift correction of the colours uses *An Atlas of Galaxy Spectral
+Energy Distributions from the Ultraviolet to the Mid-Infrared*,
+[Brown et al. (2014)](https://doi.org/10.1088/0067-0049/212/2/18), ApJS 212,
+18, from the Mikulski Archive for Space Telescopes (MAST) at STScI,
+[GALSEDATLAS version 1](https://archive.stsci.edu/hlsp/galsedatlas),
+[doi:10.17909/t9-5bxk-dh29](https://doi.org/10.17909/t9-5bxk-dh29), under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The spectra were
+shifted, mixed and reduced to one display colour per galaxy. No spectrum is
+part of this application.
+
+The filter curves `decam2014`, `BASS` and `MzLS` come from
+[speclite 1.0.0](https://github.com/desihub/speclite/tree/v1.0.0), Copyright
+(c) 2015-2025, Speclite Developers, BSD 3-clause licence. They are used in
+the calculation only and are not redistributed.
 
 ### Official DESI acknowledgements
 

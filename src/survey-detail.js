@@ -1,6 +1,7 @@
 // Positions stay in their published survey selection, transformed to the
 // compressed display frame. The DESI sample is independent of the RGAL table.
 import * as T from 'three';
+import {desiToneShader,desiToneUniforms} from './desi-colour.js';
 const littleEndian=new Uint8Array(new Uint16Array([1]).buffer)[0]===1;
 
 function validate(buffer,magic,stride){
@@ -136,18 +137,18 @@ export function create2MRSReader(records, signal) {
   return { shapes: bytes => read(bytes, false), ks: bytes => read(bytes, true) };
 }
 
-export function desiPoints(positions,attachPointVisibility){
+export function desiPoints(positions,pointTriangles,evenPoints){
   const geom=new T.BufferGeometry();
   geom.setAttribute('position',new T.BufferAttribute(positions,3,true));
   geom.boundingSphere=new T.Sphere(new T.Vector3(),399);
   const material=new T.ShaderMaterial({
     name:'DESI DR1 BGS Bright galaxies',
     transparent:true,depthWrite:false,blending:T.AdditiveBlending,
-    uniforms:{uSize:{value:1},uGain:{value:0},uPure:{value:0},uFocusGain:{value:0},uFocusRow:{value:-1},uResolve:{value:0}},
-    vertexShader:`
+    uniforms:{uSize:{value:1},uGain:{value:0},uPure:{value:0},uFocusGain:{value:0},uFocusRow:{value:-1},uResolve:{value:0},uNear:{value:1},...desiToneUniforms()},
+    vertexShader:desiToneShader+`
       uniform float uSize,uGain,uPure,uFocusGain;
       uniform int uFocusRow;
-      uniform float uResolve;
+      uniform float uResolve,uNear;
       varying vec3 vEnergy;
       void main(){
         vec4 mv=modelViewMatrix*vec4(position*600.,1.);
@@ -160,13 +161,19 @@ export function desiPoints(positions,attachPointVisibility){
         // motion without inferring the object's size or morphology.
         float close=1.-smoothstep(4.,155.,z);
         gl_PointSize=(2.18+2.6*close+uPure*.27)*uSize;
-        vec3 col=mix(vec3(.82,.86,1.),vec3(.59,.43,1.),uPure);
+        vec3 col=mix(measuredLight(vec3(.82,.86,1.)),vec3(.59,.43,1.),uPure);
         float flux=mix(.19+.37*close,.44,uPure);
         if(gl_VertexID==uFocusRow)flux*=1.-uResolve;
         // A selected compact symbol can remain subpixel well into
         // the ordinary point fade. Hand off only this row to uResolve.
         float falloff=gl_VertexID==uFocusRow?smoothstep(.02,.055,z):smoothstep(.04,1.3,z);
         float gain=gl_VertexID==uFocusRow?max(uGain,uFocusGain):uGain;
+        // Seen from far outside, the half that faces the camera would hide the
+        // middle. It keeps a share of its light. No galaxy is left out.
+        if(uNear<1.&&gl_VertexID!=uFocusRow){
+          float side=dot(normalize(position),normalize(cameraPosition));
+          gain*=mix(1.,uNear,smoothstep(-.35,.35,side));
+        }
         vEnergy=gain*col*flux*falloff;
       }
     `,
@@ -179,11 +186,14 @@ export function desiPoints(positions,attachPointVisibility){
       }
     `
   });
+  // 300,017 sprites of two to five pixels. The vertex shader keeps their light even, so that each pixel is still read once.
+  evenPoints?.(material,{light:'vEnergy',core:.295});
   const points=new T.Points(geom,material);
   points.name=material.name;
   points.visible=false;
   points.renderOrder=-9;
-  // The maximum sprite diameter is (2.18 + 2.6 + .27) * 1.5 = 7.575 pixels.
-  attachPointVisibility?.(points, positions, { scale: 600 / 32767, maxDiameterPx: 8, sliceMs: 2 });
+  // The maximum sprite diameter is (2.18 + 2.6 + .27) * 1.5 = 7.575 pixels. The triangle of a galaxy
+  // ends where its light has fallen to a hundredth of the middle. 0.16 % of the light lies beyond.
+  pointTriangles?.(points, { extent: 600, maxDiameterPx: 8, reach: .84, later: { aTone: { type: Uint8Array, itemSize: 1, normalized: true } } });
   return points;
 }

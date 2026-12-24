@@ -9,7 +9,9 @@ import { Group, PerspectiveCamera, Scene, Vector3 } from 'three';
 import { decodeSurvey } from '../src/survey-catalogue.js';
 import { readDesi } from '../src/survey-detail.js';
 import { createSurveyField } from '../src/survey-field.js';
+import { journeyLight } from '../src/journey-light.js';
 import { createVirgoField, VIRGO_ELLIPTICAL } from '../src/virgo-field.js';
+import { attachPointTriangles } from '../../salt-engine/engine/point-triangles.js';
 
 const core = ['real-galaxies', 'real-clusters'];
 const optional = ['2mrs-shapes', 'desi-bright'];
@@ -90,11 +92,11 @@ function checkOverlap(galaxies, desi) {
   assert.equal(nearby.size + deep.size - common.size, 395394);
 }
 
-function fixture(t, { details = true, withVirgo = false, change } = {}) {
+function fixture(t, { details = true, withVirgo = false, change, ...options } = {}) {
   const scene = new Scene(), frame = new Group();
   scene.add(frame);
   const virgo = withVirgo ? createVirgoField(frame) : null;
-  const layer = createSurveyField(frame, root, { details, virgo });
+  const layer = createSurveyField(frame, root, { details, virgo, ...options });
   const calls = [];
   t.mock.method(globalThis, 'fetch', async (url, { signal }) => {
     calls.push({ url, signal });
@@ -202,6 +204,83 @@ test('Concurrent loads retain every row, bind each layer once and release all bu
   f.checkPaths();
   assert.deepEqual(released, [1, 1, 1, 1, 1, 1]);
   assert.equal(frame.children.length, 0);
+});
+
+// What one draw of the triangles sends: the place in the textures of every row that the vertex shader keeps.
+function sent(points, camera) {
+  const [mesh] = points.children, { uniforms } = points.material, at = new Map();
+  camera.updateMatrixWorld(); points.updateWorldMatrix(true, true);
+  mesh.onBeforeRender({ getCurrentViewport: v => v.set(0, 0, 1280, 720) }, null, camera);
+  const { uSaltBlocks: { value: blocks }, uSaltRows: { value: rows }, uSaltRange: { value: [from, to] } } = uniforms;
+  for (let k = 0, block = 512; k < mesh.geometry.drawRange.count / 3; k++) {
+    const place = blocks[k / block | 0] * block + k % block, row = rows.image.data[place] | 0;
+    if (row >= from && row < to) { assert.ok(!at.has(row)); at.set(row, place); }
+  }
+  mesh.onAfterRender();
+  return at;
+}
+
+test('Drawn as triangles, every galaxy of both layers keeps its row, place and measurements', async t => {
+  let asked = 0;
+  const f = fixture(t, { withVirgo: true, pointTriangles: attachPointTriangles, invalidate: () => { asked++; } }), { layer } = f;
+  await layer.ensure();
+  const { gal, deep } = checkLoaded(f, true, true, false), before = asked;
+  const filled = p => p.children[0].geometry.drawRange.count > 0;
+  // A layer that is still sorting its rows draws nothing. Nobody can point at it, and no picture is finished.
+  layer.draw(720, .5, 1, false, 0);
+  assert.ok(deep.visible && !filled(deep));
+  assert.deepEqual([layer.desiVisible, layer.sorting], [false, true]);
+  assert.equal(layer.catalogueVisible, filled(gal));
+  while (!filled(gal) || !filled(deep)) await new Promise(done => setTimeout(done, 5));
+  assert.deepEqual([layer.desiVisible, layer.catalogueVisible], [true, true]);
+  while (layer.sorting) await new Promise(done => setTimeout(done, 5));
+  assert.match(readFileSync(new URL('../src/scene-cosmic.js', import.meta.url), 'utf8'), /get pendingVisuals\(\)\{return [^}]*survey\.sorting/);
+  assert.ok(asked > 0 && asked >= before);
+  const camera = new PerspectiveCamera(55, 16 / 9, .001, 4000);
+  camera.position.set(0, 0, 1700);
+  for (const [p, total, items] of [[gal, 97319, 4], [deep, count, 3]]) {
+    const at = sent(p, camera), from = p.geometry.attributes.position, words = from.data?.array ?? from.array, { data } = p.material.uniforms.uSaltData0.value.image;
+    assert.equal(at.size, total);
+    for (const [row, place] of at) for (let k = 0; k < items; k++) if (data[4 * place + k] !== words[items * row + k]) assert.fail('row ' + row);
+    assert.equal(p.layers.mask, 0);
+    assert.equal(p.children[0].renderOrder, p.renderOrder);
+  }
+  const rows = sent(gal, camera), { aShape, aKs } = gal.geometry.attributes, u = gal.material.uniforms;
+  for (const row of [871, 72682, 97318]) {
+    assert.deepEqual([...u.uSaltData1.value.image.data.subarray(4 * rows.get(row), 4 * rows.get(row) + 4)], [...aShape.array.subarray(4 * row, 4 * row + 4)]);
+    assert.equal(u.uSaltData2.value.image.data[rows.get(row)], aKs.array[row]);
+  }
+  // The photographs come last. Until then no row names one.
+  assert.deepEqual([[...u.uSaltData3.value.image.data], u.uSaltOn3.value], [[0, 0, 0, 0], 0]);
+  // From the Milky Way half of the sky lies behind the camera and is never sent.
+  camera.position.set(0, 0, 0);
+  assert.ok(sent(deep, camera).size < count / 3);
+  // The local film shot leaves out the first catalogue. A chosen galaxy of DESI can stand alone.
+  layer.draw(720, .5, 1, false, 1);
+  camera.position.set(0, 0, 1700);
+  assert.deepEqual([sent(gal, camera).size, sent(gal, camera).has(870), sent(gal, camera).has(871)], [97319 - 871, false, true]);
+  layer.select({ catalogue: 'DESI', index: 123456 });
+  layer.draw(720, .5, 1, false, 1, 0, 0);
+  assert.deepEqual([...sent(deep, camera).keys()], [123456]);
+  assert.match(gal.material.vertexShader, /saltRow==72682/);
+  assert.match(gal.material.vertexShader, /equal\(ivec4\(saltRow\),uVirgoRows\)/);
+});
+
+test('From outside Explore dims the near half of DESI and never takes it away', async t => {
+  const f = fixture(t), { layer } = f;
+  await layer.ensure();
+  f.checkPaths();
+  const { near } = { near: checkLoaded(f, true, true, false).deep.material.uniforms.uNear };
+  const journey = journeyLight({ c: 1632, sun: 1632, compression: 1, focal: 1107, height: 1080 });
+  for (const overview of [0, .25, .5, 1]) {
+    layer.draw(720, 1, 1, false, 0, overview, 1, false, 0, 720, journey);
+    assert.ok(Math.abs(near.value - (1 - .7 * overview)) < 1e-12 && near.value > .25);
+    // Neither the film nor Survey Only changes.
+    layer.draw(720, 1, 1, false, 0, overview, 1, false);
+    assert.equal(near.value, 1);
+    layer.draw(720, 1, 1, true, 0, overview, 1, false, 0, 720, journey);
+    assert.equal(near.value, 1);
+  }
 });
 
 for (const [label, shape, desi] of [

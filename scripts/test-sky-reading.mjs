@@ -71,6 +71,24 @@ test('All destinations, Solar System objects and cluster markers have a short gu
   assert.notDeepEqual(skyReading('view:M33:pole'), skyReading('view:M33'));
 });
 
+test('A neighbour names its generated points, and a painted stand-in is never called measured', () => {
+  const say = card => [card.intro, ...card.sections.flatMap(s => [s.heading, s.text])].join(' ');
+  // The numbers belong to the generated clusters of src/local-group.js.
+  assert.match(say(checkCard('LMC')), /except for 90 generated ones in and around the cluster R136/);
+  assert.match(say(checkCard('SMC')), /except for 54 generated ones in the cluster NGC 346/);
+  for (const id of ['LMC', 'SMC']) assert.match(say(skyReading(id)), /mean colour of old giant stars traces/);
+  for (const id of ['LMC', 'SMC', 'M31', 'M33', 'view:LMC', 'view:SMC', 'view:M31:pole', 'view:M31:edge', 'view:M33:pole']) {
+    const card = checkCard(id, { painted: true }), said = say(card), real = skyReading(id);
+    assert.match(said, /The measured map is not on screen\. The shape, the dust and every point are a painted model\./, id);
+    assert.doesNotMatch(said, /Gaia|infrared|ring of young stars is measured|generated/, id);
+    assert.doesNotMatch(card.sources.map(s => s.label).join(' '), /Gaia.*(?:LMC|SMC|Cloud).*map|WISE|GALEX/i, id);
+    assert.ok(card.sources.length < real.sources.length, id);
+    assert.doesNotMatch(say(real), /painted/, id);
+    // Whoever names Gaia stars also links the release they come from.
+    if (/Gaia/.test(say(real))) assert.match(real.sources.map(s => s.label).join(' '), /Gaia/, id);
+  }
+});
+
 test('Short cards keep three measurements, working links and distinct observations', () => {
   const cards = Object.entries(SOLAR_INFO);
   assert.equal(new Set(cards.map(([, c]) => c.tagline)).size, cards.length);
@@ -79,7 +97,7 @@ test('Short cards keep three measurements, working links and distinct observatio
     for (const { k, v } of c.stats) assert.ok(k && v, id);
     assert.ok(c.tagline && c.tagline.length <= 110, id);
     assert.ok(c.summary && c.summary.length <= 200, id);
-    for (const prose of [c.tagline, c.summary, c.highlight || '']) {
+    for (const prose of [c.tagline, c.summary, c.highlight || '', ...Object.values(c.views ?? {}).flatMap(v => [v.summary ?? c.summary, v.highlight, v.without ?? ''])]) {
       assert.doesNotMatch(prose, /[<>:;\u2010-\u2015]| - |\b(?:undefined|null|NaN|Infinity|I|me|my|we|us|our|ours)\b/i, id);
     }
     if (c.parent) assert.ok(SOLAR_INFO[c.parent], id);
@@ -179,8 +197,15 @@ test('The survey separates catalogue entries from estimates and preserves gaps',
   assert.match(prose('web'), /catalogued galaxies, quasars and clusters/);
   for (const id of ['web', 'survey', 'catalogue', 'survey_only', 'catalogue_only']) {
     const text = prose(id);
-    assert.match(text, /sizes and orientations/);
-    assert.match(text, /brightness.*modelled/i);
+    // Survey Only and Catalogue Only show plain points in the colour of their survey.
+    if (id === 'web') {
+      assert.match(text, /sizes and orientations/);
+      assert.match(text, /brightness.*modelled/i);
+      assert.match(text, /300,017 points from DESI carry their measured colour/);
+    } else {
+      assert.match(text, /says nothing about the true colour/);
+      assert.match(text, /points show positions alone/);
+    }
     assert.match(text, /survey missed/);
     assert.doesNotMatch(text, /connecting glow|simulated filaments|illustrative filaments/i);
   }

@@ -3,6 +3,10 @@
 // optical zoom and free rotation without rebuilding the light paths.
 
 import * as T from 'three';
+import { fitVerticalFov } from '/saltkit/engine/viewport.js';
+import { followShift } from './pixel-shift.js';
+import { buildCentreOrbits, CENTRE_STARS, HORIZON_AU } from './galactic-centre-orbits.js';
+import { FROM, drawn, rebuilt } from './proof-sources.js';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 function ease(x) {
@@ -272,6 +276,17 @@ function buildNoise() {
 
 const LENS_QUAD = 'Black Hole Raymarch Quad';
 
+// Sagittarius A* has a second view with the measured orbits of nearby stars. One scene unit spans
+// ORBIT_UNIT astronomical units there. The close view shows an observer at 24 Schwarzschild radii,
+// so the same unit spans CLOSE_UNIT. A dive changes the scale evenly in its logarithm.
+const ORBIT_UNIT = 1250;
+const CLOSE_UNIT = OBSERVER * HORIZON_AU / 3.10 / (5 * Math.tan(19 * Math.PI / 180));
+const DIVE = Math.log(ORBIT_UNIT / CLOSE_UNIT);
+// Zoom at which all stars stand in the free part of the window, a little before the view fades to leave, and the
+// part of that room that they fill.
+const ALL_STARS = { zoom: 2.9, fill: 0.95 }, FARTHEST = 4.2;
+const DIVE_SECONDS = 6.5;
+
 // Start only for a live approach. The regular scene preparation may
 // already have linked the shared program for both types of black hole.
 export async function rehearseBlackHoleApproach(pending, live, renderer, makeProbe) {
@@ -297,7 +312,11 @@ export function buildBlackHoleStage(lean, track) {
   const quadGeo = track(new T.PlaneGeometry(2, 2));
   const quadMat = track(new T.ShaderMaterial({
     name: 'Schwarzschild lens',
+    // Blending is switched on during a dive only. Both settings share one program.
     transparent: false,
+    blending: T.NoBlending,
+    blendSrc: T.SrcAlphaFactor,
+    blendDst: T.OneMinusSrcAlphaFactor,
     depthTest: false,
     depthWrite: false,
     defines: { FLOW_LAYERS: layers },
@@ -315,12 +334,14 @@ export function buildBlackHoleStage(lean, track) {
       uCompRadius: { value: 0.85 },
       uCompLimit: { value: 9.0 },
       uCompPos: { value: new T.Vector3(-4, 0, -4) },
-      uSwirl: { value: new T.Vector4() }
+      uSwirl: { value: new T.Vector4() },
+      uCover: { value: new T.Vector2(1, 0) }
     },
     vertexShader: /* glsl */ `
+      uniform vec2 uShift;
       varying vec2 vUv;
       void main() {
-        vUv = position.xy;
+        vUv = position.xy + uShift;
         gl_Position = vec4(position.xy, 0.9999, 1.0);
       }
     `,
@@ -332,6 +353,7 @@ export function buildBlackHoleStage(lean, track) {
       uniform mat3 uSkyFrame;
       uniform vec4 uScreen, uSwirl;
       uniform float uAccreting, uCompRadius, uCompLimit;
+      uniform vec2 uCover; // opacity, share of the bent sky that has given way to the scene behind
       uniform vec3 uCompCol, uCompPos;
       varying vec2 vUv;
 
@@ -450,6 +472,12 @@ export function buildBlackHoleStage(lean, track) {
         return vec2(w, w * (sampleData.w * 5.25 + 0.55 * (doppler - 1.0)));
       }
 
+      // Plain bilinear noise changes its slope at every texel. Streaks that follow it get kinks there.
+      vec2 smoothNoise(vec2 p) {
+        vec2 f = fract(p - 0.5);
+        return texture2D(uNoise, (p + f * f * (3.0 - 2.0 * f) - f) / 128.0).rg;
+      }
+
       // Finer filament structure is confined to equatorial crossings.
       // Both sides use the same material coordinates, including the
       // returning image. Rotating coordinates avoid a wrapping time seam.
@@ -469,9 +497,9 @@ export function buildBlackHoleStage(lean, track) {
         float lr = log2(r);
         vec2 wind = vec2(dot(dir.xz, uSwirl.xy), dot(dir.xz, vec2(-uSwirl.y, uSwirl.x)));
         vec2 drift = vec2(dot(dir.xz, uSwirl.zw), dot(dir.xz, vec2(-uSwirl.w, uSwirl.z)));
-        vec2 broad = texture2D(uNoise, (drift * 3.4 + vec2(2.1, 4.7) * lr) / 128.0).rg;
+        vec2 broad = smoothNoise(drift * 3.4 + vec2(2.1, 4.7) * lr);
         vec2 uv = vec2(wind.y * 6.7 + 3.4 * broad.y, 26.0 * lr + wind.x * 3.8 + 4.2 * broad.x);
-        vec2 fibres = texture2D(uNoise, uv / 128.0).rg;
+        vec2 fibres = smoothNoise(uv);
         float fine = texture2D(uNoise, uv * vec2(1.95, 4.1) / 128.0 + fibres * 0.016).r;
         vec3 bands = vec3(broad.y, fibres.r, fine);
         float clumps = dot(mix(vec3(0.56, 0.5, 0.5), bands, resolved), vec3(0.50, 0.32, 0.18));
@@ -510,6 +538,8 @@ export function buildBlackHoleStage(lean, track) {
       void main() {
         vec2 sc = vec2((vUv.x + uScreen.y) * uScreen.x, vUv.y - uScreen.z);
         float radius = max(0.000001, length(sc));
+        float edge = uCover.y * smoothstep(0.36, 0.62, radius / uScreen.w);
+        if (edge > 0.996) discard;
         float angle = atan(radius, uScreen.w);
         float b = MAX_B * sin(angle);
         float x = pathX(angle);
@@ -529,7 +559,7 @@ export function buildBlackHoleStage(lean, track) {
           vec3 width = fwidth(vec3(x, b, tangent.y));
           if (b < FLOW_LIMIT) col = plasma(x, b, tangent, b * normal.y, col, escape, width);
         }
-        gl_FragColor = vec4(clamp(col, vec3(0.0), vec3(4.0)), 1.0);
+        gl_FragColor = vec4(clamp(col, vec3(0.0), vec3(4.0)), uCover.x * (1.0 - edge));
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }
@@ -538,22 +568,54 @@ export function buildBlackHoleStage(lean, track) {
 
   const quad = new T.Mesh(quadGeo, quadMat);
   quad.name = LENS_QUAD;
+  followShift(quad);
   quad.renderOrder = -180;
   quad.frustumCulled = false;
+  quad.userData.proof = () => central
+    ? drawn('the black hole and the gas around it', FROM.eht, { note: 'Light paths are calculated. The colours, the texture and the angle of view are chosen.', stars: { made: true } })
+    : drawn('the black hole and its companion star', FROM.gaiaHoles, { note: 'Light paths are calculated. The black hole and the star are drawn far too large and too close.', stars: { made: true } });
   group.add(quad);
 
   const uniforms = quadMat.uniforms;
   let basePitch = 0.85, baseYaw = 0.20;
   let orbitSpeed = 0.14, eccentricity = 0, semiMajor = 6.4, focal = 3.10;
+  // Depth of the dive: 0 shows the orbits, 1 the close view.
+  let central = false, depth = 1, goal = 1, leaving = 1, carried = 0, lastTime = null, resting = 0, span = 0, field = Math.tan(19 * Math.PI / 180);
+  // The sway begins on the line of sight from Earth and only once the orbits fill the view.
+  let sway = 0;
+  let still = false;
+  // Place of the black hole on the screen, from the top left corner.
+  const frame = { x: 0.5, y: 0.5, scale: 1 };
+  // The free part of the window that the picture fills. It follows the card and the bar smoothly.
+  const area = { x: 0.5, y: 0.5, width: 1, height: 1 };
+  const cam = { dist: 5.0, fov: 38, elev: 0.0, az: 0.0, shiftX: 0.0, shiftY: 0.0, driftAz: 0.0, driftEl: 0.0 };
+  const orbits = buildCentreOrbits(track, { unit: ORBIT_UNIT });
+  // The black hole itself is not drawn in the view of the orbits, so they name the place as well.
+  orbits.group.userData.shows = () => ({ key: 'SGR_A', place: 'Sagittarius A*', light: orbits.group.children[0].material.uniforms.uFade.value, balls: [orbits.ball],
+    proof: rebuilt(`the orbits of ${CENTRE_STARS.length} stars`, [FROM.gravity, FROM.youngStars, FROM.s301], { note: 'The dots follow orbits that were fitted to years of observations. They are far larger than the stars.',
+      stars: { name: 'Stars around the black hole', parts: [[CENTRE_STARS.length, 'with a published orbit']] } }),
+    data: ['GRAVITY Collaboration (2024), arxiv.org/abs/2409.12261, CC BY 4.0', 'S. von Fellenberg and colleagues (2022), arxiv.org/abs/2205.07595, CC BY 4.0',
+      'K. Abd El Dayem and colleagues (2026), arxiv.org/abs/2607.12664, CC BY 4.0'] });
+  const allStars = zoom => ease(Math.log(Math.max(1, zoom)) / Math.log(ALL_STARS.zoom));
+  const stageZoom = () => depth === goal ? 1 : Math.exp(carried * (ease(depth) - ease(goal)) / (ease(leaving) - ease(goal)));
+  group.add(orbits.group);
 
   return {
     group,
     hideParallax: true,
-    cam: { dist: 5.0, fov: 38, elev: 0.0, az: 0.0, shiftX: 0.0, shiftY: 0.0, driftAz: 0.0, driftEl: 0.0 },
+    starless: true, // A filter chosen for a star leaves the distance to a black hole alone.
+    cam,
     lens: { bloom: 0.25, exposure: 1.02, knee: 0.70, sky: 0.0 },
     configure(rc) {
       const raw = rc.raw || {};
       const acc = raw.bhMode === 'accreting';
+      central = raw.id === 'SGR_A';
+      depth = goal = leaving = 1;
+      carried = 0;
+      lastTime = null;
+      sway = resting = 0;
+      orbits.reset();
+      orbits.group.visible = false;
       uniforms.uAccreting.value = acc ? 1.0 : 0.0;
       // Continue the catalogue sightline beyond the lens, with Galactic
       // north upwards before camera roll. Individual stars are synthetic.
@@ -583,10 +645,50 @@ export function buildBlackHoleStage(lean, track) {
       const limit = 0.92 * Math.sqrt(Math.max(0.01, (MAX_IMPACT / limb) ** 2 - 1));
       focal = acc ? 3.10 : Math.min(2.08 * Math.pow(scale, 0.48), limit);
     },
-    update(_phase, time, _flux, _camera, height, width, widescreen, orbit) {
+    /** 'orbits' or 'close' for Sagittarius A*. Other black holes have one view. */
+    setFocus(view, { instant = false, zoom = 1 } = {}) {
+      if (!central) return null;
+      // The dive takes over the zoom of the last picture and gives it back on the way, so the picture never turns
+      // round. During a dive that zoom holds the rest of the one before.
+      carried = Math.log(zoom);
+      leaving = depth;
+      goal = view === 'orbits' ? 0 : 1;
+      // An instant change belongs to reduced motion: the stars stand still until the visitor starts them.
+      if (instant) { depth = goal; orbits.setPlaying(false); }
+      return goal === 0 ? 'orbits' : 'close';
+    },
+    /** What is left of the zoom that the last dive began with. The engine multiplies its own zoom with it. */
+    getZoom: () => stageZoom(),
+    /** True while the view moves between the two scales. */
+    isMoving() { return central && depth !== goal; },
+    /** True with reduced motion, outside a dive and while no star moves: every further frame is the same. */
+    isStill() { return central && still && depth === goal && (goal === 1 || !orbits.playing); },
+    /** The camera stays on its line of sight. The engine moves the picture instead, see composeStar(). */
+    getFrame() { return central ? frame : null; },
+    getFocus() { return central ? (goal === 0 ? 'orbits' : 'close') : null; },
+    setPaused(paused) { return central ? !orbits.setPlaying(!paused) : false; },
+    isPaused() { return central ? !orbits.playing : false; },
+    setYear(year) { orbits.setYear(year); },
+    /** View, height of the view in astronomical units, year and figures for S2. */
+    getClock() { return central ? { view: goal === 0 ? 'orbits' : 'close', span, ...orbits.readout() } : null; },
+    projectLabels(camera, width, height) {
+      return central && depth < 0.3 ? orbits.labels(camera, width, height) : [];
+    },
+    prepareCamera(_time, width, height, _widescreen, orbit) {
+      if (!central) return;
+      // The close view draws its own perspective. Only the orbits use the scene camera. It looks straight at
+      // the black hole. A slow sway around the line of sight shows the depth.
+      const aspect = Math.max(1, width) / Math.max(1, height);
+      field = Math.tan(fitVerticalFov(cam.fov, aspect) * Math.PI / 360);
+      cam.shiftY = 0.44 * clamp((0.88 - aspect) / 0.42, 0, 1); // undoes the shift that other scenes get on phones
+      const far = orbit?.still ? 0 : (1 - depth) * (1 - 0.6 * allStars(orbit?.zoom || 1));
+      cam.az = 0.42 * far * Math.sin(sway * 0.11);
+      cam.elev = 0.16 * far * Math.sin(sway * 0.085);
+    },
+    update(_phase, time, _flux, camera, height, width, widescreen, orbit) {
       const aspect = Math.max(1, width) / Math.max(1, height);
       const acc = uniforms.uAccreting.value > 0.5;
-      const yaw = baseYaw + (orbit?.yaw || 0) + Math.sin(time * 0.07) * 0.04;
+      const yaw = baseYaw + (orbit?.yaw || 0) + (orbit?.still ? 0 : Math.sin(time * 0.07) * 0.04);
       const pitch = clamp(basePitch + (orbit?.pitch || 0), -1.50, 1.50);
       const cy = Math.cos(yaw), sy = Math.sin(yaw);
       const cp = Math.cos(pitch), sp = Math.sin(pitch);
@@ -595,10 +697,69 @@ export function buildBlackHoleStage(lean, track) {
       if (acc) right.applyAxisAngle(view, 0.12);
       uniforms.uUp.value.crossVectors(view, right);
       const portrait = ease((0.88 - aspect) / 0.42);
-      const zoom = clamp(orbit?.zoom || 1.0, 0.48, 4.2);
-      uniforms.uScreen.value.set(aspect, 0.24 * widescreen, portrait * 0.33,
-        focal * Math.min(1, aspect / (acc ? 1.14 : 1.03)) / zoom);
-      const t = time * 0.17;
+      const zoom = clamp(orbit?.zoom || 1.0, 0.48, FARTHEST);
+      const passed = lastTime === null ? 0 : clamp(time - lastTime, 0, 0.1), step = passed / DIVE_SECONDS;
+      // Only Sagittarius A* moves aside for its card and its bar. The other black holes keep their framing.
+      const open = central && orbit?.open || { x: 0.5 - 0.12 * widescreen, y: 0.5 - 0.165 * portrait, width: 1, height: 1 };
+      still = Boolean(orbit?.still);
+      const follow = lastTime === null || still || !central ? 1 : 1 - Math.exp(-7 * passed);
+      for (const side in area) area[side] += (open[side] - area[side]) * follow;
+      // The gas stands still with reduced motion and flows on from the same place afterwards.
+      if (still && lastTime !== null) resting += time - lastTime;
+      lastTime = time;
+      const fit = Math.min(1, aspect * area.width / (acc ? 1.14 : 1.03), 1.35 * area.height);
+      uniforms.uScreen.value.set(aspect, 1 - 2 * area.x, 1 - 2 * area.y, focal * fit / zoom);
+      let cover = 1, sky = 0;
+      if (central) {
+        if (depth === 0) sway += passed;
+        else if (depth === 1) sway = 0;
+        frame.x = area.x;
+        frame.y = area.y;
+        // In a low band the orbits shrink with it. The wider field of a narrow window counts towards that.
+        const wider = field / Math.tan(cam.fov * Math.PI / 360);
+        frame.scale = Math.min(1, 1.8 * area.height * wider);
+        // The card may leave less width than height. Pulled back, the picture shrinks until every star has room.
+        const free = (middle, size) => Math.min(size, 2 * middle, 2 - 2 * middle);
+        const pulled = allStars(zoom);
+        if (pulled > 0) {
+          const side = cam.az + (orbit?.yaw || 0), above = clamp(cam.elev + (orbit?.pitch || 0), -1.18, 1.18);
+          const shrinkTo = (need, share) => {
+            const room = ALL_STARS.fill * field * Math.min(aspect * free(area.x, area.width) / need.width, free(area.y, area.height) / need.height);
+            if (room < frame.scale) frame.scale *= (room / frame.scale) ** share;
+          };
+          shrinkTo(orbits.reach(side, above, cam.dist * ALL_STARS.zoom), pulled);
+          // From the greatest distance the whole orbits have room as well, whichever way the view is turned.
+          const whole = ease(Math.log(zoom / ALL_STARS.zoom) / Math.log(FARTHEST / ALL_STARS.zoom));
+          if (whole > 0) shrinkTo(orbits.reachOrbits(side, above, cam.dist * FARTHEST), whole);
+        }
+        depth = goal > depth ? Math.min(goal, depth + step) : Math.max(goal, depth - step);
+        // Natural logarithm of the scale that is left until the close view.
+        const left = DIVE * (1 - ease(depth));
+        // The two views fill a narrow window differently. The difference blends in with the dive, so that
+        // the black hole, the orbits and the stated height of the view agree at every moment.
+        const closeSpan = 2 * Math.tan(cam.fov * Math.PI / 360) * cam.dist * CLOSE_UNIT / fit;
+        const orbitSpan = 2 * field / frame.scale * cam.dist * ORBIT_UNIT;
+        const shrink = Math.exp(left) * (orbitSpan / closeSpan / Math.exp(DIVE)) ** (1 - ease(depth));
+        span = closeSpan * shrink * zoom;
+        // First the bent sky gives way around the gas. The black hole then shrinks until it is a point.
+        const bare = ease(left / Math.log(3.2));
+        cover = 1 - ease((left - Math.log(45)) / Math.log(4));
+        uniforms.uScreen.value.w /= shrink;
+        uniforms.uCover.value.set(cover, bare);
+        quadMat.blending = cover < 1 || bare > 0 ? T.CustomBlending : T.NoBlending;
+        quad.visible = cover > 0.002;
+        orbits.update(time, {
+          // The clock waits until the orbits almost fill the view, so nobody misses the passage of S2.
+          run: goal === 0 ? depth < 0.18 : depth > 0 && depth < 0.4,
+          fade: ease((left - Math.log(1.6)) / Math.log(12)), centre: 1 - cover, magnify: orbitSpan / (closeSpan * shrink), width, height, depth: cam.dist * zoom, ratio: Math.max(1, height / 900), field, shrunk: frame.scale
+        });
+        sky = 0.15 * bare;
+      } else if (quadMat.blending !== T.NoBlending || !quad.visible) {
+        uniforms.uCover.value.set(1, 0);
+        quadMat.blending = T.NoBlending;
+        quad.visible = true;
+      }
+      const t = (time - resting) * 0.17;
       uniforms.uSwirl.value.set(Math.cos(t), -Math.sin(t), Math.cos(t * 0.52), -Math.sin(t * 0.52));
       if (!acc) {
         // Kepler's equation gives slower motion around apocentre. The
@@ -614,7 +775,7 @@ export function buildBlackHoleStage(lean, track) {
         uniforms.uCompPos.value.set(semiMajor * (ce - eccentricity), 0,
           semiMajor * Math.sqrt(1 - eccentricity ** 2) * Math.sin(e));
       }
-      return { sky: 0.0, bloom: acc ? 0.26 : 0.24 };
+      return { sky, bloom: acc ? 0.26 : 0.24 };
     }
   };
 }

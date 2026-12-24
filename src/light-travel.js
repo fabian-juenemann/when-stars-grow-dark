@@ -25,7 +25,7 @@ const nearby = {
   CL_VIRGO: ['the Virgo Cluster', 54, article('Hubble Virgo distances', 'astro-ph/0702510')],
   CL_FORNAX: ['the Fornax Cluster', 65, article('Hubble Fornax distances', '0901.1138')],
   m87: ['M87', 55, article('Event Horizon Telescope on M87', '1906.11243')],
-  condor: ['the Condor Galaxy', 210, ['NASA on NGC 6872', 'https://science.nasa.gov/svs/the-largest-known-spiral-galaxy/']]
+  condor: ['the Condor Galaxy', 212, ['NASA on NGC 6872', 'https://science.nasa.gov/svs/the-largest-known-spiral-galaxy/']]
 };
 
 // Redshifts of individual sightlines, never a mean over a large structure.

@@ -34,6 +34,8 @@ export async function controlJourney(page, shot) {
 
   await wait(() => window.__GAIA_DOKU__ && document.querySelector('#startGate.is-visible:not([inert])'), null, 90000);
   if (!await pressed('btnGateCc')) await hit('#btnGateCc');
+  // The start in a window. Fullscreen has its own part further down.
+  if (await pressed('btnGateFull')) await hit('#btnGateFull');
   await hit('#btnStartStory');
   await wait(() => {
     const {engine} = window.__GAIA_DOKU__;
@@ -51,14 +53,14 @@ export async function controlJourney(page, shot) {
 
   await hit('#actNav [data-act="act2"]');
   await el('#actNav [data-act="act2"][aria-current="step"]').waitFor({timeout: 30000});
-  assert(Math.abs((await time()) - 28) < 1e-6, 'Second chapter did not start at its boundary');
+  assert(Math.abs((await time()) - 19.927) < 1e-6, 'Second chapter did not start at its boundary');
   await hit('#seek');
-  await el('#actNav [data-act="act3"][aria-current="step"]').waitFor();
+  await el('#actNav [data-act="act4"][aria-current="step"]').waitFor();
   const progress = await el('#seek').evaluate(node => Number(node.value) / Number(node.max));
   assert(Math.abs(progress - .5) < .02, 'Midpoint of performance time');
-  assert.equal(Number(await el('#seek').getAttribute('max')), 541.617);
-  assert.equal((await el('#clockEnd').textContent()).trim(), '9:02');
-  assert.match(await el('#seek').getAttribute('aria-valuetext'), / of 9:02 · /);
+  assert.equal(Number(await el('#seek').getAttribute('max')), 370.1);
+  assert.equal((await el('#clockEnd').textContent()).trim(), '6:10');
+  assert.match(await el('#seek').getAttribute('aria-valuetext'), / of 6:10 · /);
   // A real mouse click also covers hybrid devices after a touch seek.
   for (const rate of [1.5, 2, 1]) {
     await el('#btnRate').click();

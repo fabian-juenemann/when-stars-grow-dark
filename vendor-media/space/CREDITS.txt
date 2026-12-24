@@ -6,7 +6,7 @@ Packed maps combine the night, water and elevation layers in RGB order.
 Mobile derivatives average 2x2 texels, with colour averaged in linear light.
 See space.json for exact input and output hashes and channel conventions.
 
-earth-day.webp, earth-day-2k.webp
+earth-day.webp, earth-day-2k.webp, earth-day-256.webp
 NASA Earth Observatory. Blue Marble Next Generation, August 2004. Reto Stöckli, NASA Goddard Space Flight Center. Terra MODIS base mosaic, resized without relief or added colour grading.
 https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/base-map/
 https://assets.science.nasa.gov/content/dam/science/esd/eo/images/bmng/bmng-base/august/world.200408.3x5400x2700.jpg
@@ -16,10 +16,11 @@ NASA Earth Observatory. Black Marble 2016, grayscale. Joshua Stevens, using Suom
 https://science.nasa.gov/earth/earth-observatory/earth-at-night/maps/
 https://assets.science.nasa.gov/content/dam/science/esd/eo/images/imagerecords/144000/144897/BlackMarble_2016_3km_gray.jpg
 
-earth-clouds.webp
-NASA Earth Observatory. The Blue Marble (2002). Cloud layer by Reto Stöckli, enhancements by Robert Simmon. Visible and thermal infrared composite. Converted to a scalar opacity proxy.
-https://science.nasa.gov/earth/earth-observatory/the-blue-marble-true-color-global-imagery-at-1km-resolution/
-https://assets.science.nasa.gov/content/dam/science/esd/eo/content-feature/bluemarble/images/cloud_combined_2048.jpg
+earth-clouds-20260320.webp, earth-clouds-20260320-2k.webp, earth-clouds-20260320-256.webp
+NASA VIIRS Atmosphere SIPS. VIIRS/NOAA20 Cloud Properties 6-min L2 Swath 750 m, version 1.1, distributed by NASA LAADS DAAC. Cloud optical thickness, mainly of 20 March 2026, with a strip along the date line and one south of India from 19 March. Converted to cloud reflectance. Small gaps inside clouds, an estimated 1.5 percent of the globe, filled with the mean of their neighbours. Orbit borders softened by a smooth taper on the brighter side, both polar caps beyond about 80 degrees filled with neighbouring clouds of 19 March. Places without a retrieved thickness add no reflectance. Over an estimated 18 percent of the globe, counted after this filling and before the final filtering, there was no thickness and the cloud mask of the same satellite (CLDMSK_L2_VIIRS_NOAA20) was less than 66 percent confident of a clear sky.
+We acknowledge the use of imagery provided by services from NASA's Global Imagery Browse Services (GIBS), part of NASA's Earth Science Data and Information System (ESDIS).
+https://doi.org/10.5067/VIIRS/CLDPROP_L2_VIIRS_NOAA20.011
+https://gibs.earthdata.nasa.gov/
 
 earth-water.webp, earth-surface.webp, earth-surface-2k.webp
 Made with Natural Earth. 1:10m physical land polygons. Four by four coverage samples per texel.
@@ -58,6 +59,8 @@ https://assets.science.nasa.gov/content/dam/science/cds/svs/a000000/a004800/a004
 
 Source terms
 
+LAADS DAAC provides its data products without charge, copyright or restrictions on subsequent use or redistribution, and asks for a citation.
+https://modaps.modaps.eosdis.nasa.gov/services/faq/LAADS_Data-Use_Citation_Policies.pdf
 NASA Earth Science permits reuse including commercial republication except where a copyright is indicated. None was identified on these Earth layers.
 https://science.nasa.gov/earth/faq/
 NASA SVS identifies its visualizations as public domain unless otherwise indicated. These selections contain no audio or separate ESA artwork.

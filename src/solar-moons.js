@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { LOCAL_SUN_GLSL } from './solar-light.js';
+import { FROM, drawn } from './proof-sources.js';
 
 // Local scales for the two Story passages. Planet sizes use equatorial
 // radii in km. Moon columns give mean radius and semimajor axis in km,
@@ -28,11 +29,11 @@ const moonKm = {
   rhea:      [763.5,   527200,  4.517503, 1.140],
   titan:     [2574.76,1221900, 15.945448, 1.690],
   iapetus:   [734.3,  3561700, 79.331002, 5.140],
-  miranda:   [235.8,   129846,  1.413479, 1.220],
-  ariel:     [578.9,   190929,  2.520379, 2.330],
-  umbriel:   [584.7,   265986,  4.144177, 1.460],
-  titania:   [788.9,   436298,  8.705869, 1.880],
-  oberon:    [761.4,   583511, 13.463237, 2.170],
+  miranda:   [235.8,   129846,  -1.413479, 5.150],
+  ariel:     [578.9,   190929,  -2.520379, 4.120],
+  umbriel:   [584.7,   265986,  -4.144177, 4.920],
+  titania:   [788.9,   436298,  -8.705869, 4.380],
+  oberon:    [761.4,   583511, -13.463237, 4.700],
   triton:    [1352.6,  354800, -5.8792,   5.680]
 };
 
@@ -79,6 +80,8 @@ export function setMoonScale(moon, story, sphere) {
 // the mesh, its occultations and its shadow at their actual local scale.
 // The profile covers gaps between pixel samples. Its energy falls with
 // apparent area and the Lambert phase function. No minimum brightness.
+// It is drawn for discs between these two diameters in pixels.
+const FAINTEST = .04, LARGEST = 2.4;
 export function makeMoonFootprints(entries, track) {
   const batches = [];
   const viewport = new T.Vector4(), point = new T.Vector3();
@@ -109,14 +112,14 @@ export function makeMoonFootprints(entries, track) {
           vCentre = position;
           float d = disc.w * length(modelMatrix[0].xyz) * uHeight * projectionMatrix[1][1]
             / max(.0001, -view.z);
-          if (d >= 2.4 || d < .04) {
+          if (d >= ${LARGEST} || d < ${FAINTEST}) {
             gl_Position = vec4(2., 2., 2., 1.);
             return;
           }
           vec3 light = normalize(mat3(modelViewMatrix) * (uLocalSun.xyz - position));
           float cosA = clamp(dot(light, normalize(-view.xyz)), -1., 1.);
           float phase = (sqrt(max(0., 1. - cosA * cosA)) + acos(-cosA) * cosA) / 3.14159265;
-          float area = .28 * d * d * (1. - smoothstep(.85, 2.4, d));
+          float area = .28 * d * d * (1. - smoothstep(.85, ${LARGEST}, d));
           vLight = disc.rgb * (phase * area);
         }
       `,
@@ -137,8 +140,21 @@ export function makeMoonFootprints(entries, track) {
     }));
     const points = new T.Points(geo, material);
     points.name = 'Moon light ' + key;
+    points.userData.proof = drawn('points of light for distant moons', FROM.moonOrbits);
     points.frustumCulled = points.visible = false;
+    points.userData.still = true;
     points.renderOrder = -1;
+    // Only the moons that this camera leaves as points of light speak here, by the rule of the shader.
+    points.userData.shows = camera => {
+      const { matrixWorld } = points, scale = point.setFromMatrixColumn(matrixWorld, 0).length();
+      const balls = moons.map((_, i) => new T.Sphere(new T.Vector3().fromBufferAttribute(centres, i).applyMatrix4(matrixWorld), discs.getW(i) * scale))
+        .filter(({ center, radius }) => {
+          const depth = -point.copy(center).applyMatrix4(camera.matrixWorldInverse).z;
+          const d = radius * height.value * camera.projectionMatrix.elements[5] / Math.max(.0001, depth);
+          return d >= FAINTEST && d < LARGEST;
+        });
+      return balls.length ? { balls, illustrated: 'light of small moons' } : null;
+    };
     points.onBeforeRender = renderer => { height.value = renderer.getCurrentViewport(viewport).w; };
     root.add(points);
     batches.push({ root, moons, points, centres, discs });
@@ -156,6 +172,7 @@ export function makeMoonFootprints(entries, track) {
           discs.setXYZW(i, .48 * colour.r, .48 * colour.g, .48 * colour.b, m.r);
         }
         centres.needsUpdate = discs.needsUpdate = true;
+        points.geometry.computeBoundingSphere();
       }
     },
     dispose() {

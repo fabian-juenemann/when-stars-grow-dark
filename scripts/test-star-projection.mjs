@@ -215,6 +215,27 @@ function markers(t, callbacks = {}) {
   return { pins, show, active, layer, panel: layer.children[0], labelIO };
 }
 
+test('a label follows a map that fails or arrives while it is on screen, with its open panel', async t => {
+  const { pins, layer, panel } = markers(t);
+  const slot = { id: 'neptune', kind: 'planet', name: 'Neptune', sub: 'Ice giant', stopKey: 'neptune', x: 500, y: 250, dist: 4 };
+  const show = missing => {
+    Object.assign(slot, { missing, sub: missing ? 'Illustration, map missing' : 'Ice giant' });
+    pins.solar([slot]);
+    return layer.children.find(node => node.dataset.object);
+  };
+  const button = show(''), text = panel.parts.p;
+  assert.doesNotMatch(button['aria-label'], /Illustration/);
+  button.events.click({ stopPropagation() {}, detail: 1 });
+  const real = text.textContent;
+  assert.ok(real);
+  assert.equal(show('map'), button, 'the same label');
+  assert.match(button['aria-label'], /Illustration, map missing/);
+  assert.equal(text.textContent, 'Illustration, map missing.');
+  show('');
+  assert.doesNotMatch(button['aria-label'], /Illustration/);
+  assert.equal(text.textContent, real);
+});
+
 function star(i, x, y, depth, kind) {
   const h = source(i, x / 512 - 1, 1 - y / 256, -depth);
   h.caseObj.isShowcase = kind === 'showcase' || kind === 'film';

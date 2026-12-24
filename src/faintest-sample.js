@@ -82,7 +82,7 @@ export function faintestSample(star, curve) {
   const neighbour = i => i < 0 ? null : { index: i, day: t[i], deltaDays: distance(i) };
   const previousVisit = neighbour(before), nextVisit = neighbour(after);
 
-  // BJD(TCB) minus 2455197.5. This is the calendar date on Gaia's time
+  // BJD(TDB) minus 2455197.5. This is the calendar date on Gaia's time
   // scale, not a reconstruction of the instant at the telescope in UTC.
   const dt = new Date(Date.UTC(2010, 0, 1) + day * 86400000);
   if (!Number.isFinite(dt.getTime())) return null;

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { movementGoal, flightPrompt, centreOffset } from '../src/flight-tutorial.js';
+import { movementGoal, flightPrompt } from '../src/flight-tutorial.js';
 import { destinations, flightLesson, guideLesson, guideProgress } from '../src/explore-guide.js';
 
 function profile(entries = []) {
@@ -139,15 +139,15 @@ test('The previous static guide cannot hide the first practice flight', () => {
 
 test('Flight exercises require real movement with the right sign', () => {
   const inward = movementGoal('in');
-  const outward = movementGoal('out');
   assert.equal(inward(-.4), 0);
-  assert.equal(outward(.4), 0);
   assert.equal(inward(0), 0);
   assert.equal(inward(NaN), 0);
-  assert.ok(inward(.034) < 1);
-  assert.equal(inward(.052), 1);
-  assert.ok(outward(-.01) < 1);
-  assert.equal(outward(-.09), 1);
+  assert.ok(inward(.2) < .5, 'W is held long enough to feel the motion');
+  assert.equal(inward(.25), 1);
+  const outward = movementGoal('back');
+  assert.equal(outward(.3), 0, 'flying on inwards is no way back');
+  assert.ok(outward(-.2) > .4 && outward(-.2) < 1);
+  assert.equal(outward(-.1), 1);
   const look = movementGoal('look');
   assert.ok(look(.01, 0) < .1);
   assert.equal(look(-.01, 0), 0);
@@ -157,11 +157,11 @@ test('Flight exercises require real movement with the right sign', () => {
 
 test('The device and actual target determine each instruction', () => {
   assert.match(flightPrompt('in', false)[1], /Hold W/);
-  assert.match(flightPrompt('out', false)[1], /Hold S/);
+  assert.match(flightPrompt('back', false)[1], /Hold S/);
+  assert.match(flightPrompt('back', true)[1], /Pinch/);
   assert.match(flightPrompt('in', true)[1], /Spread/);
-  assert.match(flightPrompt('out', true)[1], /together/);
-  assert.match(flightPrompt('star', true, true)[1], /Tap Stars/);
-  for (const id of ['look', 'in', 'out', 'web', 'discover', 'star']) {
+  assert.match(flightPrompt('star', true, true)[1], /Tap Dimming stars/);
+  for (const id of ['look', 'in', 'back', 'star']) {
     assert.doesNotMatch(flightPrompt(id, true).join(' '), /\b(?:click|wheel|W|S|mouse)\b/i);
   }
 });
@@ -169,37 +169,7 @@ test('The device and actual target determine each instruction', () => {
 test('Nearby views describe only markers the visitor can use', () => {
   for (const id of ['nearby', 'close']) {
     assert.match(guideLesson(id, { touch: true }).task, /Tap a marker/);
-    assert.match(guideLesson(id, { markers: false }).task, /Turn on Markers/);
+    assert.match(guideLesson(id, { markers: false }).task, /turn on Names in the picture/);
     assert.ok(guideLesson(id).routes.length >= 3);
-  }
-});
-
-test('A short tutorial keeps the close button below the sound and caption controls', () => {
-  const card = { width: 300, height: 125 };
-  const button = { top: 186, bottom: 222, left: 13, right: 75 };
-  const moved = (280 - card.height) / 2 + centreOffset(360, 280, card, button, 47);
-  assert.ok(moved >= 47 && moved + card.height <= button.top - 6);
-  const blocked = { top: 161, bottom: 205, left: 81, right: 125 };
-  assert.equal(centreOffset(320, 320, card, blocked, 47), null);
-  const other = { top: 104, bottom: 148, left: 81, right: 125 };
-  const below = (320 - card.height) / 2 + centreOffset(320, 320, card, other, 47);
-  assert.ok(below >= other.bottom + 6 && below + card.height <= 310);
-});
-
-test('The card stays centred unless the highlighted control needs room', () => {
-  const card = { width: 360, height: 156 };
-  assert.equal(centreOffset(390, 844, card, null), 0);
-  assert.equal(centreOffset(390, 844, card, { top: 740, bottom: 784, left: 12, right: 80 }), 0);
-  assert.equal(centreOffset(1280, 720, card, { top: 340, bottom: 384, left: 66, right: 110 }), 0);
-  for (const height of [320, 568, 844]) {
-    const top = height / 2 - 22;
-    const y = centreOffset(390, height, card, { top, bottom: top + 44, left: 82, right: 126 });
-    if (height === 320) {
-      assert.equal(y, null, 'Choose another target if no safe placement exists');
-      continue;
-    }
-    const moved = (height - card.height) / 2 + y;
-    assert.ok(moved >= 10 && moved + card.height <= height - 10);
-    assert.ok(moved > top + 49 || moved + card.height < top - 5);
   }
 });

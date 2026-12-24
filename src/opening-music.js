@@ -8,6 +8,11 @@ export function allowOpeningAudio(context, policy) {
     (context.state === 'suspended' && context.currentTime > 0);
 }
 
+// The Story opens softly beneath the narrator. The opening and the menu step down to that level,
+// so that the music does not drop when the film begins.
+export const OPENING_LEVEL = .56;
+export const MENU_LEVEL = .21;
+
 const MUTE = 'gaia_opening_muted_v1';
 export function openingMuted(storage) {
   try { return storage?.getItem(MUTE) === '1'; }
@@ -70,7 +75,7 @@ export function menuMusic(audio, unavailable) {
       const lead = Math.max(0, untilTitleEnds?.() || 0);
       const when = context.currentTime + Math.max(0, lead - 2.95);
       const offset = position % ((source.loopEnd || buffer.duration) - source.loopStart);
-      const level = .39 * mix.music;
+      const level = MENU_LEVEL * mix.music;
       gain.value = 0;
       gain.setValueAtTime(0, when);
       gain.linearRampToValueAtTime(level, when + Math.max(.56, Math.min(2.24, lead)));

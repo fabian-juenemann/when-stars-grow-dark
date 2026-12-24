@@ -1,96 +1,91 @@
 {
   "title": "When Stars Grow Dark",
-  "subtitle": "A Private Search Through Gaia DR4 (v1.0.0)",
-  "duration": 270,
+  "subtitle": "An interactive 3D documentary about stars that suddenly get darker",
+  "duration": 370.1,
   "acts": [
     {
       "id": "act1",
       "num": "01",
-      "short": "Vastness",
-      "kicker": "ACT I · 01 / 07",
-      "title": "The Vastness",
-      "lead": "From the observable universe through the cosmic web to our warped Milky Way.",
+      "short": "A star grows dark",
+      "kicker": "01 / 07",
+      "title": "A star grows dark",
+      "lead": "One star loses almost a third of its light.",
       "start": 0,
-      "end": 28,
-      "showTitleFrom": 1.1,
-      "showTitleTo": 3.6
+      "end": 19.927,
+      "showTitleFrom": -2,
+      "showTitleTo": -1
     },
     {
       "id": "act2",
       "num": "02",
-      "short": "Europe & Gaia",
-      "kicker": "ACT II · 02 / 07",
-      "title": "One Satellite at L2",
-      "lead": "Inward past the planets, a pause over Europe, then out to Gaia.",
-      "start": 28,
-      "end": 70,
-      "showTitleFrom": 28.2,
-      "showTitleTo": 30.6
+      "short": "To the edge",
+      "kicker": "",
+      "title": "When Stars Grow Dark",
+      "lead": "An interactive 3D experience by Fabian Juenemann",
+      "start": 19.927,
+      "end": 56.46,
+      "showTitleFrom": 20.83,
+      "showTitleTo": 25.53
     },
     {
       "id": "act3",
       "num": "03",
-      "short": "Machine",
-      "kicker": "ACT III · 03 / 07",
-      "title": "The Machine",
-      "lead": "20 Spot shards in parallel plus control machines. 46,337 stars on the run list.",
-      "start": 70,
-      "end": 108,
-      "showTitleFrom": 71,
-      "showTitleTo": 80,
-      "leadStory": "How we searched Gaia’s observations for unusual stars."
+      "short": "Home",
+      "kicker": "03 / 07",
+      "title": "Home",
+      "lead": "The Earth, and the telescope that counted the stars.",
+      "start": 56.46,
+      "end": 118.98,
+      "showTitleFrom": -2,
+      "showTitleTo": -1
     },
     {
       "id": "act4",
       "num": "04",
-      "short": "Sieve",
-      "kicker": "ACT IV · 04 / 07",
-      "title": "The Sieve",
-      "lead": "278,022 artefact-test rows. Only what survives stays standing.",
-      "start": 108,
-      "end": 158,
-      "showTitleFrom": 109,
-      "showTitleTo": 118,
-      "leadStory": "Over 10,000 automated tests. 6 strict checks. 27 left."
+      "short": "The search",
+      "kicker": "04 / 07",
+      "title": "The search",
+      "lead": "Sixty-seven million stars, one question.",
+      "start": 118.98,
+      "end": 209.987,
+      "showTitleFrom": -2,
+      "showTitleTo": -1
     },
     {
       "id": "act5",
       "num": "05",
-      "short": "Follow-up",
-      "kicker": "ACT V · 05 / 07",
-      "title": "Going Deeper",
-      "lead": "1,914 AI-screened stars, 575 shortlist, 410 default clean, 217 pixel-audited.",
-      "start": 158,
-      "end": 194,
-      "showTitleFrom": 159,
-      "showTitleTo": 168,
-      "leadStory": "Two AI families filter the charts. 50 narrated featured stars."
+      "short": "Four stars",
+      "kicker": "05 / 07",
+      "title": "Four stars",
+      "lead": "One point of light, taken apart.",
+      "start": 209.987,
+      "end": 252.04,
+      "showTitleFrom": -2,
+      "showTitleTo": -1
     },
     {
       "id": "act6",
       "num": "06",
-      "short": "Oddities",
-      "kicker": "ACT VI · 06 / 07",
-      "title": "The Oddities",
-      "lead": "Four candidates. Default 3D views show only the observed shape.",
-      "start": 194,
-      "end": 242,
-      "showTitleFrom": 194.8,
-      "showTitleTo": 200.5,
-      "leadStory": "Three very different stars. First what Gaia saw, then one possibility."
+      "short": "Three more",
+      "kicker": "06 / 07",
+      "title": "Three more",
+      "lead": "A tilting orbit, a ring of gas, a ring of dust.",
+      "start": 252.04,
+      "end": 317.62,
+      "showTitleFrom": -2,
+      "showTitleTo": -1
     },
     {
       "id": "act7",
       "num": "07",
-      "short": "Star Map",
-      "kicker": "ACT VII · 07 / 07",
-      "title": "Your Turn",
-      "lead": "An open, curated catalogue, and thousands of stars still waiting.",
-      "start": 242,
-      "end": 270,
-      "showTitleFrom": 242.8,
-      "showTitleTo": 249.5,
-      "leadStory": "50 narrated stars, nearly 2,000 more, Solar System, landmarks, and the observable universe."
+      "short": "Your turn",
+      "kicker": "",
+      "title": "When Stars Grow Dark",
+      "lead": "An interactive 3D experience by Fabian Juenemann",
+      "start": 317.62,
+      "end": 370.1,
+      "showTitleFrom": 370.88,
+      "showTitleTo": 370.1
     }
   ],
   "cues": [
@@ -680,225 +675,563 @@
   },
   "cuesStory": [
     {
-      "id": "s01_01",
+      "id": "f01_1",
       "act": "act1",
-      "start": 2.5,
-      "end": 11.8,
-      "subtitle": "The observable universe. Ninety-three billion light-years across, ringed by the oldest light that has had time to reach Earth. It is a sphere because light has a finite speed: like a horizon at sea, not a wall, with every observer at the centre of their own. Vastly more may lie beyond that edge, yet without light arriving, it remains impossible to see or measure. Inside, galaxies weave across the cosmic web, gathering into vast clusters like frost in the dark. Each faint point holds billions of suns, burning in silence. We cross the Local Group, our own neighbourhood of galaxies.",
-      "spoken": "[hushed, reverent, unhurried documentary] The observable universe. [pause] Ninety-three billion light-years across, ringed by the oldest light that has had time to reach Earth. [pause] It is a sphere because light has a finite speed: like a horizon at sea, not a wall, with every observer at the centre of their own. [pause] Vastly more may lie beyond that edge, [0.4s] yet without light arriving, it remains impossible to see or measure. [long pause] Inside, galaxies weave across the cosmic web, gathering into vast clusters like frost in the dark. [pause] Each faint point holds billions of suns, burning in silence. [pause] We cross the Local Group, our own neighbourhood of galaxies.",
-      "voiceHint": "hushed, reverent, unhurried documentary wonder",
-      "audio": "s01_01_story.mp3"
+      "start": 4.5,
+      "end": 6.903,
+      "subtitle": "This looks like an ordinary star.",
+      "audio": "f01_1.mp3",
+      "lufs": -26
     },
     {
-      "id": "c01_02",
+      "id": "f01_2",
       "act": "act1",
-      "start": 12.6,
-      "end": 20.4,
-      "subtitle": "One warped spiral is our Milky Way. Most of its stars shine steadily for ages.",
-      "spoken": "One warped spiral is our Milky Way. [0.5s] Most of its stars shine steadily for ages.",
-      "voiceHint": "calm, warm, gently intimate",
-      "audio": "c01_02.mp3"
+      "start": 7.78,
+      "end": 13.501,
+      "subtitle": "One day in October 2017, almost a third of its light disappeared.",
+      "audio": "f01_2.mp3",
+      "lufs": -27.9
     },
     {
-      "id": "c01_03",
+      "id": "f01_3",
       "act": "act1",
-      "start": 21.2,
-      "end": 26.8,
-      "subtitle": "Yet now and then, for hours, weeks, or months, one grows dark.",
-      "spoken": "Yet now and then, for hours, weeks, or months, [0.4s] one grows dark.",
-      "voiceHint": "hushed, intimate, quiet intrigue on final three words",
-      "audio": "c01_03.mp3"
+      "start": 15.9,
+      "end": 18.068,
+      "subtitle": "Hours later, it was back.",
+      "audio": "f01_3.mp3",
+      "lufs": -27.5
     },
     {
-      "id": "s02_01",
+      "id": "f02_1",
       "act": "act2",
-      "start": 29.5,
-      "end": 42.2,
-      "subtitle": "To catch those shadows, we turn towards home. We pass Mercury, the closest planet to the Sun. Then Venus. Its thick clouds hide the surface. Earth. The little blue world we all call home.",
-      "spoken": "[calm, thoughtful] To catch those shadows, we turn towards home. [pause] We pass Mercury, the closest planet to the Sun. [pause] Then Venus. Its thick clouds hide the surface. [pause] Earth. [0.4s] The little blue world we all call home.",
-      "voiceHint": "Let the piano carry the space between worlds.",
-      "audio": "s02_01_story.mp3"
+      "start": 21.427,
+      "end": 29.368,
+      "subtitle": "One of more than a hundred billion stars in the Milky Way. One galaxy among hundreds of billions.",
+      "audio": "f02_1.mp3",
+      "lufs": -27.8
     },
     {
-      "id": "s02_02",
+      "id": "f02_2",
+      "act": "act2",
+      "start": 32.267,
+      "end": 35.428,
+      "subtitle": "This is as far as anyone can see.",
+      "audio": "f02_2.mp3",
+      "lufs": -28.6
+    },
+    {
+      "id": "f02_3",
+      "act": "act2",
+      "start": 36.267,
+      "end": 38.905,
+      "subtitle": "Not a wall. A horizon.",
+      "audio": "f02_3.mp3",
+      "lufs": -28.8
+    },
+    {
+      "id": "f02_4",
+      "act": "act2",
+      "start": 39.987,
+      "end": 43.514,
+      "subtitle": "No light from beyond it has ever reached the Earth.",
+      "audio": "f02_4.mp3",
+      "lufs": -27.7
+    },
+    {
+      "id": "f02_5",
       "act": "act2",
       "start": 45,
-      "end": 55.4,
-      "subtitle": "This project is a tribute to Europe's Gaia teams: 23 ESA nations, roughly 450 to 500 scientists and engineers across more than a hundred institutes who turned its raw signals into usable data, and 1,500 names carried in Gaia's memory.",
-      "spoken": "[calm, warm documentary] This project is a tribute to Europe's Gaia teams: [0.3s] twenty-three ESA nations, roughly 450 to 500 scientists and engineers across more than a hundred institutes who turned its raw signals into usable data, [0.3s] and 1,500 names carried in Gaia's memory.",
-      "voiceHint": "calm, warm documentary",
-      "audio": "s02_02_story.mp3"
+      "end": 49.833,
+      "subtitle": "There may be much more out there. How far it goes, nobody knows.",
+      "audio": "f02_5.mp3",
+      "lufs": -27
     },
     {
-      "id": "s02_03",
-      "act": "act2",
-      "start": 56.2,
-      "end": 62.9,
-      "subtitle": "Space telescopes like Hubble and James Webb zoom deep into tiny patches of sky. Gaia was built to map the local cosmic neighbourhood instead, sweeping the whole sky for about two billion stars. Not a portrait. A census. It worked from L2, a gravitational balance point 1.5 million kilometres beyond Earth.",
-      "spoken": "[calm, clear documentary] Space telescopes like Hubble and James Webb zoom deep into tiny patches of sky. [0.3s] Gaia was built to map the local cosmic neighbourhood instead, sweeping the whole sky for about two billion stars. [0.3s] Not a portrait. A census. [0.3s] It worked from L-two, a gravitational balance point one point five million kilometres beyond Earth.",
-      "voiceHint": "calm, clear documentary",
-      "audio": "s02_03_story.mp3"
-    },
-    {
-      "id": "s02_04",
-      "act": "act2",
-      "start": 63.2,
-      "end": 69.6,
-      "subtitle": "From July 2014 to January 2020, Gaia's two telescopes spun once every six hours, catching each star a second time 106.5 minutes later to separate real dips from spacecraft quirks. Rather than photographs, it built brightness curves in white, blue, and red light: flat means steady, and a dip means a star briefly grew darker. Gaia retired in March 2025.",
-      "spoken": "[calm, clear documentary] From July 2014 to January 2020, Gaia's two telescopes spun once every six hours, catching each star a second time 106.5 minutes later to separate real dips from spacecraft quirks. [0.3s] Rather than photographs, it built brightness curves in white, blue, and red light: flat means steady, and a dip means a star briefly grew darker. [0.3s] Gaia retired in March 2025.",
-      "voiceHint": "calm, clear documentary",
-      "audio": "s02_04_story.mp3"
-    },
-    {
-      "id": "s02_05",
-      "act": "act2",
-      "start": 69.6,
-      "end": 70,
-      "subtitle": "To see the scale of Gaia's work, we fly past Mars. Beyond the asteroid belt, Jupiter and its moons. Sunlight catches the icy rings of Saturn. Uranus turns on its side. And there is Neptune, the outermost planet. One last look back at our Sun. One star in the Milky Way.",
-      "spoken": "To see the scale of Gaia's work, we fly past Mars. [pause] Beyond the asteroid belt, Jupiter and its moons. [pause] Sunlight catches the icy rings of Saturn. [pause] Uranus turns on its side. [pause] And there is Neptune, the outermost planet. [pause] One last look back at our Sun. One star in the Milky Way.",
-      "voiceHint": "Calm and spacious. Follow the passing planets.",
-      "audio": "s02_05_story.mp3"
-    },
-    {
-      "id": "s03_01",
+      "id": "f03_1",
       "act": "act3",
-      "start": 70.3,
-      "end": 76.5,
-      "subtitle": "Gaia was built by thousands across Europe. Its main catalogue lists two billion sources. In all, Gaia's fourth data release contains about 426 terabytes.",
-      "spoken": "[calm, clear documentary] Gaia was built by thousands across Europe. Its main catalogue lists two billion sources. In all, Gaia's fourth data release contains about four hundred and twenty-six terabytes.",
-      "voiceHint": "calm, clear documentary",
-      "audio": "s03_01_story.mp3"
+      "start": 59.96,
+      "end": 64.27,
+      "subtitle": "Earth. The only home anyone has ever had.",
+      "audio": "f03_1.mp3",
+      "lufs": -28
     },
     {
-      "id": "s03_02",
+      "id": "f03_2",
       "act": "act3",
-      "start": 77,
-      "end": 89.8,
-      "subtitle": "What comes next narrowed the scale in two steps. First, it kept only Gaia's published brightness files: just over seven terabytes, covering the whole sky in 1,788 tiles. One person built the processing pipeline, drawing on experience in IT infrastructure, machine learning and AI agents. Now anyone can explore those stars.",
-      "spoken": "[warm, grounded documentary] What comes next narrowed the scale in two steps. [0.3s] First, it kept only Gaia's published brightness files: just over seven terabytes, covering the whole sky in one thousand seven hundred and eighty-eight tiles. [0.3s] One person built the processing pipeline, drawing on experience in I.T. infrastructure, machine learning and A.I. agents. Now anyone can explore those stars.",
-      "voiceHint": "warm, grounded documentary",
-      "audio": "s03_02_story.mp3"
+      "start": 65.96,
+      "end": 70.427,
+      "subtitle": "Everything anyone knows about the universe was found out from here.",
+      "audio": "f03_2.mp3",
+      "lufs": -27.7
     },
     {
-      "id": "s03_03",
+      "id": "f03_3",
       "act": "act3",
-      "start": 90.2,
-      "end": 107.6,
-      "subtitle": "Up to twenty cloud machines processed them in parallel. Second, inside those files, the search focused on roughly sixty-seven million brighter, cleanly measured stars. Two pattern-finders examined their curves: yes-or-no decision trees, and a small neural network tracing each shape like a heartbeat on a monitor, building a run list of about forty-six thousand candidates.",
-      "spoken": "[warm, grounded documentary] Up to twenty cloud machines processed them in parallel. [0.3s] Second, inside those files, the search focused on roughly sixty-seven million brighter, cleanly measured stars. [0.3s] Two pattern-finders examined their curves: yes-or-no decision trees, and a small neural network tracing each shape like a heartbeat on a monitor, [0.2s] building a run list of about forty-six thousand candidates.",
-      "voiceHint": "warm, grounded documentary",
-      "audio": "s03_03_story.mp3"
+      "start": 71.32,
+      "end": 73.018,
+      "subtitle": "And from here.",
+      "audio": "f03_3.mp3",
+      "lufs": -27.7
     },
     {
-      "id": "s04_01",
+      "id": "f03_4",
+      "act": "act3",
+      "start": 74.72,
+      "end": 89.218,
+      "subtitle": "Gaia, a European space telescope. For more than ten years it turned, slowly, and measured the light of two billion stars, again and again. No map of the Milky Way has ever been more precise.",
+      "audio": "f03_4.mp3",
+      "lufs": -27.8
+    },
+    {
+      "id": "f03_5",
+      "act": "act3",
+      "start": 89.9,
+      "end": 97.632,
+      "subtitle": "In 2025 it was switched off. The names of some 1,500 people who made it possible are still on board.",
+      "audio": "f03_5.mp3",
+      "lufs": -28.4
+    },
+    {
+      "id": "f04_1",
+      "act": "act3",
+      "start": 100.98,
+      "end": 104.611,
+      "subtitle": "More than a hundred times it looked at that one star.",
+      "audio": "f04_1.mp3",
+      "lufs": -28.4
+    },
+    {
+      "id": "f04_2",
+      "act": "act3",
+      "start": 105.66,
+      "end": 108.324,
+      "subtitle": "Almost always, everything was normal.",
+      "audio": "f04_2.mp3",
+      "lufs": -28.9
+    },
+    {
+      "id": "f04_3",
+      "act": "act3",
+      "start": 109.58,
+      "end": 116.163,
+      "subtitle": "And one day it looked three times in about six hours, and watched the light go, and begin to return.",
+      "audio": "f04_3.mp3",
+      "lufs": -27.5
+    },
+    {
+      "id": "f05_1",
       "act": "act4",
-      "start": 108.5,
-      "end": 156.8,
-      "subtitle": "Finding a dip is easy. Not fooling yourself is the hard part. Over ten thousand automated tests guard the frozen core code, and six strict checks hunt for known double stars, spacecraft quirks, crowded neighbours, and even passing asteroids. Over a third were already known eclipsing pairs: two stars taking turns to hide each other. Far from being a failure, that is a built-in check: catching thousands of known systems shows the detector actually works. Just twenty-seven cleared the strictest repeat bar without a match in the compared catalogues.",
-      "spoken": "[candid, poised documentary] Finding a dip is easy. Not fooling yourself is the hard part. [0.3s] Over ten thousand automated tests guard the frozen core code, and six strict checks hunt for known double stars, spacecraft quirks, crowded neighbours, and even passing asteroids. [0.4s] Over a third were already known eclipsing pairs: two stars taking turns to hide each other. Far from being a failure, that is a built-in check: catching thousands of known systems shows the detector actually works. [0.4s] Just twenty-seven cleared the strictest repeat bar without a match in the compared catalogues.",
-      "voiceHint": "candid, poised documentary",
-      "audio": "s04_01_story.mp3",
-      "fillSlot": true
+      "start": 119.58,
+      "end": 125.431,
+      "subtitle": "In December 2026, the first half of its measurements was opened to everyone.",
+      "audio": "f05_1.mp3",
+      "lufs": -28.7
     },
     {
-      "id": "s05_01",
+      "id": "f05_2",
+      "act": "act4",
+      "start": 126,
+      "end": 132.269,
+      "subtitle": "426 terabytes. More than anyone could ever look through.",
+      "audio": "f05_2.mp3",
+      "lufs": -28.5
+    },
+    {
+      "id": "f05_3",
+      "act": "act4",
+      "start": 133.02,
+      "end": 137.67,
+      "subtitle": "Somewhere in there, other stars must have gone dark, unnoticed.",
+      "audio": "f05_3.mp3",
+      "lufs": -27.3
+    },
+    {
+      "id": "f05_4",
+      "act": "act4",
+      "start": 138.26,
+      "end": 140.167,
+      "subtitle": "But how do you find them?",
+      "audio": "f05_4.mp3",
+      "lufs": -29.9
+    },
+    {
+      "id": "f06_1",
+      "act": "act4",
+      "start": 142.46,
+      "end": 148.024,
+      "subtitle": "A system built for this went through sixty-seven million stars in about a day.",
+      "audio": "f06_1.mp3",
+      "lufs": -28
+    },
+    {
+      "id": "f06_2",
+      "act": "act4",
+      "start": 148.7,
+      "end": 156.746,
+      "subtitle": "Decision trees sorted them, question by question. A neural network was trained to learn what a fading star looks like.",
+      "audio": "f06_2.mp3",
+      "lufs": -28.2
+    },
+    {
+      "id": "f06_3",
+      "act": "act4",
+      "start": 158.34,
+      "end": 160.9,
+      "subtitle": "Forty-six thousand were left.",
+      "audio": "f06_3.mp3",
+      "lufs": -29.3
+    },
+    {
+      "id": "f07_1",
+      "act": "act4",
+      "start": 162.747,
+      "end": 168.337,
+      "subtitle": "Finding stars that fade is easy. Not fooling yourself is the hard part.",
+      "audio": "f07_1.mp3",
+      "lufs": -29
+    },
+    {
+      "id": "f07_2",
+      "act": "act4",
+      "start": 168.947,
+      "end": 177.62,
+      "subtitle": "A neighbour's light? A fault in the spacecraft? An asteroid passing by? Test after test, for every star.",
+      "audio": "f07_2.mp3",
+      "lufs": -29.2
+    },
+    {
+      "id": "f07_3",
+      "act": "act4",
+      "start": 178.367,
+      "end": 192.551,
+      "subtitle": "A hundred million measurements from other telescopes were added. Then AI agents took on the most promising stars, one at a time, working like detectives, calculating orbits and testing hypotheses.",
+      "audio": "f07_3.mp3",
+      "lufs": -28.6
+    },
+    {
+      "id": "f07_4",
+      "act": "act4",
+      "start": 193.347,
+      "end": 204.893,
+      "subtitle": "More than four thousand have now been examined up close. For more than a thousand of them, the prediction was right: another telescope saw the star fade at just that time.",
+      "audio": "f07_4.mp3",
+      "lufs": -28.7
+    },
+    {
+      "id": "f07_5",
+      "act": "act4",
+      "start": 206.227,
+      "end": 209.205,
+      "subtitle": "The final word belongs to astronomers.",
+      "audio": "f07_5.mp3",
+      "lufs": -28.7
+    },
+    {
+      "id": "f08_1",
       "act": "act5",
-      "start": 158.4,
-      "end": 184.6,
-      "subtitle": "Twenty-seven is what rigid rules leave behind. Yet tens of thousands of other stars fell short of that top tier: many dipped just once, some brightened instead of dimming, and others hit data gaps or strict technical limits. Today, AI-assisted systems already help build formal proofs for problems like the Riemann hypothesis. Reading brightness charts is well within reach, though with noisy starlight an AI verdict is only a pointer, never a proof. Two separate AI model families sorted 1,914 charts for human eyes, every single one visitable on this map. 217 were checked down to the pixels, leaving fifty featured stars: forty-seven in the Milky Way, and three towards the Large Magellanic Cloud, a neighbouring galaxy. None is confirmed yet.",
-      "spoken": "[transparent, engaging documentary] Twenty-seven is what rigid rules leave behind. [0.3s] Yet tens of thousands of other stars fell short of that top tier: many dipped just once, some brightened instead of dimming, and others hit data gaps or strict technical limits. [0.4s] Today, AI-assisted systems already help build formal proofs for problems like the Riemann hypothesis. Reading brightness charts is well within reach, though with noisy starlight an AI verdict is only a pointer, never a proof. [0.4s] Two separate AI model families sorted one thousand nine hundred and fourteen charts for human eyes, every single one visitable on this map. [0.3s] Two hundred and seventeen were checked down to the pixels, leaving fifty featured stars: forty-seven in the Milky Way, and three towards the Large Magellanic Cloud, a neighbouring galaxy. [0.3s] None is confirmed yet.",
-      "voiceHint": "transparent, engaging documentary",
-      "audio": "s05_01_story.mp3"
+      "start": 211.987,
+      "end": 214.495,
+      "subtitle": "And the star that lost a third of its light?",
+      "audio": "f08_1.mp3",
+      "lufs": -28.9
     },
     {
-      "id": "s05_02",
+      "id": "f08_2",
       "act": "act5",
-      "start": 185.1,
-      "end": 193.5,
-      "subtitle": "For the next release, AI agents are enriching thousands more stars with extra catalogues and independent telescopes, tested against blind controls. It is worth checking back in a few days. Now, three very different stars, up close.",
-      "spoken": "[warm, curious documentary] For the next release, AI agents are enriching thousands more stars with extra catalogues and independent telescopes, tested against blind controls. [0.3s] It is worth checking back in a few days. [0.3s] Now, three very different stars, up close.",
-      "voiceHint": "warm, curious documentary",
-      "audio": "s05_02_story.mp3"
+      "start": 215.787,
+      "end": 217.485,
+      "subtitle": "It is two stars.",
+      "audio": "f08_2.mp3",
+      "lufs": -27.5
     },
     {
-      "id": "s06_01",
+      "id": "f08_3",
+      "act": "act5",
+      "start": 219.227,
+      "end": 224.399,
+      "subtitle": "About every seventeen days they circle each other, and one hides the other.",
+      "audio": "f08_3.mp3",
+      "lufs": -27.2
+    },
+    {
+      "id": "f08_4",
+      "act": "act5",
+      "start": 226.627,
+      "end": 231.956,
+      "subtitle": "But there is a second rhythm in the same light. Fainter, and much faster.",
+      "audio": "f08_4.mp3",
+      "lufs": -28.9
+    },
+    {
+      "id": "f08_5",
+      "act": "act5",
+      "start": 233.187,
+      "end": 234.885,
+      "subtitle": "Two more stars.",
+      "audio": "f08_5.mp3",
+      "lufs": -28
+    },
+    {
+      "id": "f08_6",
+      "act": "act5",
+      "start": 236.747,
+      "end": 244.114,
+      "subtitle": "And when the eclipses of one pair come early, those of the other come late, as if the two pairs were circling each other.",
+      "audio": "f08_6.mp3",
+      "lufs": -27.8
+    },
+    {
+      "id": "f08_7",
+      "act": "act5",
+      "start": 245.48,
+      "end": 249.503,
+      "subtitle": "One point of light. Probably four stars.",
+      "audio": "f08_7.mp3",
+      "lufs": -29.7
+    },
+    {
+      "id": "f09_1",
       "act": "act6",
-      "start": 194.2,
-      "end": 209.8,
-      "subtitle": "Gaia caught this star at just over half its usual brightness. A survey on the ground recorded more dips. Together, the nineteen events reveal a pattern that repeats about every ninety-three days. One explanation is a pair of stars eclipsing each other in an elongated orbit. Measuring how fast they move could help us test that idea.",
-      "spoken": "[thoughtful, clear documentary] Gaia caught this star at just over half its usual brightness. A survey on the ground recorded more dips. Together, the nineteen events reveal a pattern that repeats about every ninety-three days. [pause] One explanation is a pair of stars eclipsing each other in an elongated orbit. Measuring how fast they move could help us test that idea.",
-      "audio": "s06_01_story.mp3"
+      "start": 252.84,
+      "end": 254.747,
+      "subtitle": "That is only one of them.",
+      "audio": "f09_1.mp3",
+      "lufs": -26.9
     },
     {
-      "id": "s06_02",
+      "id": "f09_2",
       "act": "act6",
-      "start": 210.2,
-      "end": 225.8,
-      "subtitle": "Two broad dips, about four hundred and fifty-five days apart. A ground telescope also saw the second. In the years that followed, it found no regular repeat. There are gaps in the observations. Could a companion carry dusty rings across the star? This is one possibility. The dips alone cannot tell us the shape of what passed in front.",
-      "spoken": "[thoughtful, clear documentary] Two broad dips, about four hundred and fifty-five days apart. A ground telescope also saw the second. In the years that followed, it found no regular repeat. There are gaps in the observations. [pause] Could a companion carry dusty rings across the star? This is one possibility. The dips alone cannot tell us the shape of what passed in front.",
-      "audio": "s06_02_story.mp3"
+      "start": 255.36,
+      "end": 261.943,
+      "subtitle": "Here, two stars, much like the Sun. Every twenty-six days, one hides the other.",
+      "audio": "f09_2.mp3",
+      "lufs": -28.6
     },
     {
-      "id": "s06_03",
+      "id": "f09_3",
       "act": "act6",
-      "start": 226.2,
-      "end": 241.8,
-      "subtitle": "Here, a blue star faded, then brightened again. Across nearly a year and a half, Gaia sampled the change in short glimpses. Perhaps a disc of gas around the star itself dimmed its light. Or we might be seeing dust around a companion. The same measurements can fit different stories. We need more observations to tell them apart.",
-      "spoken": "[thoughtful, clear documentary] Here, a blue star faded, then brightened again. Across nearly a year and a half, Gaia sampled the change in short glimpses. [pause] Perhaps a disc of gas around the star itself dimmed its light. Or we might be seeing dust around a companion. The same measurements can fit different stories. We need more observations to tell them apart.",
-      "audio": "s06_03_story.mp3"
+      "start": 263.32,
+      "end": 267.918,
+      "subtitle": "For years, the eclipses grew deeper. Now they are fading.",
+      "audio": "f09_3.mp3",
+      "lufs": -28.1
     },
     {
-      "id": "s07_01",
-      "act": "act7",
-      "start": 242.4,
-      "end": 253.8,
-      "subtitle": "Those are just three of fifty featured stars, each with its own narrated story, from a three-hundred-day dust veil to brightening stars, set among 1,865 more waiting to be visited, none of them narrated yet. Beyond the catalogue, you can return to the Solar System, switch on landmarks for black holes and nebulae, or fly out across the entire observable universe.",
-      "spoken": "[warm, inviting documentary] Those are just three of fifty featured stars, each with its own narrated story, from a three-hundred-day dust veil to brightening stars, [0.2s] set among one thousand eight hundred and sixty-five more waiting to be visited, none of them narrated yet. [0.3s] Beyond the catalogue, you can return to the Solar System, switch on landmarks for black holes and nebulae, or fly out across the entire observable universe.",
-      "voiceHint": "warm, inviting documentary",
-      "audio": "s07_01_story.mp3"
+      "id": "f09_4",
+      "act": "act6",
+      "start": 268.8,
+      "end": 272.353,
+      "subtitle": "Something unseen is probably tilting their orbit.",
+      "audio": "f09_4.mp3",
+      "lufs": -28.5
     },
     {
-      "id": "c07_02",
-      "act": "act7",
-      "start": 254.2,
-      "end": 261.2,
-      "subtitle": "One person cannot read them all. That is the real value of this open, curated dataset: pre-sorted leads for research, to learn more about our galactic home.",
-      "spoken": "One person cannot read them all. [0.3s] That is the real value of this open, curated dataset: [0.2s] pre-sorted leads for research, to learn more about our galactic home.",
-      "voiceHint": "warm, sincere, inviting, matter-of-fact",
-      "audio": "c07_02.mp3"
+      "id": "f09_5",
+      "act": "act6",
+      "start": 273.12,
+      "end": 276.62,
+      "subtitle": "One day, the two may simply pass each other by.",
+      "audio": "f09_5.mp3",
+      "lufs": -28.8
     },
     {
-      "id": "c07_03",
+      "id": "f10_1",
+      "act": "act6",
+      "start": 280.013,
+      "end": 285.969,
+      "subtitle": "This star faded. And while it faded, another kind of light began to grow.",
+      "audio": "f10_1.mp3",
+      "lufs": -28.4
+    },
+    {
+      "id": "f10_2",
+      "act": "act6",
+      "start": 286.933,
+      "end": 289.545,
+      "subtitle": "Infrared. The light of heat.",
+      "audio": "f10_2.mp3",
+      "lufs": -27
+    },
+    {
+      "id": "f10_3",
+      "act": "act6",
+      "start": 290.973,
+      "end": 296.145,
+      "subtitle": "It probably hurled gas into space, and wrapped itself in a glowing ring.",
+      "audio": "f10_3.mp3",
+      "lufs": -27.9
+    },
+    {
+      "id": "f11_1",
+      "act": "act6",
+      "start": 299.413,
+      "end": 302.286,
+      "subtitle": "This last star comes with an appointment.",
+      "audio": "f11_1.mp3",
+      "lufs": -28.1
+    },
+    {
+      "id": "f11_2",
+      "act": "act6",
+      "start": 302.993,
+      "end": 310.464,
+      "subtitle": "Nine times so far, it was seen to fade, for months at a time. Probably behind a vast ring of dust.",
+      "audio": "f11_2.mp3",
+      "lufs": -28.3
+    },
+    {
+      "id": "f11_3",
+      "act": "act6",
+      "start": 311.313,
+      "end": 315.388,
+      "subtitle": "The next time is expected around January 2028.",
+      "audio": "f11_3.mp3",
+      "lufs": -28.7
+    },
+    {
+      "id": "f12_1",
       "act": "act7",
-      "start": 261.6,
-      "end": 269.6,
-      "subtitle": "Above all, Gaia's data leave behind a quiet humility. Gaia brought the light of two billion stars close enough to explore on a screen. Yet in reality, every single one remains far out of reach. Across all that vastness, we travel on one small blue planet, the only home we have. It is worth taking good care of it. Now the map is yours.",
-      "spoken": "[quiet, sincere, grounded, zero pathos] Above all, Gaia's data leave behind a quiet humility. Gaia brought the light of two billion stars close enough to explore on a screen. Yet in reality, every single one remains far out of reach. Across all that vastness, we travel on one small blue planet, the only home we have. It is worth taking good care of it. Now the map is yours.",
-      "voiceHint": "quiet, grounded, understated, sincere, zero pathos",
-      "audio": "c07_03.mp3"
+      "start": 319.22,
+      "end": 332.751,
+      "subtitle": "One person, new to this field, built all of this from open data: the cloud infrastructure, the AI search pipeline, a team of AI agents, and the universe you have just flown through.",
+      "audio": "f12_1.mp3",
+      "lufs": -27.7
+    },
+    {
+      "id": "f12_2",
+      "act": "act7",
+      "start": 333.06,
+      "end": 338.337,
+      "subtitle": "A small contribution to science, and to understanding the universe a little better.",
+      "audio": "f12_2.mp3",
+      "lufs": -28.5
+    },
+    {
+      "id": "f12_3",
+      "act": "act7",
+      "start": 338.84,
+      "end": 343.777,
+      "subtitle": "That is why the code is open source, and the data are open to everyone.",
+      "audio": "f12_3.mp3",
+      "lufs": -27.7
+    },
+    {
+      "id": "f12_4",
+      "act": "act7",
+      "start": 344.32,
+      "end": 352.183,
+      "subtitle": "Almost a thousand of these stars are strong leads. Their signal is clear, and they appear in none of the catalogues checked.",
+      "audio": "f12_4.mp3",
+      "lufs": -26.8
+    },
+    {
+      "id": "f12_5",
+      "act": "act7",
+      "start": 352.773,
+      "end": 355.725,
+      "subtitle": "And thousands more are waiting behind them.",
+      "audio": "f12_5.mp3",
+      "lufs": -28.1
+    },
+    {
+      "id": "f12_6",
+      "act": "act7",
+      "start": 356.973,
+      "end": 361.283,
+      "subtitle": "Bring your own AI agent. Or just start with your own eyes.",
+      "audio": "f12_6.mp3",
+      "lufs": -27.7
+    },
+    {
+      "id": "f12_7",
+      "act": "act7",
+      "start": 362.093,
+      "end": 367.082,
+      "subtitle": "This is more than a film. From here on, the controls are yours.",
+      "audio": "f12_7.mp3",
+      "lufs": -28.4
+    },
+    {
+      "id": "f12_8",
+      "act": "act7",
+      "start": 368.933,
+      "end": 369.978,
+      "subtitle": "Pick one.",
+      "audio": "f12_8.mp3",
+      "lufs": -31.5
     }
   ],
-  "storyAct6": [
+  "scenes": [
+    0,
+    19.927,
+    56.46,
+    99.98,
+    118.98,
+    141.66,
+    162.247,
+    209.987,
+    252.04,
+    278.213,
+    298.613,
+    317.62
+  ],
+  "storyStars": [
     {
-      "source_id": "2198108637988867072",
-      "morphModel": "eclipsing-binary",
-      "morphAt": 0.57,
-      "start": 194,
-      "end": 210
+      "rank": 10,
+      "scene": 8,
+      "dip": 0.301,
+      "rounds": [
+        16.699,
+        2.3269
+      ],
+      "look": {
+        "radii": [
+          1.75,
+          1.75,
+          1.4,
+          0.6
+        ],
+        "colours": [
+          0.66,
+          0.66,
+          0.62,
+          1.9
+        ],
+        "imagined": [
+          2,
+          3
+        ]
+      }
     },
     {
-      "source_id": "2036041311249996160",
-      "morphModel": "ringed-companion",
-      "morphAt": 0.55,
-      "start": 210,
-      "end": 226
+      "rank": 4,
+      "scene": 9
     },
     {
-      "source_id": "5300890113229345280",
-      "morphModel": "be-star-envelope",
-      "morphAt": 0.43,
-      "start": 226,
-      "end": 242
+      "rank": 53,
+      "scene": 10
+    },
+    {
+      "rank": 5,
+      "scene": 11
     }
+  ],
+  "music": [
+    [
+      0,
+      "wonder"
+    ],
+    [
+      118.98,
+      "precision"
+    ],
+    [
+      209.987,
+      "stellarAwe"
+    ],
+    [
+      317.62,
+      "wonder"
+    ]
   ]
 }

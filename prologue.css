@@ -2,7 +2,7 @@
 #prologue[hidden], :is(#btnGateIntro, #btnGateMusic)[hidden] { display: none; }
 body:is(.opening-pending, .opening-active) .loader-title { display: none; }
 body.opening-pending .loader-kicker { font-size: clamp(15px, 2vw, 23px); }
-body.opening-active #app { visibility: hidden; }
+body.opening-active:not(.ui-rehearsal) #app { visibility: hidden; }
 .opening {
   position: fixed;
   inset: 0;
@@ -24,7 +24,7 @@ body.opening-active #app { visibility: hidden; }
 #openingLights { overflow: hidden; }
 #openingLights i {
   position: absolute;
-  width: clamp(42px, 5vw, 82px);
+  width: calc(var(--size, 1) * clamp(58px, 6.4vw, 122px));
   aspect-ratio: 1;
   translate: -50% -50%;
   border-radius: 50%;
@@ -32,7 +32,6 @@ body.opening-active #app { visibility: hidden; }
     rgba(var(--colour),.50) 6.5%, rgba(var(--colour),.17) 11%, rgba(var(--colour),.057) 21%,
     rgba(var(--colour),.012) 38%, transparent 58%);
 }
-#openingLights i.opening-fade { width: clamp(58px, 6.7vw, 112px); }
 #openingLights i::after {
   content: '';
   position: absolute;

@@ -8,6 +8,14 @@ import * as T from 'three';
 import { decodeSurvey } from '../src/survey-catalogue.js';
 import { CLUSTER_POSITIONS } from '../src/cluster-positions.js';
 import { createVirgoField } from '../src/virgo-field.js';
+import { captionOf } from '../src/picture-caption.js';
+import { classesOf } from '../src/proof.js';
+import { registerHooks } from 'node:module';
+
+const hooks = registerHooks({ resolve: (name, context, next) => name.startsWith('/saltkit/')
+  ? { url: new URL('../../salt-engine/' + name.slice(9), import.meta.url).href, shortCircuit: true } : next(name, context) });
+const { Recede } = await import('/saltkit/engine/recede.js');
+hooks.deregister();
 
 const rad = Math.PI / 180;
 const packedStep = 600 / 32767;
@@ -40,13 +48,13 @@ function setup(t) {
   assert.equal(scene.children.length, 1);
   const [mesh] = scene.children;
   const { geometry, material } = mesh;
-  const { aCentre, aAxis, aForm, aSlot } = geometry.attributes;
-  const components = Array.from({ length: geometry.instanceCount }, (_, i) => ({
+  // The galaxies are one mesh, the jet of M87 hangs on it as another.
+  const components = [mesh, ...mesh.children].flatMap(({ geometry: { attributes: { aCentre, aAxis, aForm, aSlot }, instanceCount } }) => Array.from({ length: instanceCount }, (_, i) => ({
     centre: new T.Vector3().fromBufferAttribute(aCentre, i),
     axis: new T.Vector3().fromBufferAttribute(aAxis, i).normalize(),
     slot: aSlot.getX(i), type: aForm.getW(i),
     width: aForm.getX(i), axial: aForm.getY(i), amplitude: aForm.getZ(i)
-  }));
+  })));
   return { scene, field, mesh, geometry, material, components };
 }
 
@@ -122,8 +130,40 @@ test('The approaching M87 jet recovers seven projected Hubble knot distances', t
   }
 });
 
+test('The measured jet of M87 and the rebuilt galaxies step back apart from each other', t => {
+  const { scene, field, material } = setup(t), camera = new T.PerspectiveCamera(42, 16 / 9, .01, 1000), origin = point(72728);
+  const drawn = distance => {
+    camera.position.copy(origin).add(new T.Vector3(0, 0, distance));
+    camera.lookAt(origin);
+    camera.updateMatrixWorld();
+    field.update(camera, 1080, 1);
+    return [...classesOf(scene, camera)].map(([{ geometry: { attributes: { aForm }, instanceCount } }, is]) => {
+      const kinds = new Set(Array.from({ length: instanceCount }, (_, i) => aForm.getW(i) === 2));
+      assert.equal(kinds.size, 1, 'the jet shares a mesh with the galaxies');
+      return [is, kinds.has(true)];
+    });
+  };
+  assert.deepEqual(drawn(.5), [['rebuilt', false], ['measured', true]]);
+  const [mesh, jet] = [...classesOf(scene, camera).keys()].map(object => object.material);
+  assert.equal(mesh, material);
+  // Only a whole material can step back, so each has its own. They share their numbers and one program.
+  assert.notEqual(jet, mesh);
+  assert.notEqual(jet.uniforms, mesh.uniforms);
+  for (const name of ['uWeights', 'uOptics']) assert.equal(jet.uniforms[name], mesh.uniforms[name], name);
+  for (const name of ['vertexShader', 'fragmentShader', 'blending', 'transparent', 'depthWrite']) assert.equal(jet[name], mesh[name], name);
+  const recede = Object.assign(new Recede({ seconds: 0 }), { _ready: () => true }), dimmed = one => Object.hasOwn(one, 'onBeforeCompile');
+  recede.assign(classesOf(scene, camera));
+  for (const [is, ...expected] of [['measured', true, false], ['rebuilt', false, true], [null, false, false]]) {
+    recede.setFocus(is);
+    recede.update(1);
+    assert.deepEqual([mesh, jet].map(dimmed), expected, 'asked for ' + is);
+  }
+  // Too far for the knots, nothing more than before is drawn.
+  assert.deepEqual(drawn(35), [['rebuilt', false]]);
+});
+
 test('The perspective camera suppresses distant and offscreen galaxies and honours opacity', t => {
-  const { field, mesh, material } = setup(t);
+  const { scene, field, mesh, material } = setup(t);
   const camera = new T.PerspectiveCamera(42, 16 / 9, .01, 1000);
   const origin = point(72728);
   const show = (distance, gain = 1, height = 1080) => {
@@ -139,10 +179,19 @@ test('The perspective camera suppresses distant and offscreen galaxies and honou
     assert.equal(weights.x, 1);
     if (distance <= 1.5) assert.deepEqual(weights.toArray(), [1, 0, 0, 0]);
     if (distance === 35) assert.deepEqual(weights.toArray(), [1, 1, 1, 1]);
+    // A saved picture is named after the galaxy up close and credits every member in it.
+    const { subject, slug, credit } = captionOf(scene, camera, { place: 'Cosmic web' });
+    if (distance <= 1.5) assert.deepEqual([subject, slug], ['M87', 'M87']);
+    if (distance >= 35) assert.equal(subject, 'Cosmic web');
+    // The jet has a source of its own. Farther out its knots are too small to draw.
+    const jet = distance <= 1.5;
+    assert.equal(credit, `Data in this scene: 2MRS · ATLAS3D${jet ? ' · NASA/ESA Hubble, Meyer et al. (2013)' : ''} · Reconstructed: ${
+      ['M87', 'M84', 'NGC 4435', 'NGC 4477'].filter((_, j) => weights.getComponent(j)).join(', ')}${jet ? ' · Illustrated: width and contrast of the knots in the jet of M87' : ''}`);
   }
   assert.equal(show(53.5, .8).x, .4);
   show(65);
   assert.equal(mesh.visible, false);
+  assert.equal(captionOf(scene, camera).credit, '');
   show(.5, 0);
   assert.equal(mesh.visible, false);
   show(35, 1, 0);
@@ -157,24 +206,73 @@ test('The perspective camera suppresses distant and offscreen galaxies and honou
   assert.equal(mesh.visible, false);
 });
 
-test('All profiles share one indexed instanced mesh and release it once', t => {
-  const { field, scene, geometry, material, mesh } = setup(t);
-  assert.ok(geometry.isInstancedBufferGeometry && mesh.isMesh);
-  assert.equal(geometry.index.count, 6);
-  assert.equal(geometry.instanceCount, 50);
-  assert.equal(geometry.groups.length, 0);
+test('A profile beyond a corner of the view ends as early as one beyond a side', t => {
+  const { field, material } = setup(t);
+  const camera = new T.PerspectiveCamera(42, 16 / 9, .01, 1000), origin = point(72728);
+  const up = Math.tan(21 * rad), side = up * 16 / 9;
+  // Outward from the right side, from the upper side and from the edge between them.
+  const right = new T.Vector3(1, 0, side).normalize(), top = new T.Vector3(0, 1, up).normalize();
+  const end = (x, y, out) => {
+    const place = new T.Vector3(x, y, -1).setLength(3);
+    let far = 0;
+    do {
+      far += .001;
+      camera.position.copy(origin).sub(place).addScaledVector(out, -far);
+      camera.updateMatrixWorld(true);
+      field.update(camera, 1080, 1);
+    } while (material.uniforms.uWeights.value.x > 0 && far < 9);
+    return far;
+  };
+  const beside = end(side, 0, right), corner = end(side, up, right.clone().add(top).normalize());
+  assert.ok(beside > .01 && Math.abs(corner / beside - 1) < .03, corner + ' at the corner, ' + beside + ' at the side');
+});
+
+test('A photograph replaces the modelled light on the map and hands back on approach', t => {
+  const { field, material } = setup(t);
+  const camera = new T.PerspectiveCamera(42, 16 / 9, .01, 1000), origin = point(72728);
+  const photographs = new Uint8Array(4 * 72800);
+  photographs[4 * 72728 + 2] = 4;
+  const show = (distance, gain) => {
+    camera.position.copy(origin).add(new T.Vector3(0, 0, distance));
+    camera.lookAt(origin);
+    field.update(camera, 1080, 1, photographs, gain);
+    return material.uniforms.uWeights.value;
+  };
+  assert.deepEqual(show(35, 1).toArray(), [0, 1, 1, 1]);
+  assert.equal(show(35, .25).x, .75);
+  assert.equal(show(.6, 1).x, 1);
+  assert.ok(show(1.5, 1).x > 0 && show(1.5, 1).x < 1);
+  assert.equal(show(35, 0).x, 1);
+  // What will be left once the photographs are complete does not depend on how far
+  // they are, so it can tell whether they are needed.
+  for (const distance of [.6, 1.5, 3, 35]) {
+    const least = show(distance, 1).toArray();
+    for (const gain of [0, .4, 1]) { show(distance, gain); assert.deepEqual(field.settled.toArray(), least); }
+  }
+});
+
+test('The galaxies and the jet of M87 are one indexed instanced mesh each and are released once', t => {
+  const { field, scene, geometry, material, mesh } = setup(t), [jet] = mesh.children, geometries = [geometry, jet.geometry];
+  assert.equal(mesh.children.length, 1);
+  assert.notEqual(jet.material, material);
+  for (const part of [mesh, jet]) assert.ok(part.isMesh && part.geometry.isInstancedBufferGeometry);
+  for (const { index, groups } of geometries) {
+    assert.equal(index.count, 6);
+    assert.equal(groups.length, 0);
+  }
+  assert.equal(geometry.instanceCount + jet.geometry.instanceCount, 50);
   assert.equal(material.depthWrite, false);
   assert.equal(material.blending, T.AdditiveBlending);
   assert.equal(material.side, T.FrontSide);
-  const arrays = Object.values(geometry.attributes).map(a => a.array);
+  const arrays = geometries.flatMap(({ attributes, index }) => [...Object.values(attributes), index]).map(a => a.array);
   assert.ok(arrays.every(a => a.every(Number.isFinite)));
-  assert.ok(arrays.reduce((n, a) => n + a.byteLength, geometry.index.array.byteLength) < 3000);
+  assert.ok(arrays.reduce((n, a) => n + a.byteLength, 0) < 3000);
   let releases = 0;
-  for (const part of [geometry, material]) part.addEventListener('dispose', () => ++releases);
+  for (const part of [...geometries, material, jet.material]) part.addEventListener('dispose', () => ++releases);
   field.dispose();
   field.dispose();
   assert.equal(scene.children.length, 0);
-  assert.equal(releases, 2);
+  assert.equal(releases, 4);
   field.update(new T.PerspectiveCamera(), 1080, 1);
-  assert.equal(mesh.visible, false);
+  assert.equal(mesh.visible || jet.visible, false);
 });

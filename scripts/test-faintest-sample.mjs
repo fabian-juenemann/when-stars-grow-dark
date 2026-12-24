@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { firstData } from './first-catalogue.mjs';
 import { faintestSample } from '../src/faintest-sample.js';
 import { closestVisit } from '../src/observations.js';
 
@@ -9,7 +10,7 @@ const prior = globalThis.window;
 globalThis.window ??= {};
 const { unpackCompactLc, gaiaDayToUtc, computeMarkedDepth } = await import('../src/pk1895-data.js');
 if (prior === undefined) delete globalThis.window;
-const read = file => JSON.parse(readFileSync(new URL('../data/' + file, import.meta.url), 'utf8'));
+const read = file => JSON.parse(readFileSync(firstData(file), 'utf8'));
 const manifest = read('manifest.json');
 const stars = read(manifest.walkableFile).stars;
 const featured = read(manifest.showcaseLightcurvesFile);
@@ -77,9 +78,8 @@ test('All 1,915 full curves retain their original G reading, errors, calendar da
     { visits: 198090, repeated: 455, individual: 50, typical: 1865, excluded: 3, ties: 30, unmarked: 507, artefacts: 185 });
 });
 
-test('The three narrated minima agree with marked depth without using a rounded arrival date', () => {
-  const film = read('narration.json').storyAct6.map(a => stars.find(s => s.id === a.source_id));
-  assert.deepEqual(film.map(s => s.showcase_index), [5, 2, 19]);
+test('Three measured minima agree with marked depth without using a rounded arrival date', () => {
+  const film = [5, 2, 19].map(rank => stars.find(s => s.showcase_index === rank));
   for (const star of film) {
     const c = curveFor(star);
     const r = faintestSample({ raw: star, t_deep: -1 }, c);

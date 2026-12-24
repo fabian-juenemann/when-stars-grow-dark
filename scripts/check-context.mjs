@@ -1,6 +1,7 @@
 // Run against the loopback preview of the compiled app.
 // Each case has a fresh page. Further cycles keep its renderer and scene alive.
 import { chromium } from 'playwright-core';
+import { inFlight, press } from './quiet-edges.mjs';
 
 const base = new URL('http://127.0.0.1:4184/index.html?intro=0');
 const usage = 'node scripts/check-context.mjs ' +
@@ -61,19 +62,16 @@ function observe({ name, ldr }) {
 
   // A reallocated texture can be valid but empty. Sample the stored light itself,
   // preserving the read binding even on a failed or incomplete attachment.
-  function sample(map, handle, mip = 0) {
-    const cube = !!map.isCubeTexture;
+  function sample(handle, width, height) {
     const saved = gl.getParameter(gl.READ_FRAMEBUFFER_BINDING);
     const fb = gl.createFramebuffer();
     if (!fb) return 0;
     try {
       gl.bindFramebuffer(gl.READ_FRAMEBUFFER, fb);
-      gl.framebufferTexture2D(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0,
-        cube ? gl.TEXTURE_CUBE_MAP_POSITIVE_X : gl.TEXTURE_2D, handle, mip);
+      gl.framebufferTexture2D(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, handle, 0);
       if (gl.checkFramebufferStatus(gl.READ_FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) return 0;
       const data = new Float32Array(4 * 4 * 4);
-      const x = cube ? 0 : Math.max(0, Math.floor(map.image.width / 2) - 2);
-      const y = cube ? 0 : Math.max(0, Math.floor(map.image.height / 2) - 2);
+      const x = Math.max(0, Math.floor(width / 2) - 2), y = Math.max(0, Math.floor(height / 2) - 2);
       gl.readPixels(x, y, 4, 4, gl.RGBA, gl.FLOAT, data);
       let light = 0;
       for (let i = 0; i < data.length; i += 4) light += data[i] + data[i + 1] + data[i + 2];
@@ -117,17 +115,28 @@ function observe({ name, ldr }) {
       });
       requireMap('sky', sky);
     }
-    let light = null;
     if (key === 'earthGaia') {
-      if (floats()) {
-        const handle = requireMap('environment', scene.environment);
-        if (handle && scene.environment.isCubeTexture) {
-          light = [sample(scene.environment, handle), sample(scene.environment, handle, 3)];
-          valid(light.every(x => Number.isFinite(x) && x > 0), 'dark-environment');
-          if (previous?.light) valid(light.every((x, i) =>
-            Math.abs(x - previous.light[i]) < .02 * previous.light[i]), 'changed-environment');
-        } else valid(false, 'cube');
-      } else valid(!scene.environment, 'float-fallback');
+      const maps = {};
+      scene.getObjectByName('Gaia spacecraft')?.traverse(obj => {
+        const { uFoil, uRing } = obj.material?.uniforms ?? {};
+        maps.foil ??= uFoil?.value; maps.cells ??= uRing?.value;
+      });
+      requireMap('foil', maps.foil);
+      requireMap('cells', maps.cells);
+      const edges = scene.getObjectByName('Smooth edges');
+      const { uPicture, uRect } = edges?.material.uniforms ?? {};
+      if (floats() && !e.prewarmState.lean) {
+        // SmoothEdges hides its mesh in onAfterRender, so between frames the bound target and screen rectangle show it drew.
+        // The middle of this picture is the middle of the spacecraft. A view can be drawn smaller than it is shown.
+        const drawn = uRect && uRect.value.z > uRect.value.x && uRect.value.w > uRect.value.y;
+        const handle = drawn && requireMap('edges', uPicture?.value);
+        valid(handle, 'smooth');
+        if (handle) {
+          const sum = sample(handle, (uRect.value.z - uRect.value.x) / 2 * stage.dimensions.x,
+            (uRect.value.w - uRect.value.y) / 2 * stage.dimensions.y);
+          valid(Number.isFinite(sum) && sum > 0, 'dark-gaia');
+        }
+      } else valid(!uPicture?.value, 'float-fallback');
     }
     if (name === 'idle' && mode === 'free') {
       const uniforms = scene.getObjectByName('Resolved stars')?.material.uniforms;
@@ -139,7 +148,7 @@ function observe({ name, ldr }) {
       if (map) {
         const handle = requireMap('integrated', map);
         if (handle) {
-          const sum = sample(map, handle);
+          const sum = sample(handle, map.image.width, map.image.height);
           valid(Number.isFinite(sum) && sum > 0, 'dark-galaxy');
         }
       }
@@ -154,7 +163,7 @@ function observe({ name, ldr }) {
     }
     const error = gl.getError();
     valid(!error, 'gl-' + error);
-    return { properties, handles, key, mode, paused, light, hdr: stage.pass.hdr, timer: !!stage.timer?.ext };
+    return { properties, handles, key, mode, paused, hdr: stage.pass.hdr, timer: !!stage.timer?.ext };
   }
 
   canvas.addEventListener('webglcontextlost', event => {
@@ -165,7 +174,6 @@ function observe({ name, ldr }) {
     if (name === 'story') voice = audio.voiceEl;
     check(event.isTrusted && event.defaultPrevented && gl.isContextLost() && stage.lost, 'loss-event');
     check(!stage.timer && stage.raf === null, 'suspended');
-    if (previous?.light) check(!e.activeScene.environment, 'environment-attached');
   });
   canvas.addEventListener('webglcontextrestored', event => {
     restoredAt = performance.now();
@@ -228,18 +236,18 @@ async function settle(page, name) {
 
 async function start(page, name) {
   if (name === 'gate') return;
-  const explore = name === 'idle' || name === 'local';
+  const explore = ['idle', 'local', 'solar'].includes(name);
   const button = page.locator(explore ? '#btnStartExplore' : '#btnStartStory');
   if (touch) await button.tap();
   else await button.click();
   if (explore) {
     await page.waitForFunction(() => window.__GAIA_DOKU__.engine.mode === 'free');
-    await page.locator('#endFlight').click();
-    const stop = name === 'idle' ? 'galaxy' : 'local_group';
+    await inFlight(page);
+    const stop = { idle: 'galaxy', local: 'local_group', solar: 'solar' }[name];
     await page.evaluate(stop => window.__GAIA_DOKU__.engine.goFreeStop(stop), stop);
     await page.waitForFunction(stop => {
       const { engine: e } = window.__GAIA_DOKU__;
-      return e.freeStopKey === stop && e.activeSceneKey === 'cosmic' && !e.inFlight;
+      return e.freeStopKey === stop && e.activeSceneKey === (stop === 'solar' ? 'solar' : 'cosmic') && !e.inFlight;
     }, stop);
   } else {
     await page.waitForFunction(() => {
@@ -257,11 +265,11 @@ async function start(page, name) {
       const { engine: e } = window.__GAIA_DOKU__;
       await e.seek(time, false);
       return e.stage.frame;
-    }, name === 'gaia' ? 62 : 31);
-    await page.waitForFunction(({ frame, key }) => {
+    }, 62);
+    await page.waitForFunction(frame => {
       const { engine: e } = window.__GAIA_DOKU__;
-      return e.stage.frame > frame + 3 && e.paused && e.activeSceneKey === key;
-    }, { frame, key: name === 'gaia' ? 'earthGaia' : 'solar' });
+      return e.stage.frame > frame + 3 && e.paused && e.activeSceneKey === 'earthGaia';
+    }, frame);
   }
 }
 
@@ -272,7 +280,7 @@ async function interact(page, name) {
     const { engine: e } = window.__GAIA_DOKU__;
     return { position: e.freePos.toArray(), time: e.time, frame: e.stage.frame };
   });
-  if (name === 'idle' || name === 'local') {
+  if (['idle', 'local', 'solar'].includes(name)) {
     await page.keyboard.down('w');
     try {
       await page.waitForFunction(({ frame, position }) => {
@@ -281,11 +289,13 @@ async function interact(page, name) {
       }, before);
     } finally { await page.keyboard.up('w'); }
   } else {
+    // The arrow moves five seconds as played, which can be less than two units of film time.
+    const target = before.time + 4;
     await page.keyboard.press('ArrowRight');
-    await page.waitForFunction(({ frame, time }) => {
+    await page.waitForFunction(({ frame, target }) => {
       const { engine: e } = window.__GAIA_DOKU__;
-      return e.stage.frame > frame + 2 && e.time >= time + 4;
-    }, before);
+      return e.stage.frame > frame + 2 && e.time >= target;
+    }, { frame: before.frame, target });
   }
 }
 
@@ -364,9 +374,11 @@ async function run(browser, name) {
       if (!result.unsupported && !result.failures.length &&
           (state.losses !== cycles || state.restores !== cycles)) result.failures.push('event-count');
     }
+    // Count before the page closes. While it is torn down, three deletes textures from before the loss once more, and
+    // Chrome sometimes still reports that.
+    if (result.external || result.pageErrors || result.gpuErrors) result.failures.push('browser-errors');
     await context?.close().catch(() => {});
   }
-  if (result.external || result.pageErrors || result.gpuErrors) result.failures.push('browser-errors');
   console.log(JSON.stringify(result));
   if (result.failures.length) process.exitCode = 1;
   else if (result.unsupported && !process.exitCode) process.exitCode = 2;

@@ -5,20 +5,38 @@ import { rememberOpeningSound } from './opening-music.js';
 import { prepareOpening } from './prologue.js';
 import { DocAudio } from './audio.js';
 import { bindControlsUi } from './controls-ui.js';
+import { attempt } from './optional-asset.js';
 import { createHud } from './hud.js';
 import { createEngine } from './engine.js';
+import { createFreeFlight } from './free-flight.js';
 import { normalizeWalkableStars, unpackCompactLc, formatZtfOverlay, computeMarkedDepth, computeMarkedPeak, computeColourBadgeFromLc } from './pk1895-data.js';
 import { auditShaderHealth, runSceneQC } from '/saltkit/engine/qc-audit.js';
 
-async function loadJson(path, fallback = null) {
+// A download without an answer counts as failed, so that the page never waits for ever. The two large tables get two
+// minutes, about 0.5 Mbit/s.
+const BIG = 120000;
+// Reading a large table holds the page for several frames. `moment` is asked for a promise once the table is here, and the reading waits for that.
+async function loadJson(path, fallback = null, ms = 30000, moment = null) {
   try {
-    const r = await fetch(SITE.dataRoot + path);
-    if (!r.ok) return fallback;
-    return await r.json();
+    let got = await attempt(async signal => {
+      const r = await fetch(SITE.dataRoot + path, { signal });
+      return !r.ok ? fallback : moment ? r.arrayBuffer() : r.json();
+    }, { ms });
+    if (!moment || got === fallback) return got;
+    await moment();
+    got = new TextDecoder().decode(got);
+    return JSON.parse(got);
   } catch {
     return fallback;
   }
 }
+
+// Resolves once the page has been drawn, so that heavy work never delays the first picture. A tab that
+// opens in the background draws nothing and goes on after a moment.
+const drawn = () => Promise.race([
+  new Promise(done => requestAnimationFrame(() => setTimeout(done))),
+  new Promise(done => setTimeout(done, 250))
+]);
 
 async function boot() {
   const params = new URLSearchParams(location.search);
@@ -33,14 +51,28 @@ async function boot() {
   const rawCut = (params.get('cut') || params.get('edition') || '').toLowerCase();
   const initialEdition = rawCut === 'deep' && FEATURES.deepDive ? 'deep' : 'story';
 
+  const loaderDrawn = drawn();
   const manifest = await loadJson('manifest.json', { mode: 'public-v1.0.0', hasReleaseCatalog: false, hasLightcurves: true, availableFigs: [] });
-  const [narration, methods, walkableJson, showcaseMeta, showcaseLc] = await Promise.all([
+  const downloads = Promise.all([
     loadJson('narration.json'),
     loadJson('methods.json', { sections: [], credits: [] }),
-    loadJson(manifest?.walkableFile || 'walkable_1914_public.json', null),
+    loadJson(manifest?.walkableFile || 'walkable_1914_public.json', null, BIG),
     loadJson(manifest?.showcaseMetaFile || 'showcase_50_meta.json', null),
     loadJson(manifest?.showcaseLightcurvesFile || 'showcase_lightcurves.json', null)
   ]);
+
+  // Build the audio graph under the loader, while the data arrives: the synchronous output-device query of
+  // `new AudioContext()` (about 60 ms, up to 0.55 s when the device has been idle for a while) must not land
+  // in the opening, a running film or the Start click. The context starts suspended without user activation
+  // (Chrome notes that in the console) and enable() resumes it. The first gesture only retries when this failed.
+  const audio = new DocAudio({ audioRoot: SITE.audioRoot });
+  const prepareAudio = () => { try { audio.prepare(); } catch {} };
+  await loaderDrawn;
+  prepareAudio();
+  window.addEventListener('pointerdown', prepareAudio, { once: true, capture: true, passive: true });
+  window.addEventListener('keydown', prepareAudio, { once: true, capture: true });
+
+  const [narration, methods, walkableJson, showcaseMeta, showcaseLc] = await downloads;
 
   if (!narration) {
     document.getElementById('loaderMsg').textContent = 'Missing data/narration.json';
@@ -52,7 +84,7 @@ async function boot() {
   const lightcurves = {};
   const ztfOverlays = {};
   let fullLcRaw = null;
-  let fullLcPromise = null;
+  let fullLcPromise = null, fullLcFailed = false;
   let ztfPromise = null;
 
   if (showcaseLc && typeof showcaseLc === 'object') {
@@ -75,7 +107,11 @@ async function boot() {
   }
 
   const allBySid = new Map();
-  for (const s of [...cases, ...shortlist]) allBySid.set(String(s.source_id || s.id), s);
+  for (const s of [...cases, ...shortlist]) {
+    allBySid.set(String(s.source_id || s.id), s);
+    // The recorded stories were written before the reports. A star with a report keeps to its report.
+    if (s.plain_en && narration.caseCues) delete narration.caseCues[s.id];
+  }
 
   const ZTF_SIDS = new Set([
     '2202637663822785792', '2036041311249996160', '2055081210519927552', '1961716867821018624',
@@ -83,7 +119,7 @@ async function boot() {
   ]);
   for (const sid of ZTF_SIDS) {
     const st = allBySid.get(sid);
-    if (st) st.hasZtfOverlay = true;
+    if (st && !st.plain_en) st.hasZtfOverlay = true;
   }
 
   function hydrateStarLc(sid) {
@@ -103,9 +139,9 @@ async function boot() {
         const pk = computeMarkedPeak(unpacked);
         if (pk > 0) {
           st.markedPeak = pk;
-          st.headlineMetric = `+${(pk * 100).toFixed(1)}%`;
+          if (!st.plain_en) st.headlineMetric = `+${(pk * 100).toFixed(1)}%`;
         }
-      } else if (md > 0) {
+      } else if (md > 0 && !st.plain_en) {
         st.headlineMetric = `${(md * 100).toFixed(1)}%`;
       }
       if (!st.colour_badge) st.colour_badge = computeColourBadgeFromLc(unpacked, st.event_sign);
@@ -122,13 +158,20 @@ async function boot() {
     return unpacked;
   }
 
-  function ensureFullLightcurves(sidHint = null) {
+  function ensureFullLightcurves(sidHint = null, moment = null) {
     if (fullLcRaw) {
       if (sidHint) hydrateStarLc(sidHint);
       return Promise.resolve(true);
     }
     if (!fullLcPromise) {
-      fullLcPromise = loadJson(manifest?.fullLightcurvesFile || 'lightcurves_1914.json', null)
+      // The card says why its chart is empty, and a new visit asks again.
+      const report = failed => {
+        if (fullLcFailed === failed) return;
+        fullLcFailed = failed;
+        hud?.refreshActiveCaseLc?.();
+      };
+      report(false);
+      fullLcPromise = loadJson(manifest?.fullLightcurvesFile || 'lightcurves_1914.json', null, BIG, moment)
         .then(data => {
           if (data && data.stars) {
             fullLcRaw = data;
@@ -138,9 +181,10 @@ async function boot() {
             return true;
           }
           fullLcPromise = null;
+          report(true);
           return false;
         })
-        .catch(() => { fullLcPromise = null; return false; });
+        .catch(() => { fullLcPromise = null; report(true); return false; });
     }
     return fullLcPromise.then(ok => {
       if (ok && sidHint) {
@@ -154,8 +198,9 @@ async function boot() {
 
   function ensureZtfLightcurves() {
     if (Object.keys(ztfOverlays).length > 0) return Promise.resolve(ztfOverlays);
+    if (!manifest?.ztfLightcurvesFile) return Promise.resolve(ztfOverlays); // the stars of release 2.0 come without them
     if (!ztfPromise) {
-      ztfPromise = loadJson(manifest?.ztfLightcurvesFile || 'ztf_showcase_lc.json', null)
+      ztfPromise = loadJson(manifest.ztfLightcurvesFile, null)
         .then(data => {
           if (data && data.stars) {
             for (const [k, v] of Object.entries(data.stars)) {
@@ -163,7 +208,7 @@ async function boot() {
               if (fmt) ztfOverlays[String(k)] = fmt;
             }
             hud?.refreshActiveCaseLc?.();
-          }
+          } else ztfPromise = null;
           return ztfOverlays;
         })
         .catch(() => { ztfPromise = null; return ztfOverlays; });
@@ -171,16 +216,9 @@ async function boot() {
     return ztfPromise;
   }
 
-  const audio = new DocAudio({ audioRoot: SITE.audioRoot });
   const resumeVoice = document.getElementById('btnResumeVoice');
   audio.onNarrationBlocked = blocked => { resumeVoice.hidden = !blocked; };
   resumeVoice.addEventListener('click', () => audio.retryNarration());
-  // The audio graph is built under the loader (prepareAudioEarly below): the synchronous output-device
-  // query of `new AudioContext()` (about 60 ms, up to 0.55 s for an idle device) must not land in a
-  // running film or in the Start click. The first-gesture hook only retries when that early build failed.
-  const prepareAudio = () => { try { audio.prepare(); } catch {} };
-  window.addEventListener('pointerdown', prepareAudio, { once: true, capture: true, passive: true });
-  window.addEventListener('keydown', prepareAudio, { once: true, capture: true });
   const MIX_KEY = 'gaia_doku_audio_mix_v1';
   try {
     const saved = JSON.parse(localStorage.getItem(MIX_KEY) || 'null');
@@ -195,7 +233,8 @@ async function boot() {
       }));
     } catch {}
   };
-  let engine = null;
+  // The start screen does not wait for the engine. Whatever a visitor chooses there does.
+  let engine = null, engineReady = null;
 
   async function setSound(flag) {
     const on = await audio.enable(!!flag);
@@ -217,11 +256,12 @@ async function boot() {
     getLightcurve: (sid) => hydrateStarLc(sid),
     ensureFullLightcurves,
     ensureZtfLightcurves,
+    curvesFailed: () => fullLcFailed,
     callbacks: {
       onSeek: (t, playAfter) => engine?.seek(t, playAfter),
       onTogglePlay: () => engine?.togglePlay(),
       onRate: r => { engine?.setRate(r); audio.setFilmRate(r); },
-      onSetMode: m => m==='free'&&engine?.mode==='film'?engine.goFreeStop('discover',{offerGuide:true}):engine?.setMode(m),
+      onSetMode: m => m==='free'&&engine?.mode==='film'?engine.goFreeStop('discover',{offerGuide:'film'}):engine?.setMode(m),
       onLeaveExplore:()=>engine?.leaveExplore(),
       onResetFreeSpeed: () => engine?.resetFreeSpeed?.(),
       onPracticeRelease: cancel => {
@@ -247,9 +287,17 @@ async function boot() {
           await audio.enable(false);
           hud.setCaptionsEnabled?.(true);
         }
+        await engineReady;
         const prep = engine?.whenFilmPrepared?.();
         if (prep) await prep;
         await engine?.seek(0, true);
+      },
+      isEnginePending: () => !engine,
+      // Resume the audio in the original click: Safari no longer allows it after the wait.
+      onWaitForEngine: async withSound => {
+        opening?.leave(withSound);
+        await audio.enable(!!withSound);
+        await engineReady;
       },
       onStartExplore: async (stop = 'discover', withSound = true) => {
         opening?.leave(withSound);
@@ -265,7 +313,7 @@ async function boot() {
         else if (stop === 'giants') await engine?.warpToCase?.('SCALE_GIANTS', true);
         else await engine?.goFreeStop?.(stop, { offerGuide: stop === 'discover' });
       },
-      isStartPending: () => !!engine?.filmPrepPending,
+      isStartPending: () => !engine || !!engine.filmPrepPending,
       // Audio may resume wherever the audience paused or scrubbed.
       onSetSound: setSound,
       onSetAudioMix: (patch) => {
@@ -299,6 +347,8 @@ async function boot() {
       onMapCamera: w => engine?.setMapCamera(w),
       onWarpToCase: (id, instant) => engine?.warpToCase(id, instant),
       onCloseCase: () => engine?.closeCase(),
+      onHushCase: () => engine?.hushCase(),
+      onBareCase: on => engine?.bareCase(on),
       onScrubPhase: u => engine?.scrubPhase(u),
       onListenCursor: u=>engine?.scrubPhase(u,{showGuide:false}),
       onSonificationOutput: ()=>audio.getSonificationOutput(),
@@ -311,28 +361,39 @@ async function boot() {
       onVisitAlphaCen: () => engine?.warpToCase('ALPHA_CEN'),
       onSetAlphaCenFocus: m => engine?.setStageFocus?.(m),
       onToggleAlphaCenOrbits: () => engine?.toggleStageOrbits?.() ?? false,
+      isMotionReduced: () => !!engine?.reducedMotion,
+      onCentreView: view => engine?.setStageFocus?.(view),
+      onCentreYear: year => engine?.setStageYear?.(year),
+      onCentreLayout: () => engine?.wakeView?.(),
       onFreeStop: w => engine?.goFreeStop(w),
+      onAnswerVisit: w => engine?.answerVisit(w),
       onClearSolarFocus: () => engine?.clearSolarFocus?.(),
       onToggleSolarOrbits: () => engine?.toggleSolarOrbits?.(),
+      onVenusView: id => engine?.setVenusView?.(id),
+      onJupiterView: id => engine?.setJupiterView?.(id),
+      missingPart: key => engine?.missingPart?.(key) ?? '',
+      pictureState: key => engine?.pictureState?.(key),
+      clearSky: key => !!engine?.clearSky?.(key),
+      measured: key => !!engine?.measured?.(key),
       onDaylight: key=>engine?.showDaylight?.(key),
       onSelectModelOverride: modelId => engine?.setCaseModelOverride?.(modelId)
     }
   });
 
   const canvas = document.getElementById('view');
-  engine = await createEngine(canvas, {
-    narration, cases, shortlist, manifest, lightcurves,
-    getLightcurve: (sid) => hydrateStarLc(sid),
-    ensureFullLightcurves,
-    ensureZtfLightcurves,
-    hud, audio, start, paused: paused || showGate, lean, initialEdition,
-    // The audio graph is built under the loader on every start path: when the output device has been
-    // idle for a while, `new AudioContext()` waits for it to wake (about 0.55 s measured on Windows),
-    // and that wait froze the first frames after the Story or Explore press, or the playing film at the
-    // first click on a deep link. The context starts suspended without user activation (Chrome notes
-    // that in the console) and enable() resumes it asynchronously. The gesture hook above is the fallback.
-    prepareAudioEarly: prepareAudio
-  });
+  async function startEngine() {
+    // The opening has a sky of its own. Show it now and build the 3D scenes behind it.
+    if (showGate) await drawn();
+    engine = await createEngine(canvas, {
+      narration, cases, shortlist, manifest, lightcurves,
+      getLightcurve: (sid) => hydrateStarLc(sid),
+      ensureFullLightcurves,
+      ensureZtfLightcurves,
+      hud, audio, start, paused: paused || showGate, lean, initialEdition,
+      calm: () => opening?.calm(), prepare: showGate
+    });
+    if (showGate && !engine.prepareFilm?.()) hud.setStartPrep?.(100);
+  }
 
   // Keyboard shortcuts
   const toggleHudVisibility = (force) => {
@@ -406,7 +467,7 @@ async function boot() {
       if (document.getElementById('startGate')?.getAttribute('aria-busy') === 'true') return;
       if (k === 'm' && !ev.repeat && !ev.ctrlKey && !ev.metaKey && !ev.altKey) document.getElementById('btnGateSound')?.click();
       if (k === 'escape') hud.leaveCinema();
-      if (k === 'f' && !ev.repeat && !ev.ctrlKey && !ev.metaKey && !ev.altKey) document.getElementById('btnGateFull')?.click();
+      if (k === 'f' && !ev.repeat && !ev.ctrlKey && !ev.metaKey && !ev.altKey) void hud.display.toggle();
       return;
     }
     if (k === 'escape') {
@@ -419,15 +480,24 @@ async function boot() {
         if (tag === 'INPUT' || tag === 'TEXTAREA') ev.target.blur();
         return;
       }
-      if (tag === 'INPUT' || tag === 'TEXTAREA') { ev.target.blur(); return; }
+      // A hidden interface comes back first. Nothing beneath it closes unseen.
+      if (document.body.classList.contains('hud-hidden')) { toggleHudVisibility(false); return; }
+      if (tag === 'INPUT' || tag === 'TEXTAREA') {
+        ev.target.blur();
+        if (tag !== 'INPUT' || !['radio', 'checkbox'].includes(ev.target.type)) return;
+      }
       if (hud.leaveCinema()) return;
       if (hud.dismissHint?.()) return;
-      if(engine.stopHere?.())return;
+      // The view info panel lies below popovers and dialogs, and above flights and the view itself.
+      if (engine.proof?.line?.release()) return;
+      if(engine.answerVisit?.()||engine.stopHere?.())return;
       if (engine.mode === 'case') {
+        // One step back from a body to the whole view. The size comparison has none, so there it closes.
         const acFoc = engine.getStageFocus?.();
-        if (acFoc && acFoc !== 'full' && acFoc !== 'ab') { engine.setStageFocus?.('full'); return; }
+        if (acFoc && !['full', 'ab', 'close'].includes(acFoc) && engine.setStageFocus?.('full')) return;
         engine.closeCase();
       }
+      else if (hud.isNebulaCardOpen?.()) hud.hideNebulaCard();
       else if (engine.mode === 'free' && engine.hasSolarFocus) engine.clearSolarFocus();
       else if (hud.isSolarCardOpen?.()) hud.hideSolarCard?.();
       else if (engine.mode === 'free') engine.leaveExplore();
@@ -437,7 +507,8 @@ async function boot() {
     // Space/arrows scroll the dialog instead of seeking or hiding the HUD behind it.
     if (document.querySelector('dialog[open]') && k !== 'i') return;
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-    if (k === ' ' && tag === 'BUTTON') return;
+    // Space belongs to a focused button and to a heading that opens.
+    if (k === ' ' && (tag === 'BUTTON' || tag === 'SUMMARY')) return;
     if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
     if (engine.mode === 'free') {
       if (k === 't' && !ev.repeat && !ev.shiftKey && !ev.isComposing && !ev.defaultPrevented &&
@@ -446,8 +517,9 @@ async function boot() {
       pressFlightKey(ev);
     } else if (k === ' ') {
       ev.preventDefault();
+      if (ev.repeat) return;
       if (engine.mode === 'film') engine.togglePlay();
-      else if (engine.mode === 'case') hud.setPhasePlayLabel(engine.togglePhasePlay());
+      else if (engine.mode === 'case' && !engine.toggleStageClock()) hud.setPhasePlayLabel(engine.togglePhasePlay());
     } else if (k === 'w' || k === 'a' || k === 's' || k === 'd') {
       if (engine.mode === 'map' || engine.mode === 'case') {
         if (engine.mode === 'map') engine.setMode('free');
@@ -467,7 +539,7 @@ async function boot() {
       return;
     }
     if (k === 'e' && !ev.repeat) {
-      if(engine.mode==='film')void engine.goFreeStop('discover',{offerGuide:true});
+      if(engine.mode==='film')void engine.goFreeStop('discover',{offerGuide:'film'});
       else if(engine.mode==='free')engine.leaveExplore();
       else engine.setMode('free');
     }
@@ -484,7 +556,13 @@ async function boot() {
     }
     if (k === 'i') {
       const dlg = document.getElementById('methodsDialog');
-      if (dlg.open) dlg.close(); else dlg.showModal();
+      if (dlg.open) { dlg.close(); return; }
+      if (document.querySelector('dialog[open]')) return;
+      if (!ev.repeat && engine.proof?.line?.toggle?.(true)) return;
+      // In Explore and on the map the key belongs to the panel at the edge alone. Methods keeps its button at the top.
+      // Elsewhere no page of text may cover a bare picture.
+      if (['free', 'map'].includes(engine.mode) || document.body.matches('.hud-hidden, .cinema-view')) return;
+      if (!ev.repeat) dlg.showModal();
     }
     if (k === 'f' && !ev.repeat) {
       hud.hideExploreIntro?.(false);
@@ -507,8 +585,17 @@ async function boot() {
   hud.syncAudioUi?.(audio.getMix());
   if (showGate) {
     opening = setupOpening({ audio, url: SITE.audioRoot + 'opening-light.mp3',
-      catalogue: walkableJson?.stars, curves: showcaseLc, menu: sound => hud.showStartGate?.(sound) });
-    engine.prepareFilm?.();
+      catalogue: walkableJson?.stars, menu: sound => hud.showStartGate?.(sound), display: hud.display });
+    hud.setProgress(4, 'Preparing scenes...');
+    hud.hideLoader();
+  }
+  engineReady = startEngine();
+  try {
+    await engineReady;
+  } catch (err) {
+    opening?.releaseBackdrop();
+    opening?.leave(false);
+    throw err;
   }
   if (initialCase) {
     engine.warpToCase(initialCase, true);
@@ -517,6 +604,8 @@ async function boot() {
   } else if (initialMode === 'map') {
     engine.setMode('map');
   }
+
+  createFreeFlight({ engine, hud });
 
   // Verification / diagnostic hook (non-intrusive)
   window.__GAIA_DOKU__ = {
@@ -539,6 +628,13 @@ async function boot() {
 
 boot().catch(err => {
   console.error('Boot failed:', err);
+  // The start screen may already be up. Its choices would lead nowhere, so the loader returns with the reason.
+  for (const id of ['prologue', 'startGate']) document.getElementById(id)?.setAttribute('hidden', '');
+  const loader = document.getElementById('loader');
+  loader?.classList.remove('is-gone');
+  loader?.removeAttribute('aria-hidden');
+  document.body.classList.remove('opening-active', 'opening-pending', 'has-gate');
+  document.body.classList.add('loading');
   const m = document.getElementById('loaderMsg');
   if (m) m.textContent = 'Failed to initialize WebGL2: ' + err.message;
 });

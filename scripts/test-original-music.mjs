@@ -121,9 +121,11 @@ function fixture(t) {
     assert.ok(maxLive <= 2, 'More than two sources played together');
     assert.ok(sources.every(src => src.stopped && src.disconnected));
   });
+  // Precision from 100 s, Stellar Awe from 250 s, each with its lead for the crossfade and for the download.
+  audio.storyMusic = [[0, 'wonder'], [100, 'precision'], [250, 'stellarAwe']];
   const frame = (time, paused = false) => audio.update({
     time, paused, mode: 'film', edition: 'story',
-    actIndex: [28, 70, 108, 158, 194, 242].filter(cut => time >= cut).length
+    actIndex: [50, 100, 150, 200, 250, 300].filter(cut => time >= cut).length
   });
   async function begin() {
     await audio.enable();
@@ -174,21 +176,21 @@ test('The opening shares a single in-place decode with the first playing source'
 test('The outer flight warms Precision once, discards it on pause and reuses it on entry', async t => {
   const { audio, requests, sources, advance, frame, begin } = fixture(t);
   await begin();
-  frame(69.8);
+  frame(86.9);
   assert.equal(requests.length, 1);
-  frame(69.9);
-  frame(69.92);
+  frame(87.1);
+  frame(87.12);
   assert.equal(requests.length, 2);
   requests[1].finish();
   await tick();
   assert.deepEqual([...audio._stemLoop.keys()], labels.slice(0, 2));
   assert.equal(sources.length, 1);
-  frame(69.92, true);
+  frame(87.12, true);
   assert.deepEqual([...audio._stemLoop.keys()], ['wonder']);
-  frame(69.92);
+  frame(87.12);
   const incoming = requests[2].finish();
   await tick();
-  frame(69.96);
+  frame(95.6);
   await tick();
   assert.equal(requests.length, 3);
   assert.equal(sources[1].buffer, incoming);
@@ -204,10 +206,10 @@ test('The outer flight warms Precision once, discards it on pause and reuses it 
 test('A cancelled fetch cannot decode or remove a new request for the same recording', async t => {
   const { audio, requests, frame, begin } = fixture(t);
   await begin();
-  frame(69.90);
+  frame(87.1);
   frame(10);
   assert.ok(requests[1].signal.aborted);
-  frame(69.90);
+  frame(87.1);
   const next = audio._stemLoading.get('precision');
   requests[1].finish();
   await tick();
@@ -221,25 +223,25 @@ test('A cancelled fetch cannot decode or remove a new request for the same recor
 test('A late decode cannot replace a newer recording or retry it again', async t => {
   const { audio, requests, frame, begin, advance } = fixture(t);
   await begin();
-  frame(75);
+  frame(105);
   const old = requests[1];
   old.deliver();
   await tick();
   assert.equal(old.decodes, 1);
   frame(6);
   assert.ok(old.signal.aborted);
-  frame(75);
+  frame(105);
   requests[2].fail();
   await tick();
   advance(8.1);
-  frame(75);
+  frame(105);
   requests[3].fail();
   await tick();
   old.finish();
   await tick();
   assert.ok(!audio._stemLoop.has('precision'));
   advance(20);
-  frame(75);
+  frame(105);
   assert.equal(requests.length, 4, 'A stale completion reopened an exhausted retry window');
 });
 
@@ -278,14 +280,14 @@ for (const recover of [false, true]) {
 test('Jumping straight to a preload window does not decode a third stereo buffer', async t => {
   const { audio, requests, frame, begin, advance } = fixture(t);
   await begin();
-  frame(190);
+  frame(240);
   for (const job of requests.slice(1).reverse()) job.finish();
   await tick();
   assert.deepEqual(requests.map(job => job.file), files.slice(0, 2));
   assert.equal(audio._stemLoop.size, 2);
   assert.equal(audio._stemDecks.size, 2);
   advance(9.2);
-  frame(190);
+  frame(240);
   assert.equal(requests[2].file, files[2]);
   requests[2].finish();
   await tick();
@@ -294,11 +296,11 @@ test('Jumping straight to a preload window does not decode a third stereo buffer
 
 async function requestThird(h) {
   await h.begin();
-  h.frame(75);
+  h.frame(105);
   h.requests[1].finish();
   await tick();
   assert.equal(h.audio._stemDecks.size, 2);
-  h.frame(202);
+  h.frame(255);
   assert.equal(h.requests.length, 2);
   assert.equal(h.audio._stemDecks.size, 2);
 }
@@ -313,7 +315,7 @@ test('A suspended audio clock cannot expire either side of a rapid three-way cha
   assert.equal(audio._stemDecks.size, 2);
   assert.equal(requests.length, 2);
   await ctx.resume();
-  frame(202);
+  frame(255);
   advance(.1);
   assert.equal(requests.length, 2);
   advance(.12);
@@ -361,7 +363,7 @@ test('The latest jump supersedes a queued third deck and reuses the first source
 test('Music volume zero cancels pending work and the music switch releases a returning deck', async t => {
   const { audio, requests, sources, advance, frame, begin } = fixture(t);
   await begin();
-  frame(69.9);
+  frame(87.1);
   requests[1].deliver();
   await tick();
   audio.setMix({ music: 0 });
@@ -404,7 +406,7 @@ test('Muting all sound during a pending switch releases both decks and suspends 
 test('Disposal cancels a late decode and removes active sources and timers', async t => {
   const { audio, ctx, requests, sources, frame, timers, begin } = fixture(t);
   await begin();
-  frame(75);
+  frame(105);
   requests[1].deliver();
   await tick();
   audio.dispose();

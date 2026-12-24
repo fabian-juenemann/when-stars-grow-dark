@@ -3,6 +3,8 @@
 // surface brightness in solar units per square parsec, major-axis sigma in
 // arcseconds and projected axis ratio. See 2MRS-SHAPES.md for the catalogue convention.
 import * as T from 'three';
+import { sphereMeetsView } from './view-bounds.js';
+import { JET, virgoProof } from './proof-cosmic.js';
 
 const STEP = 600 / 32767;
 const RAD = Math.PI / 180;
@@ -104,7 +106,7 @@ function components() {
       const colour = tint.clone().lerp(new T.Color(.90, .91, 1), .46 * sigma / (sigma + re));
       add(centre, pole, sigma, sigma * intrinsic, peak * q * .00037, 0, colour);
     }
-    anchors.push({ centre, bound: 4 * widest });
+    anchors.push({ centre, bound: 4 * widest, knots: 0 });
 
     // A compact point spread function and a faint outer wing keep the
     // centres legible at a distance. Both fade as the measured light resolves.
@@ -125,22 +127,23 @@ function components() {
         const point = centre.clone().addScaledVector(jet, arcsec * scale / Math.sin(tilt));
         const width = (.24 + .018 * arcsec) * scale;
         add(point, jet, width, 6 * width, 2.6, 2, blue);
+        anchors[slot].knots = 6 * width;
       }
     }
   }
 
-  const geometry = new T.InstancedBufferGeometry();
-  geometry.setAttribute('position', new T.Float32BufferAttribute([-1,-1,0, 1,-1,0, 1,1,0, -1,1,0], 3));
-  geometry.setIndex([0,1,2, 0,2,3]);
-  const attribute = (name, data, size) =>
-    geometry.setAttribute(name, new T.InstancedBufferAttribute(new Float32Array(data), size));
-  attribute('aCentre', centres, 3);
-  attribute('aAxis', axes, 3);
-  attribute('aForm', forms, 4);
-  attribute('aTint', colours, 3);
-  attribute('aSlot', slots, 1);
-  geometry.instanceCount = slots.length;
-  return { anchors, geometry };
+  // The galaxies are rebuilt, the knots of the jet were seen. Each kind has a
+  // mesh of its own, so that one can step back without the other.
+  const quads = jet => {
+    const geometry = new T.InstancedBufferGeometry(), rows = [...slots.keys()].filter(i => (forms[4 * i + 3] === 2) === jet);
+    geometry.setAttribute('position', new T.Float32BufferAttribute([-1,-1,0, 1,-1,0, 1,1,0, -1,1,0], 3));
+    geometry.setIndex([0,1,2, 0,2,3]);
+    for (const [name, data, size] of [['aCentre', centres, 3], ['aAxis', axes, 3], ['aForm', forms, 4], ['aTint', colours, 3], ['aSlot', slots, 1]])
+      geometry.setAttribute(name, new T.InstancedBufferAttribute(Float32Array.from(rows.flatMap(i => data.slice(size * i, size * (i + 1)))), size));
+    geometry.instanceCount = rows.length;
+    return geometry;
+  };
+  return { anchors, geometry: quads(false), knots: quads(true) };
 }
 
 const vertexShader = `
@@ -205,28 +208,45 @@ const fragmentShader = `
 // The parent is the same unscaled, translatable frame as the packed survey.
 // Height is the render height in pixels. The caller controls layer opacity.
 export function createVirgoField(scene) {
-  const { anchors, geometry } = components();
+  const { anchors, geometry, knots } = components();
   const rows = new Int32Array(members.map(g => g.row));
-  const weights = new T.Vector4(0, 0, 0, 0);
+  // What is drawn, and what will be left once the photographs are complete.
+  const weights = new T.Vector4(0, 0, 0, 0), settled = new T.Vector4(0, 0, 0, 0);
   const optics = new T.Vector2(1, 1);
-  const material = new T.ShaderMaterial({
+  const uniforms = { uWeights: { value: weights }, uOptics: { value: optics } };
+  // Two materials with the same numbers and one program. What is measured and what is rebuilt can then step back apart.
+  const [material, knotMaterial] = [0, 1].map(() => new T.ShaderMaterial({
     name: 'Virgo stellar light',
     transparent: true, depthWrite: false, blending: T.AdditiveBlending,
-    uniforms: { uWeights: { value: weights }, uOptics: { value: optics } },
+    uniforms: { ...uniforms },
     vertexShader, fragmentShader
-  });
+  }));
   const mesh = new T.Mesh(geometry, material);
   mesh.name = 'Virgo galaxies from 2MRS and ATLAS3D';
   mesh.renderOrder = -6;
   mesh.frustumCulled = false;
   mesh.visible = false;
+  // The same program and the same place in the order. The renderer leaves the mesh out where no knot has any light.
+  const jet = new T.Mesh(knots, knotMaterial);
+  jet.name = 'Jet of M87';
+  jet.renderOrder = mesh.renderOrder;
+  jet.frustumCulled = false;
+  jet.visible = false;
+  mesh.add(jet);
+  // Each member and the jet of M87, for the caption of a saved picture.
+  const placeOf = j => anchors[j].centre.clone().applyMatrix4(mesh.matrixWorld);
+  mesh.userData.shows = () => members.map(({ name }, j) => ({ key: name, name, centre: placeOf(j), radius: anchors[j].bound, open: true, light: weights.getComponent(j),
+    data: ['2MRS', 'ATLAS3D'], reconstructed: name, proof: virgoProof(name) }));
+  const host = anchors.findIndex(anchor => anchor.knots > 0);
+  jet.userData.shows = () => ({ balls: [new T.Sphere(placeOf(host), anchors[host].bound)], light: resolved ? weights.getComponent(host) : 0,
+    data: 'NASA/ESA Hubble, Meyer et al. (2013)', illustrated: 'width and contrast of the knots in the jet of M87', proof: JET });
   scene.add(mesh);
 
-  const frustum = new T.Frustum(), vp = new T.Matrix4(), eye = new T.Vector3();
+  const eye = new T.Vector3();
   const sphere = new T.Sphere();
-  let disposed = false;
+  let disposed = false, resolved = false;
   return {
-    weights,
+    weights, settled,
     // Validate the row in the actual draw buffer before replacing its light.
     // A changed catalogue falls back to its own point for that member.
     surveyRows(records, stride) {
@@ -238,9 +258,12 @@ export function createVirgoField(scene) {
       }
       return rows;
     },
-    update(camera, height, opacity) {
-      mesh.visible = false;
+    // Photographs show these galaxies on the map. The modelled light returns
+    // on approach, where M87 also shows its jet.
+    update(camera, height, opacity, photographed = null, photoGain = 0) {
+      mesh.visible = jet.visible = resolved = false;
       weights.set(0, 0, 0, 0);
+      settled.set(0, 0, 0, 0);
       if (disposed || !(opacity > 0) || !(height > 0)) return;
       const focal = .5 * height * camera.projectionMatrix.elements[5];
       if (!(focal > 0)) return;
@@ -250,29 +273,30 @@ export function createVirgoField(scene) {
       mesh.updateWorldMatrix(true, false);
       eye.setFromMatrixPosition(camera.matrixWorld);
       const alpha = Math.min(1, opacity);
-      let ready = false;
       for (let j = 0; j < anchors.length; ++j) {
         if (rows[j] < 0) continue;
-        const { centre, bound } = anchors[j];
+        const { centre, bound, knots } = anchors[j];
         sphere.center.copy(centre).applyMatrix4(mesh.matrixWorld);
         const d = eye.distanceTo(sphere.center);
-        let gain = 0;
+        let gain = 0, photo = 0;
         if (d < 57 && d > .16) {
-          if (!ready) {
-            vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
-            frustum.setFromProjectionMatrix(vp);
-            ready = true;
-          }
           // Four sigma of the widest profile or the screen-space wing.
           const pixel = d * scale / focal;
           sphere.radius = Math.max(Math.hypot(bound, 2.4 * pixel), 9.8 * pixel);
-          if (frustum.intersectsSphere(sphere)) {
+          if (sphereMeetsView(camera, sphere)) {
             gain = alpha * T.MathUtils.smoothstep(d, .16, .30)
               * (1 - T.MathUtils.smoothstep(d, 50, 57));
+            if (photographed?.[4 * rows[j] + 2]) photo = T.MathUtils.smoothstep(d, .9, 2.2);
           }
         }
+        settled.setComponent(j, gain * (1 - photo));
+        gain *= 1 - photoGain * photo;
         weights.setComponent(j, gain);
         if (gain > .00001) mesh.visible = true;
+        // The shader leaves out knots shorter than a tenth of a pixel. Towards the
+        // edge of the frame a pixel is smaller there, so the mesh is kept a little longer.
+        if (gain > .00001 && knots > .05 * d / focal) jet.visible = true;
+        if (gain > .00001 && knots > .1 * d / focal) resolved = true;
       }
     },
     dispose() {
@@ -280,9 +304,12 @@ export function createVirgoField(scene) {
       disposed = true;
       mesh.visible = false;
       weights.set(0, 0, 0, 0);
+      settled.set(0, 0, 0, 0);
       mesh.removeFromParent();
       geometry.dispose();
+      knots.dispose();
       material.dispose();
+      knotMaterial.dispose();
     }
   };
 }

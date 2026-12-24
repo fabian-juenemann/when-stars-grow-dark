@@ -6,6 +6,8 @@ import * as T from 'three';
 import { DEG2RAD, GALAXY_RADIUS_LY, LY_PER_PC, equToGal, galToGalaxyUnits, galToSunLy } from './config.js';
 import { clamp, smooth } from '/saltkit/engine/math.js';
 import { TELESCOPE_FIELDS, imageChanges as changes } from './telescope-fields.js';
+import { imageProof } from './proof-cosmic.js';
+import { OUTLINE } from './proof-sources.js';
 
 const galacticUp = new T.Vector3(0, 1, 0);
 const celestialPole = new T.Vector3(...galToSunLy(...equToGal(0, 90), 1));
@@ -92,19 +94,21 @@ const FRAG = /* glsl */ `
   }
 `;
 
-export function buildNebulaeGroup({ assetRoot = './assets/' } = {}) {
+export function buildNebulaeGroup({ assetRoot = './assets/', invalidate = null } = {}) {
   const group = new T.Group();
   group.name = 'Deep-sky telescope nebulae (context, lazy)';
   group.visible = false;
 
   const sharedGeo = new T.PlaneGeometry(1, 1);
+  // In free flight a ring marks the edge of an image that has not arrived.
+  const ringGeo = new T.BufferGeometry().setFromPoints(Array.from({ length: 96 }, (_, i) =>
+    new T.Vector3(0.45 * Math.cos(i * Math.PI / 48), 0.45 * Math.sin(i * Math.PI / 48), 0)));
   const items = [];
-  const textures = [];
+  const loader = new T.TextureLoader();
   const eye = new T.Vector3(), gaze = new T.Vector3();
   const tangent = new T.Matrix4();
   const cameraInverse = new T.Quaternion(), turn = new T.Quaternion();
   let exploring = false;
-  let loadStarted = false;
   let pending = 0;
   let disposed = false;
 
@@ -144,9 +148,21 @@ export function buildNebulaeGroup({ assetRoot = './assets/' } = {}) {
     const front = makeLayer(1.0, 0, spec.roll, [1.0, 1.0, 1.0], 0.008);
     const back = makeLayer(1.04, -spec.size * 0.14, spec.roll + 0.05, [0.84, 0.90, 1.08], 0.014);
     back.mesh.renderOrder = 7;
+    // For the caption of a saved picture. The radius ends inside the soft edge.
+    const { id: key, publicId: name, credit, licence, source, telescope } = spec, proof = imageProof(name, source);
+    anchor.userData.shows = () => ({ album: true, telescope, key, name, radius: .4 * spec.size * anchor.scale.x, open: true, light: front.mesh.visible ? front.mat.uniforms.uOpacity.value : 0, proof,
+      data: licence?.startsWith('CC') ? credit + ', ' + licence : credit });
+
+    const ring = new T.LineLoop(ringGeo, new T.LineBasicMaterial({
+      name: 'Nebula ring', color: 0xf0cf88, transparent: true, opacity: 0, depthWrite: false
+    }));
+    ring.scale.setScalar(spec.size);
+    ring.visible = false;
+    ring.userData.proof = () => ({ ...OUTLINE, at: { ...OUTLINE.at, light: ring.material.opacity } });
+    anchor.add(ring);
 
     group.add(anchor);
-    items.push({ spec, anchor, front, back, skyTurn: skyTurn(spec), ready: false, settled: false });
+    items.push({ spec, anchor, front, back, ring, skyTurn: skyTurn(spec), ready: false, settled: true, failed: false, tex: null, tried: null, limit: 0 });
   }
 
   // Keep the frame loop awake until each image has either been attached to
@@ -155,16 +171,23 @@ export function buildNebulaeGroup({ assetRoot = './assets/' } = {}) {
   const uploadQueue = [];
   let pumping = false;
   let uploadTimer;
+  function begin(it) {
+    if (!it.settled) return;
+    it.settled = false;
+    pending++;
+  }
   function settle(it) {
     if (disposed || it.settled) return;
     it.settled = true;
     pending--;
+    invalidate?.();
   }
   const attach = (it, tex) => {
     if (disposed || it.settled) return;
     it.front.mat.uniforms.uMap.value = tex;
     it.back.mat.uniforms.uMap.value = tex;
     it.ready = true;
+    it.failed = false;
     settle(it);
   };
   function pumpUploads() {
@@ -181,45 +204,53 @@ export function buildNebulaeGroup({ assetRoot = './assets/' } = {}) {
     void step();
   }
 
-  function ensureLoaded() {
-    if (loadStarted || disposed) return;
-    const loader = new T.TextureLoader();
-    loadStarted = true;
-    pending = items.length;
-    const base = assetRoot + 'nebulae/';
-    for (const it of items) {
-      const fail = () => {
-        if (disposed || it.settled) return;
-        settle(it);
-        console.warn('Could not load nebula image', it.spec.file);
-      };
-      const receive = (tex) => {
-        if (disposed || it.settled) { tex.dispose(); return; }
-        tex.colorSpace = T.SRGBColorSpace;
-        tex.flipY = false;
-        tex.wrapS = T.ClampToEdgeWrapping;
-        tex.wrapT = T.ClampToEdgeWrapping;
-        tex.minFilter = T.LinearMipmapLinearFilter;
-        tex.magFilter = T.LinearFilter;
-        tex.generateMipmaps = true;
-        tex.needsUpdate = true;
-        textures.push(tex);
-        if (uploader) {
-          uploadQueue.push({ it, tex });
-          pumpUploads();
-        } else {
-          attach(it, tex);
-        }
-      };
-      try { loader.load(base + it.spec.file, receive, undefined, fail); }
-      catch { fail(); }
-    }
+  // One try. An image without an answer counts as failed after 30 s, so the
+  // renderer may rest. That request cannot be ended, and an image that still
+  // arrives is used if no other one came first. The next visit asks again.
+  function ask(it) {
+    if (disposed || it.tex || it.tried) return;
+    const mine = it.tried = {};
+    begin(it);
+    const fail = () => {
+      if (disposed || it.tried !== mine) return;
+      it.tried = null;
+      it.failed = true;
+      clearTimeout(it.limit);
+      settle(it);
+      console.warn('Could not load nebula image', it.spec.file);
+    };
+    const receive = (tex) => {
+      if (disposed || it.tex) { tex.dispose(); return; }
+      it.tex = tex;
+      it.tried = null;
+      clearTimeout(it.limit);
+      begin(it);
+      tex.colorSpace = T.SRGBColorSpace;
+      tex.flipY = false;
+      tex.wrapS = T.ClampToEdgeWrapping;
+      tex.wrapT = T.ClampToEdgeWrapping;
+      tex.minFilter = T.LinearMipmapLinearFilter;
+      tex.magFilter = T.LinearFilter;
+      tex.generateMipmaps = true;
+      tex.needsUpdate = true;
+      if (uploader) {
+        uploadQueue.push({ it, tex });
+        pumpUploads();
+      } else {
+        attach(it, tex);
+      }
+    };
+    it.limit = setTimeout(fail, 30000);
+    try { loader.load(assetRoot + 'nebulae/' + it.spec.file, receive, undefined, fail); }
+    catch { fail(); }
   }
+  const askAll = () => { for (const it of items) ask(it); };
+  const named = id => items.find(it => it.spec.id === id);
 
   /** Start loading now (e.g. behind the loader) and upload each texture via `upload(tex)`. */
   function prefetch(upload) {
-    if (typeof upload === 'function' && !loadStarted) uploader = upload;
-    ensureLoaded();
+    if (typeof upload === 'function' && items.every(it => !it.tex && !it.tried)) uploader = upload;
+    askAll();
   }
 
   function update(opacity, camera, camX, camY, camZ, explore = false) {
@@ -228,7 +259,8 @@ export function buildNebulaeGroup({ assetRoot = './assets/' } = {}) {
       group.visible = false;
       return;
     }
-    ensureLoaded();
+    // Each return to the images also asks for the ones that are missing.
+    if (!group.visible) askAll();
     group.visible = true;
     const q = camera?.quaternion;
     if (exploring !== explore) {
@@ -246,7 +278,8 @@ export function buildNebulaeGroup({ assetRoot = './assets/' } = {}) {
     }
     for (let i = 0; i < items.length; i++) {
       const it = items[i];
-      if (!it.ready) { it.anchor.visible = false; continue; }
+      it.ring.visible = explore && !it.ready;
+      if (!it.ready && !explore) { it.anchor.visible = false; continue; }
       const s = it.spec;
       const dx = s.x - camX;
       const dy = s.y - camY;
@@ -268,6 +301,8 @@ export function buildNebulaeGroup({ assetRoot = './assets/' } = {}) {
       it.anchor.visible = true;
       it.anchor.scale.setScalar(extent/s.size);
       if (q) it.anchor.quaternion.copy(q);
+      it.front.mesh.visible = it.ready;
+      it.ring.material.opacity = 0.6 * angular * Math.min(1, op);
       if (explore && q) {
         // Keep only the rotation about the viewing axis as the field moves
         // across the screen. Tilting the square itself would squash it.
@@ -299,18 +334,24 @@ export function buildNebulaeGroup({ assetRoot = './assets/' } = {}) {
     uploadQueue.length = 0;
     uploader = null;
     sharedGeo.dispose();
+    ringGeo.dispose();
     for (const it of items) {
+      it.ring.material.dispose();
+      clearTimeout(it.limit);
       it.front.mat.uniforms.uMap.value = null;
       it.back.mat.uniforms.uMap.value = null;
       it.front.mat.dispose();
       it.back.mat.dispose();
+      it.tex?.dispose();
     }
-    for (const tex of textures) tex.dispose();
-    textures.length = 0;
   }
 
   return {
     group, items, update, prefetch, dispose,
+    // The choice of one image asks for it again. Missing holds until it is there.
+    retry(id) { const it = named(id); if (it) ask(it); },
+    missing: id => !!named(id)?.failed,
+    ready: id => !!named(id)?.ready,
     get loading() { return pending > 0; }
   };
 }

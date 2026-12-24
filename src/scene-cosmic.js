@@ -2,7 +2,7 @@
 // 46,337-Star Double-Single (RTE) 64-bit Precision GPU Filter Cascade, and Interactive 3D Star Map.
 
 import * as T from 'three';
-import { LAST_SCATTER_RADIUS as R_CMB } from './cosmic-scale.js';
+import { LAST_SCATTER_RADIUS as R_CMB, HORIZON_RADIUS, OLDEST_LIGHT_FROM } from './cosmic-scale.js';
 import { CLUSTER_POSITIONS, NGC6505 } from './cluster-positions.js';
 import { discoveryPick } from './discovery.js';
 import { buildGalaxy, warpHeight } from './galaxy-warped.js';
@@ -13,9 +13,18 @@ import { createVirgoField } from './virgo-field.js';
 import { renderPlate } from './plate-camera.js';
 import { createChartedGalaxies } from './charted-galaxies.js';
 import { setRelativeEye } from '/saltkit/engine/relative-eye.js';
-import { attachPointVisibility } from '/saltkit/engine/point-visibility.js';
+import { attachPointTriangles } from '/saltkit/engine/point-triangles.js';
+import { evenPoints, settling, steadyPoints } from '/saltkit/engine/steady-marks.js';
+import { MARK_LIGHT, MARK_SIZE } from './ring-marks.js';
 import { createSurveyField } from './survey-field.js';
-import { buildLocalGroup, DWARFS } from './local-group.js';
+import { createStarSets } from './star-sets.js';
+import { hasPlace, studyCatalogue } from './gaia-stars.js';
+import { JOURNEY, journeyLight, refines } from './journey-light.js';
+import { buildLocalGroup, DWARFS, HOME } from './local-group.js';
+import { GAIA } from './picture-caption.js';
+import { FAR_GALAXIES, HOME_POINT, MILKY_WAY, MILKY_WAY_MAP, OLDEST_LIGHT, checkedProof, proveGuides, screenedProof } from './proof-cosmic.js';
+import { pointInFrame } from './picture-sight.js';
+import { attempt } from './optional-asset.js';
 import { buildNebulaeGroup } from './scene-nebulae.js';
 import { GIANT_WORLD_LANDMARKS } from './stage-scale-giants.js';
 import { clamp, lerp, smooth, random } from '/saltkit/engine/math.js';
@@ -29,6 +38,27 @@ function splitDS(v) {
   const hi = Math.fround(v);
   const lo = Math.fround(v - hi);
   return [hi, lo];
+}
+
+// All that is left of the Milky Way once its disc is smaller than a few pixels.
+function homePoint() {
+  const material = new T.ShaderMaterial({
+    name: 'Milky Way as one point of light', depthWrite: false, transparent: true, blending: T.AdditiveBlending,
+    uniforms: { uGain: { value: 0 }, uSize: { value: 2.6 } },
+    vertexShader: 'uniform float uSize;void main(){gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);gl_PointSize=uSize;}',
+    fragmentShader: `uniform float uGain;
+      void main(){vec2 q=gl_PointCoord*2.-1.;float r2=dot(q,q);
+        gl_FragColor=vec4(vec3(1.,.91,.78)*uGain*(exp2(-11.*r2)+.18*exp2(-3.9*r2)*max(0.,1.-r2)),1.);}`
+  });
+  steadyPoints(material, { core: .256 });
+  const geometry = new T.BufferGeometry();
+  geometry.setAttribute('position', new T.BufferAttribute(new Float32Array(3), 3));
+  const point = new T.Points(geometry, material);
+  point.name = material.name;
+  point.frustumCulled = false;
+  point.renderOrder = -7;
+  point.visible = false;
+  return point;
 }
 
 // Keep catalogue order for equal-distance pointer hits. A slot belongs to a
@@ -70,209 +100,6 @@ export function projectVisibleStars(list, frame, pool, out, point) {
   }
   out.length = count;
   return out;
-}
-
-// Deterministic preview-mode star cloud generator matching EVERY exact verified catalogue count
-// and a realistic Gaia DR4 Galactic thin-disk + bulge spatial distribution, anchored by the real
-// blinded highlight stars. Replaced 1:1 whenever data/catalog.bin (from import-catalog.mjs) exists.
-function buildPreviewCatalog(cases) {
-  const N = STATS.runlist ?? STATS.runList ?? 46337;
-  const rnd = random(20261216);
-  const posX = new Float64Array(N);
-  const posY = new Float64Array(N);
-  const posZ = new Float64Array(N);
-  const lDeg = new Float32Array(N);
-  const bDeg = new Float32Array(N);
-  const distLy = new Float32Array(N);
-  const bpRp = new Float32Array(N);
-  const gMag = new Float32Array(N);
-  // classCode: 0=S (27032), 1=ND (4300), 2=UNCL (663), 3=B (13628), 4=A_P (104), 5=A_C (610)
-  const cls = new Uint8Array(N);
-  // knownCode: 0=unknown, 1=Gaia binary, 2=VSX, 3=other/rotation/pulsator
-  const known = new Uint8Array(N);
-  // flags: bit0=followCore(1535), bit1=followStay(1066), bit2=worthCloser(609), bit3=highlight, bit4=ref, bit5=artefact
-  const flags = new Uint16Array(N);
-  const uncertain = new Uint8Array(N);
-
-  const gauss = () => {
-    const u = Math.max(1e-7, rnd());
-    const v = rnd();
-    return Math.sqrt(-2 * Math.log(u)) * Math.cos(6.2831853 * v);
-  };
-
-  // Sample a realistic Gaia DR4 magnitude-limited (9.5 <= G <= 16.5) star position around the Sun
-  const sampleStarPos = (biasBulge = false) => {
-    let l, b, d;
-    if (biasBulge || rnd() < 0.28) {
-      // Galactic bulge & inner plane (strongest Gaia density toward l ~ 0)
-      l = ((gauss() * 28) % 360 + 360) % 360;
-      b = clamp(gauss() * 7.5, -75, 75);
-      d = clamp(12000 + gauss() * 6500 + rnd() * 6000, 1800, 34000);
-    } else if (rnd() < 0.80) {
-      // Galactic thin disk (concentrated near |b| < 18 deg)
-      l = rnd() * 360;
-      // Mild preference toward inner galaxy (cos l > 0)
-      if (Math.cos(l * DEG2RAD) < -0.2 && rnd() < 0.45) l = (l + 180) % 360;
-      const scaleH = 950 + rnd() * 1400; // ly
-      d = clamp(450 + Math.pow(rnd(), 0.72) * 18500, 120, 26000);
-      const zLy = gauss() * scaleH;
-      b = clamp(Math.atan2(zLy, d) / DEG2RAD, -84, 84);
-    } else {
-      // Thick disk / local halo
-      l = rnd() * 360;
-      b = Math.asin(clamp(gauss() * 0.48, -0.99, 0.99)) / DEG2RAD;
-      d = clamp(180 + Math.pow(rnd(), 1.15) * 9500, 80, 18000);
-    }
-    return [l, b, d];
-  };
-
-  // Place class blocks with exact counts (sum = 46,337)
-  let idx = 0;
-  const assign = (count, c, knownFn, flagFn, bulgeProb = 0) => {
-    for (let k = 0; k < count && idx < N; k++, idx++) {
-      const [l, b, d] = sampleStarPos(rnd() < bulgeProb);
-      lDeg[idx] = l;
-      bDeg[idx] = b;
-      distLy[idx] = d;
-      const p = galToGalaxyUnits(l, b, d);
-      posX[idx] = p[0]; posY[idx] = p[1]; posZ[idx] = p[2];
-      gMag[idx] = clamp(9.6 + Math.pow(rnd(), 0.62) * 6.85, 9.5, 16.5);
-      bpRp[idx] = clamp(1.05 + gauss() * 0.58 + (Math.abs(b) < 6 ? 0.35 : 0), -0.2, 3.1);
-      cls[idx] = c;
-      known[idx] = knownFn(k);
-      flags[idx] = flagFn(k);
-      uncertain[idx] = d > 19000 && rnd() < 0.35 ? 1 : 0;
-    }
-  };
-
-  // Exact Stage 1 classes:
-  assign(STATS.singleEvent, 0, k => (k < 15124 ? 1 : k < 18200 ? 3 : 0), () => 0, 0.12);
-  assign(STATS.notADip, 1, k => (k < 2100 ? 3 : 0), () => 0, 0.25);
-  assign(STATS.unclassified, 2, () => 0, () => 32, 0.15);
-  assign(STATS.tierB, 3, k => (k < 5945 ? 1 : k < 7579 ? 3 : 0), () => 0, 0.18);
-  assign(STATS.tierAPartial, 4, k => (k < 96 ? 1 : 0), () => 0, 0.12);
-  assign(STATS.tierAComplete, 5, k => (k < 579 ? 1 : k < 591 ? 2 : 0), () => 0, 0.10);
-
-  // Stamp exact exploratory follow-up core / stay / worth_closer_look counts onto eligible preview stars
-  let coreLeft = STATS.followCore ?? STATS.tiefCore ?? 1535;
-  let stayLeft = STATS.followStay ?? 1066;
-  let worthLeft = STATS.followWorthCloser ?? STATS.shortlist575 ?? 575;
-  const stride = 29;
-  for (let pass = 0; pass < 2 && coreLeft > 0; pass++) {
-    for (let s = 0; s < N && coreLeft > 0; s++) {
-      const i = (s * stride + pass * 13) % N;
-      if (flags[i] & 1) continue;
-      const eligible = pass === 0
-        ? (cls[i] === 3 && known[i] === 0 && rnd() < 0.22) || (cls[i] >= 4 && known[i] === 0 && rnd() < 0.45)
-        : (cls[i] !== 2 && rnd() < 0.15);
-      if (!eligible) continue;
-      flags[i] |= 1;
-      coreLeft--;
-      if (stayLeft > 0 && rnd() < 0.72) {
-        flags[i] |= 2;
-        stayLeft--;
-        if (worthLeft > 0 && rnd() < 0.60) {
-          flags[i] |= 4;
-          worthLeft--;
-        }
-      }
-    }
-  }
-  // Top off exact stay/worth counts if random draw ran slightly short
-  for (let i = 0; i < N && (stayLeft > 0 || worthLeft > 0); i++) {
-    if (!(flags[i] & 1)) continue;
-    if (stayLeft > 0 && !(flags[i] & 2)) { flags[i] |= 2; stayLeft--; }
-    if (worthLeft > 0 && (flags[i] & 2) && !(flags[i] & 4)) { flags[i] |= 4; worthLeft--; }
-  }
-
-  // Anchor the exact curated highlight cases onto the last slots (with their real binned gal_l5, gal_b1, distLy!)
-  const classMap = { S: 0, ND: 1, UNCL: 2, B: 3, A_P: 4, A_C: 5 };
-  const highlightIndices = [];
-  for (let c = 0; c < cases.length; c++) {
-    const cs = cases[c];
-    const i = N - 1 - c;
-    // Slight deterministic sub-bin jitter within the 5-deg l / 1-deg b privacy bin only if two cases share exact bin
-    const l = cs.gal_l5 + (c === 6 ? -0.9 : c === 5 ? 0.9 : 0);
-    const b = cs.gal_b1;
-    const d = cs.distLy || 24000;
-    lDeg[i] = l; bDeg[i] = b; distLy[i] = d;
-    const p = galToGalaxyUnits(l, b, d);
-    posX[i] = p[0]; posY[i] = p[1]; posZ[i] = p[2];
-    gMag[i] = cs.g_mag ?? 14.5;
-    bpRp[i] = cs.bp_rp ?? 1.0;
-    cls[i] = classMap[cs.class] ?? 3;
-    known[i] = cs.known ? 1 : 0;
-    flags[i] = 8 | (cs.inTiefCore ? 1 : 0) | (cs.inTiefStay ? 2 : 0) | (cs.stageType === 'exoplanet-transit' ? 16 : 0) | (cs.stageType === 'artefact-epsl' ? 32 : 0);
-    uncertain[i] = cs.distUncertain ? 1 : 0;
-    highlightIndices.push({ index: i, caseObj: cs, x: p[0], y: p[1], z: p[2] });
-  }
-
-  return {
-    mode: 'preview',
-    count: N,
-    posX, posY, posZ, lDeg, bDeg, distLy, bpRp, gMag, cls, known, flags, uncertain,
-    highlightIndices,
-    pickableIndices: [...highlightIndices]
-  };
-}
-
-// Parse binary catalog produced by scripts/import-catalog.mjs
-function parseBinaryCatalog(buf, meta, cases, shortlist = []) {
-  const N = meta.count;
-  const view = new DataView(buf);
-  let off = 0;
-  const posX = new Float64Array(N);
-  const posY = new Float64Array(N);
-  const posZ = new Float64Array(N);
-  const bpRp = new Float32Array(N);
-  const gMag = new Float32Array(N);
-  const cls = new Uint8Array(N);
-  const known = new Uint8Array(N);
-  const flags = new Uint16Array(N);
-  for (let i = 0; i < N; i++) {
-    const l = view.getFloat32(off, true);
-    const b = view.getFloat32(off + 4, true);
-    const d = view.getFloat32(off + 8, true);
-    gMag[i] = view.getFloat32(off + 12, true);
-    bpRp[i] = view.getFloat32(off + 16, true);
-    cls[i] = view.getUint8(off + 20);
-    known[i] = view.getUint8(off + 21);
-    flags[i] = view.getUint16(off + 22, true);
-    const p = galToGalaxyUnits(l, b, d);
-    posX[i] = p[0]; posY[i] = p[1]; posZ[i] = p[2];
-    off += 32;
-  }
-  const highlightIndices = [];
-  const pickableIndices = [];
-  const byId = new Map((meta.highlights || []).map(h => [h.id, h]));
-  for (const cs of cases) {
-    const h = byId.get(cs.id);
-    if (h && h.index >= 0 && h.index < N) {
-      const i = h.index;
-      flags[i] |= 8 | (cs.inShortlist ? 64 : 0);
-      const entry = { index: i, caseObj: { ...cs, ...h }, x: posX[i], y: posY[i], z: posZ[i], isShowcase: true };
-      highlightIndices.push(entry);
-      pickableIndices.push(entry);
-    } else {
-      const d = cs.distLy || 24000;
-      const p = galToGalaxyUnits(cs.coordsExact ? cs.gal_l : cs.gal_l5, cs.coordsExact ? cs.gal_b : cs.gal_b1, d);
-      const entry = { index: -1, caseObj: cs, x: p[0], y: p[1], z: p[2], isShowcase: true };
-      highlightIndices.push(entry);
-      pickableIndices.push(entry);
-    }
-  }
-  const slIdxBySid = new Map((meta.shortlistIndices || []).map(s => [s.sid, s.index]));
-  for (const s of shortlist) {
-    const i = slIdxBySid.get(s.source_id);
-    if (i != null && i >= 0 && i < N) {
-      flags[i] |= 64;
-      pickableIndices.push({ index: i, caseObj: s, x: posX[i], y: posY[i], z: posZ[i], isShowcase: false });
-    } else {
-      const p = galToGalaxyUnits(s.gal_l, s.gal_b, s.distLy || 24000);
-      pickableIndices.push({ index: -1, caseObj: s, x: p[0], y: p[1], z: p[2], isShowcase: false });
-    }
-  }
-  return { mode: meta.mode || 'release', count: N, posX, posY, posZ, bpRp, gMag, cls, known, flags, highlightIndices, pickableIndices };
 }
 
 // Build ESA-Gaia-inspired 3D full-sky spherical dome of 1,788 adaptive all-sky HEALPix sky regions
@@ -740,6 +567,13 @@ function buildSkyTileMosaic(sphereR = 1.18) {
     out[off + 2] = SOLAR_Z + dz * t;
   };
 
+  // The beams turn inside the dome and never leave it.
+  const dome = new T.Sphere(undefined, sphereR + .01);
+  for (const part of group.children) {
+    (part.isInstancedMesh ? part : part.geometry).boundingSphere = dome;
+    part.userData.still = true;
+  }
+
   return {
     group,
     tileCount: N,
@@ -982,6 +816,7 @@ function buildWarpOverlay(discRadius = 1.04) {
   });
   const surfMesh = new T.Mesh(surfGeo, surfMat);
   surfMesh.frustumCulled = false;
+  surfMesh.userData.still = true;
   surfMesh.renderOrder = 3;
   group.add(surfMesh);
   geos.push(surfGeo); mats.push(surfMat);
@@ -1098,6 +933,7 @@ function buildWarpOverlay(discRadius = 1.04) {
   });
   const tipPtsMesh = new T.Points(tipGeo, tipMat);
   tipPtsMesh.frustumCulled = false;
+  tipPtsMesh.userData.still = true;
   group.add(tipPtsMesh);
   geos.push(tipGeo); mats.push(tipMat);
 
@@ -1240,6 +1076,7 @@ function buildGalacticGrid() {
   geos.push(sunDotGeo);
   const sunDot = new T.Points(sunDotGeo, sunDotMat);
   sunDot.frustumCulled = false;
+  sunDot.userData.still = true;
   sunDot.renderOrder = 15;
   sunDot.visible = false;
   return {
@@ -1312,7 +1149,7 @@ function buildAsteroidSweep() {
   };
 }
 
-export async function createCosmicScene({ lean = false, cases = [], deferCatalog = false, atlasPreload = null, maxTextureSize = 4096, invalidate = null } = {}) {
+export async function createCosmicScene({ lean = false, cases = [], deferCatalog = false, atlasPreload = null, prepareAtlas = null, neighboursChanged = null, maxTextureSize = 4096, invalidate = null, reducedMotion = null } = {}) {
   const scene = new T.Scene();
   scene.background = new T.Color(0.0, 0.0, 0.0);
 
@@ -1346,9 +1183,8 @@ export async function createCosmicScene({ lean = false, cases = [], deferCatalog
   obsGroup.visible = false;
   scene.add(obsGroup);
 
-  // Real ESA Planck 2018 CMB equirectangular shell (lazy-loaded once camera enters deep cosmic web)
-  let cmbTex = null;
-  let cmbPromise = null;
+  // Real ESA Planck 2018 CMB equirectangular shell. Without its map nothing of it is drawn.
+  let cmbTex = null, cmbPromise = null;
   const cmbGeo = new T.SphereGeometry(R_CMB, lean ? 64 : 96, lean ? 36 : 56);
   // Real ESA Planck 2018 CMB: rendered strictly in linear HDR (NO #include <colorspace_fragment> inside
   // LensPass, which would double-gamma-encode dark wisps into harsh bright blotches!).
@@ -1358,7 +1194,6 @@ export async function createCosmicScene({ lean = false, cases = [], deferCatalog
     side: T.BackSide, transparent: true, depthWrite: false, blending: T.AdditiveBlending,
     uniforms: {
       uCmb: { value: null },
-      uHasTex: { value: 0 },
       uAlpha: { value: 0 },
       uOutside: { value: 0 },
       uExplore: { value: 0 }
@@ -1377,7 +1212,6 @@ export async function createCosmicScene({ lean = false, cases = [], deferCatalog
     `,
     fragmentShader: `
       uniform sampler2D uCmb;
-      uniform float uHasTex;
       uniform float uAlpha;
       uniform float uOutside;
       uniform float uExplore;
@@ -1387,7 +1221,7 @@ export async function createCosmicScene({ lean = false, cases = [], deferCatalog
       const float INV_2PI = 0.15915494;
       const float INV_PI  = 0.31830989;
       void main() {
-        if (uAlpha <= 0.002 || uHasTex < 0.5) discard;
+        if (uAlpha <= 0.002) discard;
         // Exact Galactic equirectangular projection (l=0 at -X, b=+90 at +Y, l increasing left -> +Z)
         vec3 d = normalize(vLocal);
         float b = asin(clamp(d.y, -1.0, 1.0));
@@ -1401,7 +1235,12 @@ export async function createCosmicScene({ lean = false, cases = [], deferCatalog
         // Use the contrast of the ESA false-colour image. The sampled
         // signal here is a display index. Only the separate SMICA window
         // reports calibrated temperature differences.
-        vec3 raw=textureGrad(uCmb,uv,gx,gy).rgb;
+        // From outside, Explore reads a coarser level of the same map, a display
+        // choice: the fine grain would compete with the galaxies in front.
+        // The change is complete a little way outside the sphere.
+        float beyond=uExplore*smoothstep(0.,.25,uOutside);
+        float soft=1.+7.*beyond;
+        vec3 raw=textureGrad(uCmb,uv,gx*soft,gy*soft).rgb;
         vec3 rgb=sqrt(max(raw,vec3(0.)));
         float contrast=(rgb.r-rgb.b-.027)/(.46+rgb.g);
         float heat=clamp(contrast*1.41,-1.,1.);
@@ -1413,8 +1252,17 @@ export async function createCosmicScene({ lean = false, cases = [], deferCatalog
         vec3 silver=vec3(.033,.039,.046);
         vec3 warm=vec3(.128,.070,.027);
         vec3 ink=mix(silver,heat>0.?warm:cool,smoothstep(.0,.91,abs(heat)));
-        float veil=mix(.185+.75*limb,.54+.52*limb,uExplore);
-        float gain=mix(mix(.033,.11,uExplore),veil*edge,uOutside);
+        // The film keeps its veil. Explore draws a thin, clear shell: a line of
+        // sight crosses more of it towards the rim, so the middle stays dark.
+        float gain=mix(.033,(.185+.75*limb)*edge,uOutside);
+        if(uExplore>.5){
+          float path=min(6.,1./max(angle,.02))-1.;
+          float shell=(.04+.2*path)*smoothstep(.01,.12,angle);
+          // Inside, the map only gets clearer close to it. Behind the Cosmic Web
+          // it keeps its low light, so the galaxies stand against black.
+          float close=1.-smoothstep(200.,700.,distance(cameraPosition,vWorldP));
+          gain=mix(mix(.11,.3,close),shell,beyond);
+        }
         gl_FragColor=vec4(ink*gain*uAlpha,1.);
       }
     `
@@ -1458,6 +1306,7 @@ export async function createCosmicScene({ lean = false, cases = [], deferCatalog
   });
   const cmbHaloMesh = new T.Mesh(cmbHaloGeo, cmbHaloMat);
   cmbHaloMesh.frustumCulled = false;
+  cmbHaloMesh.userData.still = true;
   cmbHaloMesh.renderOrder = -24;
   obsGroup.add(cmbHaloMesh);
 
@@ -1529,43 +1378,46 @@ export async function createCosmicScene({ lean = false, cases = [], deferCatalog
 
   const _mwBeaconOut = { x: 0, y: 0, onScreen: false, angle: 0, distUnits: 0 };
 
-  let cosmosDisposed=false;
-  function ensureCmbTexture() {
-    if(cosmosDisposed)return Promise.resolve(null);
-    if (cmbTex) return Promise.resolve(cmbTex);
-    if (!cmbPromise) {
-      cmbPromise = new Promise(resolve => {
-        const tl = new T.TextureLoader();
-        const full=!lean && maxTextureSize>=4096;
-        const fetchMap = hi => tl.load(SITE.assetRoot+'cosmos/planck-'+(hi?'4k':'2k')+'.webp', tex => {
-          if(cosmosDisposed){tex.dispose();resolve(null);return}
-          tex.colorSpace = T.SRGBColorSpace;
-          tex.wrapS = T.RepeatWrapping;
-          tex.wrapT = T.ClampToEdgeWrapping;
-          tex.anisotropy = 4;
-          cmbTex = tex;
-          cmbMat.uniforms.uCmb.value = tex;
-          cmbMat.uniforms.uHasTex.value = 1;
-          resolve(tex);
-        }, undefined, () => {
-          if(hi&&!cosmosDisposed)fetchMap(false);
-          else resolve(null);
-        });
-        fetchMap(full);
-      });
+  const closing = new AbortController();
+  let cmbDue = false;
+  async function loadCmb() {
+    for (const size of !lean && maxTextureSize >= 4096 ? ['4k', '2k'] : ['2k']) {
+      const tex = await attempt(() => new T.TextureLoader().loadAsync(SITE.assetRoot + 'cosmos/planck-' + size + '.webp'),
+        { ms: 30000, closing: closing.signal, drop: late => late.dispose() }).catch(() => null);
+      if (!tex) continue;
+      tex.colorSpace = T.SRGBColorSpace;
+      tex.wrapS = T.RepeatWrapping;
+      tex.wrapT = T.ClampToEdgeWrapping;
+      tex.anisotropy = 4;
+      return cmbTex = cmbMat.uniforms.uCmb.value = tex;
     }
-    return cmbPromise;
+    return null;
+  }
+  // A failed request is forgotten. The start, a choice of this view and each approach to the horizon ask again.
+  // A scene at rest needs a frame for the map, and also for the words that say it is missing.
+  function ensureCmbTexture() {
+    if (closing.signal.aborted || cmbTex) return Promise.resolve(cmbTex);
+    return cmbPromise ??= loadCmb().finally(() => {
+      cmbPromise = null;
+      if (!closing.signal.aborted) invalidate?.();
+    });
   }
 
   let realGalVisible=false;
   const surveyFrame=new T.Group();
   scene.add(surveyFrame);
   const virgo=createVirgoField(surveyFrame);
-  const survey=createSurveyField(surveyFrame,SITE.assetRoot+'cosmos/',{details:true,virgo,invalidate,pointVisibility:attachPointVisibility});
+  const survey=createSurveyField(surveyFrame,SITE.assetRoot+'cosmos/',{details:true,colours:true,photos:lean?.5:1,maxTextureSize,virgo,invalidate,reducedMotion,steady:steadyPoints,even:evenPoints,pointTriangles:attachPointTriangles});
   const chart=createChartedGalaxies(scene,survey,lean);
+  const home=homePoint();
+  scene.add(home);
 
   // Volumetric Milky Way (radius 1.0 = 50,000 ly; Sun at +0.53, +0.0013, 0)
-  const galaxy = buildGalaxy({ scene, lean });
+  const galaxy = buildGalaxy({ scene, lean, temporal: true });
+  const starSets = createStarSets(scene, { sun: { x: SOLAR_X, y: SOLAR_Y, z: SOLAR_Z }, root: SITE.assetRoot.replace(/assets\/$/, ''), changed: () => { invalidate?.(); onStarSets?.(); }, lean, reducedMotion, closing: closing.signal,
+    // The same stars for the film and the Star Map, with the entries of the stars to visit for the names and the picking.
+    onStudy: s => applyCatalog(studyCatalogue(s, [SOLAR_X, SOLAR_Y, SOLAR_Z], walkableEntries)) });
+  let onStarSets = null;
 
   // Reference rings & Sun marker (shifted into camera-relative RTE frame!)
   const overlayRoot = new T.Group();
@@ -1589,14 +1441,15 @@ export async function createCosmicScene({ lean = false, cases = [], deferCatalog
 
   // Always-visible realistic 3D Local Group neighbor galaxies (LMC, SMC, Sgr dSph, M31, M33).
   // Deliver transfers queued while the main thread built the Milky Way.
-  // Never wait on a worker. Missing discs are finished before rehearsal.
+  // Never wait for the maps of the neighbours. Each one takes its place when its file has arrived.
   if (atlasPreload?.pending) await new Promise(resolve => setTimeout(resolve, 0));
   // A slow or unavailable worker never blocks first paint indefinitely.
   await atlasPreload?.waitForField?.(40);
   const fog = atlasPreload?.takeField?.() ?? createFilamentField(filamentOptions(lean));
   beyondGeo.setAttribute('position',new T.BufferAttribute(fog.position,3,true));
   beyondGeo.setAttribute('aLight',new T.BufferAttribute(fog.light,4,true));
-  const localGroup = buildLocalGroup({ lean, atlasPreload });
+  const localGroup = buildLocalGroup({ lean, atlasPreload, prepare: prepareAtlas, invalidate, reducedMotion, changed: id => neighboursChanged?.(localGroup, id) });
+  neighboursChanged?.(localGroup);
   overlayRoot.add(localGroup.group);
 
   const esaContext = buildEsaContextGroup();
@@ -1652,72 +1505,34 @@ export async function createCosmicScene({ lean = false, cases = [], deferCatalog
   });
   const giantPts = new T.Points(giantGeo, giantMat);
   giantPts.frustumCulled = false;
+  giantPts.userData.still = true;
   giantPts.renderOrder = 15;
   giantPts.visible = false;
   let giantsVisible = false;
   overlayRoot.add(giantPts);
 
   // Real lazy-loaded NASA/ESA/Hubble/JWST/Spitzer deep-sky nebulae at true Galactic coordinates.
-  const nebulae = buildNebulaeGroup({ assetRoot: SITE.assetRoot });
+  const nebulae = buildNebulaeGroup({ assetRoot: SITE.assetRoot, invalidate });
   overlayRoot.add(nebulae.group);
 
-  // Secondary faint candidate-pool swarm (visually bridges detector sweep -> 46,337 run list)
-  const swarmN = lean ? 10000 : 26000;
-  const swarmGeo = new T.BufferGeometry();
-  const sPos = new Float32Array(swarmN * 3);
-  const sSeed = new Float32Array(swarmN);
-  const srnd = random(4633721);
-  for (let i = 0; i < swarmN; i++) {
-    const a = srnd() * Math.PI * 2;
-    const rad = Math.pow(srnd(), 0.78) * 0.78;
-    const y = (srnd() + srnd() + srnd() - 1.5) * 0.08 * (1.2 - rad * 0.6);
-    sPos[i * 3] = SOLAR_X + Math.cos(a) * rad * (0.85 + 0.35 * Math.cos(a + Math.PI)) - 0.16 * rad;
-    sPos[i * 3 + 1] = SOLAR_Y + y;
-    sPos[i * 3 + 2] = SOLAR_Z + Math.sin(a) * rad * 0.88;
-    sSeed[i] = srnd();
-  }
-  swarmGeo.setAttribute('position', new T.BufferAttribute(sPos, 3));
-  swarmGeo.setAttribute('aSeed', new T.BufferAttribute(sSeed, 1));
-  const swarmMat = new T.ShaderMaterial({
-    name: 'Detector sweep star swarm',
-    transparent: true,
-    depthWrite: false,
-    blending: T.AdditiveBlending,
-    uniforms: { uAlpha: { value: 0 }, uH: { value: 914 } },
-    vertexShader: `
-      attribute float aSeed;
-      uniform float uAlpha;
-      uniform float uH;
-      varying float vA;
-      void main() {
-        vec4 mv = modelViewMatrix * vec4(position, 1.0);
-        float d = max(0.02, -mv.z);
-        gl_PointSize = clamp((0.0018 + aSeed * 0.0022) * uH / d, 1.0, 2.8);
-        vA = uAlpha * (0.35 + 0.65 * aSeed);
-        gl_Position = projectionMatrix * mv;
-      }
-    `,
-    fragmentShader: `
-      varying float vA;
-      void main() {
-        if (vA <= 0.002) discard;
-        vec2 q = gl_PointCoord * 2.0 - 1.0;
-        float r2 = dot(q, q);
-        if (r2 > 1.0) discard;
-        float g = exp(-r2 * 5.0);
-        gl_FragColor = vec4(vec3(0.76, 0.86, 0.98) * g, g * vA * 0.45);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
-      }
-    `
-  });
-  const swarmPts = new T.Points(swarmGeo, swarmMat);
-  swarmPts.frustumCulled = false;
-  overlayRoot.add(swarmPts);
+  // What these layers show, for the caption of a saved picture.
+  // The camera can leave the stars and the sphere of the oldest light behind it.
+  // The outer galaxies lie in every direction.
+  beyondPts.userData.shows = () => ({ light: beyondMat.uniforms.uGain.value, illustrated: 'galaxies beyond the visible Universe', proof: FAR_GALAXIES });
+  // The shaders of the sphere and of the study's stars stop below this light.
+  const past = ({ value }) => value > .002 ? value : 0;
+  // It names the picture where the line above the scene does, but never without its map.
+  cmbMesh.userData.shows = camera => {
+    const r = camera.getWorldPosition(new T.Vector3()).length();
+    return cmbTex && { key: 'oldest-light', place: r > OLDEST_LIGHT_FROM && r <= HORIZON_RADIUS && 'Oldest light, false colour',
+      still: true, light: past(cmbMat.uniforms.uAlpha), data: 'ESA/Planck Collaboration, ESA Standard Licence', proof: OLDEST_LIGHT };
+  };
+  home.userData.shows = camera => pointInFrame(camera, home) && { still: true, light: home.material.uniforms.uGain.value, illustrated: 'Milky Way as a point of light', proof: HOME_POINT };
+  galaxy.root.userData.shows = () => ({ key: 'milky-way', name: HOME.name, radius: HOME.radius, flatten: HOME.flatten, open: true, light: galaxyOpacity, reconstructed: 'Milky Way', proof: galaxyStars > .002 ? MILKY_WAY : MILKY_WAY_MAP });
 
   // 46,337-star Double-Single (RTE) precision GPU cloud
   const starMat = new T.ShaderMaterial({
-    name: '46,337 checked Gaia DR4 stars (RTE)',
+    name: 'Cloud of the 46,337 checked stars (RTE)',
     transparent: true,
     depthWrite: false,
     blending: T.AdditiveBlending,
@@ -1742,7 +1557,8 @@ export async function createCosmicScene({ lean = false, cases = [], deferCatalog
       uMapMode: { value: -1 }, // -1 = documentary cascade; 0..6 = interactive star map filter
       uWalkableActive: { value: 0 }, // 1 = dim 46k backdrop so 1,915 walkable stars pop
       uSelectedIdx: { value: -1 },
-      uHoveredIdx: { value: -1 }
+      uHoveredIdx: { value: -1 },
+      uSettling: settling
     },
     vertexShader: `
       attribute vec3 aPosHi;
@@ -1776,6 +1592,9 @@ export async function createCosmicScene({ lean = false, cases = [], deferCatalog
       varying float vAlpha;
       varying float vBeacon;
       varying float vDoc;
+      varying float vMark;
+      uniform float uSettling;
+${MARK_SIZE}
 
       bool hasFlag(float f, float bitVal) {
         return mod(floor(f / bitVal), 2.0) >= 0.5;
@@ -1783,6 +1602,8 @@ export async function createCosmicScene({ lean = false, cases = [], deferCatalog
 
       void main() {
         vBeacon = 0.0;
+        vDoc = 0.0;
+        vMark = 0.0;
         if (uReveal <= 0.001) {
           vAlpha = 0.0;
           gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
@@ -2024,15 +1845,22 @@ export async function createCosmicScene({ lean = false, cases = [], deferCatalog
         vec3 rel = (aPosHi - uCamHi) + (aPosLo - uCamLo) + drift;
         vec4 mv = vec4(mat3(viewMatrix) * rel, 1.0);
         float d = max(0.0005, -mv.z);
-        float basePx = isDoc ? (0.0036 * uH / pow(d, 0.66)) : (0.0024 * uH / pow(d, 0.72));
+        // A tall screen has a wider field of view, so the same stars stand closer together on it. In the film their points shrink with the
+        // picture, or the cloud burns out to a white ball. 2.3 is the scale of the film's lens on a wide screen.
+        float basePx = isDoc ? (0.0036 * uH * min(1.0, projectionMatrix[1][1] / 2.3) / pow(d, 0.66)) : (0.0024 * uH / pow(d, 0.72));
         // Keep Star Map background 46k dots crisp & delicate while documentary sieve cascade pops vividly.
         float minPx = vBeacon > 0.7 ? (isDoc ? 11.5 : 9.0) : (vBeacon > 0.3 ? (isDoc ? 6.0 : 4.8) : (isDoc ? (alpha > 0.28 ? 1.3 : 0.9) : 1.0));
         float maxPx = vBeacon > 0.7 ? (isDoc ? 38.0 : 32.0) : (vBeacon > 0.3 ? (isDoc ? 17.5 : 13.0) : (isDoc ? 14.0 : (uMapMode < 0.5 ? 2.8 : 8.5)));
         float ps = clamp(basePx * sizeMul, minPx, maxPx);
 
+        // The measured stars crowd around the Sun, and seen from outside their light would add up to a white patch there. In the film each
+        // star is therefore drawn fainter the nearer it stands to the Sun, up to 15,000 light years. Its place stays, and marked stars keep their light.
+        float room = isDoc ? mix(mix(0.1, 1.0, smoothstep(0.0, 0.3, distance(aPosHi + aPosLo, uSunPos))), 1.0, smoothstep(0.2, 0.5, vBeacon)) : 1.0;
+
         vColor = col;
-        vAlpha = alpha * uReveal;
+        vAlpha = alpha * uReveal * room;
         gl_PointSize = ps;
+        vMark = smallMark(vBeacon > 0.38, ps, 0.167);
         gl_Position = projectionMatrix * mv;
       }
     `,
@@ -2041,26 +1869,39 @@ export async function createCosmicScene({ lean = false, cases = [], deferCatalog
       varying float vAlpha;
       varying float vBeacon;
       varying float vDoc;
-      void main() {
-        if (vAlpha <= 0.003) discard;
-        vec2 q = gl_PointCoord * 2.0 - 1.0;
-        float r = length(q);
-        if (r > 1.0) discard;
+      varying float vMark;
+      // Strength of the light at r, from the middle of the sprite to 1 at its edge. A mark has a ring too.
+      float body(float r) {
         float isB = smoothstep(0.25, 0.55, vBeacon);
         float core = exp(-r * r * mix(vDoc > 0.5 ? 6.8 : 9.0, 13.0, isB));
         float halo = exp(-r * r * 2.6) * mix(vDoc > 0.5 ? 0.18 : 0.08, 0.34, isB);
-        float ring = 0.0;
-        if (vBeacon > 0.38) {
-          float ringOffset = (r - 0.68) * 14.0;
-          ring = exp(-ringOffset * ringOffset) * 0.76 * vBeacon;
+        return core * mix(vDoc > 0.5 ? 0.96 : 0.62, 1.42, isB) + halo;
+      }
+${MARK_LIGHT}
+      void main() {
+        if (vAlpha <= 0.003) discard;
+        vec2 q = gl_PointCoord * 2.0 - 1.0;
+        if (vMark > 0.0) {
+          gl_FragColor = smallMark(q, vMark, 0.167, vec3(0.68, 14.0, 0.76 * vBeacon), vec2(1.0));
+          if (gl_FragColor.a <= 0.0) discard;
+        } else {
+          float r = length(q);
+          if (r > 1.0) discard;
+          float intensity = body(r);
+          if (vBeacon > 0.38) {
+            float ringOffset = (r - 0.68) * 14.0;
+            intensity += exp(-ringOffset * ringOffset) * 0.76 * vBeacon;
+          }
+          gl_FragColor = vec4(vColor * intensity, clamp(intensity * vAlpha, 0.0, 1.0));
         }
-        float intensity = core * mix(vDoc > 0.5 ? 0.96 : 0.62, 1.42, isB) + halo + ring;
-        gl_FragColor = vec4(vColor * intensity, clamp(intensity * vAlpha, 0.0, 1.0));
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }
     `
   });
+  // The light is colour times alpha, so it follows the square of the profile. The film and the map draw different ones.
+  // Each is two Gaussians as (share, width, share, width). The marks with a ring see to themselves.
+  evenPoints(starMat, { light: 'vColor', least: 4.2, core: 'vBeacon > 0.38 ? vec4(1.0, 1.0, 0.0, 1.0) : vDoc > 0.5 ? vec4(0.64, 0.192, 0.36, 0.242) : vec4(0.88, 0.172, 0.12, 0.272)' });
 
   let starGeo = null;
   let starPoints = null;
@@ -2068,13 +1909,14 @@ export async function createCosmicScene({ lean = false, cases = [], deferCatalog
   let raysGroup = new T.Group();
   raysGroup.name = 'Parallax uncertainty rays';
   overlayRoot.add(raysGroup);
+  proveGuides({ grid, warpOverlay, tileMosaic, asteroidSweep, esaContext, giantPts, raysGroup, cmbHalo: cmbHaloMesh });
 
   // Dedicated single-draw-call RTE layer for all 1,915 walkable pk1895 stars (1,914 AI-screened + 1 benchmark)
   let walkableGeo = null;
   let walkablePoints = null;
   let walkableVisAttr = null;
   const walkableEntries = [];
-  const highlights=[];
+  const highlights=[],shownHighlights=[];
   const visibleWalkableEntries = [];
   // Star positions are fixed. Reuse projections only for an identical camera,
   // viewport and selection. The HUD still checks panels and labels every frame.
@@ -2094,9 +1936,13 @@ export async function createCosmicScene({ lean = false, cases = [], deferCatalog
       uTime: { value: 0 },
       uOpacity: { value: 0 },
       uSizeScale: { value: 1 },
+      uRings: { value: 1 },
       uExplore: { value: 0 },
+      uStudy: { value: 0 },
+      uAlone: { value: 0 },
       uSelectedIdx: { value: -1 },
-      uHoveredIdx: { value: -1 }
+      uHoveredIdx: { value: -1 },
+      uSettling: settling
     },
     vertexShader: `
       attribute vec3 aPosHi;
@@ -2105,6 +1951,8 @@ export async function createCosmicScene({ lean = false, cases = [], deferCatalog
       attribute vec4 aMeta; // x=0 regular, 1 showcase, 2 film. y=uncertainty, z=seed, w=entry
       attribute vec3 aStarColour;
       uniform float uExplore;
+      uniform float uStudy;
+      uniform float uAlone;
       attribute float aSize;
       attribute float aVis;
       uniform vec3 uCamHi;
@@ -2112,6 +1960,7 @@ export async function createCosmicScene({ lean = false, cases = [], deferCatalog
       uniform float uH;
       uniform float uTime;
       uniform float uOpacity;
+      uniform float uRings;
       uniform float uSizeScale;
       uniform float uSelectedIdx;
       uniform float uHoveredIdx;
@@ -2119,7 +1968,13 @@ export async function createCosmicScene({ lean = false, cases = [], deferCatalog
       varying float vAlpha;
       varying float vRing;
       varying float vUnc;
+      varying float vMark;
+      uniform float uSettling;
+${MARK_SIZE}
       void main() {
+        vRing = 0.0;
+        vUnc = 0.0;
+        vMark = 0.0;
         if (aVis < 0.5 || uOpacity <= 0.002) {
           vAlpha = 0.0;
           gl_PointSize = 0.0;
@@ -2135,6 +1990,7 @@ export async function createCosmicScene({ lean = false, cases = [], deferCatalog
           bool anchor=aMeta.x>1.5||isSel||isHov;
           float fade=anchor?1.-smoothstep(8.7,15.2,d2)
              :isShow?1.-smoothstep(.85,5.6,d2):1.-smoothstep(.15,.83,d2);
+          fade=max(fade,uStudy);
           vec3 mv=mat3(viewMatrix)*rel;
           if(mv.z>=0.||fade<=0.){
             gl_Position=vec4(2.,2.,2.,1.);gl_PointSize=1.;return;
@@ -2148,6 +2004,12 @@ export async function createCosmicScene({ lean = false, cases = [], deferCatalog
           vColor=mix(aStarColour,vec3(1.),.29);
           vAlpha=uOpacity*fade*(isSel?4.7:isHov?3.3:aMeta.x>1.5?mix(2.58,1.9,farField)
             :isShow?mix(1.13,.104,farField):.046+.21*nearby);
+          if(uStudy>0.&&!isSel&&!isHov){
+            // Two ranks: a story, and a closer look. All other checked stars are in star-sets.js.
+            float wide=projectionMatrix[1][1]/2.05,room=clamp(.8*wide*wide/d2,.12,1.6);
+            gl_PointSize=mix(gl_PointSize,clamp(sqrt(uH/720.),.88,1.8)*(isShow||anchor?mix(10.,13.,uAlone):mix(4.8,7.6,uAlone)),uStudy);
+            vAlpha=mix(vAlpha,uOpacity*(isShow||anchor?mix(2.2,3.,uAlone):mix(.8,1.7,uAlone)*room),uStudy);
+          }
           vRing=-1.;vUnc=0.;
           gl_Position=projectionMatrix*vec4(mv,1.);
           return;
@@ -2169,8 +2031,9 @@ export async function createCosmicScene({ lean = false, cases = [], deferCatalog
         gl_PointSize = clamp(sz * szScale * distScale * (uH / 760.0), isShow ? (6.0 * szScale) : 3.2, isSel ? 34.0 : (28.0 * szScale));
         vColor = col;
         vAlpha = uOpacity * (isShow || isSel || isHov ? 1.0 : 0.88);
-        vRing = ring;
+        vRing = ring * uRings;
         vUnc = aMeta.y;
+        vMark = smallMark(vRing > 0.35 || vUnc > 0.5, gl_PointSize, 0.171);
         gl_Position = projectionMatrix * mv;
       }
     `,
@@ -2179,11 +2042,16 @@ export async function createCosmicScene({ lean = false, cases = [], deferCatalog
       varying float vAlpha;
       varying float vRing;
       varying float vUnc;
+      varying float vMark;
+      float body(float r) {
+        return exp(-r * r * 12.5) * 1.45 + exp(-r * r * 2.8) * 0.34;
+      }
+${MARK_LIGHT}
       void main() {
         if (vAlpha <= 0.003) discard;
         vec2 q = gl_PointCoord * 2.0 - 1.0;
         float r = length(q);
-        if (r > 1.0) discard;
+        if (r > 1.0 && vMark <= 0.0) discard;
         if(vRing<0.){
           float r2=r*r;
           // Spread a little more light onto adjacent pixels in Explore.
@@ -2192,18 +2060,23 @@ export async function createCosmicScene({ lean = false, cases = [], deferCatalog
           gl_FragColor=vec4(vColor*(flux*vAlpha),1.);
           return;
         }
-        float core = exp(-r * r * 12.5) * 1.45;
-        float halo = exp(-r * r * 2.8) * 0.34;
-        float ringOffset = (r - 0.66) * 14.5;
-        float ring = vRing > 0.35 ? exp(-ringOffset * ringOffset) * 0.72 * vRing : 0.0;
+        // Radius, sharpness and strength of the ring. A dashed one means an uncertain distance.
+        vec3 ring = vec3(0.66, 14.5, vRing > 0.35 ? 0.72 * vRing : 0.0);
+        vec2 part = vec2(1.0);
         if (vUnc > 0.5 && vRing <= 0.35) {
-          float ang = atan(q.y, q.x);
-          float dash = step(0.0, sin(ang * 8.0));
-          ringOffset = (r - 0.78) * 15.0;
-          ring = exp(-ringOffset * ringOffset) * 0.42 * dash;
+          // The middle has no direction, and no ring either.
+          float ang = r > 0.001 ? atan(q.y, q.x) : 0.0;
+          ring = vec3(0.78, 15.0, 0.42);
+          part = vec2(step(0.0, sin(ang * 8.0)), 0.5);
         }
-        float intensity = core + halo + ring;
-        gl_FragColor = vec4(vColor * intensity, clamp(intensity * vAlpha, 0.0, 1.0));
+        if (vMark > 0.0) {
+          gl_FragColor = smallMark(q, vMark, 0.171, ring, part);
+          if (gl_FragColor.a <= 0.0) discard;
+        } else {
+          float ringOffset = (r - ring.x) * ring.y;
+          float intensity = body(r) + exp(-ringOffset * ringOffset) * ring.z * part.x;
+          gl_FragColor = vec4(vColor * intensity, clamp(intensity * vAlpha, 0.0, 1.0));
+        }
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }
@@ -2262,7 +2135,7 @@ export async function createCosmicScene({ lean = false, cases = [], deferCatalog
 
   function setWalkableStars(stars,film=[]) {
     const featured=new Map(film.map((s,i)=>[String(s.source_id),i+1]));
-    highlights.length=0;
+    highlights.length=shownHighlights.length=0;
     projectedView.valid = false;
     walkableEntries.length = 0;
     visibleWalkableEntries.length = 0;
@@ -2312,7 +2185,7 @@ export async function createCosmicScene({ lean = false, cases = [], deferCatalog
         index: eIdx, caseObj: s, x: p[0], y: p[1], z: p[2],
         id: s.id, isShowcase: !!s.isShowcase, in_417_clean: !!s.in_417_clean, isFilm
       };
-      if(s.isShowcase||isFilm)highlights.push(entry);
+      if(s.isShowcase||isFilm){highlights.push(entry);shownHighlights.push(entry);}
       walkableEntries.push(entry);
       visibleWalkableEntries.push(entry);
     }
@@ -2326,26 +2199,52 @@ export async function createCosmicScene({ lean = false, cases = [], deferCatalog
     walkableGeo.setAttribute('aSize', new T.BufferAttribute(size, 1));
     walkableVisAttr = new T.BufferAttribute(vis, 1);
     walkableGeo.setAttribute('aVis', walkableVisAttr);
+    // The marks with a ring see to themselves.
+    steadyPoints(walkableMat, { core: 'vRing > 0.35 || vUnc > 0.5 ? 1.0 : 0.171' });
     walkablePoints = new T.Points(walkableGeo, walkableMat);
     walkablePoints.name = `Walkable Gaia DR4 stars (${M})`;
     walkablePoints.frustumCulled = false;
     walkablePoints.renderOrder = 14;
     walkablePoints.visible = false;
+    const proof = screenedProof(stars);
+    let counted = '', statement = null;
+    // In Explore the shader draws each kind of star only up to its own distance, or all of them beside other real stars. The filter of the map hides others.
+    walkablePoints.userData.shows = camera => {
+      const { uExplore, uStudy, uSelectedIdx, uHoveredIdx, uOpacity } = walkableMat.uniforms, all = uExplore.value <= .5 || uStudy.value > .002, eye = camera.getWorldPosition(new T.Vector3());
+      const drawn = (i, at) => {
+        const kind = meta[i * 4], near = kind > 1.5 || [uSelectedIdx.value, uHoveredIdx.value].includes(meta[i * 4 + 3]) ? 15.2 : kind > .5 ? 5.6 : .83;
+        return vis[i] > .5 && (all || eye.distanceToSquared(at) < near);
+      };
+      if (!pointInFrame(camera, walkablePoints, { low: 'aPosLo', drawn })) return false;
+      // The stars are counted again only when others are drawn: another filter, another star pointed at, or in Explore another place.
+      const now = [walkablePoints.geometry.attributes.aVis?.version, uSelectedIdx.value, uHoveredIdx.value, all || eye.toArray()].join();
+      if (now !== counted) { counted = now; statement = proof(stars.filter((_, i) => drawn(i, walkableEntries[i]))); }
+      return { still: true, light: past(uOpacity), data: GAIA, proof: statement };
+    };
     scene.add(walkablePoints);
     rebuildUncertaintyRaysFromList(walkableEntries);
   }
 
+  let walkableTest = null, placesOnly = false;
+  function showPlacesOnly(on) {
+    if (on === placesOnly) return;
+    placesOnly = on;
+    setWalkableFilter(walkableTest);
+  }
   function setWalkableFilter(predicateFn) {
+    walkableTest = predicateFn;
     projectedView.valid = false;
-    visibleWalkableEntries.length = 0;
+    visibleWalkableEntries.length = shownHighlights.length = 0;
     if (!walkableEntries.length || !walkableVisAttr) return 0;
     const arr = walkableVisAttr.array;
     for (let i = 0; i < walkableEntries.length; i++) {
       const e = walkableEntries[i];
-      const ok = !predicateFn || !!predicateFn(e.caseObj);
+      const ok = (!predicateFn || !!predicateFn(e.caseObj)) && (!placesOnly || hasPlace(e.caseObj) || e.index === walkableMat.uniforms.uSelectedIdx.value);
       arr[i] = ok ? 1 : 0;
       if (ok) visibleWalkableEntries.push(e);
     }
+    // A ring, a pick and the list of the view follow the same rule as the drawn point. None of them may stand over an empty place.
+    for (const e of highlights) if (arr[e.index - 100000]) shownHighlights.push(e);
     walkableVisAttr.needsUpdate = true;
     return visibleWalkableEntries.length;
   }
@@ -2409,7 +2308,7 @@ export async function createCosmicScene({ lean = false, cases = [], deferCatalog
       const [hz, lz] = splitDS(cat.posZ[i]);
       hi[i * 3] = hx; hi[i * 3 + 1] = hy; hi[i * 3 + 2] = hz;
       lo[i * 3] = lx; lo[i * 3 + 1] = ly; lo[i * 3 + 2] = lz;
-      const rgb = bpRpToRgb(cat.bpRp[i]);
+      const rgb = Number.isFinite(cat.bpRp[i]) ? bpRpToRgb(cat.bpRp[i]) : [1, 1, 1];
       col[i * 3] = rgb[0]; col[i * 3 + 1] = rgb[1]; col[i * 3 + 2] = rgb[2];
       meta[i * 4] = cat.cls[i];
       meta[i * 4 + 1] = cat.known[i];
@@ -2434,6 +2333,17 @@ export async function createCosmicScene({ lean = false, cases = [], deferCatalog
     starPoints = new T.Points(starGeo, starMat);
     starPoints.name = `Gaia DR4 runlist (${N} stars)`;
     starPoints.frustumCulled = false;
+    // Without its file the catalogue is empty, and nothing is credited.
+    const stars = cat.mode === 'preview' ? { illustrated: 'stars' } : { data: GAIA }, proof = checkedProof(cat.count);
+    // In the film each star waits for its turn in the reveal, as in the shader. The map and free flight draw them all,
+    // but behind the walkable stars they are faint, and the shader drops the faintest.
+    const drawn = i => {
+      const { uMapMode, uReveal, uWalkableActive, uSelectedIdx, uHoveredIdx } = starMat.uniforms;
+      if (uMapMode.value < -.5) return uReveal.value > .55 * meta[4 * i + 3];
+      const faint = uWalkableActive.value > .5 && i !== uSelectedIdx.value && i !== uHoveredIdx.value;
+      return uReveal.value * (faint ? meta[4 * i] >= 3.5 ? .095 : .045 : 1) > .003;
+    };
+    starPoints.userData.shows = camera => pointInFrame(camera, starPoints, { low: 'aPosLo', drawn }) && { still: true, light: starMat.uniforms.uReveal.value, ...stars, proof };
     starPoints.renderOrder = 10;
     starPoints.visible = starMat.uniforms.uReveal.value > 0.001;
     scene.add(starPoints);
@@ -2446,27 +2356,16 @@ export async function createCosmicScene({ lean = false, cases = [], deferCatalog
     catalog = { mode, count, highlightIndices, pickableIndices };
   }
 
-  // The release waits for the real catalogue before its first draw. Build the
-  // deterministic preview only if there is no release catalogue or loading fails.
-  if (!deferCatalog) applyCatalog(buildPreviewCatalog(cases));
+  // The release waits for the real catalogue before its first draw. Until then, and if loading fails, it is empty.
+  if (!deferCatalog) applyCatalog(studyCatalogue(null, [SOLAR_X, SOLAR_Y, SOLAR_Z]));
 
-  // Optional async upgrade to real exported catalog.bin + catalog-meta.json (zero 404 via config flag)
-  async function tryLoadRealCatalog(dataRoot, hasReleaseCatalog, updatedCases, shortlist = []) {
+  // The measured places of the checked stars. They never hold the opening for more than 30 s, and the next visit asks again.
+  async function tryLoadRealCatalog(hasReleaseCatalog) {
     if (!hasReleaseCatalog) return false;
-    try {
-      const metaRes = await fetch(dataRoot + 'catalog-meta.json');
-      if (!metaRes.ok) return false;
-      const meta = await metaRes.json();
-      const binRes = await fetch(dataRoot + 'catalog.bin');
-      if (!binRes.ok) return false;
-      const buf = await binRes.arrayBuffer();
-      applyCatalog(parseBinaryCatalog(buf, meta, updatedCases || cases, shortlist));
-      return true;
-    } catch {
-      return false;
-    } finally {
-      if (!catalog) applyCatalog(buildPreviewCatalog(cases));
-    }
+    const here = await starSets.load('study');
+    // No invented stars stand in. The stars to visit stay.
+    if (!here && !catalog && !closing.signal.aborted) applyCatalog(studyCatalogue(null, [SOLAR_X, SOLAR_Y, SOLAR_Z], walkableEntries));
+    return here;
   }
 
   const _proj = new T.Vector3();
@@ -2487,6 +2386,7 @@ export async function createCosmicScene({ lean = false, cases = [], deferCatalog
   let galaxyRestMeasure = false;
   let galaxyRestTight = 0;
   let galaxyRestDone = false;
+  let galaxyFine = true;
   // Galaxy volume load governor. The warped Milky Way volume is ray-marched into an offscreen target of
   // ~720 lines and costs 9-13 ms per frame on mid-range GPUs (R9 200 class at 1080p). During the long
   // galaxy flights that pushes the frame past one vsync, so playback alternates between 60 and 30 fps.
@@ -2588,12 +2488,23 @@ export async function createCosmicScene({ lean = false, cases = [], deferCatalog
     scene,
     get catalog() { return catalog; },
     get walkableEntries() { return walkableEntries; },
+    /** The stars to visit that are drawn now. */
+    get visibleWalkableEntries() { return visibleWalkableEntries; },
     get visibleWalkableCount() { return visibleWalkableEntries.length; },
     setWalkableStars,
     setWalkableFilter,
+    starSets,
+    /** Are measured galaxies of the sky surveys in the picture? The same rule that lets a pointer choose one. */
+    get galaxiesDrawn() { return survey.catalogueVisible || survey.desiVisible; },
+    set onStarSets(f) { onStarSets = f; },
     applyCatalog,
     tryLoadRealCatalog,
+    // Resolves to whether the measured stars are there now.
+    retryCatalog: () => starSets.load('study'),
     prefetchNebulae(upload) { nebulae.prefetch(upload); },
+    retryNebula: nebulae.retry,
+    nebulaMissing: nebulae.missing,
+    nebulaReady: nebulae.ready,
     setState(params) {
       const u = starMat.uniforms;
       if (params.reveal !== undefined) {
@@ -2618,6 +2529,7 @@ export async function createCosmicScene({ lean = false, cases = [], deferCatalog
         if (walkablePoints) {
           walkableMat.uniforms.uOpacity.value = wOn ? (params.walkableOpacity ?? 1.0) : 0.0;
           walkableMat.uniforms.uSizeScale.value = params.walkableSizeScale ?? 1.0;
+          walkableMat.uniforms.uRings.value = params.walkableRings ?? 1;
           walkablePoints.visible = walkableMat.uniforms.uOpacity.value > 0.002;
         }
       }
@@ -2630,15 +2542,13 @@ export async function createCosmicScene({ lean = false, cases = [], deferCatalog
       }
       if (params.selectedIdx !== undefined) {
         u.uSelectedIdx.value = params.selectedIdx;
+        const other = walkableMat.uniforms.uSelectedIdx.value !== params.selectedIdx;
         walkableMat.uniforms.uSelectedIdx.value = params.selectedIdx;
+        if (other && placesOnly) setWalkableFilter(walkableTest);
       }
       if (params.hoveredIdx !== undefined) {
         u.uHoveredIdx.value = params.hoveredIdx;
         walkableMat.uniforms.uHoveredIdx.value = params.hoveredIdx;
-      }
-      if (params.swarmAlpha !== undefined) {
-        swarmMat.uniforms.uAlpha.value = params.swarmAlpha;
-        swarmPts.visible = params.swarmAlpha > 0.002;
       }
       if (params.raysAlpha !== undefined) {
         raysGroup.visible = params.raysAlpha > 0.005;
@@ -2661,14 +2571,20 @@ export async function createCosmicScene({ lean = false, cases = [], deferCatalog
         if (nebulaeOpacity <= 0.002) nebulae.group.visible = false;
       }
     },
-    update({ camX, camY, camZ, time, camera, dimensions, explore = false, cssHeight, localView=false, opening=null, story=false, deepFieldGain = 0, galaxyOp = 1, galaxyVolume = 1, galaxyStarGain = 1, localGroupOp = null, nebulaeOp = null, beyondGain = 0, beyondWave = 1 }) {
+    // gaiaLight: strength of the real Gaia stars in the film. Every other view leaves it at 0, so none of them can keep the stars by mistake.
+    update({ camX, camY, camZ, time, camera, dimensions, explore = false, gaiaLight = 0, handOver = 0, starNow = performance.now() / 1000, cssHeight, localView=false, opening=null, story=false, deepFieldGain = 0, galaxyOp = 1, galaxyVolume = 1, galaxyStarGain = 1, localGroupOp = null, neighbourPoints = true, nebulaeOp = null, beyondGain = 0, beyondWave = 1 }) {
       syncCameraRTE(camX, camY, camZ, camera);
       starMat.uniforms.uH.value = dimensions.y;
       starMat.uniforms.uTime.value = time;
       walkableMat.uniforms.uH.value = dimensions.y;
       walkableMat.uniforms.uTime.value = time;
-      walkableMat.uniforms.uExplore.value=explore?1:0;
-      swarmMat.uniforms.uH.value = dimensions.y;
+      starSets.update({ x: camX, y: camY, z: camZ }, dimensions.y, starNow, explore && !realGalVisible, gaiaLight, smooth(0, .4, handOver));
+      // At the end of the film the stars to visit change into their look in Explore.
+      const soon = explore || handOver > .6;
+      walkableMat.uniforms.uExplore.value = soon ? 1 : 0;
+      walkableMat.uniforms.uStudy.value = soon ? starSets.marked : 0;
+      walkableMat.uniforms.uAlone.value = starSets.alone;
+      showPlacesOnly(explore && starSets.away);
       const camDistGC = Math.hypot(camX, camY, camZ);
       giantMat.uniforms.uTime.value = time;
       giantMat.uniforms.uH.value = dimensions.y;
@@ -2678,8 +2594,10 @@ export async function createCosmicScene({ lean = false, cases = [], deferCatalog
       // Only observational catalogue glyphs remain in Survey Only. This is
       // an Explore choice, never a global filter on the film or Star Map.
       const pure=explore&&realGalVisible;
+      if(!explore)survey.leave();
       const charted=explore&&!!(chart.current||chart.aim.model||chart.aim.current?.aligned)&&!pure;
-      const showDeep=deepFieldGain>.002||charted;
+      // On the open journey the galaxies are always out there. Only their light changes.
+      const showDeep=explore||deepFieldGain>.002;
       if(pure||(showDeep&&(camDistGC>18||explore)))survey.ensure();
       const loadFade=survey.fade;
       // At cosmic distances every light belongs to a catalogue entry.
@@ -2688,29 +2606,40 @@ export async function createCosmicScene({ lean = false, cases = [], deferCatalog
       else surveyFrame.position.set(0,0,0);
       const overview=smooth(R_CMB+4,R_CMB+790,camDistGC);
       const compression=survey.compression(!localView,explore&&showDeep&&!pure);
-      const local=charted?0:explore?1-compression*smooth(24,76,camDistGC):opening?.local||0;
-      const sceneGain=explore?smooth(.61,1.8,camDistGC)*(.32+.48*smooth(5,55,camDistGC)+.42*smooth(52,127,camDistGC)):smooth(6,23,camDistGC)*1.38;
-      const gain=loadFade*(pure?1:showDeep?Math.max(charted?.42:0,sceneGain*(1-.53*local)):0);
-      const clusterGain=gain*(pure?1:explore?(1-local)*smooth(24,56,camDistGC)*1.24:smooth(20,48,camDistGC));
-      const farWeight=(1-local)*smooth(47,126,camDistGC)*(.42-.27*smooth(360,650,camDistGC))*(1-smooth(700,1420,camDistGC));
+      const around=survey.around(charted,explore&&!pure);
+      const focal=.5*dimensions.y*camera.projectionMatrix.elements[5];
+      const journey=explore&&!pure?journeyLight({c:camDistGC,compression,focal,height:dimensions.y,charted:around,
+        sun:Math.hypot(camX-SOLAR_X,camY-SOLAR_Y,camZ-SOLAR_Z)}):null;
+      const local=journey?journey.local:opening?.local||0;
+      const sceneGain=smooth(6,23,camDistGC)*1.38;
+      const gain=loadFade*(pure?1:journey?journey.exposure:showDeep?sceneGain*(1-.53*local):0);
+      const clusterGain=gain*(pure?1:journey?journey.glows*1.24:smooth(20,48,camDistGC));
+      const farWeight=journey?journey.shell:
+        (1-local)*smooth(47,126,camDistGC)*(.42-.27*smooth(360,650,camDistGC))*(1-smooth(700,1420,camDistGC));
       // The navigation symbols live only in the interactive survey.
       // Use CSS pixels to keep them steady across resolution changes.
-      const guide=explore&&showDeep&&!pure?(1-local)*(1-smooth(445,560,camDistGC)):0;
+      const guide=journey?journey.enlarged:0;
       survey.draw(dimensions.y,gain,clusterGain*(pure?1:1-.89*overview),pure,local,
-        pure?0:overview,farWeight,story&&!!opening&&!explore,guide,cssHeight);
+        pure?0:overview,farWeight,story&&!!opening&&!explore,guide,cssHeight,journey);
       const resolved=chart.sample(camera,dimensions.y,charted);
-      virgo.update(camera,dimensions.y,pure?0:clusterGain*(opening?.virgo??1)*(1-resolved));
+      const virgoGain=pure?0:journey?gain*journey.bodies*1.24:clusterGain;
+      virgo.update(camera,dimensions.y,virgoGain*(opening?.virgo??1)*(1-resolved),
+        survey.tables.photos,survey.photoGain*smooth(0,.25,guide));
       // The false-colour Planck horizon belongs to the wide view. Fade
       // only that backdrop as the selected catalogue source resolves.
       const obsVis = showDeep && !pure && camDistGC > 36 && resolved < 1;
+      const cmbAlpha=!obsVis?0:explore?(1-resolved)*smooth(229,428,camDistGC)*(1-.55*smooth(2500,4000,camDistGC))
+        :smooth(210,470,camDistGC)*(1-.15*smooth(2700,4600,camDistGC));
+      // Ask on the way out, and once more each time the sphere could be drawn. The
+      // Cosmic Web in between hides the sphere but not its group.
+      const due=cmbAlpha>.0001;
+      if(obsVis&&!obsGroup.visible||due&&!cmbDue)void ensureCmbTexture();
+      cmbDue=due;
       obsGroup.visible = obsVis;
       if (obsVis) {
-        if (!cmbTex && !cmbPromise) void ensureCmbTexture();
-        const cmbAlpha=explore?(1-resolved)*smooth(229,428,camDistGC)*(1-.55*smooth(2500,4000,camDistGC))
-          :smooth(210,470,camDistGC)*(1-.15*smooth(2700,4600,camDistGC));
         const cmbOut = smooth(R_CMB - 28, R_CMB + 716, camDistGC);
-        cmbMesh.visible=cmbAlpha>.0001;
-        cmbHaloMesh.visible=!explore&&cmbAlpha>.0001&&cmbOut>.0001;
+        cmbMesh.visible=!!cmbTex&&due;
+        cmbHaloMesh.visible=cmbMesh.visible&&!explore&&cmbOut>.0001;
         cmbMat.uniforms.uAlpha.value = cmbAlpha;
         cmbMat.uniforms.uOutside.value = cmbOut;
         cmbMat.uniforms.uExplore.value = explore?1:0;
@@ -2731,18 +2660,25 @@ export async function createCosmicScene({ lean = false, cases = [], deferCatalog
       galaxyOpacity = galaxyOp;
       galaxyVol = galaxyVolume;
       galaxyStars = galaxyStarGain;
-      galaxy.root.visible = !pure && galaxyOp > 0.005 && camDistGC < 190;
+      if (journey) galaxyOpacity *= journey.disc;
+      galaxyFine = !journey || refines(camDistGC, focal);
+      galaxy.root.visible = !pure && galaxyOpacity > 0.005 && (!!journey || camDistGC < 190);
+      // The point of the Milky Way needs no survey file, so it does not wait for one.
+      home.material.uniforms.uGain.value = journey ? journey.exposure * lerp(journey.home, JOURNEY.crowd * (1 - journey.disc), overview) * (1 - resolved) : 0;
+      home.material.uniforms.uSize.value = 2.6 * clamp(Math.sqrt(dimensions.y / 720), .74, 1.58);
+      home.visible = home.material.uniforms.uGain.value > 1e-4;
       const govF = galaxyGov.factor;
       galaxyScale = clamp((lean ? 460 : 720) * govF / dimensions.y, Math.max(0.25, 0.44 * govF), 0.86);
       // Hide distracting neighbour galaxies whenever the camera is focused on the Milky Way (unless overridden).
       const autoLgOp = smooth(2.6, 4.8, camDistGC) * clamp(galaxyOp * 1.05, 0, 1);
-      localGroup.update(pure?0:(localGroupOp ?? autoLgOp)*(1-resolved), camX, camY, camZ, camDistGC, camera, dimensions.y);
+      localGroup.update(pure?0:(localGroupOp ?? autoLgOp)*(1-resolved), camX, camY, camZ, camDistGC, camera, dimensions.y, neighbourPoints);
       if (nebulaeOp !== null) nebulaeOpacity = nebulaeOp;
       nebulae.update(pure?0:nebulaeOpacity*(1-resolved), camera, camX, camY, camZ, explore);
     },
     // reuse = false: the caller needs every frame marched (see the resolution budget in engine.js).
-    get pendingVisuals(){return nebulae.loading||survey.changingScale||(survey.status.loaded&&survey.fade<1)},
+    get pendingVisuals(){return starSets.moving||localGroup.fading||nebulae.loading||survey.changingScale||survey.sorting||survey.developing||(survey.status.loaded&&survey.fade<1)},
     before(time, { renderer, camera, dimensions, frameMs = 0, gpuMs = 0, reuse = true, settled = false }) {
+      survey.prepare(renderer,chart.wantsPhotographs(camera,dimensions.y));
       galaxyGov.active = galaxy.root.visible && galaxy.volume.visible;
       if (!galaxy.root.visible) { galaxyMarchRun = 0; galaxyReadingsStale = false; return; }
       const d = camera.position.length();
@@ -2756,11 +2692,12 @@ export async function createCosmicScene({ lean = false, cases = [], deferCatalog
         galaxyRestMeasure=false;
         frameMs=0;
       }
-      galaxy.prepare(renderer, camera, dimensions.x, dimensions.y, galaxyScale, reuse && !galaxyRestMeasure);
+      galaxy.prepare(renderer, camera, dimensions.x, dimensions.y, galaxyScale, reuse && !galaxyRestMeasure, true, galaxyFine);
       // Only readings of marched frames steer the governor. It only sets next frame's galaxyScale, so it
-      // may run after prepare; a pinned factor applies on every frame.
+      // may run after prepare; a pinned factor applies on every frame. A disc of a few pixels is never the
+      // reason for a slow frame, so the load of the map does not steer the volume.
       const g = galaxyGov;
-      const visible = galaxy.volume.visible;
+      const visible = galaxyFine && galaxy.volume.visible;
       const marched = visible && galaxy.marched;
       g.active = marched;
       const verdict = visible ? governGalaxy(frameMs, gpuMs, galaxyMarchRun >= GALAXY_READING_LAG) : undefined;
@@ -2773,11 +2710,23 @@ export async function createCosmicScene({ lean = false, cases = [], deferCatalog
       else if (verdict === true) galaxyRestTight = 0;
       else if (verdict === false && ++galaxyRestTight >= 2) { galaxyRestMeasure = false; galaxyRestDone = true; }
     },
+    // Another scene takes the screen: before() is not called until the return.
+    leave() { survey.leave(); localGroup.leave(); },
     // A return to this scene: the GPU readings of the next frames describe the scene before it.
     resetGalaxyReadings() { galaxyMarchRun = 0; galaxyReadingsStale = galaxy.root.visible && galaxy.volume.visible; },
     get galaxyGovernor() { return galaxyGov; },
     // True while GPU readings may still describe frames that reused the galaxy march (cheaper than playback).
     get galaxyReadingsStale() { return galaxyReadingsStale; },
+    // A seek or another scene in between: nothing of the earlier shot may stay in the galaxy.
+    cut() { galaxy.cut(); },
+    // Off, each galaxy image depends on its view alone. Exported frames need that.
+    get galaxyTemporal() { return galaxy.temporal; },
+    set galaxyTemporal(value) { galaxy.temporal = value; },
+    // True while more frames of the same view would still sharpen the galaxy. At rest this lasts for a
+    // short, fixed number of frames. A disc of a few pixels asks for none of them.
+    get galaxyRefining() { return galaxyFine && galaxy.refining; },
+    // True when the view has stood still until the galaxy had all its samples.
+    get galaxySettled() { return galaxy.resting && galaxyFine && !galaxy.refining; },
     projectHighlights(camera, width, height, camX, camY, camZ,featuredOnly=false) {
       const last = projectedView;
       if (last.valid && last.featuredOnly===featuredOnly && width === last.width && height === last.height &&
@@ -2793,7 +2742,7 @@ export async function createCosmicScene({ lean = false, cases = [], deferCatalog
       last.x = camX; last.y = camY; last.z = camZ;
       last.valid = true;
       last.featuredOnly=featuredOnly;
-      const list = featuredOnly ? highlights : walkableEntries.length ? visibleWalkableEntries : (catalog.highlightIndices || []);
+      const list = featuredOnly ? shownHighlights : walkableEntries.length ? visibleWalkableEntries : (catalog.highlightIndices || []);
       _hlOut.mapLayoutVersion++;
       return projectVisibleStars(list, last, _hlPool, _hlOut, _proj);
     },
@@ -2857,13 +2806,60 @@ export async function createCosmicScene({ lean = false, cases = [], deferCatalog
     projectHome(camera, width, height, camX, camY, camZ, padding) {
       const beacon = this.projectMilkyWayBeacon(camera, width, height, camX, camY, camZ, padding);
       if (!beacon.onScreen) return null;
-      const outside = beacon.distUnits>R_CMB*1.1;
-      const item=outside?skyPin:homePin;
-      const offset=outside?Math.min(.23*height,.19*width,.25*height*camera.projectionMatrix.elements[5]*R_CMB/beacon.distUnits):0;
-      item.x=beacon.x-offset;item.y=beacon.y+offset*.55;item.depth=beacon.distUnits;
-      return item;
+      homePin.x=beacon.x;homePin.y=beacon.y;homePin.depth=beacon.distUnits;
+      return homePin;
     },
-    projectCosmicLandmarks(camera, width, height, camX, camY, camZ) {
+    // From outside, the oldest light has its name on the rim of the sphere, at the lower
+    // left. Where the rim there lies beyond the free part of the picture, the name stays
+    // at the edge of that part in front of the sphere, or else slides along the rim to
+    // the nearest free place. Without the sphere there is no name either. `padding` is
+    // the height of the bar below.
+    projectOldestLight(camera, width, height, padding) {
+      const {x,y,z}=camera.position,d=Math.hypot(x,y,z);
+      if(!(d>R_CMB*1.1)||!obsGroup.visible||!cmbMesh.visible)return null;
+      const e=camera.matrixWorldInverse.elements,p=camera.projectionMatrix.elements;
+      // Home in the view, and across the line to it one direction to the right and one up.
+      const nx=-(e[0]*x+e[4]*y+e[8]*z)/d,ny=-(e[1]*x+e[5]*y+e[9]*z)/d,nz=-(e[2]*x+e[6]*y+e[10]*z)/d;
+      const flat=Math.hypot(nx,nz),ux=flat>1e-6?-nz/flat:1,uz=flat>1e-6?nx/flat:0;
+      const vx=-uz*ny,vy=uz*nx-ux*nz,vz=ux*ny;
+      // The outline of a sphere is a circle in front of its centre.
+      const edge=Math.sqrt(1-(R_CMB/d)**2),along=d-R_CMB*R_CMB/d,rim=.985*R_CMB*edge;
+      const left=30,right=width-30,top=92,bottom=height-padding-22;
+      let sx=0,sy=0;
+      const place=angle=>{
+        const u=rim*Math.cos(angle),v=rim*Math.sin(angle),deep=-(nz*along+uz*u+vz*v);
+        if(!(deep>1e-3))return false;
+        sx=(.5+.5*p[0]*(nx*along+ux*u+vx*v)/deep)*width;
+        sy=(.5-.5*p[5]*(ny*along+vy*v)/deep)*height;
+        return true;
+      };
+      const free=angle=>place(angle)&&sx>=left&&sx<=right&&sy>=top&&sy<=bottom;
+      const inFront=()=>{
+        const a=(2*sx/width-1)/p[0],b=(1-2*sy/height)/p[5];
+        return (a*nx+b*ny-nz)/Math.hypot(a,b,1)>=edge;
+      };
+      const start=-2.534;
+      let found=free(start);
+      if(!found){
+        // Close to the sphere that part of the rim can lie behind the camera.
+        if(!place(start)){sx=left;sy=bottom}
+        sx=clamp(sx,left,right);sy=clamp(sy,top,bottom);
+        found=inFront();
+      }
+      for(let i=1;i<=60&&!found;i++)for(const side of [1,-1]){
+        let inside=start+side*i*Math.PI/60,outside=inside-side*Math.PI/60;
+        if(!free(inside))continue;
+        for(let k=0;k<7;k++){const middle=(inside+outside)*.5;if(free(middle))inside=middle;else outside=middle}
+        found=place(inside);
+        break;
+      }
+      if(!found)return null;
+      skyPin.x=sx;skyPin.y=sy;skyPin.depth=d;
+      return skyPin;
+    },
+    // `stop` is the place that the open card describes. Its marker ignores the
+    // range that thins out the others.
+    projectCosmicLandmarks(camera, width, height, camX, camY, camZ, stop = null) {
       _clusterOut.length = 0;
       const camDistGC = Math.hypot(camX, camY, camZ);
       const e = camera.matrixWorldInverse.elements;
@@ -2871,10 +2867,11 @@ export async function createCosmicScene({ lean = false, cases = [], deferCatalog
       let outIdx = 0;
       for (let i = 0; i < COSMIC_LANDMARKS.length; i++) {
         const lm = COSMIC_LANDMARKS[i];
-        if (camDistGC < lm.minD || camDistGC > lm.maxD) continue;
+        const chosen = stop === `CL_${lm.id}`;
+        if (!chosen && (camDistGC < lm.minD || camDistGC > lm.maxD)) continue;
         const rx = lm.x - camX, ry = lm.y - camY, rz = lm.z - camZ;
         const distLm = Math.hypot(rx, ry, rz);
-        if (distLm < 6) continue;
+        if (!chosen && distLm < 6) continue;
         const vx = e[0] * rx + e[4] * ry + e[8] * rz;
         const vy = e[1] * rx + e[5] * ry + e[9] * rz;
         const vz = e[2] * rx + e[6] * ry + e[10] * rz;
@@ -2908,7 +2905,7 @@ export async function createCosmicScene({ lean = false, cases = [], deferCatalog
       }
       return _clusterOut;
     },
-    projectGiantLandmarks(camera, width, height, camX, camY, camZ, { maxDomain = 'all' } = {}) {
+    projectGiantLandmarks(camera, width, height, camX, camY, camZ, { maxDomain = 'all', stop = null } = {}) {
       _giantOut.length = 0;
       const camDistGC = Math.hypot(camX, camY, camZ);
       const e = camera.matrixWorldInverse.elements;
@@ -2916,11 +2913,12 @@ export async function createCosmicScene({ lean = false, cases = [], deferCatalog
       let outIdx = 0;
       for (let i = 0; i < GIANT_WORLD_LANDMARKS.length; i++) {
         const g = GIANT_WORLD_LANDMARKS[i];
-        if (maxDomain === 'mw' && g.domain === 'cosmic' && camDistGC < 18) continue;
-        if (camDistGC < g.minD || camDistGC > g.maxD) continue;
+        const chosen = stop === g.id;
+        if (!chosen && maxDomain === 'mw' && g.domain === 'cosmic' && camDistGC < 18) continue;
+        if (!chosen && (camDistGC < g.minD || camDistGC > g.maxD)) continue;
         const rx = g.x - camX, ry = g.y - camY, rz = g.z - camZ;
         const distG = Math.hypot(rx, ry, rz);
-        if (g.domain === 'cosmic' && distG < 8) continue;
+        if (!chosen && g.domain === 'cosmic' && distG < 8) continue;
         const vx = e[0] * rx + e[4] * ry + e[8] * rz;
         const vy = e[1] * rx + e[5] * ry + e[9] * rz;
         const vz = e[2] * rx + e[6] * ry + e[10] * rz;
@@ -3061,15 +3059,25 @@ export async function createCosmicScene({ lean = false, cases = [], deferCatalog
     },
     chart,
     renderPlate:(renderer,field,canvas,signal)=>renderPlate(renderer,localGroup,field,canvas,signal),
+    // What stands in for the measured map of a large neighbour: '' for nothing, 'awaited' or 'painted' for the painted model.
+    neighbourPart: id => localGroup.part(id),
+    // Measured maps that are ready take their places now, for a picture that is saved.
+    settleNeighbours: () => localGroup.settle(),
+    // See sharpen() in local-group.js.
+    sharpenNeighbours: camera => localGroup.sharpen(camera),
     get realGalaxiesInfo() { return survey.status; },
-    preloadCmb: ensureCmbTexture,
+    // The start waits for the map, but not for a stalled one. Its request goes on in the background.
+    preloadCmb: () => attempt(ensureCmbTexture, { ms: 8000 }).catch(() => null),
+    // What the scene says in place of the map while the sphere of the oldest light is not drawn.
+    get planckNote() { return cmbTex ? '' : cmbPromise ? 'Loading the Planck map…' : 'The Planck map could not be loaded'; },
     dispose() {
-      if(cosmosDisposed)return;
-      cosmosDisposed=true;
+      if(closing.signal.aborted)return;
+      closing.abort();
       giantGeo.dispose(); giantMat.dispose();
       virgo.dispose();
       chart.dispose();
       survey.dispose();
+      home.geometry.dispose(); home.material.dispose();
       cmbGeo.dispose(); cmbMat.dispose();
       cmbHaloGeo.dispose(); cmbHaloMat.dispose();
       beyondGeo.dispose(); beyondMat.dispose();
@@ -3083,7 +3091,7 @@ export async function createCosmicScene({ lean = false, cases = [], deferCatalog
       localGroup.dispose();
       esaContext.dispose();
       nebulae.dispose();
-      swarmGeo.dispose(); swarmMat.dispose();
+      starSets.dispose();
       if (starGeo) starGeo.dispose();
       starMat.dispose();
       if (walkableGeo) walkableGeo.dispose();

@@ -3,6 +3,7 @@ import { chromium } from 'playwright-core';
 import assert from 'node:assert/strict';
 import { mkdirSync,writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { inFlight, press } from './quiet-edges.mjs';
 
 const entry=new URL(process.argv[2]);
 entry.searchParams.set('intro', '0');
@@ -23,7 +24,8 @@ try {
     const url=new URL(route.request().url());
     return url.origin===entry.origin||url.protocol==='data:'||url.protocol==='blob:'?route.continue():route.abort();
   });
-  const click=async locator=>mobile?locator.tap():locator.click();
+  const hit=locator=>mobile?locator.tap():locator.click();
+  const click=target=>typeof target==='string'?press(page,target,css=>hit(page.locator(css))):hit(target);
   const pin=id=>page.locator('.sky-pin[data-object="'+id+'"]');
   const panel=page.locator('#pinReader');
   const pose=()=>page.evaluate(()=>E.freePos.toArray());
@@ -51,7 +53,7 @@ try {
   await page.evaluate(()=>{window.E=window.__GAIA_DOKU__.engine});
   await click(page.locator('#btnStartExplore'));
   await page.waitForFunction(()=>E.mode==='free');
-  await click(page.locator('#endFlight'));
+  await inFlight(page);
   await settle();
   await snap('universe');
   await fly('galaxy');
@@ -81,11 +83,11 @@ try {
   await snap('centre');
   await click(panel.locator('.pin-close'));
   await panel.waitFor({state:'hidden'});
-  await click(page.locator('#btnFreeLabels'));
+  await click('#btnFreeLabels');
   assert(!(await pin('SUN').isVisible()));
-  await click(page.locator('#btnFreeLabels'));
+  await click('#btnFreeLabels');
   await pin('SUN').waitFor();
-  await click(page.locator('#btnExploreStars'));
+  await click('#btnExploreStars');
   await snap('stars');
   await click(page.locator('[data-stars="story"]'));
   assert.equal(await page.locator('.index-row').count(),3);
@@ -117,7 +119,7 @@ try {
   await page.locator('#solarCard').waitFor();
   await page.keyboard.press('Escape');
   await page.locator('#solarCard').waitFor({state:'hidden'});
-  await click(page.locator('#chooseStop'));
+  await click('#chooseStop');
   await snap('destinations');
   await page.locator('#destSearch').fill('M31');
   assert.equal(await page.locator('#destGroups button:visible').count(),3);
@@ -141,7 +143,7 @@ try {
   await snap('planet');
   await click(panel.locator('.pin-close'));
   await fly('galaxy');
-  await click(page.locator('#chooseStop'));
+  await click('#chooseStop');
   await page.locator('#destSearch').fill('Small Cloud');
   await page.keyboard.press('Enter');
   await page.waitForFunction(()=>E.inFlight);
@@ -151,7 +153,7 @@ try {
   await page.keyboard.up('w');
   await fly('web');
   await snap('web');
-  await click(page.locator('#btnFreeSurvey'));
+  await click('#btnFreeSurvey');
   await page.waitForFunction(()=>E.realGalaxiesVisible&&E.realGalaxiesInfo.loaded);
   await snap('survey');
   await fly('galaxy');

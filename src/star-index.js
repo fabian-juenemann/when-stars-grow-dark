@@ -1,6 +1,7 @@
 // A direct route to every inspectable Gaia source, independently of the Map layer.
 import { starThumbnail } from './stellar-preview.js';
 import { isActiveNucleus } from './stellar-surface.js';
+import { filmRows } from './star-facts.js';
 
 const PAGE_SIZE=24;
 const LAST_STAR='wsdg.lastStar';
@@ -18,7 +19,8 @@ const CHANGES=[
 ];
 // The three reference cases have their own stage, without a shape label.
 const pattern=s=>s.is_artefact?'instrument-artefact':
-  s.stageType?.startsWith('known-')&&s.event_sign==='dip'?'other-dips':s.stageType;
+  s.stageType?.startsWith('known-')&&s.event_sign==='dip'?'other-dips':
+  s.plain_en&&s.stageType==='complex-dips'?'repeated-dips':s.stageType; // with a report the stage only says that there was more than one dip
 const key=s=>String(s.source_id||s.id);
 const name=s=>(s.isShowcase&&s.shortName)||s.publicId||key(s);
 const format=n=>n.toLocaleString('en-GB');
@@ -37,7 +39,7 @@ function text(tag,value,cls){
 export function createStarBrowse(stars,film=new Map()){
   const picks=[],named=[],other=[];
   for(const s of stars){
-    const rank=s.isShowcase&&!film.has(key(s))?SUGGESTIONS.indexOf(s.showcase_index):-1;
+    const rank=s.isShowcase&&!film.has(key(s))?s.plain_en?s.map_order??-1:SUGGESTIONS.indexOf(s.showcase_index):-1;
     if(rank>=0&&!picks[rank])picks[rank]=s;
     else if(s.isShowcase)named.push(s);
     else other.push(s);
@@ -206,7 +208,7 @@ export function createStarIndex(stars,narration,{inspect,locate,map,lightcurves,
   const dialog=$('starIndex'), input=$('starIndexSearch'),list=$('starResults'),status=$('starCount');
   const allowTap=guardStarTap(list);
   const filters=dialog.querySelectorAll('button[data-stars]');
-  const film=new Map((narration.storyAct6||[]).map((s,i)=>[String(s.source_id),i+1]));
+  const film=new Map(filmRows(narration,stars).map((s,i)=>[String(s.source_id),i+1]));
   const {rows,suggestions,groups,search}=createStarBrowse(stars,film);
   const hasVoice=s=>!!narration.caseCues?.[s.id];
   const visibleRows=[];
@@ -495,6 +497,8 @@ export function createStarIndex(stars,narration,{inspect,locate,map,lightcurves,
   input.setAttribute('enterkeyhint','go');
   input.setAttribute('autocapitalize','none');
   for(const b of filters){
+    // No choice that leads to an empty list: stars with reports have no recorded stories, and perhaps no film yet.
+    b.hidden=b.dataset.stars==='story'?!film.size:b.dataset.stars==='voice'&&!rows.some(hasVoice);
     b.setAttribute('aria-controls',list.id);
     b.addEventListener('click',()=>setFilter(b.dataset.stars));
   }

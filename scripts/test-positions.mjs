@@ -1,6 +1,7 @@
 // Run with node --test scripts/test-positions.mjs. No GPU or network is required.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { firstData } from './first-catalogue.mjs';
 import { registerHooks } from 'node:module';
 import { test } from 'node:test';
 import { indexFieldNotes } from '../src/field-notes.js';
@@ -19,12 +20,12 @@ const { normalizeWalkableStars, resolveStarDistance } = await import('../src/pk1
 hooks.deregister();
 if (previous === undefined) delete globalThis.window;
 
-const file = name => readFileSync(new URL('../' + name, import.meta.url));
+const file = name => readFileSync(name.startsWith('data/') ? firstData(name) : new URL('../' + name, import.meta.url));
 const json = name => JSON.parse(file(name + '.json'));
 const manifest = json('data/manifest');
 const raw = JSON.parse(file('data/' + manifest.walkableFile));
 const stars = normalizeWalkableStars(raw, JSON.parse(file('data/' + manifest.showcaseMetaFile))).all1915;
-const film = json('data/narration').storyAct6.map(a => stars.find(s => s.id === a.source_id));
+const film = [5, 2, 19].map(rank => stars.find(s => s.showcase_index === rank));
 const origin = [sun.x, sun.y, sun.z];
 const rad = Math.PI / 180;
 const valid = (a, b) => Number.isFinite(a) && a >= 0 && a < 360 && Number.isFinite(b) && Math.abs(b) <= 90;
@@ -76,7 +77,7 @@ test('The Sun, the three axes and all 1,915 catalogue sightlines agree', t => {
   t.diagnostic('Largest angular difference ' + worst.toFixed(4) + ' arcsec');
 });
 
-test('The three narrated stars keep their own positions in film order', () => {
+test('Three known stars keep their own positions', () => {
   assert.deepEqual(film.map(s => [s.showcase_index, s.ra, s.dec, s.gal_l, s.gal_b, Math.round(s.distLy)]), [
     [5, 329.097963, 55.541331, 99.8917, 0.704, 23197],
     [2, 286.207641, 26.366214, 58.0383, 8.971, 10364],

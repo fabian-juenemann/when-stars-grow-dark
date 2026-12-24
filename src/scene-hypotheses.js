@@ -4,10 +4,13 @@
 
 import * as T from 'three';
 import { fitVerticalFov } from '/saltkit/engine/viewport.js';
+import { createSurfaceApproach, fadeNearCamera } from '/saltkit/engine/surface-approach.js';
 import { bpRpToRgb, PALETTE } from './config.js';
 import { buildBlackHoleStage, prebakeBlackHoleTransfer } from './black-hole-stage.js';
 import { buildAlphaCentauriStage, prebakeAlphaCentauriStage } from './stage-alpha-cen.js';
 import { buildScaleGiantsStage, prebakeScaleGiantsStage } from './stage-scale-giants.js';
+import { STAR_SYSTEM_STAGES } from './stage-star-systems.js';
+import { DUST_EVENT_STAGES } from './stage-dust-events.js';
 import {
   makeStarAsset,
   applyCanonicalSun,
@@ -18,6 +21,12 @@ import {
   estimateStarPhysics,
   hashString
 } from './star-assets.js';
+import { sunTurnTowards, SUN_SPIN } from './sun-maps.js';
+import { proveSun } from './sun-corona.js';
+import { proveCauses } from './proof-causes.js';
+import { passesInFront } from './star-facts.js';
+import { OWN, drawn } from './proof-sources.js';
+import { followShift } from './pixel-shift.js';
 
 const TAU = Math.PI * 2;
 const DEG = Math.PI / 180;
@@ -99,7 +108,11 @@ const STAGE_DEFAULTS = {
   artefact:  { stageType: 'artefact-epsl',      bp_rp: 0.78,  g: 0.04, bp: 0.03, rp: 0.00, tint: '#FFF2D9' }
 };
 
+/** Systems of several stars and events in the dust. Each brings its own picture, dip and words. */
+const MORE_STAGES = { ...STAR_SYSTEM_STAGES, ...DUST_EVENT_STAGES };
+
 const STAGE_FALLBACK = {
+  ...Object.fromEntries(Object.entries(MORE_STAGES).map(([key, more]) => [key, { ...more.fallback, stageType: key }])),
   'dust-disk':            STAGE_DEFAULTS.disk,
   'dust-cloud':           { stageType: 'dust-cloud', bp_rp: 1.15, g: 0.10, bp: 0.13, rp: 0.07, tint: '#FFD096' },
   'plateau-eclipse':      STAGE_DEFAULTS.plateau,
@@ -376,7 +389,7 @@ function computeFluxAt(phase, caseObj) {
     case 'box-dip':
     case 'long-fade':              env = plateauEnvelope(p); break;
     case 'complex-dips':           env = dustDiskEnvelope(p); break;
-    default:                       env = 0;
+    default:                       env = MORE_STAGES[rc.stageType]?.envelope(p) ?? 0;
   }
 
   return {
@@ -488,6 +501,12 @@ function orientCrossing(frame, orbit, roll = 0, inclination = 0) {
 // Project two spherical bounds from the current eye. Depth testing resolves
 // the solid surfaces. Angular contacts give a smooth weight for diffuse light
 // and guides only. These display quantities never enter the photometry.
+/** How wide the second star is against the first, from the words of a report. 0 without two real sizes. */
+function toldRatio(scene) {
+  const [first, second] = scene?.radii || [];
+  return [first, second].every(size => Number.isFinite(size) && size > 0) ? second / first : 0;
+}
+
 function makeDiscPair() {
   const a = new T.Vector3(), b = new T.Vector3(), eye = new T.Vector3();
   const rayA = new T.Vector3(), rayB = new T.Vector3();
@@ -511,7 +530,9 @@ function makeDiscPair() {
 
 // Dust can redden the star only along a sightline through the cloud. Use
 // neutral attenuation if either colour channel was missing at this epoch.
-function transmitDust(star, flux, coverage, mode) {
+// redden: 0 to 1, for a hot star behind dust that a report names. Dust takes the blue first, so the star turns white and not a deeper blue.
+// It only ever takes light: no channel may rise above the star without dust.
+function transmitDust(star, flux, coverage, mode, redden = 0) {
   const be = mode === 'be-star-envelope';
   const cloud = mode === 'dust-cloud';
   const colour = Number.isFinite(flux.rp) && Number.isFinite(flux.bp);
@@ -519,7 +540,7 @@ function transmitDust(star, flux, coverage, mode) {
   const r = colour ? Math.pow(clamp(flux.rp, be ? 0.65 : cloud ? 0.45 : 0.35, 1), be ? 0.22 : 0.24) : g;
   const b = colour ? Math.pow(clamp(flux.bp, be ? 0.50 : cloud ? 0.38 : 0.28, 1), be ? 0.34 : 0.38) : g;
   star.bodyMat.uniforms.uTransmitTint.value.setRGB(
-    lerp(1, r, coverage), lerp(1, g, coverage), lerp(1, b, coverage));
+    lerp(1, r, coverage), lerp(1, g * (1 - 0.18 * redden), coverage), lerp(1, b * (1 - 0.45 * redden), coverage));
   if (!be) star.coronaMat.uniforms.uTransmitTint.value.setRGB(
     lerp(1, r, coverage), lerp(1, colour ? g * 0.94 : g, coverage), lerp(1, colour ? b * 0.88 : b, coverage));
 }
@@ -723,6 +744,9 @@ function makeStarMesh(opts = {}) {
   });
 }
 
+/** What the stages in files of their own share with the ones here. */
+const STAGE_KIT = { T, makeStarMesh, makeOrbitRing, makeDiscPair, makeRockGeometry, makeAnnulusXZ, GLSL_NOISE, GLSL_GAUSSIAN, PALETTE, clamp, lerp, smoothstep, mulberry32, hashString };
+
 /** Build a sparse, delicate 3D parallax starfield complementing the engine's Panorama sky. */
 function makeParallaxStars(lean, track) {
   const count = lean ? 160 : 340;
@@ -804,6 +828,8 @@ function makeParallaxStars(lean, track) {
 
   const pts = new T.Points(geo, mat);
   pts.name = 'Parallax Background Stars';
+  pts.userData.shows = () => ({ far: true, light: mat.uniforms.uAlpha.value, illustrated: 'background stars',
+    proof: drawn('faint stars for depth', OWN, { back: true, stars: { made: true } }) });
   pts.renderOrder = -10;
   pts.frustumCulled = false;
   return { pts, mat };
@@ -855,7 +881,8 @@ function makeAnnulusXZ(rIn, rOut, segTheta, segR, flareAmp = 0, track) {
 function dustScatterColor(rc, out = new T.Color()) {
   const cb = String(rc?.raw?.colour_badge || '').toLowerCase();
   const bp = Number.isFinite(rc?.bp_rp) ? rc.bp_rp : 1.0;
-  if (cb === 'bluer-when-fainter' || bp < 0.25) return out.setRGB(0.28, 0.54, 1.02);
+  // In front of a star dust lets red light through. A report that names dust means that, also at a hot star.
+  if (cb === 'bluer-when-fainter' || (bp < 0.25 && !rc?.raw?.cause_en)) return out.setRGB(0.28, 0.54, 1.02);
   if (cb === 'achromatic') return out.setRGB(1.12, 0.96, 0.78);
   if (cb === 'strongly-reddened' || bp > 1.85) return out.setRGB(1.32, 0.30, 0.08);
   return out.setRGB(1.22, 0.48, 0.14);
@@ -1316,6 +1343,8 @@ function buildDustDiskStage(lean, track) {
         ringed.ringMat.uniforms.uSeed.value = (h % 97) * 0.37;
       }
     },
+    getStar: () => star,
+    get placesCamera() { return isRingedMode; },
     update(phase, time, flux, camera, height, _w, _ws, orbit) {
       star.body.rotation.y = time * star.profile.rotSpeed;
       orientCrossing(crossing, orbit);
@@ -1327,6 +1356,7 @@ function buildDustDiskStage(lean, track) {
         ringed.group.position.set(Math.sin(ang) * rOrb, Math.sin((phase - 0.5) * 1.8) * 0.16, Math.cos(ang) * rOrb);
         ringed.setLight(star.body);
         if (camera) fitRings(camera, orbit?.zoom ?? 1, orbit?.studyLayout);
+        orbit?.approach?.(camera);
         star.update(time, camera, height);
         const front = !camera || camera.position.distanceToSquared(companionCentre) < camera.position.distanceToSquared(hostCentre);
         ringed.body.renderOrder = front ? 6 : 0;
@@ -1346,7 +1376,7 @@ function buildDustDiskStage(lean, track) {
         diskGroup.getWorldQuaternion(TMP_QUAT).invert();
         eyeLocal.setFromMatrixPosition(camera.matrixWorld).sub(centre.value).applyQuaternion(TMP_QUAT).normalize();
         const alignment = eyeLocal.x * Math.cos(arcAngle) + eyeLocal.z * Math.sin(arcAngle);
-        coverage = smoothstep(0, 0.83, alignment) * (1 - smoothstep(0.20, 0.80, Math.abs(eyeLocal.y)));
+        coverage = smoothstep(0, 0.83, alignment) * (1 - smoothstep(0.20, 0.80, Math.abs(eyeLocal.y))) * (orbit?.outside ?? 1);
       }
       const dip = clamp(1 - flux.g, 0, 0.9);
       // Dust column is a property of the curtain (case depth), not only of the instantaneous flux:
@@ -1406,6 +1436,15 @@ function buildDustCloudStage(lean, track) {
     track
   });
   group.add(star.root);
+  // Some reports see the dust in front of a whole pair. Then the second star circles beside the first.
+  const partner = makeStarMesh({
+    radius: 1, bpRp: 1.15, lean, name: 'Dust-Cloud Second Star', coronaScale: 3.65, coronaIntensity: 0.54, coronaTight: 5.0,
+    intensity: 1.50, granuleScale: 2.6, granuleContrast: 0.72, speed: 0.30, limbStrength: 1.24, spotActivity: 0.86, spotCount: 6, seed: 3906, track
+  });
+  partner.root.visible = false;
+  group.add(partner.root);
+  const both = makeDiscPair();
+  let apart = 0, partnerR = 1, redden = 0;
 
   const crossing = new T.Group();
   group.add(crossing);
@@ -1620,10 +1659,23 @@ function buildDustCloudStage(lean, track) {
 
       const pal = star.applyCase(rc);
       star.setRenderOrder(2, 3);
-      const baseR = (cloudMode === 0 ? 1.56 : (cloudMode === 1 ? 1.44 : 1.40)) * pal.radiusMul;
+      redden = rc.raw?.cause_en ? 1 - smoothstep(0, 0.45, pal.physics?.bpRp ?? rc.bp_rp) : 0;
+      const pair = rc.raw?.scene?.pair, second = clamp(toldRatio(rc.raw?.scene) || 1, 0.28, 1.4);
+      const baseR = (cloudMode === 0 ? 1.56 : (cloudMode === 1 ? 1.44 : 1.40)) * pal.radiusMul * (pair ? 0.62 : 1);
       star.setRadius(baseR);
+      partner.root.visible = !!pair;
+      if (pair) {
+        // Two equal stars share the measured heat. Only another colour makes the second one a star of its own.
+        const hue = rc.raw.scene.colours?.[1], twin = !Number.isFinite(hue) || [rc.bp_rp, pal.physics?.bpRp].some(own => Math.abs(hue - own) < 0.15);
+        partner.applyCase(rc, twin ? { seedSalt: 1 } : { isCompanion: true, bpRpOverride: hue });
+        partnerR = baseR * second;
+        partner.setRadius(partnerR);
+        apart = (baseR + partnerR) * 1.35;
+      }
       star.root.scale.setScalar(1.0);
       depthGain = lerp(0.98, 1.34, clamp((rc.gDepth || 0.15) / 0.55, 0, 1));
+      // Dust that a report names is as thin as the dimming was small.
+      if (rc.raw?.cause_en) depthGain *= lerp(0.5, 1, clamp((rc.gDepth || 0) / 0.25, 0, 1));
 
       dustScatterColor(rc, litColTmp);
       const rnd = mulberry32(h ^ 0x517cc1b7);
@@ -1651,9 +1703,17 @@ function buildDustCloudStage(lean, track) {
         pf.mesh.scale.set(pf.size * szMul * (isCometary ? 1.35 : 1.0), pf.size * szMul * aspectY, 1);
       }
     },
+    getStar: () => star,
     update(phase, time, flux, camera, height, _w, _ws, orbit) {
       star.body.rotation.y = time * star.profile.rotSpeed;
       star.update(time, camera, height);
+      if (partner.root.visible) {
+        // Beside the first star on the deepest visit, so that the cloud covers both.
+        const angle = (phase - 0.5) * Math.PI * 4;
+        partner.root.position.set(Math.cos(angle) * apart, 0.12 * apart, -Math.sin(angle) * apart);
+        partner.body.rotation.y = time * partner.profile.rotSpeed;
+        partner.update(time, camera, height);
+      }
 
       const dip = clamp(1 - flux.g, 0, 0.55);
       orientCrossing(crossing, orbit);
@@ -1696,8 +1756,17 @@ function buildDustCloudStage(lean, track) {
       moteMat.uniforms.uH.value = height;
       moteMat.uniforms.uAlpha.value = 0.18 * win;
 
-      transmitDust(star, flux, coverage, 'dust-cloud');
+      coverage *= orbit?.outside ?? 1;
+      transmitDust(star, flux, coverage, 'dust-cloud', redden);
       star.coronaMat.uniforms.uIntensity.value = lerp(1.0, 0.68, coverage * clamp(dip / 0.22, 0, 1));
+      if (partner.root.visible) {
+        // The same cloud lies in front of both, and the nearer star is drawn last.
+        transmitDust(partner, flux, coverage, 'dust-cloud', redden);
+        partner.coronaMat.uniforms.uIntensity.value = star.coronaMat.uniforms.uIntensity.value;
+        both.sample(camera, star.body, partner.body, star.body.scale.x, partnerR);
+        star.setRenderOrder(both.front ? 2 : 3.2, both.front ? 3 : 3.6);
+        partner.setRenderOrder(both.front ? 3.2 : 2, both.front ? 3.6 : 3);
+      }
     }
   };
 }
@@ -1903,7 +1972,7 @@ function buildPlateauEclipseStage(lean, track) {
     configure(rc) {
       const phys = estimateStarPhysics(rc);
       const isEvolved = phys.sizeKnown ? (phys.rSun >= 4.0) : (rc.bp_rp >= 1.25);
-      const profile = giant.applyCase(rc, { bulgeAmp: isEvolved && rc.bp_rp >= 0.85 ? 0.028 : 0.004 });
+      const profile = giant.applyCase(rc, { bulgeAmp: isEvolved && rc.bp_rp >= 0.85 ? 0.006 : 0.004 });
       giantTint.copy(profile.cHigh);
       giant.setRenderOrder(4, 5);
       companion.setRadius(0.44);
@@ -1913,6 +1982,7 @@ function buildPlateauEclipseStage(lean, track) {
       companion.setRenderOrder(1, 2);
       orbitGroup.rotation.set(0.06, 0.0, -0.06);
     },
+    getStar: () => giant,
     update(phase, time, _flux, camera, height, _w, _ws, orbit) {
       giant.body.rotation.y = time * giant.profile.rotSpeed;
       companion.body.rotation.y = time * companion.profile.rotSpeed;
@@ -2200,6 +2270,7 @@ function buildWhiteDwarfDebrisStage(lean, track) {
     const mesh = new T.Mesh(geo, mat);
     mesh.renderOrder = renderOrder;
     mesh.frustumCulled = false;
+    mesh.userData.still = true;
     orbitGroup.add(mesh);
     tailMats.push(mat);
   }
@@ -2334,6 +2405,7 @@ function buildWhiteDwarfDebrisStage(lean, track) {
   debrisPts.name = 'WD Micro-Debris Points';
   debrisPts.renderOrder = 7;
   debrisPts.frustumCulled = false;
+  debrisPts.userData.still = true;
   orbitGroup.add(debrisPts);
 
   return {
@@ -2345,6 +2417,7 @@ function buildWhiteDwarfDebrisStage(lean, track) {
       wd.applyCase(rc, { forceArchetype: 'white-dwarf', diffraction: 0.48 });
       wd.setRenderOrder(2, 3);
     },
+    getStar: () => wd,
     update(phase, time, flux, camera, height, _w, _ws, orbit) {
       wd.body.rotation.y = time * wd.profile.rotSpeed;
       wd.update(time, camera, height);
@@ -2796,7 +2869,8 @@ function buildBeStarEnvelopeStage(lean, track) {
       veilBack.visible = true;
       veilFront.visible = true;
     },
-    update(phase, time, flux, camera, height) {
+    getStar: () => star,
+    update(phase, time, flux, camera, height, _w, _ws, orbit) {
       star.body.rotation.y = time * star.profile.rotSpeed;
       star.update(time, camera, height);
       star.body.getWorldPosition(centre.value);
@@ -2804,7 +2878,7 @@ function buildBeStarEnvelopeStage(lean, track) {
       if (camera) {
         sysGroup.getWorldQuaternion(TMP_QUAT).invert();
         eyeLocal.setFromMatrixPosition(camera.matrixWorld).sub(centre.value).applyQuaternion(TMP_QUAT).normalize();
-        coverage = 1 - smoothstep(0.30, 0.85, Math.abs(eyeLocal.y));
+        coverage = (1 - smoothstep(0.30, 0.85, Math.abs(eyeLocal.y))) * (orbit?.outside ?? 1);
       }
 
       const env = beStarEnvelope(phase);
@@ -3179,6 +3253,7 @@ function buildBrighteningOutburstStage(lean, track) {
         pl.mat.uniforms.uColAmber.value.set(accentHex);
       }
     },
+    getStar: () => star,
     update(phase, time, flux, camera, height) {
       const flareAngle = (phase - 0.5) * 0.44;
       star.body.rotation.y = isFlareMode ? flareAngle : time * star.profile.rotSpeed;
@@ -3293,9 +3368,10 @@ function buildMicrolensingStage(lean, track) {
       uSourceCol: { value: new T.Color('#FFC278') }
     },
     vertexShader: /* glsl */ `
+      uniform vec2 uShift;
       varying vec2 vUv;
       void main() {
-        vUv = position.xy * 0.5 + 0.5;
+        vUv = (position.xy + uShift) * 0.5 + 0.5;
         // Sit just in front of far plane so it draws cleanly after the Panorama (-480).
         gl_Position = vec4(position.xy, 0.9999, 1.0);
       }
@@ -3529,6 +3605,7 @@ function buildMicrolensingStage(lean, track) {
   }));
   const quad = new T.Mesh(quadGeo, quadMat);
   quad.name = 'Microlensing Fullscreen Quad';
+  followShift(quad);
   quad.renderOrder = -200;
   quad.frustumCulled = false;
   group.add(quad);
@@ -3583,6 +3660,7 @@ function buildEclipsingBinaryStage(lean, track) {
   orbitYaw.add(orbitPlane);
 
   const SEP = 3.65;
+  let hides = false;
   let a1 = 0.96;
   let a2 = SEP - a1;
 
@@ -3669,6 +3747,7 @@ function buildEclipsingBinaryStage(lean, track) {
   // Curved ballistic L1 plasma mass-transfer stream for semi-detached Algol-like binaries.
   const stream = makeMassTransferStream(lean, track);
   stream.mesh.visible = false;
+  let streamLight = 0;
   orbitPlane.add(stream.mesh);
 
   const pair = makeDiscPair();
@@ -3701,7 +3780,10 @@ function buildEclipsingBinaryStage(lean, track) {
       const hasPer = Number.isFinite(per) && per > 0;
       const h = hashString(rc.raw?.source_id || rc.id);
       const rnd = mulberry32(h ^ 0x243f6a88);
-      const explicitMode = rc.raw?.binaryMode;
+      // What the report says about the pair comes first: how wide and how hot the second star is, and which one hides.
+      const told = rc.raw?.scene, ratio = toldRatio(told), hue = told?.colours?.[1];
+      const explicitMode = told?.binaryMode ?? rc.raw?.binaryMode;
+      hides = told?.hides === true;
 
       // Pick visually distinct binary architecture from real orbital clues (wide periods stay detached).
       if (explicitMode === 'contact' || explicitMode === 'semi-detached' || explicitMode === 'detached') {
@@ -3723,9 +3805,9 @@ function buildEclipsingBinaryStage(lean, track) {
         rPrim = 0.98;
         rComp = 0.88;
         curSep = 4.20;
-        compBp = Math.max(1.18, rc.bp_rp + 0.52);
+        compBp = Number.isFinite(hue) ? hue : Math.max(1.18, rc.bp_rp + 0.52);
         // Keep the primary's true measured BP-RP & luminosity class (never recolour a cool star to A-type!).
-        compForce = compBp >= 1.85 ? 'red-giant' : 'orange-k';
+        compForce = compBp >= 1.85 ? 'red-giant' : compBp >= 0.95 ? 'orange-k' : null;
       } else if (binaryMode === 'contact') {
         // W UMa overcontact peanut binary sharing a luminous neck.
         rPrim = 1.08;
@@ -3744,7 +3826,13 @@ function buildEclipsingBinaryStage(lean, track) {
         curSep = Math.max(baseSep, (rPrim + rComp) * 2.75);
         if (rnd() < 0.22 && rc.bp_rp < 0.6) compBp = 1.55 + rnd() * 0.4;
         else if (rnd() < 0.18 && rc.bp_rp > 1.0) compBp = 1.85 + rnd() * 0.45;
+        if (ratio > 0) {
+          rPrim = Math.max(0.28, ratio > 1 ? 1.04 / ratio : 1.04 - 0.08 * smoothstep(0.7, 1, ratio));
+          rComp = clamp(rPrim * ratio, 0.28, 1.04);
+          curSep = Math.max(baseSep, (rPrim + rComp) * 2.75);
+        }
       }
+      if (Number.isFinite(hue)) compBp = hue;
 
       primary.setRadius(rPrim);
       companion.setRadius(rComp);
@@ -3773,7 +3861,7 @@ function buildEclipsingBinaryStage(lean, track) {
       eclImpact = lerp(0.52, 0.10, clamp((depth - 0.08) / 0.55, 0, 1));
       if (binaryMode === 'contact') eclImpact = Math.max(eclImpact, 0.30);
 
-      const p1 = primary.applyCase(rc, { forceArchetype: primForce });
+      const p1 = primary.applyCase(rc, { forceArchetype: primForce, bpRpOverride: Number.isFinite(told?.colours?.[0]) ? told.colours[0] : null });
       const p2 = companion.applyCase(rc, { isCompanion: true, bpRpOverride: compBp, forceArchetype: compForce });
       // Weight each facing hemisphere by the other star's apparent area
       // at the near surface. Cap the illustrative gain for contact pairs.
@@ -3784,17 +3872,19 @@ function buildEclipsingBinaryStage(lean, track) {
       primary.bodyMat.uniforms.uIntensity.value = 1.0;
       companion.bodyMat.uniforms.uIntensity.value = deeper ? 0.98 : 0.92;
 
-      stream.mesh.visible = binaryMode === 'semi-detached' || binaryMode === 'contact';
       if (binaryMode === 'semi-detached') {
         stream.mat.uniforms.uColDonor.value.copy(p2.cHigh).multiplyScalar(0.85);
         stream.mat.uniforms.uColImpact.value.setRGB(1.4, 2.4, 4.8);
-        stream.mat.uniforms.uOpacity.value = 1.45;
+        streamLight = 1.45;
       } else if (binaryMode === 'contact') {
         stream.mat.uniforms.uColDonor.value.copy(p2.cHigh).multiplyScalar(0.95);
         stream.mat.uniforms.uColImpact.value.copy(p1.cHigh).multiplyScalar(0.95);
-        stream.mat.uniforms.uOpacity.value = 1.25;
-      }
+        streamLight = 1.25;
+      } else streamLight = 0;
     },
+    // The brighter star is the one the light curve belongs to. The camera follows it on its orbit.
+    getStar: () => primary,
+    placesCamera: true,
     update(phase, time, _flux, camera, height, _w, _ws, orbit) {
       const pitchOff = (orbit && Number.isFinite(orbit.precessOff)) ? orbit.precessOff * 0.30 : 0;
 
@@ -3812,8 +3902,9 @@ function buildEclipsingBinaryStage(lean, track) {
       // Inclination so that the projected separation at conjunction equals eclImpact * (r1 + r2),
       // including perspective (companion nearer the camera than the primary).
       const D = Math.max(cam.dist, curSep * 1.5);
-      const near = (D + a1) / Math.max(D - a2, 0.5);
-      const sinB = clamp(eclImpact * (rPrim + rComp * near) / (a1 + a2 * near), 0.0, 0.5);
+      const [rFar, rNear, aFar, aNear] = hides ? [rComp, rPrim, a2, a1] : [rPrim, rComp, a1, a2];
+      const near = (D + aFar) / Math.max(D - aNear, 0.5);
+      const sinB = clamp(eclImpact * (rFar + rNear * near) / (aFar + aNear * near), 0.0, 0.5);
       const cr = Math.max(Math.cos(baseRoll), 0.5);
       const pitch = Math.asin(clamp(sinB / cr, -0.9, 0.9)) - elC + pitchOff;
       orbitPlane.rotation.x = pitch;
@@ -3823,10 +3914,10 @@ function buildEclipsingBinaryStage(lean, track) {
 
       // Exact 360-deg periodic orbit (phase 0.50 = front eclipse at t0, 0.00 === 1.00 = rear / secondary).
       // The Roche teardrop and L1 stream read best at quadrature (phase 0.25 / 0.75) during playback.
-      const theta = (phase - 0.50) * Math.PI * 2.0 + thetaCam;
+      const theta = (phase - (hides ? 0 : 0.50)) * Math.PI * 2.0 + thetaCam;
       const st = Math.sin(theta);
 
-      // Companion passes in front (towards the camera) at conjunction; primary sits on the opposite side.
+      // Companion passes in front (towards the camera) at conjunction; primary sits on the opposite side. If the report says that the companion hides, it is the other way round.
       companion.root.position.set(st * a2, 0, Math.cos(theta) * a2);
       primary.root.position.set(-st * a1, 0, -Math.cos(theta) * a1);
 
@@ -3835,6 +3926,10 @@ function buildEclipsingBinaryStage(lean, track) {
       primary.body.rotation.y = binaryMode === 'detached' ? time * primary.profile.rotSpeed : theta;
       companion.body.rotation.y = binaryMode === 'detached' ? time * companion.profile.rotSpeed : theta;
 
+      // The stretch of the star sets how near the camera may come on this side.
+      dir12.subVectors(companion.root.getWorldPosition(wp2), primary.root.getWorldPosition(wp1)).normalize();
+      primary.setTidalWorldDir(binaryMode === 'contact' ? 0.36 : binaryMode === 'semi-detached' ? 0.06 : 0, dir12);
+      orbit?.approach?.(camera);
       pair.sample(camera, primary.body, companion.body, rPrim, rComp);
       if (pair.front) {
         primary.setRenderOrder(2, 3);
@@ -3850,6 +3945,9 @@ function buildEclipsingBinaryStage(lean, track) {
       primary.bodyMat.uniforms.uSecondaryDir.value.copy(dir12);
       companion.bodyMat.uniforms.uSecondaryDir.value.copy(dir21);
 
+      // The band turns towards the camera. Close to the star it would fold over the whole picture, so it fades on the way down.
+      stream.mat.uniforms.uOpacity.value = streamLight * (orbit?.outside ?? 1);
+      stream.mesh.visible = stream.mat.uniforms.uOpacity.value > 0.004;
       if (binaryMode === 'semi-detached') {
         companion.setTidalWorldDir(0.36, dir21);
         primary.setTidalWorldDir(0.06, dir12);
@@ -4050,6 +4148,7 @@ function buildExoplanetTransitStage(lean, track) {
       star.setRenderOrder(2, 3);
       caseDepth = clamp(rc.gDepth || 0.024, 0.003, 0.25);
     },
+    getStar: () => star,
     update(phase, time, _flux, camera, height, _w, _ws, orbit) {
       star.body.rotation.y = time * star.profile.rotSpeed;
       star.update(time, camera, height);
@@ -4080,7 +4179,8 @@ function buildExoplanetTransitStage(lean, track) {
       // (planet sits ORBIT_R nearer the camera than the star). Previously a fixed 2.4%-depth radius.
       const starR = star.body.scale.x;
       star.body.getWorldPosition(pair.a);
-      const D = camera ? Math.max(pair.eye.setFromMatrixPosition(camera.matrixWorld).distanceTo(pair.a), ORBIT_R + 1.0) : 10;
+      // Near the surface the planet keeps the size it had in the framed view.
+      const D = orbit?.framed ? Math.max(orbit.framed, ORBIT_R + 1.0) : camera ? Math.max(pair.eye.setFromMatrixPosition(camera.matrixWorld).distanceTo(pair.a), ORBIT_R + 1.0) : 10;
       const k = Math.sqrt(caseDepth / 1.2);
       const depthScale = clamp((k * starR * (D - ORBIT_R) / D) / PLANET_R, 0.35, 2.4);
       planetGroup.visible = arcFade > 0.01;
@@ -4336,6 +4436,7 @@ function buildArtefactEpslStage(lean, track) {
         bpArcMat.color.setRGB(0.46, 0.74, 1.0);
       }
     },
+    getStar: () => star,
     update(phase, time, flux, camera, height) {
       // Star stays 100% calm and rock-steady across the entire window - it never blinked!
       star.body.rotation.y = time * star.profile.rotSpeed;
@@ -4435,6 +4536,7 @@ function buildStarspotRotationStage(lean, track) {
       });
       star.setRadius(1.56 * prof.radiusMul);
     },
+    getStar: () => star,
     update(phase, time, flux, camera, height) {
       // Match the endpoints of the illustrated rotation without a jump.
       star.body.rotation.y = (phase - 0.50) * TAU;
@@ -4487,6 +4589,7 @@ function buildPulsatingStarStage(lean, track) {
       nonRad = isHotPulsator ? 0.035 : (isMira ? 0.02 : 0.008);
       shock.mat.uniforms.uColor.value.copy(prof.cCoronaInner).multiplyScalar(1.15);
     },
+    getStar: () => star,
     update(phase, time, flux, camera, height) {
       star.body.rotation.y = time * star.profile.rotSpeed;
       const cyc = ((phase - 0.18) % 1 + 1) % 1;
@@ -4528,6 +4631,8 @@ function buildSolarHomeStage(lean, track) {
     track
   });
   group.add(star.root);
+  proveSun(star, getGlobalStarFilter);
+  let sunStart = null;
 
   return {
     group,
@@ -4537,9 +4642,12 @@ function buildSolarHomeStage(lean, track) {
       star.applyCase({ id: 'SUN', bp_rp: 0.82, abs_g: 4.67, raw: { bp_rp: 0.82, abs_g: 4.67 } }, { forceArchetype: 'solar-g' });
       star.setRadius(1.56);
       applyCanonicalSun(star, { near: 0.92 });
+      sunStart = null;
     },
+    getStar: () => star,
     update(_phase, time, _flux, camera, height) {
-      star.body.rotation.y = time * 0.036;
+      sunStart ??= time;
+      star.body.rotation.y = sunTurnTowards(-0.3) + (time - sunStart) * SUN_SPIN;
       star.bodyMat.uniforms.uIntensity.value = 0.92;
       star.coronaMat.uniforms.uIntensity.value = 0.78;
       star.update(time, camera, height);
@@ -4750,7 +4858,7 @@ function buildObservedStage(lean, track) {
       const isArt = !!raw.is_artefact || mode === 'instrument-artefact';
       const markedDepth = Number.isFinite(raw.markedDepth) ? raw.markedDepth : (Number.isFinite(raw.g_depth) ? Math.abs(raw.g_depth) : rc.gDepth || 0);
       markedDepthCur = clamp(markedDepth, 0, 1);
-      hasOcculter = !activeNucleus && mode !== 'brightening' && !isArt && markedDepth > 0.0005;
+      hasOcculter = !raw.alone && !activeNucleus && mode !== 'brightening' && !isArt && markedDepth > 0.0005 && passesInFront(raw);
       occR = clamp(Math.sqrt(clamp(markedDepth, 0, 1)), 0.11, 0.94) * starR;
       // Always clear starR + occR with generous space so deep-dip discs (e.g. 47.2%) never embed inside the star at elongation.
       const occFrac = hasOcculter ? (occR / Math.max(0.5, starR)) : 0;
@@ -4783,6 +4891,8 @@ function buildObservedStage(lean, track) {
       else brightTint.copy(prof.cMid).lerp(_haloWhite, 0.35).lerp(_haloBlue, cb === 'bluer-when-brighter' ? 0.25 : 0.0);
       bHaloMat.uniforms.uColor.value.copy(brightTint);
     },
+    // An active nucleus is a point of light without a surface.
+    getStar: () => activeNucleus ? null : star,
     update(phase, time, flux, camera, height, _w, _ws, orbit) {
       star.body.rotation.y = time * star.profile.rotSpeed;
       // Filter harmony: H-alpha stays monochrome crimson-rose (no pale-blue guides or halos);
@@ -4803,8 +4913,9 @@ function buildObservedStage(lean, track) {
         bHaloMat.uniforms.uOpacity.value = clamp(0.04 + up * 0.16, 0.03, 0.20);
       } else {
         const dip = clamp(1 - flux.g, 0, 0.92);
-        star.bodyMat.uniforms.uIntensity.value = lerp(1.0, 0.84, dip * 0.55);
-        star.coronaMat.uniforms.uIntensity.value = lerp(1.0, 0.88, dip * 0.45);
+        // Where nothing passes in front, the star itself loses the light that Gaia missed.
+        star.bodyMat.uniforms.uIntensity.value = hasOcculter ? lerp(1.0, 0.84, dip * 0.55) : 1 - 0.85 * dip;
+        star.coronaMat.uniforms.uIntensity.value = hasOcculter ? lerp(1.0, 0.88, dip * 0.45) : 1 - dip;
         if (hasOcculter) {
           orientCrossing(crossing, orbit);
           discMat.uniforms.uTime.value = time;
@@ -4861,6 +4972,8 @@ function buildObservedStage(lean, track) {
           discMesh.renderOrder = boxMesh.renderOrder = veilMesh.renderOrder = order;
           cSub1.renderOrder = cSub2.renderOrder = cSub3.renderOrder = order;
           if (camera) occGroup.lookAt(pair.eye);
+          // A question about the cause is open: the star stands alone, and the camera stays where it is.
+          if (orbit?.bare) occGroup.visible = false;
         }
       }
       star.update(time, camera, height);
@@ -4873,7 +4986,7 @@ function buildObservedStage(lean, track) {
 // Public Factory: createHypothesisStage
 // ===========================================================================
 
-export async function createHypothesisStage({ lean = false } = {}) {
+export async function createHypothesisStage({ lean = false, load = null, maxAniso = 4 } = {}) {
   const scene = new T.Scene();
   scene.name = 'Gaia DR4 Hypothesis Stage';
   scene.background = null; // Shares external Panorama sky mounted by the engine.
@@ -4914,10 +5027,11 @@ export async function createHypothesisStage({ lean = false } = {}) {
     ['exoplanet-transit',    () => buildExoplanetTransitStage(lean, track)],
     ['artefact-epsl',        () => buildArtefactEpslStage(lean, track)],
     ['starspot-rotation',    () => buildStarspotRotationStage(lean, track)],
+    ...Object.entries(MORE_STAGES).map(([key, more]) => [key, () => more.build(STAGE_KIT, lean, track)]),
     ['pulsating-star',       () => buildPulsatingStarStage(lean, track)],
     ['solar-home',           () => buildSolarHomeStage(lean, track)],
     ['triple-star',          () => buildAlphaCentauriStage(lean, track)],
-    ['scale-giants',         () => buildScaleGiantsStage(lean, track)],
+    ['scale-giants',         () => buildScaleGiantsStage(lean, track, load, maxAniso)],
     ['black-hole',           () => buildBlackHoleStage(lean, track)]
   ];
   const stages = {};
@@ -4952,6 +5066,30 @@ export async function createHypothesisStage({ lean = false } = {}) {
   };
   const STAGE_KEYS = Object.keys(stages);
 
+  // Every star can be reached down to 1.28 radii from its centre, like the Sun in free flight. What lies
+  // on the way (dust, rings, gas, a planet, a companion) fades while the camera is close to it.
+  const nearFade = { value: new T.Vector2(0, 1) };
+  for (const key of STAGE_KEYS) {
+    const stage = stages[key];
+    if (!stage.getStar) continue;
+    const kept = new Set((stage.stars ?? [stage.getStar()]).flatMap(star => [star.body, star.corona, star.glint]));
+    // Bodies for comparison bring a setting of their own.
+    const own = new Set();
+    stage.fading?.traverse(obj => { if (obj.material) for (const m of [obj.material].flat()) own.add(m); });
+    stage.group.traverse(obj => {
+      if (obj.material && !kept.has(obj)) for (const m of [obj.material].flat()) if (!own.has(m)) fadeNearCamera(m, nearFade);
+    });
+    // Several stars of one system: the one that is reached stays, and the others fade like everything else on the way.
+    if (MORE_STAGES[key]) for (const star of stage.stars ?? []) {
+      star.nearFade = { value: new T.Vector2(0, 1) };
+      for (const part of [star.body, star.corona, star.glint]) for (const m of [part?.material].flat()) if (m) fadeNearCamera(m, star.nearFade);
+    }
+  }
+  const fadeStars = () => { for (const star of activeStage.stars ?? []) if (star.nearFade) star === target ? star.nearFade.value.set(0, 1) : star.nearFade.value.copy(nearFade.value); };
+  const way = createSurfaceApproach();
+  // Without a star to reach, the wheel keeps the limits of the framed view.
+  const FRAMED_LIMIT = 0.48;
+
   // Collect all orbital guide rings & barycenter markers once so they fade in strictly while scrubbing/orbiting.
   const orbitGuides = [];
   root.traverse(obj => {
@@ -4959,6 +5097,7 @@ export async function createHypothesisStage({ lean = false } = {}) {
   });
 
   let currentCase = resolveCase(STAGE_DEFAULTS.be);
+  proveCauses(stages, { host: () => [root.userData.shows?.()].flat()[0]?.proof, stageType: () => currentCase.stageType, mechanism: () => currentCase.raw?.artefact_mechanism });
   let activeStage = stages[currentCase.stageType];
   let disposed = false;
   let currentScaleZoom = 1.0;
@@ -4969,6 +5108,22 @@ export async function createHypothesisStage({ lean = false } = {}) {
   // so periodic stages can phase-lock their geometry to the real light curve (eclipse at the dip).
   const camState = { yaw: 0, pitch: 0, zoom: 1, precessOff: 0, needsSnap: true, lastTime: null, wasActive: false, canonDir: new T.Vector3(0, 0, 1) };
   let orbitHintSmooth = 0;
+  // The zoom of the picture. Stages see camState.zoom, which stays at the start of the way down.
+  let zoomNow = 1, target = null, pace = 1, closestRadii = way.closest, uncovered = 1;
+  let framedAtOne = 1, lastDistance = 1;
+  // Turn of the camera with the ground below it, and the star and angle it was read from.
+  let hover = 0, spinOf = null, spinWas = 0;
+  let pictureScale = 1, fieldOfView = 38, frameTime = 0, snapped = true;
+  const pivot = new T.Vector3(), centreOfStar = new T.Vector3(), outward = new T.Vector3();
+  // Close in, the view tilts up until the curved edge of the star and its glow come into the picture.
+  // Dragging up lowers the view until it looks straight down, dragging down raises it again.
+  let look = 1, lookDrag = 0, lookWas = 0;
+  const composeAt = new T.Vector3(), RIGHT = new T.Vector3(1, 0, 0);
+  const spinAxis = new T.Vector3(), spinTurn = new T.Quaternion();
+  // A view that goes on to another body starts from the place and direction of the last picture.
+  const lastPlace = new T.Vector3(), lastTurn = new T.Quaternion(), restPlace = new T.Vector3(), restTurn = new T.Quaternion();
+  const NO_TURN = new T.Quaternion();
+  let carry = 0;
   const dirVec = new T.Vector3();
   const rightVec = new T.Vector3();
   const upVec = new T.Vector3();
@@ -4986,6 +5141,7 @@ export async function createHypothesisStage({ lean = false } = {}) {
       stages[key].group.visible = key === targetKey;
     }
     activeStage = stages[targetKey];
+    if (prevKey !== activeStage) prevKey?.leave?.();
     parallax.pts.visible = !activeStage.hideParallax;
     activeStage.configure?.(currentCase);
     const skipScale = !currentCase || currentCase.raw?.isContext || currentCase.raw?.kind === 'black-hole'
@@ -5008,6 +5164,96 @@ export async function createHypothesisStage({ lean = false } = {}) {
   // Initialize cleanly to the primary featured case.
   setCase(STAGE_DEFAULTS.be);
 
+  // The engine widens the field on a narrow screen after this update, and a small layout scales
+  // the picture. The stages get that projection now, because a star sets its glare and its
+  // detail by its size on the screen. The camera keeps the authored field for the engine.
+  function project(camera) {
+    camera.fov = fitVerticalFov(fieldOfView, camera.aspect);
+    camera.zoom = pictureScale;
+    camera.updateProjectionMatrix?.();
+    camera.fov = fieldOfView;
+    camera.zoom = 1;
+    camera.updateMatrixWorld(false);
+  }
+
+  // Take the camera from the framed view towards the surface. The direction of view stays, so the star
+  // keeps its place beside the card or above the sheet, and a star off the centre glides into that place.
+  camState.approach = camera => {
+    const star = target;
+    if (!star || !camera) return;
+    if (activeStage.getPivot) activeStage.getPivot(pivot); else pivot.set(0, 0, 0);
+    if (activeStage.getStarCentre) activeStage.getStarCentre(centreOfStar); else star.body.getWorldPosition(centreOfStar);
+    outward.subVectors(camera.position, pivot);
+    const framed = outward.length() * way.from / camState.zoom;
+    outward.normalize();
+    const radius = star.surfaceRadius(outward);
+    // A disc that covers the star works from a distance only, so the old limit stays while it is in use.
+    // The whole way then counts as the view from outside: no surface is in sight, and nothing gives way to it.
+    const covered = getGlobalStarFilter() === 'coronagraph';
+    const wanted = covered ? Math.max(way.closest, FRAMED_LIMIT / way.from * framed / radius) : way.closest;
+    closestRadii = snapped ? wanted : damp(closestRadii, wanted, 5, frameTime);
+    uncovered = snapped ? +!covered : damp(uncovered, +!covered, 5, frameTime);
+    if (covered && uncovered < 1e-3) uncovered = 0;
+    way.set(radius, framed, closestRadii);
+    if (camState.arrived) {
+      if (zoomNow < way.from) zoomNow = way.zoomAt(framed * zoomNow / way.from);
+      camState.arrived = false;
+    }
+    if (snapped) zoomNow = Math.max(zoomNow, way.closestZoom);
+    const down = zoomNow < way.from;
+    composeAt.set(0, 0, 0);
+    const progress = down ? way.progress(zoomNow) * uncovered : 0;
+    pace = down ? lerp(1, way.pace(zoomNow), uncovered) : 1;
+    framedAtOne = framed / way.from;
+    lastDistance = down ? way.distance(zoomNow) : framedAtOne * zoomNow;
+
+    // Close in, the camera stays with the ground below it. Far out it returns to the line of sight from Earth.
+    const spin = star.body.rotation.y;
+    if (snapped) hover = 0;
+    else if (spinOf === star) hover += Math.atan2(Math.sin(spin - spinWas), Math.cos(spin - spinWas)) * (1 - pace);
+    spinOf = star;
+    spinWas = spin;
+    const front = TAU * Math.round(hover / TAU);
+    hover = damp(hover, front, 1.2 * smoothstep(0.25, 0.9, pace), frameTime);
+
+    way.fade(down && uncovered > 0 ? zoomNow : way.from, nearFade.value);
+    if (uncovered > 0) nearFade.value.x /= uncovered; // the reach of the fade shrinks towards the camera
+    fadeStars();
+    if (down) {
+      camState.outside = 1 - smoothstep(0.25, 0.70, progress);
+      camState.framed = lerp(lastDistance, framed, uncovered);
+      const reached = smoothstep(0, 0.55, progress);
+      camera.position.lerpVectors(pivot, centreOfStar, reached).addScaledVector(outward, lastDistance);
+      // The point that a small layout holds in its free part goes over to the star, which may be off the centre.
+      composeAt.multiplyScalar(1 - reached).addScaledVector(centreOfStar, reached);
+    }
+    if (Math.abs(hover - front) > 1e-6) {
+      spinAxis.setFromMatrixColumn(star.body.matrixWorld, 1).normalize();
+      spinTurn.setFromAxisAngle(spinAxis, hover);
+      camera.position.sub(centreOfStar).applyQuaternion(spinTurn).add(centreOfStar);
+      composeAt.sub(centreOfStar).applyQuaternion(spinTurn).add(centreOfStar);
+      camera.quaternion.premultiply(spinTurn);
+    }
+    const turned = lookDrag - lookWas;
+    lookWas = lookDrag;
+    const tilting = smoothstep(0.45, 1, progress);
+    if (snapped || tilting === 0) look = 1;
+    else look = clamp(look + turned * 0.55, 0, 1);
+    if (tilting * look > 0) {
+      // The edge of the star stands half way between the middle and the top of the free part of the picture.
+      const { height: share = 1 } = camState.studyLayout ?? {};
+      const half = Math.tan(fitVerticalFov(fieldOfView, camera.aspect) * 0.5 * DEG) / pictureScale;
+      const edge = Math.asin(Math.min(1, radius / lastDistance));
+      const tilt = Math.max(0, edge - Math.atan(0.5 * (share ?? 1) * half)) * tilting * look;
+      camera.quaternion.multiply(spinTurn.setFromAxisAngle(RIGHT, tilt));
+      // A small layout moves this point into its free part. It turns with the view, so the tilt stays.
+      spinAxis.copy(RIGHT).applyQuaternion(camera.quaternion);
+      composeAt.sub(camera.position).applyAxisAngle(spinAxis, tilt).add(camera.position);
+    }
+    if (down) camera.near = Math.min(camera.near, 0.3 * (lastDistance - radius)); // the fade ends at 0.35
+    project(camera);
+  };
+
   function getFluxAt(phase, caseObj) {
     return computeFluxAt(phase, caseObj || currentCase.raw || currentCase);
   }
@@ -5021,11 +5267,13 @@ export async function createHypothesisStage({ lean = false } = {}) {
       sky,
       orbitYaw = 0,
       orbitPitch = 0,
+      orbitLook = 0, // the sum of all vertical drags, without the limits of the pitch
       orbitZoom = 1,
       orbitHint = 0,
       realFlux = null,
       precessOff = 0,
       isArc = false,
+      bare = false,
       active = true
     } = opts;
 
@@ -5041,30 +5289,58 @@ export async function createHypothesisStage({ lean = false } = {}) {
     const height = Math.max(1, dimensions?.y || 914);
     const aspect = width / height;
     // Frame hero around 39-41% from left edge on widescreen; centered on narrow viewports (aspect < 1.15).
-    const widescreen = smoothstep(1.10, 1.48, aspect);
+    // The Story film has no card beside the star, so the star stands in the middle.
+    const widescreen = opts.film ? 0 : smoothstep(1.10, 1.48, aspect);
 
-    const tgtYaw = Number.isFinite(orbitYaw) ? clamp(orbitYaw, -Math.PI, Math.PI) : 0;
+    // No limit on the turn: whole turns count, so the way back to the front is never cut short.
+    const tgtYaw = Number.isFinite(orbitYaw) ? orbitYaw : 0;
     const tgtPitch = Number.isFinite(orbitPitch) ? clamp(orbitPitch, -1.05, 1.05) : 0;
-    const tgtZoom = Number.isFinite(orbitZoom) ? clamp(orbitZoom, activeStage.getAimOffset ? 0.28 : 0.48, 4.2) : 1;
+    const before = target;
+    target = opts.approach === false ? null : activeStage.getStar?.() ?? null;
+    // Film and story keep their picture of a star at every distance.
+    for (const star of activeStage.stars ?? [activeStage.getStar?.()]) if (star) star.closeUp = opts.approach !== false;
+    const lowest = target && target === before ? way.closestZoom : target ? 0 : activeStage.getAimOffset ? 0.28 : FRAMED_LIMIT;
+    const tgtZoom = Number.isFinite(orbitZoom) ? clamp(orbitZoom, lowest, opts.film ? 60 : 4.2) : 1;
 
     const rawDt = camState.lastTime === null ? 0 : t - camState.lastTime;
-    const snap = camState.needsSnap || !camState.wasActive || rawDt < 0 || rawDt > 0.45;
+    const snap = opts.film || camState.needsSnap || !camState.wasActive || rawDt < 0 || rawDt > 0.45;
     if (snap) {
       camState.yaw = tgtYaw;
       camState.pitch = tgtPitch;
-      camState.zoom = tgtZoom;
+      lookDrag = orbitLook;
+      zoomNow = tgtZoom;
       orbitHintSmooth = clamp(orbitHint, 0, 1);
       camState.needsSnap = false;
     } else if (rawDt > 0) {
       const dt = Math.min(rawDt, 0.1);
+      // The view changes between a star and a body without a way down: go on from the same distance.
+      if (before && !target && zoomNow < way.from) zoomNow = lastDistance / framedAtOne;
       camState.yaw = damp(camState.yaw, tgtYaw, 7.5, dt);
       camState.pitch = damp(camState.pitch, tgtPitch, 7.5, dt);
-      camState.zoom = damp(camState.zoom, tgtZoom, 7.5, dt);
+      lookDrag = damp(lookDrag, orbitLook, 7.5, dt);
+      zoomNow = damp(zoomNow, tgtZoom, 7.5, dt);
       orbitHintSmooth = damp(orbitHintSmooth, clamp(orbitHint, 0, 1), 6.5, dt);
     }
+    snapped = snap;
+    frameTime = snap ? 0 : Math.min(rawDt, 0.1);
+    camState.zoom = target ? Math.max(zoomNow, way.from) : zoomNow;
+    camState.arrived = !snap && !before && !!target;
+    camState.outside = 1;
+    camState.framed = 0;
+    if (!target) {
+      pace = 1;
+      hover = 0;
+      spinOf = null;
+      nearFade.value.set(0, 1);
+      fadeStars();
+    }
     camState.precessOff = Number.isFinite(precessOff) ? precessOff : 0;
+    camState.pairs = opts.pairs || null;
+    camState.unseen = opts.unseen;
     camState.isArc = Boolean(isArc);
     camState.studyLayout = opts.studyLayout;
+    camState.still = Boolean(opts.still);
+    camState.open = opts.open ?? null;
     for (let i = 0; i < orbitGuides.length; i++) {
       const g = orbitGuides[i];
       const op = (g.userData.baseOpacity ?? 0.12) * orbitHintSmooth;
@@ -5078,9 +5354,10 @@ export async function createHypothesisStage({ lean = false } = {}) {
     activeStage.prepareCamera?.(t, width, height, widescreen, camState);
     const cfg = activeStage.cam;
     if (camera) {
-      const az = (cfg.az ?? 0) + camState.yaw + Math.sin(t * 0.11) * (cfg.driftAz ?? 0);
-      const el = clamp((cfg.elev ?? cfg.el ?? 0) + camState.pitch + Math.cos(t * 0.085) * (cfg.driftEl ?? 0), -1.18, 1.18);
-      const corPull = (!activeStage.getAimOffset && getGlobalStarFilter() === 'coronagraph') ? 1.52 : 1.0;
+      const drift = camState.still ? 0 : pace; // reduced motion
+      const az = (cfg.az ?? 0) + camState.yaw + Math.sin(t * 0.11) * (cfg.driftAz ?? 0) * drift;
+      const el = clamp((cfg.elev ?? cfg.el ?? 0) + camState.pitch + Math.cos(t * 0.085) * (cfg.driftEl ?? 0) * drift, -1.18, 1.18);
+      const corPull = (!activeStage.getAimOffset && !activeStage.starless && getGlobalStarFilter() === 'coronagraph') ? 1.52 : 1.0;
       const dist = cfg.dist * camState.zoom * currentScaleZoom * corPull;
 
       const ce = Math.cos(el);
@@ -5120,26 +5397,41 @@ export async function createHypothesisStage({ lean = false } = {}) {
       camera.position.copy(aimVec).addScaledVector(dirVec, dist);
       camera.lookAt(aimVec);
 
-      const fov = cfg.fov + currentGiantness * 4.0;
-      const near = activeStage.getAimOffset ? clamp(dist * 0.06, 0.012, 0.08) : 0.08;
-      const far = 260;
-      if (camera.fov !== fov || camera.near !== near || camera.far !== far) {
-        camera.fov = fov;
-        camera.near = near;
-        camera.far = far;
-        camera.updateProjectionMatrix?.();
+      fieldOfView = cfg.fov + currentGiantness * 4.0;
+      pictureScale = opts.pictureScale || 1;
+      camera.near = activeStage.getAimOffset ? clamp(dist * 0.06, 0.012, 0.08) : 0.08;
+      camera.far = 260;
+      project(camera);
+      if (!activeStage.placesCamera) {
+        camState.approach(camera);
+        if (snapped) carry = 0;
+        else if (before !== target) {
+          carry = 1;
+          restPlace.subVectors(lastPlace, camera.position);
+          restTurn.copy(camera.quaternion).invert().premultiply(lastTurn);
+        }
+        if (carry > 0) {
+          camera.position.addScaledVector(restPlace, carry);
+          camera.quaternion.premultiply(spinTurn.slerpQuaternions(NO_TURN, restTurn, carry));
+          project(camera);
+          carry = damp(carry, 0, 3, frameTime);
+          if (carry < 1e-4) carry = 0;
+        }
+        lastPlace.copy(camera.position);
+        lastTurn.copy(camera.quaternion);
       }
-      camera.updateMatrixWorld(false);
     }
 
     if (parallax.pts.visible) {
       parallax.mat.uniforms.uH.value = height;
-      parallax.mat.uniforms.uTime.value = t;
+      // With reduced motion the stars do not twinkle.
+      if (!opts.still) parallax.mat.uniforms.uTime.value = t;
     }
 
     const flux = (realFlux && Number.isFinite(realFlux.g))
       ? realFlux
       : computeFluxAt(p, currentCase.raw || currentCase);
+    camState.bare = !!bare;
     const lensOverride = activeStage.update(p, t, flux, camera, height, width, widescreen, camState) || {};
 
     if (lens) {
@@ -5156,8 +5448,8 @@ export async function createHypothesisStage({ lean = false } = {}) {
     }
 
     if (sky?.set) {
-      // The opaque lens already draws its own deflected sky.
-      const gain = activeStage === stages['black-hole'] ? 0
+      // The lens draws its own deflected sky. Around the orbits of the central stars it gives way to this one.
+      const gain = activeStage === stages['black-hole'] ? lensOverride.sky
         : clamp(lensOverride.sky ?? activeStage.lens.sky, 0.35, 0.55);
       sky.set(gain);
     }
@@ -5181,7 +5473,7 @@ export async function createHypothesisStage({ lean = false } = {}) {
     'observed', 'dust-disk', 'dust-cloud', 'plateau-eclipse',
     'be-star-envelope', 'eclipsing-binary', 'artefact-epsl',
     'brightening-outburst', 'microlensing', 'exoplanet-transit',
-    'white-dwarf-debris', 'starspot-rotation', 'pulsating-star',
+    'white-dwarf-debris', 'starspot-rotation', 'pulsating-star', ...Object.keys(MORE_STAGES),
     'solar-home', 'black-hole', 'triple-star', 'scale-giants'
   ];
   function getPrewarmItems() {
@@ -5198,12 +5490,35 @@ export async function createHypothesisStage({ lean = false } = {}) {
 
   return {
     scene, root, setCase, update, getFluxAt, getPrewarmItems, dispose,
+    // The engine shows another scene. The next update() brings back what is needed.
+    leave() { activeStage?.leave?.(); },
     stageKeyFor(caseObj) {
       const rc = resolveCase(caseObj);
       return STAGE_ALIAS[rc.stageType] || rc.stageType;
     },
-    setStageFocus(mode) { return activeStage?.setFocus?.(mode) ?? null; },
+    setStageFocus(mode, opts) {
+      if (opts?.instant) camState.needsSnap = true;
+      // The zoom of the last picture. It follows the hand of the visitor with a short delay.
+      return activeStage?.setFocus?.(mode, { ...opts, zoom: zoomNow }) ?? null;
+    },
     getStageFocus() { return activeStage?.getFocus?.() ?? null; },
+    /** The zoom at the closest point of this view, about 1.28 radii from the centre of its star. */
+    getClosestZoom() { return target ? way.closestZoom : FRAMED_LIMIT; },
+    getApproachedStar() { return activeStage?.getStar?.() ?? null; },
+    getNearFade() { return nearFade.value; },
+    /** Whether the surface of the star fills the view. */
+    isNearStar() { return !!target && camState.outside < 0.5; },
+    /** The point that a small layout moves into its free part: the star, or the place where it stood before the tilt. */
+    getComposePoint() { return target ? composeAt : null; },
+    /** Share by which turning slows down close to a surface. */
+    getTurnPace() { return pace; },
+    getStageZoom() { return activeStage?.getZoom?.() ?? 1; },
+    isStageMoving() { return activeStage?.isMoving?.() ?? false; },
+    /** True when another frame would show the same picture. */
+    isStageStill() { return activeStage?.isStill?.() ?? false; },
+    getStageFrame() { return activeStage?.getFrame?.() ?? null; },
+    setStageYear(year) { activeStage?.setYear?.(year); },
+    getStageClock() { return activeStage?.getClock?.() ?? null; },
     setStagePaused(p) { return activeStage?.setPaused?.(p) ?? false; },
     isStagePaused() { return activeStage?.isPaused?.() ?? false; },
     pickStageBody(px, py, camera, width, height) { return activeStage?.pickBody?.(px, py, camera, width, height) ?? null; },

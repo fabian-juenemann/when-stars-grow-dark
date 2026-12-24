@@ -27,6 +27,22 @@ const LOG_W = {
   notListed: LOG_PCT(27, 46337)
 };
 
+/** The film tells numbers of the search while it shows other sets of stars. This line says which stars are on screen.
+ * told: the number on the card. stars: `drawn` of star-sets.js. A set that is not on screen or has no file is left out. */
+export function starNote(told, { gaia = 0, study = 0, placed = 0 } = {}) {
+  const lines = [];
+  if (placed && study > placed && told.startsWith(fmtInt(study))) {
+    lines.push(`${fmtInt(placed)} of the ${fmtInt(study)} stars are drawn. The other ${fmtInt(study - placed)} have no reliable distance.`);
+  }
+  if (gaia) {
+    lines.push(`The picture shows ${fmtInt(gaia)} real Gaia stars, luminous ones with a well known distance.`);
+    const other = told.startsWith('~67M') ? '67 million' : told.startsWith('41,722') ? '41,722' : '';
+    if (other) lines.push(`They are not a selection from the ${other}.`);
+  }
+  if (lines.length) lines.push('The galaxy and its small points are a model.');
+  return lines.join(' ');
+}
+
 export function createInfographics(container) {
   let currentKey = null;
   let refs = {};
@@ -96,6 +112,14 @@ export function createInfographics(container) {
     });
     head.appendChild(btn);
     applyCollapse();
+  }
+
+  function setNote(told, stars) {
+    const text = starNote(told, stars);
+    if (!refs.note || refs.note._t === text) return;
+    refs.note._t = text;
+    refs.note.textContent = text;
+    refs.note.hidden = !text;
   }
 
   function mount(key) {
@@ -194,6 +218,7 @@ export function createInfographics(container) {
           <div class="ig-big-row">
             <div class="ig-big" id="igRunBig">0<span>/ 46,337 run list</span></div>
           </div>
+          <p class="ig-note" hidden></p>
           <p class="ig-subline">20 parallel Spot shards plus control machines across <b>1,788 adaptive HEALPix sky regions</b>. Independent personal project designed and architected by one person, from the search pipeline to this 3D experience.</p>
           <div class="ig-lanes" id="igLanes">${lanes}</div>
           <div class="ig-funnel">
@@ -242,6 +267,7 @@ export function createInfographics(container) {
           <div class="ig-big-row ig-compact-only">
             <div class="ig-big" id="igSieveBig">46,337<span>run list</span></div>
           </div>
+          <p class="ig-note" hidden></p>
           <div class="ig-funnel">
             <div class="ig-f-scale" style="font-size:9.5px;letter-spacing:0.04em;color:var(--ivory-70);opacity:0.8;text-align:right;margin-bottom:3px">Bar length: log10 scale (1 to 46,337)</div>
             <div class="ig-f-row">
@@ -313,6 +339,7 @@ export function createInfographics(container) {
           <div class="ig-big-row">
             <div class="ig-big" id="igDeepNum">1,535<span>core list</span></div>
           </div>
+          <p class="ig-note" hidden></p>
           <div class="ig-deep-steps" id="igDeepSteps" aria-label="Deep-dive filter steps">
             <span data-s="0">1,914<small>screened</small></span>
             <span data-s="1">1,281<small>uncat.</small></span>
@@ -374,12 +401,13 @@ export function createInfographics(container) {
         </div>
       `;
     }
+    refs.note = slot.querySelector('.ig-note');
     injectToggle();
     requestAnimationFrame(() => container.classList.add('is-visible'));
   }
 
   return {
-    update({ key, u = 0, time = 0, waypoint = 0, edition = 'story' }) {
+    update({ key, u = 0, time = 0, waypoint = 0, edition = 'story', stars }) {
       const isStory = edition !== 'deep';
       if (!key) {
         mount(null);
@@ -419,6 +447,7 @@ export function createInfographics(container) {
             : u < 0.71 ? '41,722<span>boosted trees + 1D neural net</span>'
             : `${fmtInt(STATS.runlist)}<span>release run list</span>`);
         setHtml(refs.runBig, bigH);
+        setNote(bigH, stars);
         for (let i = 0; i < refs.lanes.length; i++) {
           const lane = refs.lanes[i];
           const lp = clamp(scan * 1.15 - ((i * 0.37) % 1) * 0.14, 0, 1);
@@ -460,6 +489,7 @@ export function createInfographics(container) {
               : u < 0.82 ? '714<span>Tier A</span>'
               : '<b style="color:#e8c47a;font-weight:400">27</b><span>not in compared lists</span>');
           if (refs.sieveBig._h !== h) { refs.sieveBig._h = h; refs.sieveBig.innerHTML = h; }
+          setNote(h, stars);
         }
       } else if (key === 'deep' && refs.num) {
         // Discrete verified milestones aligned with Story (measured s05_01 pauses) vs Deep Dive narration
@@ -523,6 +553,7 @@ export function createInfographics(container) {
           }
         }
         if (refs.num._h !== numH) { refs.num._h = numH; refs.num.innerHTML = numH; }
+        setNote(numH, stars);
         if (refs.deepStepsWrap) {
           const disp = isStory ? 'none' : '';
           if (refs.deepStepsWrap._d !== disp) { refs.deepStepsWrap._d = disp; refs.deepStepsWrap.style.display = disp; }

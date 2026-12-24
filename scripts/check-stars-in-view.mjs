@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync,readFileSync,writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { chromium } from 'playwright-core';
+import { inFlight, press as pressEdge } from './quiet-edges.mjs';
 
 const entry=new URL(process.argv[2]);
 entry.searchParams.set('intro', '0');
@@ -72,10 +73,8 @@ try {
   });
   const $=selector=>page.locator(selector);
   const press=key=>page.keyboard.press(key);
-  const click=async target=>{
-    const node=typeof target==='string'?$(target):target;
-    await (touch?node.tap():node.click());
-  };
+  const hit=node=>touch?node.tap():node.click();
+  const click=target=>typeof target==='string'?pressEdge(page,target,css=>hit($(css))):hit(target);
   const button=$('#starsInView'),input=$('#starIndexSearch'),dialog=$('#starIndex');
   const panel=$('#pinReader'),action=panel.locator('.pin-fly');
   const rows=$('#starResults .index-row'),filter=$('#starChange');
@@ -156,12 +155,12 @@ try {
   assert.equal(await page.evaluate(()=>!!E.getStarView()),false);
   await click('#btnStartExplore');
   await page.waitForFunction(()=>E.mode==='free');
-  await click('#endFlight');
+  await inFlight(page);
   await settle();
   if(touch)assert(await page.evaluate(()=>navigator.maxTouchPoints>0));
   await $('.sky-pin.is-star:visible').first().waitFor();
   const candidates=await $('.sky-pin.is-star:visible').evaluateAll(nodes=>nodes.map(node=>node.dataset.object));
-  const film=await page.evaluate(()=>D.narration.storyAct6.map(s=>String(s.source_id)));
+  const film=['422386638882662144','1856281944758569344','1872351964339629184','4659984132576444800'];
   const target=candidates.find(id=>curves[id]&&!film.includes(id));
   assert(target,'Expected a discovery target with a real, non-film Gaia series');
   const pin=$('.sky-pin[data-object="'+target+'"]');
@@ -327,10 +326,11 @@ try {
   await click(button);
   await checkView(true);
 
-  // The two unfeatured Gaia sources beginning 412316 are both towards
-  // the Galactic centre and have separate measurements of a single dip.
-  const category='single-dip',query='412316';
-  const single=scope.hits.filter(s=>s.change===category).map(s=>s.id);
+  // The first digits of an identifier name a part of the sky, so stars in one view share them.
+  // Take the longest beginning that two stars with a single dip have in common.
+  const category='single-dip';
+  const single=scope.hits.filter(s=>s.change===category).map(s=>s.id),starts=single.map(id=>id.slice(0,6));
+  const query=starts.find((q,i)=>starts.indexOf(q)!==i)??single[0].slice(0,3);
   const matches=single.filter(id=>id.includes(query));
   assert(matches.length>=2&&matches.length<single.length);
   await filter.selectOption(category);

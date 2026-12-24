@@ -1,4 +1,5 @@
 // Optional reading, separate from the film catalogue and its camera.
+import { attempt } from './optional-asset.js';
 import { fieldTopics } from './field-topics.js';
 
 const collections = [
@@ -59,11 +60,13 @@ export function fieldNoteFile(key) {
 
 // Keep the supplied ranks and the original row objects, including coordinates.
 async function loadCollection(collection) {
-  const response = await fetch('./' + fieldNoteFile(collection.key), {
-    mode: 'same-origin', redirect: 'error'
-  });
-  if (!response.ok) throw new Error('Field notes unavailable');
-  return indexFieldNotes(collection.key, await response.json());
+  return attempt(async signal => {
+    const response = await fetch('./' + fieldNoteFile(collection.key), {
+      mode: 'same-origin', redirect: 'error', signal
+    });
+    if (!response.ok) throw new Error('Field notes unavailable');
+    return indexFieldNotes(collection.key, await response.json());
+  }, { ms: 30000 });
 }
 
 export function indexFieldNotes(key, rows) {

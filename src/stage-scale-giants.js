@@ -3,13 +3,21 @@
 
 import * as T from 'three';
 import { makeStarAsset, applyCanonicalSun, getGlobalStarFilter, onStarFilterChange } from './star-assets.js';
+import { ensureSunMaps, sunTurnTowards, SUN_SPIN } from './sun-maps.js';
+import { proveSun, renewSunCorona, sunImageState, sunMissing, sunView } from './sun-corona.js';
+import { GIANTS, REFERENCES } from './proof-giants.js';
+import { OUTLINE } from './proof-sources.js';
+import { GAIA, bodyLayer, creditOf, earthLayer } from './picture-caption.js';
 import { clamp, random } from '/saltkit/engine/math.js';
+import { loadTexture, optionalAsset, twice } from './optional-asset.js';
+import { EARTH_CLOUDS, EARTH_DOT_MAPS, earthClouds } from './earth-clouds.js';
 import { fitVerticalFov } from '/saltkit/engine/viewport.js';
+import { fadeNearCamera } from '/saltkit/engine/surface-approach.js';
 import { BLACK_HOLE_PATH_GLSL, acquireBlackHoleTransfer } from './black-hole-stage.js';
 import { prebake, takeBaked } from './bake-slice.js';
 import { QUIPU_OBSERVER, QUIPU_TRACERS, SLOAN_COUNT, SLOAN_TRACERS } from './giant-tracers.js';
 import {
-  SITE, equToGal, galToGalaxyUnits, galToSunLy, LY_PER_PC, KM_PER_AU as KM_AU, KM_PER_LY as KM_LY
+  JUPITER_2K, SITE, equToGal, galToGalaxyUnits, galToSunLy, LY_PER_PC, KM_PER_AU as KM_AU, KM_PER_LY as KM_LY
 } from './config.js';
 
 const TAU = Math.PI * 2;
@@ -48,12 +56,11 @@ function distantAnchor(ra, dec, mly, minD, maxD, viewD) {
 export const SCALE_GIANTS_LIST = [
   {
     id: 'jupiter', rank: '01', name: 'Jupiter', short: 'Jupiter', tier: 'planet',
-    tierLabel: 'GAS GIANT', status: 'REFERENCE', tone: 'gold',
+    tierLabel: 'Gas giant', status: 'Reference', tone: 'gold',
     diamKm: KM_JUP, diamLabel: '142,984 km', distLabel: '5.2 AU orbit', locLabel: 'Solar System',
     heroR: 2.35, layout: 'side',
     ruler: { span: '142,984 km', mid: '71,492 km', note: 'Nominal equatorial diameter' },
     ratio: { ref: 'Earth', ratioText: '11.2x as wide', refPct: 100 * KM_EARTH / KM_JUP, color: '#58b4ff' },
-    credit: 'NASA, ESA and the Hubble OPAL team · Solar System Scope · NASA Earth',
     stats: [{ k: 'Equator', v: '142,984 km' }, { k: 'Spin', v: '~10 hours' }, { k: 'Mass', v: '318 Earths' }],
     tagline: 'Eleven Earths fit across the equator of Jupiter.',
     note: 'Its rapid spin pushes the equator outwards. The distance from pole to pole is about 9,300 km shorter than the width across the equator.',
@@ -65,7 +72,7 @@ export const SCALE_GIANTS_LIST = [
   },
   {
     id: 'hatp67b', rank: '02', name: 'HAT-P-67 b', short: 'HAT-P-67 b', tier: 'planet',
-    tierLabel: 'HOT GAS GIANT', status: 'TRANSIT', tone: 'ok',
+    tierLabel: 'Hot gas giant', status: 'Transit', tone: 'ok',
     diamKm: KM_JUP * 2.140, diamLabel: '~306,000 km', distLabel: '~1,210 ly', locLabel: 'Milky Way · Hercules',
     heroR: 2.25, layout: 'side',
     ruler: { span: '~306,000 km', mid: '153,000 km', note: 'Diameter from the transit radius · Wang et al. (2025)' },
@@ -85,12 +92,11 @@ export const SCALE_GIANTS_LIST = [
   },
   {
     id: 'sun', rank: '03', name: 'The Sun (Sol)', short: 'The Sun', tier: 'star',
-    tierLabel: 'G2 V STAR', status: 'REFERENCE', tone: 'gold',
+    tierLabel: 'G2 V star', status: 'Reference', tone: 'gold',
     diamKm: KM_SUN, diamLabel: '1.39 million km', distLabel: '1 AU', locLabel: 'Solar System',
     heroR: 2.40, layout: 'side',
     ruler: { span: '1,391,400 km', mid: '695,700 km', note: 'Nominal solar diameter · IAU 2015' },
     ratio: { ref: 'Jupiter', ratioText: '9.73x as wide', refPct: 100 * KM_JUP / KM_SUN, color: '#e6a468' },
-    credit: 'Illustrated photosphere · NASA and ESA Hubble OPAL · Solar System Scope',
     stats: [{ k: 'Radius', v: '695,700 km' }, { k: 'Temperature', v: '5,772 K' }, { k: 'Width', v: '109 Earths' }],
     tagline: 'Sunlight escapes from the photosphere, a thin layer of hot gas.',
     note: 'Bright granules mark hot gas rising. The darker lanes between them trace cooler gas sinking back. The nominal solar radius gives a common scale for other stars.',
@@ -105,7 +111,7 @@ export const SCALE_GIANTS_LIST = [
   },
   {
     id: 'rigel', rank: '04', name: 'Rigel (Beta Orionis)', short: 'Rigel', tier: 'star',
-    tierLabel: 'BLUE SUPERGIANT', status: 'ESTIMATE', tone: 'ok',
+    tierLabel: 'Blue supergiant', status: 'Estimate', tone: 'ok',
     diamKm: KM_SUN * 78.9, diamLabel: '~110 million km', distLabel: '~860 ly', locLabel: 'Milky Way · Orion',
     heroR: 1.95, layout: 'orbit',
     ruler: { span: '~0.73 AU', mid: '0.37 AU', note: 'Approximate photospheric diameter' },
@@ -115,7 +121,7 @@ export const SCALE_GIANTS_LIST = [
     tagline: 'Rigel marks a foot of Orion. A hot wind flows from its blue-white surface.',
     note: 'Combining an angular diameter with a distance gives a physical radius. At 264 parsecs, the visible surface would reach almost to the mean orbit of Mercury.',
     highlight: 'The rings use orbital semimajor axes. The actual orbit of Mercury is eccentric and crosses this radius.',
-    visual: { kind: 'star', archetype: 'blue-supergiant', bpRp: -0.03, absG: -7.84, seed: 12100, shell: 'wind', smoothSphere: true },
+    visual: { kind: 'star', archetype: 'blue-supergiant', bpRp: -0.03, absG: -7.84, seed: 12100, temperatureK: 12100, shell: 'wind', smoothSphere: true },
     refs: [
       { type: 'ring', id: 'merc', label: 'Mercury orbit', sub: '0.39 AU', diamKm: 2 * 0.387 * KM_AU, color: 0xd0c8bc, phase: 0.8 },
       { type: 'ring', id: 'venus', label: 'Venus orbit', sub: '0.72 AU', diamKm: 2 * 0.723 * KM_AU, color: 0xf4d294, phase: 2.6 },
@@ -126,7 +132,7 @@ export const SCALE_GIANTS_LIST = [
   },
   {
     id: 'antares', rank: '05', name: 'Antares A', short: 'Antares', tier: 'star',
-    tierLabel: 'RED SUPERGIANT', status: 'ESTIMATE', tone: 'ok',
+    tierLabel: 'Red supergiant', status: 'Estimate', tone: 'ok',
     diamKm: KM_SUN * 680, diamLabel: '~946 million km', distLabel: '~550 ly', locLabel: 'Milky Way · Scorpius',
     heroR: 1.90, layout: 'orbit',
     ruler: { span: '~6.3 AU', mid: '3.2 AU', note: 'Infrared continuum diameter' },
@@ -147,7 +153,7 @@ export const SCALE_GIANTS_LIST = [
   },
   {
     id: 'betelgeuse', rank: '06', name: 'Betelgeuse', short: 'Betelgeuse', tier: 'star',
-    tierLabel: 'RED SUPERGIANT', status: 'MODEL', tone: 'gold',
+    tierLabel: 'Red supergiant', status: 'Model', tone: 'gold',
     diamKm: KM_SUN * 764, diamLabel: '~1.06 billion km', distLabel: '~550 ly', locLabel: 'Milky Way · Orion',
     heroR: 1.95, layout: 'orbit',
     ruler: { span: '~7.1 AU', mid: '3.55 AU', note: 'Pulsation model · Joyce et al. (2020)' },
@@ -168,7 +174,7 @@ export const SCALE_GIANTS_LIST = [
   },
   {
     id: 'vycma', rank: '07', name: 'VY Canis Majoris', short: 'VY CMa', tier: 'star',
-    tierLabel: 'RED HYPERGIANT', status: 'ESTIMATE', tone: 'ok',
+    tierLabel: 'Red hypergiant', status: 'Estimate', tone: 'ok',
     diamKm: KM_SUN * 1420, diamLabel: '~1.98 billion km', distLabel: '~3,820 ly', locLabel: 'Milky Way · Canis Major',
     heroR: 2.00, layout: 'orbit',
     ruler: { span: '~13.2 AU', mid: '6.6 AU', note: 'Photosphere only · 1,420 ± 120 solar radii' },
@@ -178,7 +184,7 @@ export const SCALE_GIANTS_LIST = [
     tagline: 'Light takes nearly two hours to cross the diameter of VY Canis Majoris.',
     note: 'Infrared interferometry separates the photosphere from the surrounding molecules. Hubble reveals knots and arcs of dust from repeated episodes of mass loss.',
     highlight: 'At this radius the orbit of Jupiter falls inside the star. The scene compresses the much larger dust cloud.',
-    visual: { kind: 'star', archetype: 'red-supergiant', bpRp: 2.85, absG: -9.40, seed: 3490, temperatureK: 3490, shell: 'vycma' },
+    visual: { kind: 'star', archetype: 'red-supergiant', bpRp: 2.85, absG: -9.40, seed: 3490, temperatureK: 3490, cells: 0.33, shell: 'vycma' },
     refs: [
       { type: 'ring', id: 'earth', label: 'Earth orbit', sub: '1.0 AU (inside)', diamKm: 2 * 1.0 * KM_AU, color: 0x58b4ff, phase: 2.0 },
       { type: 'ring', id: 'jup', label: 'Jupiter orbit', sub: '5.2 AU (inside)', diamKm: 2 * 5.204 * KM_AU, color: 0xeec088, phase: 2.55 },
@@ -189,17 +195,17 @@ export const SCALE_GIANTS_LIST = [
   },
   {
     id: 'stephenson2_18', rank: '08', name: 'Stephenson 2-18', short: 'Step. 2-18', tier: 'star',
-    tierLabel: 'RED SUPERGIANT', status: 'UNCERTAIN', tone: 'warn',
+    tierLabel: 'Red supergiant', status: 'Uncertain', tone: 'warn',
     diamKm: KM_SUN * 2150, diamLabel: '~3 billion km (model)', distLabel: '~18 kly model', locLabel: 'Milky Way · Scutum · DFK 1',
     heroR: 2.05, layout: 'orbit',
     ruler: { span: '~20 AU', mid: '10 AU', note: 'Model at 5.5 kpc · Distance uncertain' },
     ratio: { ref: 'Sun', ratioText: '~2,150x as wide', refPct: 100 / 2150, color: '#ffe49e', magnified: true },
     credit: 'Illustration · Fok et al. (2012) · Negueruela et al. (2012)',
-    stats: [{ k: 'Model radius', v: '~2,150 R☉' }, { k: 'Diameter', v: '~20 AU' }, { k: 'Assumed', v: '5.5 kpc' }],
+    stats: [{ k: 'Model radius', v: '~2,150 R☉' }, { k: 'Diameter', v: '~20 AU' }, { k: 'Assumed distance', v: '5.5 kpc' }],
     tagline: 'Would the surface of this star reach the orbit of Saturn?',
     note: 'One fit to the infrared light gives a temperature of 3,200 K. At the assumed cluster distance this implies a radius of 10 AU. Membership of the cluster remains uncertain.',
     highlight: 'Saturn lies just inside this model. A smaller distance or a higher temperature would reduce the inferred radius.',
-    visual: { kind: 'star', archetype: 'red-supergiant', bpRp: 3.15, absG: -10.50, seed: 3200, temperatureK: 3200, shell: 'softdust' },
+    visual: { kind: 'star', archetype: 'red-supergiant', bpRp: 3.15, absG: -10.50, seed: 3200, temperatureK: 3200, cells: 0.36, shell: 'softdust' },
     refs: [
       { type: 'ring', id: 'earth', label: 'Earth', sub: '1.0 AU (inside)', diamKm: 2 * 1.0 * KM_AU, color: 0x58b4ff, phase: 2.4 },
       { type: 'ring', id: 'jup', label: 'Jupiter', sub: '5.2 AU (inside)', diamKm: 2 * 5.204 * KM_AU, color: 0xeec088, phase: -1.1 },
@@ -211,7 +217,7 @@ export const SCALE_GIANTS_LIST = [
   },
   {
     id: 'sgra', rank: '09', name: 'Sagittarius A*', short: 'Sgr A*', tier: 'bh',
-    tierLabel: 'GALACTIC CENTRE', status: 'ORBITAL MASS', tone: 'ok',
+    tierLabel: 'Galactic centre', status: 'Orbital mass', tone: 'ok',
     diamKm: 2 * RS_PER_MSUN_KM * 4.3e6, diamLabel: '~25.4 million km', distLabel: '~27 kly', locLabel: 'Milky Way · Sagittarius',
     heroR: 0.72, layout: 'orbit',
     ruler: { span: '~0.17 AU', mid: '0.085 AU', note: 'Non-spinning model · Horizon diameter' },
@@ -231,7 +237,7 @@ export const SCALE_GIANTS_LIST = [
   },
   {
     id: 'm87', rank: '10', name: 'M87* (Powehi)', short: 'M87*', tier: 'bh',
-    tierLabel: 'M87 NUCLEUS', status: 'EHT MASS', tone: 'ok',
+    tierLabel: 'M87 nucleus', status: 'EHT mass', tone: 'ok',
     diamKm: 2 * RS_PER_MSUN_KM * 6.5e9, diamLabel: '~38 billion km', distLabel: '~55 Mly', locLabel: 'Virgo Cluster · Messier 87',
     heroR: 0.96, layout: 'orbit',
     ruler: { span: '~257 AU', mid: '128 AU', note: 'Non-spinning model · Horizon diameter' },
@@ -240,6 +246,7 @@ export const SCALE_GIANTS_LIST = [
     stats: [{ k: 'Horizon', v: '~257 AU' }, { k: 'Mass', v: '6.5B M☉' }, { k: 'Shadow', v: '~667 AU' }],
     tagline: 'In 2019 the Event Horizon Telescope revealed the first image of a black hole shadow.',
     note: 'Radio interferometry resolved hot plasma around the dark centre of M87. A jet from the nucleus extends thousands of light-years beyond this close view.',
+    mapNote: 'Radio interferometry resolved hot plasma around the dark centre of M87. A jet from the nucleus extends for thousands of light-years.',
     highlight: 'The model horizon spans four Neptune orbits. The jet is shown at an illustrative angle to expose the disc.',
     visual: { kind: 'bh', rsWorld: 0.96, jet: 1, tiltX: 0.32, tiltZ: 0.27, colLow: [0.53,0.09,0.02], colMid: [1.41,0.47,0.10], colHi: [1.75,1.29,0.82], ringCol: [1.55,0.92,0.42], jetCol: 0x80c8ff },
     refs: [
@@ -252,7 +259,7 @@ export const SCALE_GIANTS_LIST = [
   },
   {
     id: 'ton618', rank: '11', name: 'TON 618', short: 'TON 618', tier: 'bh',
-    tierLabel: 'QUASAR', status: 'ESTIMATE', tone: 'gold',
+    tierLabel: 'Quasar', status: 'Estimate', tone: 'gold',
     diamKm: TON_DIAM_KM, diamLabel: '~241 billion km', distLabel: '~18.3 Gly', locLabel: 'Canes Venatici · z = 2.219 · Comoving',
     heroR: 0.98, layout: 'orbit',
     ruler: { span: '~1,610 AU', mid: '804 AU', note: 'Non-spinning model · Uncertain mass' },
@@ -274,7 +281,7 @@ export const SCALE_GIANTS_LIST = [
   },
   {
     id: 'phoenixa', rank: '12', name: 'Phoenix A* (model)', short: 'Phoenix A*', tier: 'bh',
-    tierLabel: 'PHOENIX NUCLEUS', status: 'SCENARIO', tone: 'warn',
+    tierLabel: 'Phoenix nucleus', status: 'Scenario', tone: 'warn',
     diamKm: 2 * RS_PER_MSUN_KM * 1e11, diamLabel: '~3,950 AU (model)', distLabel: '~7.4 Gly', locLabel: 'Phoenix Cluster · z = 0.596 · Comoving',
     heroR: 1.00, layout: 'orbit',
     ruler: { span: '~3,950 AU', mid: '1,975 AU', note: 'Hypothetical mass · Non-spinning model' },
@@ -294,17 +301,18 @@ export const SCALE_GIANTS_LIST = [
   },
   {
     id: 'tarantula', rank: '13', name: 'Tarantula Nebula', short: 'Tarantula', tier: 'nebula',
-    tierLabel: '30 DORADUS', status: 'WEBB', tone: 'ok',
+    tierLabel: '30 Doradus', status: 'Webb', tone: 'ok',
     diamKm: 340 * KM_LY, diamLabel: '~340 ly field', distLabel: '~163 kly', locLabel: 'Dorado · Large Magellanic Cloud',
     heroR: 3.10, layout: 'side',
     ruler: { span: '~340 ly', mid: '170 ly', note: 'Width of the original Webb mosaic' },
     ratio: { ref: 'Orion Nebula', ratioText: '14x as wide', refPct: 100 * 24 / 340, color: '#ff9ec2' },
-    credit: 'ESA/Webb, NASA, CSA and STScI · NIRCam · CC BY 4.0 · Spitzer Orion',
+    credit: 'ESA/Webb, NASA, CSA and STScI · NIRCam · CC BY 4.0',
     stats: [{ k: 'Webb field', v: '~340 ly' }, { k: 'Cluster', v: 'R136' }, { k: 'Camera', v: 'NIRCam' }],
     tagline: 'Intense winds from young stars in the cluster R136 hollow out a cavity in the nebula.',
     note: 'Webb records infrared light from gas, dust and newly formed stars. Colour reveals differences between wavelengths. The nebula continues beyond the softened edges of the mosaic.',
+    mapNote: 'Webb recorded infrared light from the gas, the dust and the newly formed stars of this nebula.',
     highlight: 'About fourteen Orion Nebulae would fit across this field. The comparison uses 24 light-years for the nebula. Spitzer shows part of it.',
-    visual: { kind: 'jwst_nebula', tex: 'assets/giants/tarantula.webp', aspect: 4 / 3 },
+    visual: { kind: 'jwst_nebula', tex: './assets/giants/tarantula.webp', width: 1024, aspect: 4 / 3 },
     refs: [
       { type: 'orion', id: 'orion', label: 'Orion Nebula', sub: '~24 ly', diamKm: 24 * KM_LY, color: 0xff9ec2 },
       { type: 'pin', id: 'prox', label: 'Sun to Proxima', sub: '~4.246 ly', diamKm: 4.246 * KM_LY, color: 0xffe49e }
@@ -314,7 +322,7 @@ export const SCALE_GIANTS_LIST = [
   },
   {
     id: 'condor', rank: '14', name: 'Condor Galaxy', short: 'Condor Gal.', tier: 'galaxy',
-    tierLabel: 'NGC 6872', status: 'COMPOSITE', tone: 'ok',
+    tierLabel: 'NGC 6872', status: 'Composite', tone: 'ok',
     diamKm: 522 * KM_KLY, diamLabel: '~522 kly', distLabel: '~212 Mly', locLabel: 'Pavo · Interacting galaxies',
     heroR: 3.45, layout: 'side',
     ruler: { span: '~522 kly', mid: '261 kly', note: 'Reported extent of the tidal arms' },
@@ -323,8 +331,9 @@ export const SCALE_GIANTS_LIST = [
     stats: [{ k: 'Arm span', v: '~522 kly' }, { k: 'Companion', v: 'IC 4970' }, { k: 'UV', v: 'GALEX' }],
     tagline: 'Ultraviolet light reveals young stars in two enormous tidal arms.',
     note: 'A close encounter with IC 4970 helped stretch NGC 6872. Look for the small, pale companion just above the nucleus. The blue patches along the arms trace recent star formation.',
+    mapNote: 'A close encounter with IC 4970 helped stretch NGC 6872. Stars formed recently along its arms.',
     highlight: 'The ruler gives the published arm span. The faint ends fade in this composite. The comparison discs are illustrations.',
-    visual: { kind: 'condor_img', tex: 'assets/giants/condor.webp', aspect: 16 / 9 },
+    visual: { kind: 'condor_img', tex: './assets/giants/condor.webp', width: 1280, aspect: 16 / 9 },
     refs: [
       { type: 'mw', id: 'mw', label: 'Milky Way', sub: '100 kly', diamKm: 100 * KM_KLY, color: 0xffe4b8 },
       { type: 'mw', id: 'm31', label: 'Andromeda', sub: '~152 kly', diamKm: 152 * KM_KLY, color: 0x9ec4ff }
@@ -334,7 +343,7 @@ export const SCALE_GIANTS_LIST = [
   },
   {
     id: 'ic1101', rank: '15', name: 'IC 1101', short: 'IC 1101', tier: 'galaxy',
-    tierLabel: 'ABELL 2029', status: 'DIFFUSE LIGHT', tone: 'gold',
+    tierLabel: 'Abell 2029', status: 'Diffuse light', tone: 'gold',
     diamKm: IC_SPAN_MLY * KM_MLY, diamLabel: '~4.1 Mly field', distLabel: '~1.11 Gly', locLabel: 'Serpens · z = 0.0778 · Comoving',
     heroR: 3.10, layout: 'side',
     ruler: { span: '~4.1 Mly', mid: '2.05 Mly', note: 'Equivalent span of the diffuse light profile' },
@@ -355,7 +364,7 @@ export const SCALE_GIANTS_LIST = [
   },
   {
     id: 'alcyoneus', rank: '16', name: 'Alcyoneus', short: 'Alcyoneus', tier: 'jet',
-    tierLabel: 'RADIO GALAXY', status: 'LOFAR', tone: 'ok',
+    tierLabel: 'Radio galaxy', status: 'LOFAR', tone: 'ok',
     diamKm: 5 * LY_PER_PC * KM_MLY, diamLabel: '~16.3 Mly', distLabel: '~3.36 Gly', locLabel: 'Lynx · z = 0.247 · Comoving',
     heroR: 3.70, layout: 'orbit',
     ruler: { span: '~16.3 Mly', mid: '8.15 Mly', note: 'Projected proper span of both lobes' },
@@ -374,7 +383,7 @@ export const SCALE_GIANTS_LIST = [
   },
   {
     id: 'porphyrion', rank: '17', name: 'Porphyrion', short: 'Porphyrion', tier: 'jet',
-    tierLabel: 'RADIO GALAXY', status: 'LOFAR', tone: 'ok',
+    tierLabel: 'Radio galaxy', status: 'LOFAR', tone: 'ok',
     diamKm: 6.43 * LY_PER_PC * KM_MLY, diamLabel: '~21 Mly', distLabel: '~10.2 Gly', locLabel: 'Draco · z = 0.896 · Comoving',
     heroR: 3.90, layout: 'orbit',
     ruler: { span: '~21 Mly', mid: '10.5 Mly', note: 'Projected proper span of both jets' },
@@ -393,15 +402,16 @@ export const SCALE_GIANTS_LIST = [
   },
   {
     id: 'quipu', rank: '18', name: 'Quipu', short: 'Quipu', tier: 'web',
-    tierLabel: 'SUPERSTRUCTURE', status: 'CLASSIX', tone: 'ok',
+    tierLabel: 'Superstructure', status: 'CLASSIX', tone: 'ok',
     diamKm: 428 * LY_PER_PC * KM_MLY, diamLabel: '~1.40 Gly', distLabel: '~390 to 930 Mly', locLabel: 'CLASSIX · z = 0.027 to 0.065 · Comoving',
     heroR: 3.45, layout: 'orbit',
     ruler: { span: '~1.40 Gly', mid: '698 Mly', note: 'Maximum separation of two member clusters' },
     ratio: { ref: 'Laniakea', ratioText: '2.68x as wide', refPct: 100 * 520 / (428 * LY_PER_PC), color: '#7ec8ff' },
-    credit: 'Böhringer et al. (2025) · CLASSIX via VizieR · 2MRS via NASA HEASARC',
+    credit: 'Böhringer et al. (2025), CC BY 4.0 · CLASSIX via VizieR · 2MRS via NASA HEASARC',
     stats: [{ k: 'Extent', v: '428 Mpc' }, { k: 'Clusters', v: '68' }, { k: 'Mean z', v: '0.043' }],
     tagline: 'Hot gas in clusters of galaxies shines in X-rays and traces the shape of Quipu.',
     note: 'The bright knots mark all 68 CLASSIX clusters, placed using sky positions and redshifts. How the survey links neighbouring clusters determines the extent of the structure.',
+    mapNote: 'The structure links 68 clusters from the CLASSIX survey, placed by sky position and redshift. How the survey links neighbouring clusters determines the extent.',
     highlight: 'Brighter cores have higher X-ray luminosity. The 1,752 smaller lights mark 2MRS galaxies within 20 Mpc of a cluster in redshift space. Membership is uncertain.',
     visual: { kind: 'web', wtype: 'quipu' },
     refs: [
@@ -412,12 +422,12 @@ export const SCALE_GIANTS_LIST = [
   },
   {
     id: 'sloan', rank: '19', name: 'Sloan Great Wall', short: 'Sloan Wall', tier: 'web',
-    tierLabel: 'GALAXY WALL', status: 'SDSS', tone: 'ok',
+    tierLabel: 'Galaxy wall', status: 'SDSS', tone: 'ok',
     diamKm: 450 * LY_PER_PC * KM_MLY, diamLabel: '~1.47 Gly path', distLabel: '~1.04 Gly median', locLabel: 'Sloan Digital Sky Survey · Comoving',
     heroR: 3.55, layout: 'orbit',
     ruler: { span: '~1.47 Gly', mid: '734 Mly', note: 'Length along the curve · Comoving' },
     ratio: { ref: 'Laniakea', ratioText: '2.82x as long', refPct: 100 * 520 / (450 * LY_PER_PC), color: '#7ec8ff' },
-    credit: 'Gott et al. (2005) · Einasto et al. (2010) · DESI DR1 via SPARCL',
+    credit: 'Gott et al. (2005) · Einasto et al. (2010) · DESI DR1 via SPARCL, CC BY 4.0',
     stats: [{ k: 'Path', v: '450 Mpc' }, { k: 'At emission', v: '419 Mpc' }, { k: 'Median z', v: '0.073' }],
     tagline: 'What looks like a single wall contains several superclusters.',
     note: 'Gott and colleagues followed a curve along the galaxy distribution. Expansion stretches the inferred length from about 419 Mpc at emission to 450 Mpc today.',
@@ -431,15 +441,16 @@ export const SCALE_GIANTS_LIST = [
   },
   {
     id: 'hercrb', rank: '20', name: 'Hercules-CrB Wall?', short: 'Herc-CrB?', tier: 'web',
-    tierLabel: 'GAMMA-RAY BURSTS', status: 'DEBATED', tone: 'warn',
+    tierLabel: 'Gamma-ray bursts', status: 'Debated', tone: 'warn',
     diamKm: 3 * LY_PER_PC * KM_GLY, diamLabel: '~6.5 to 9.8 Gly?', distLabel: '~15 to 18 Gly', locLabel: 'Hercules and Corona Borealis · Comoving',
     heroR: 0.72, layout: 'orbit',
     ruler: { span: '~93 Gly', mid: '46.5 Gly', note: 'Observable diameter · Comoving scale' },
     ratio: { ref: 'Observable span', ratioText: 'Up to ~10.5%', refPct: 100 * 3 * LY_PER_PC / 93, color: '#e8c47a', invert: true },
-    credit: 'Scale illustration · Horváth et al. (2014, 2026) · Christian (2020) · ESA/Planck',
+    credit: 'Scale illustration · Horváth et al. (2014, 2026) · Christian (2020)',
     stats: [{ k: '2014 claim', v: '2 to 3 Gpc' }, { k: 'Redshift', v: '1.6 to 2.1' }, { k: 'Status', v: 'Disputed' }],
     tagline: 'Do gamma-ray bursts trace a vast structure in this part of the sky?',
     note: 'The shaded patch gives the scale proposed in 2014. Some later tests still find an excess of bursts. An independent tracer is needed to establish a connected structure.',
+    mapNote: 'A study proposed the structure in 2014. Some later tests still find an excess of bursts. An independent tracer is needed to establish a connected structure.',
     highlight: 'The gold grid marks the observable horizon. The blue and orange shell shows the microwave background. The map visits GRB 090902B as a reference.',
     visual: { kind: 'web', wtype: 'hercrb' },
     refs: [
@@ -991,49 +1002,67 @@ function makeDashedCircleGeo(segs = 128, contrast = false) {
   return geo;
 }
 
+// Without the engine's bank, and for the smallest maps, a picture is a texture of its own.
+async function plainImage(path, srgb, _width, { globe, signal, onLease }) {
+  const map = await loadTexture(path.startsWith('space/') ? SITE.mediaRoot + path : path, signal);
+  if (srgb) map.colorSpace = T.SRGBColorSpace;
+  if (globe || path.startsWith('space/')) map.wrapS = T.RepeatWrapping;
+  map.anisotropy = 4;
+  onLease({ release: () => map.dispose() });
+  return map;
+}
+
 // Keep expensive work out of the first frame after a change of focus.
 export async function prebakeScaleGiantsStage(lean) {
   await prebake('giants-noise:4242', () => bakeNoiseLut(4242), 3);
   await prebake('giants-fields:' + lean, () => bakeCloudFields(lean), 3);
 }
 
-export function buildScaleGiantsStage(lean, track) {
+// `load` lends the image bank of the engine, so that a planet shown elsewhere is not held twice.
+export function buildScaleGiantsStage(lean, track, load = null, maxAniso = 4) {
+  load ??= plainImage;
   const group = new T.Group();
   group.name = 'Stage: scale-giants';
   const noiseLut = track(buildNoiseLut(4242));
   const unitPlate = track(new T.PlaneGeometry(2, 2));
-  const loader = new T.TextureLoader();
-  const texCache = new Map();
+  const images = new Map();
   let disposed = false;
 
-  // One consumer per URL. Rapid A, B, A switches can replace a pending
-  // material, so keep its most recent callback until the image arrives.
-  function lazyTex(url, onReady, opts = {}) {
-    if (disposed) return;
-    const known = texCache.get(url);
-    if (known) {
-      if (known.texture) onReady(known.texture);
-      else known.onReady = onReady;
-      return;
+  // One request and one consumer per path. Rapid A, B, A switches can replace
+  // a pending material, so only its latest callback gets the image. Selecting
+  // the subject again repeats a request that has failed or gone silent.
+  function lazyTex(path, onReady, { from = load, repeats = false, srgb = false, width, ...view }) {
+    if (disposed) return null;
+    let entry = images.get(path);
+    if (!entry) {
+      const request = async signal => {
+        let lease = null;
+        const texture = await from(path, srgb, width, { anisotropy: 8, ...view, signal, onLease: own => { lease = own; } });
+        return { texture, lease };
+      };
+      entry = {
+        held: null,
+        asset: optionalAsset({
+          request: repeats ? request : twice(request), // The caller may ask again by itself.
+          use(held) { entry.held = held; entry.onReady(held.texture); },
+          discard(held) { if (entry.held === held) entry.held = null; held.lease?.release(); } // also at the end of the stage
+        })
+      };
+      images.set(path, entry);
     }
-    const entry = { texture: null, onReady };
-    texCache.set(url, entry);
-    loader.load(url, tex => {
-      if (disposed) { tex.dispose(); return; }
-      if (opts.wrapS) tex.wrapS = opts.wrapS;
-      if (opts.srgb) tex.colorSpace = T.SRGBColorSpace;
-      if (opts.redOnly && !opts.srgb && tex.type === T.UnsignedByteType && tex.format === T.RGBAFormat) {
-        tex.format = T.RedFormat;
-      }
-      tex.anisotropy = 4;
-      tex.needsUpdate = true;
-      entry.texture = track(tex);
-      entry.onReady(tex);
-      entry.onReady = null;
-    }, undefined, () => { texCache.delete(url); });
+    const { asset } = entry;
+    entry.onReady = onReady;
+    itemImages.add(asset);
+    if (asset.value) onReady(asset.value.texture);
+    else void asset.ask();
+    return asset;
   }
 
   let activeItem = SCALE_GIANTS_LIST[7]; // Stephenson 2-18 default
+  // Every image in the present view, and the one that is the subject itself.
+  // The panel names no class of evidence for an image that is not there.
+  const itemImages = new Set();
+  let subjectImage = null;
   let curDist = 11.2, targetDist = 11.2;
   let curAimX = 0, targetAimX = 0;
   let curAimY = -0.22, targetAimY = -0.22;
@@ -1083,7 +1112,7 @@ export function buildScaleGiantsStage(lean, track) {
         vec3 col;
         if (uHasMap > 0.5) {
           vec2 uv = vec2(vUv.x - uTime * 0.011, vUv.y);
-          col = pow(texture2D(uMap, uv).rgb, vec3(2.2)) * 1.15;
+          col = texture2D(uMap, uv).rgb * 1.15;
         } else {
           float b = 0.5 + 0.5 * sin(vL.y * 28.0);
           col = mix(vec3(0.56, 0.28, 0.15), vec3(0.90, 0.78, 0.60), b);
@@ -1101,6 +1130,7 @@ export function buildScaleGiantsStage(lean, track) {
   }));
   const earthMat = track(new T.ShaderMaterial({
     name: 'Giants NASA Earth',
+    defines: { CLOUD_ALBEDO: EARTH_CLOUDS.albedo.toFixed(4) },
     uniforms: { uSource, uTime: { value: 0 }, uDay: { value: null }, uClouds: { value: null }, uHasDay: { value: 0 }, uHasClouds: { value: 0 } },
     vertexShader: comparisonVertex,
     fragmentShader: `
@@ -1108,15 +1138,18 @@ export function buildScaleGiantsStage(lean, track) {
       ${comparisonFrame}
       void main(){
         vec2 uv = vec2(vUv.x - uTime * 0.016, vUv.y);
-        vec3 col = uHasDay > 0.5 ? pow(texture2D(uDay, uv).rgb, vec3(2.2)) * 1.18 : vec3(0.10, 0.34, 0.72);
-        if (uHasClouds > 0.5) {
-          float cl = texture2D(uClouds, vec2(uv.x - uTime * 0.004, uv.y)).r;
-          col = mix(col, vec3(0.96, 0.98, 1.0), cl * 0.68);
-        }
+        vec3 col = uHasDay > 0.5 ? texture2D(uDay, uv).rgb : vec3(0.04, 0.10, 0.20);
+        float cl = uHasClouds > 0.5 ? CLOUD_ALBEDO * texture2D(uClouds, uv).r : 0.;
         ${comparisonLight}
-        float lit = smoothstep(-0.14, 0.24, ndl) * (0.12 + 1.05 * max(0.0, ndl));
-        float fres = pow(1.0 - ndv, 2.8);
-        vec3 outC = col * (lit + 0.08) + vec3(0.28, 0.66, 1.0) * fres * (0.45 + 0.55 * max(0.0, ndl));
+        // Sunlight, air and cloud as for Earth in the Solar System scene. A faint
+        // fill on the night side keeps the full width readable.
+        float lit = max(0., ndl), day = .16 + .84 * smoothstep(-.18, .12, ndl), phase = dot(eye, s);
+        vec3 extinction = vec3(.079, .166, .39);
+        vec3 sky = exp2(-extinction * inversesqrt(ndv * ndv + .004));
+        vec3 source = exp2(-extinction * inversesqrt(lit * lit + .003));
+        vec3 light = 2.1 * lit * source + vec3(.02) + vec3(.079, .140, .252) * day;
+        vec3 air = .13 * (1. + phase * phase) * vec3(.62, .87, 1.225) * (1. - sky) * max(sqrt(source), vec3(.45)) * day;
+        vec3 outC = light * (col * sky * (1. - cl) * (1. - cl) / (1. - cl * col) + cl * sqrt(sky)) + air * (1. - .5 * cl);
         gl_FragColor = vec4(outC, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -1228,6 +1261,7 @@ export function buildScaleGiantsStage(lean, track) {
     name: 'Giants star', seed: 5772, starOrder: 2, coronaOrder: 3, track
   });
   heroRoot.add(starAsset.root);
+  let sunStart = null;
 
   // A single projected layer scatters light around the limb and can absorb
   // light in front of the photosphere. The profiles are illustrative.
@@ -1277,7 +1311,9 @@ export function buildScaleGiantsStage(lean, track) {
           scatter = gas * (0.35 + ridges * 1.7 + 1.2 * smoothstep(0.5, 0.8, wisps));
           veil = 0.22 * gas;
         } else if (uMode == 3.0) {
+          // The wind thins out smoothly, without a visible outer edge.
           scatter = 0.48 + 0.70 * gas;
+          fade = mu * mu;
         }
         float radial = exp2(-2.6 * max(0.0, radius - 1.02));
         vec3 light = uCol * (scatter * limb * fade * radial * uGain);
@@ -1465,7 +1501,14 @@ export function buildScaleGiantsStage(lean, track) {
     `
   }));
   const plate = new T.Mesh(unitPlate, plateMat);
-  heroRoot.add(plate);
+  // The edge of an image stands at its place and scale until the image itself is there.
+  const frameGeo = track(new T.BufferGeometry().setFromPoints(
+    [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, y]) => new T.Vector3(x, y, 0))));
+  const frameMat = track(new T.LineBasicMaterial({ color: 0xf0cf88, transparent: true, opacity: 0.6, depthWrite: false }));
+  const plateFrame = new T.LineLoop(frameGeo, frameMat);
+  plate.name = 'Telescope image';
+  plateFrame.name = 'Outline of the telescope image';
+  heroRoot.add(plate, plateFrame);
 
   // The central light distribution rounds off inside the more elongated
   // envelope. This is a display profile, without a photometric calibration.
@@ -1510,6 +1553,8 @@ export function buildScaleGiantsStage(lean, track) {
   // =========================================================================
   const refGroup = new T.Group();
   group.add(refGroup);
+  // The orbits and bodies for comparison belong to the whole star. They fade on the way down to its surface.
+  const refShare = { value: new T.Vector2(0, 1) };
   const circleGeo = track(makeCircleGeo(144));
   const unitSphereGeo = track(new T.SphereGeometry(1, 24, 16));
   let orionPlate = null;
@@ -1519,33 +1564,124 @@ export function buildScaleGiantsStage(lean, track) {
   let refDisposables = [];
   let heroRulerHalf = 2.0;
 
+  // Earth is small in every comparison and needs the 2K maps only once its disc
+  // has this many pixels.
+  const DOT_PIXELS = 80;
+  const EARTH_MAPS = ['space/earth-day-2k.webp', earthClouds(true)[0]];
+  // A comparison without Earth gives the 2K maps back after this many
+  // milliseconds, so a step to a neighbour and back does not load them again.
+  const EARTH_STAY = 20_000;
+  let earthMesh = null;
+  // The pair of daylight and clouds that fits the current comparison, the pair
+  // on screen, the time of the next request in milliseconds, and the timer that
+  // gives the 2K maps back. While the 2K pair is not whole, the small one fills
+  // in for it.
+  let earthPair = null, earthShown = null, earthNext = 0, earthTimer = 0;
+
   function clearRefs() {
+    earthMesh = earthPair = null;
     while (refGroup.children.length) refGroup.remove(refGroup.children[0]);
     for (const d of refDisposables) d.dispose?.();
     refDisposables = [];
     orionPlate = null;
+    parts = {};
     refLabels.length = 0;
     orbitingDots.length = 0;
     rulerItems.length = 0;
   }
 
-  function ensureEarthLoaded() {
-    lazyTex(SITE.mediaRoot + 'space/earth-day-2k.webp', t => { earthMat.uniforms.uDay.value = t; earthMat.uniforms.uHasDay.value = 1; }, { wrapS: T.RepeatWrapping });
-    lazyTex(SITE.mediaRoot + 'space/earth-clouds.webp', t => { earthMat.uniforms.uClouds.value = t; earthMat.uniforms.uHasClouds.value = 1; }, { wrapS: T.RepeatWrapping, redOnly: true });
+  function useEarthMaps(pair) {
+    if (earthPair !== pair) { earthPair = pair; earthNext = 0; }
+    showEarth();
+  }
+  function setEarth(pair, day = null, clouds = null) {
+    const u = earthMat.uniforms;
+    u.uDay.value = day; u.uHasDay.value = day ? 1 : 0;
+    u.uClouds.value = clouds; u.uHasClouds.value = clouds ? 1 : 0;
+    earthShown = pair;
+  }
+  // The 2K pair is borrowed and counts in the budget of the bank. On a lean
+  // device the Solar System draws the same two maps.
+  const borrowed = new Map();
+  function borrow(path) {
+    if (borrowed.has(path)) return;
+    const entry = { texture: null, lease: null, request: new AbortController() };
+    borrowed.set(path, entry);
+    load(path, true, 2048, { globe: true, anisotropy: Math.min(8, maxAniso), signal: entry.request.signal, onLease: lease => { entry.lease = lease; } }).then(texture => {
+      if (borrowed.get(path) !== entry) entry.lease?.release();
+      else { entry.texture = texture; bindEarth(); }
+    }, () => { if (borrowed.get(path) === entry) borrowed.delete(path); });
+  }
+  // The comparison closes or shows no Earth for a while. The material lets go
+  // first, because the bank may free a map that nobody holds. A request on its
+  // way ends, and a map that still arrives is returned. The next view starts with the small pair.
+  function returnEarth() {
+    clearTimeout(earthTimer);
+    earthTimer = 0;
+    if (earthShown === EARTH_MAPS) setEarth(null);
+    for (const { lease, request } of borrowed.values()) { request.abort(); lease?.release(); }
+    borrowed.clear();
+    if (earthPair) earthPair = EARTH_DOT_MAPS;
+    earthNext = 0;
+  }
+  // Clouds always lie on their own daylight. A whole pair on screen stays until
+  // the pair that fits is whole. Before that the first whole pair is shown, or
+  // else daylight under a clear sky. True means that nothing is missing.
+  function bindEarth() {
+    const clouded = !!earthMat.uniforms.uClouds.value;
+    if (!earthPair || (earthPair === earthShown && clouded)) return true;
+    const pairs = (earthPair === EARTH_MAPS ? [EARTH_MAPS, EARTH_DOT_MAPS] : [EARTH_DOT_MAPS])
+      .map(pair => [pair, ...pair.map(path => (borrowed.get(path) ?? images.get(path)?.held)?.texture)]);
+    const best = pairs.find(([, day, clouds]) => day && clouds) ?? (clouded ? null : pairs.find(([, day]) => day));
+    if (best && (best[0] !== earthShown || !clouded)) setEarth(...best);
+    return best?.[0] === earthPair && !!best[2];
+  }
+  // This runs with every frame, so a map that failed to load is asked for again
+  // after five seconds.
+  function showEarth() {
+    if (bindEarth() || performance.now() < earthNext) return;
+    earthNext = performance.now() + 5000;
+    for (const path of EARTH_DOT_MAPS) lazyTex(path, bindEarth, { from: plainImage, repeats: true, srgb: true, width: 256 });
+    if (earthPair === EARTH_MAPS) for (const path of EARTH_MAPS) borrow(path);
   }
   function ensureJupiterLoaded() {
-    lazyTex(SITE.assetRoot + 'planets/jupiter-4k.webp', t => { jupMat.uniforms.uMap.value = t; jupMat.uniforms.uHasMap.value = 1; }, { wrapS: T.RepeatWrapping });
+    return lazyTex(lean ? JUPITER_2K : SITE.assetRoot + 'planets/jupiter-4k.webp', t => {
+      jupMat.uniforms.uMap.value = t;
+      jupMat.uniforms.uHasMap.value = 1;
+    }, { srgb: true, width: lean ? 2048 : 4096, globe: true });
   }
+
+  // What each object shows. It hangs on the meshes that draw the object, for the
+  // caption of a saved picture, and the labels and the ruler read the same report.
+  // A globe without its map is an illustration, a photograph that did not arrive
+  // leaves its place empty.
+  let parts = {};
+  const scenePlace = () => ({ key: 'size-' + activeItem.id, place: activeItem.name + ', size comparison' });
+  group.userData.shows = scenePlace;
+  refGroup.userData.proof = REFERENCES.guides;
+  proveSun(starAsset, getGlobalStarFilter, () => GIANTS[activeItem.id]);
+  function report(id, part, ...meshes) {
+    parts[id] = part;
+    // A reference never speaks with the words of the giant. Without words of its own it fails the test.
+    const proof = () => (id === 'hero' ? GIANTS[activeItem.id] : REFERENCES[id]);
+    for (const mesh of meshes) mesh.userData.shows = () => ({ proof: proof(), ...part(), ...scenePlace() });
+  }
+  // drawn is what the shader adds to the map.
+  const globe = (key, real, drawn) => {
+    const layer = bodyLayer(key, real, sunView(getGlobalStarFilter()));
+    return real ? { ...layer, illustrated: layer.illustrated || drawn } : { ...layer, missing: 'Illustration' };
+  };
+  const jupiter = () => globe('jupiter', jupMat.uniforms.uHasMap.value > 0, ['limb haze', 'auroras']);
+  const earth = () => {
+    // Clouds are only drawn over their own daylight.
+    const { uHasDay, uHasClouds } = earthMat.uniforms, real = uHasDay.value > 0;
+    return { ...earthLayer(uHasClouds.value > 0, real), ...(real ? { illustrated: 'limb haze' } : { missing: 'Illustration' }) };
+  };
+  const photo = (mesh, data) => () => mesh.visible ? { data } : { missing: 'Not loaded', proof: OUTLINE };
 
   function syncShellForFilter(item) {
     const sh = item?.visual?.shell;
     const mode = getGlobalStarFilter();
-    // A restrained display tint separates the cooler models. A temperature
-    // alone does not determine the observed colour of a dusty supergiant.
-    const temp = item?.visual?.temperatureK;
-    if (item?.visual?.kind === 'star') {
-      starAsset.bodyMat.uniforms.uTempShift.value = temp && mode === 'true' ? (temp - 3600) / 1200 : 0;
-    }
     // The coronagraph has its own wind and ejecta model in the star renderer.
     shellOuter.visible = !!sh && mode !== 'coronagraph';
     if (!shellOuter.visible) return;
@@ -1565,6 +1701,8 @@ export function buildScaleGiantsStage(lean, track) {
 
   function applyItem(item) {
     activeItem = item;
+    itemImages.clear();
+    subjectImage = null;
     const vk = item.visual.kind;
     const R = item.heroR || 2.2;
     jupHero.visible = vk === 'planet' && item.visual.palette === 'jupiter';
@@ -1575,7 +1713,7 @@ export function buildScaleGiantsStage(lean, track) {
     else source.set(.62, .24, .74, 0).normalize();
     shellOuter.visible = false;
     bhGroup.visible = vk === 'bh';
-    plate.visible = false;
+    plate.visible = plateFrame.visible = false;
     icSprite.visible = vk === 'ic1101';
     if (icSprite.visible || vk === 'radio' || vk === 'web') {
       if (!cloud) {
@@ -1590,7 +1728,7 @@ export function buildScaleGiantsStage(lean, track) {
 
     if (vk === 'planet') {
       if (item.visual.palette === 'jupiter') {
-        ensureJupiterLoaded();
+        subjectImage = ensureJupiterLoaded();
         jupHero.scale.set(R, R * JUP_POLE_RATIO, R);
       } else {
         hotJupGroup.scale.setScalar(R);
@@ -1614,9 +1752,14 @@ export function buildScaleGiantsStage(lean, track) {
       );
       if (v.isSun) {
         applyCanonicalSun(starAsset, { near: 0.92 });
+        sunStart = null;
       } else if (v.archetype === 'red-supergiant') {
-        starAsset.bodyMat.uniforms.uGranuleScale.value = v.shell === 'betel' ? 0.155 : v.shell === 'vycma' ? 0.20 : item.id === 'antares' ? 0.24 : 0.18;
+        // Cells on Betelgeuse span more than 60 % of its radius (López Ariste et al. 2018), so 30 % of the diameter.
+        // Antares shows sizes from 5 to 45 % (Montargès et al. 2017). The two others have never been resolved: chosen by eye.
+        starAsset.bodyMat.uniforms.uGranuleScale.value = 1 / (16 * (v.cells ?? 0.30));
       }
+      // Published temperatures set the colour. Dust reddens a supergiant further, which is not drawn on the disc.
+      if (v.temperatureK) starAsset.setTemperature(v.temperatureK);
       syncShellForFilter(item);
     } else if (vk === 'bh') {
       const rs = item.visual.rsWorld || 0.9;
@@ -1637,13 +1780,16 @@ export function buildScaleGiantsStage(lean, track) {
     } else if (vk === 'jwst_nebula' || vk === 'condor_img') {
       const asp = item.visual.aspect;
       plate.scale.set(R, R / asp, 1);
+      plateFrame.scale.copy(plate.scale);
+      plateFrame.visible = true;
       plateMat.uniforms.uGain.value = vk === 'condor_img' ? 1.68 : 1.42;
-      lazyTex(item.visual.tex, t => {
+      subjectImage = lazyTex(item.visual.tex, t => {
         if (activeItem === item) {
           plateMat.uniforms.uMap.value = t;
           plate.visible = true;
+          plateFrame.visible = false;
         }
-      });
+      }, { width: item.visual.width, height: Math.round(item.visual.width / asp), anisotropy: 4 });
       visualHalfH = R / asp;
     } else if (vk === 'ic1101') {
       icSprite.scale.set(R, R, 1);
@@ -1656,6 +1802,9 @@ export function buildScaleGiantsStage(lean, track) {
 
     // Apply a single length scale to all the comparison objects.
     clearRefs();
+    const hero = item.visual.palette === 'jupiter' ? jupiter : item.visual.isSun ? () => globe('sun', !sunMissing(getGlobalStarFilter()))
+      : item.visual.tex ? photo(plate, item.credit) : () => ({ words: item.credit, data: vk === 'star' && getGlobalStarFilter() === 'true' && GAIA });
+    report('hero', hero, heroRoot);
     const uPerKm = heroRulerHalf / (item.diamKm * 0.5);
     let minX = -R;
     let maxX = R;
@@ -1680,12 +1829,14 @@ export function buildScaleGiantsStage(lean, track) {
       const hex = '#' + new T.Color(rf.color).getHexString();
       if (rf.type === 'earth') {
         hasSideRef = true;
-        ensureEarthLoaded();
         const px = sideCursorX + Math.max(0.18, rW);
         const sp = new T.Mesh(unitSphereGeo, earthMat);
+        earthMesh = sp;
+        useEarthMaps(EARTH_DOT_MAPS);
         sp.position.set(px, 0, 0);
         sp.scale.set(rW, rW * EARTH_POLE_RATIO, rW);
         refGroup.add(sp);
+        report(rf.id, earth, sp);
         refLabels.push({ pos: new T.Vector3(px, Math.max(0.30, rW + 0.22), 0), id: `giant_${item.id}_${rf.id}`, name: rf.label, sub: '', kind: 'planet' });
         rulerItems.push({ label: rf.label, sub: rf.sub, color: hex });
         sideCursorX = px + Math.max(0.28, rW) + 0.72;
@@ -1698,6 +1849,7 @@ export function buildScaleGiantsStage(lean, track) {
         sp.position.set(px, 0, 0);
         sp.scale.set(rW, rW * JUP_POLE_RATIO, rW);
         refGroup.add(sp);
+        report(rf.id, jupiter, sp);
         refLabels.push({ pos: new T.Vector3(px, Math.max(0.32, rW + 0.24), 0), id: `giant_${item.id}_${rf.id}`, name: rf.label, sub: '', kind: 'planet' });
         rulerItems.push({ label: rf.label, sub: rf.sub, color: hex });
         sideCursorX = px + rW + 0.72;
@@ -1706,17 +1858,21 @@ export function buildScaleGiantsStage(lean, track) {
         hasSideRef = true;
         const px = sideCursorX + Math.max(0.28, rW);
         const om = new T.MeshBasicMaterial({ transparent: true, opacity: 0.95, depthWrite: false, side: T.DoubleSide, forceSinglePass: true, blending: T.AdditiveBlending });
-        const mp = new T.Mesh(unitPlate, om);
-        mp.scale.set(rW, rW, 1);
-        mp.position.set(px, 0, 0);
+        const mp = new T.Mesh(unitPlate, om), frame = new T.LineLoop(frameGeo, frameMat);
+        mp.name = 'Orion image';
+        frame.name = 'Outline of the Orion image';
         mp.visible = false;
-        orionPlate = mp;
+        orionPlate = new T.Group().add(mp, frame);
+        orionPlate.scale.set(rW, rW, 1);
+        orionPlate.position.set(px, 0, 0);
+        const holder = orionPlate;
         lazyTex(SITE.assetRoot + 'nebulae/orion.webp', t => {
-          if (mp.parent || activeItem === item) {
-            om.map = t; om.needsUpdate = true; mp.visible = true;
+          if (holder.parent || activeItem === item) {
+            om.map = t; om.needsUpdate = true; mp.visible = true; frame.visible = false;
           }
-        }, { srgb: true });
-        refGroup.add(mp);
+        }, { srgb: true, width: 640, anisotropy: 4 });
+        refGroup.add(orionPlate);
+        report(rf.id, photo(mp, 'NASA/JPL-Caltech/T. Megeath, Spitzer'), orionPlate);
         refDisposables.push(om);
         refLabels.push({ pos: new T.Vector3(px, Math.max(0.34, rW + 0.24), 0), id: `giant_${item.id}_${rf.id}`, name: rf.label, sub: '', kind: 'comet' });
         rulerItems.push({ label: rf.label, sub: rf.sub, color: hex });
@@ -1732,6 +1888,7 @@ export function buildScaleGiantsStage(lean, track) {
         mp.position.set(px, 0, 0);
         mp.rotation.set(rf.id === 'm31' ? -0.32 : -0.18, 0.08, 0.14);
         refGroup.add(mp);
+        report(rf.id, () => ({ illustrated: rf.label }), mp);
         refDisposables.push(mm);
         if (rW < 0.20) {
           const bm = new T.LineBasicMaterial({ color: rf.color, transparent: true, opacity: 0.55, depthWrite: false, blending: T.AdditiveBlending });
@@ -1754,6 +1911,7 @@ export function buildScaleGiantsStage(lean, track) {
         const dMat2 = new T.MeshBasicMaterial({ color: 0x9ec4ff });
         const mwD = new T.Mesh(unitSphereGeo, dMat1); mwD.position.set(-sep * 0.5, 0, 0); mwD.scale.setScalar(0.055);
         const m31D = new T.Mesh(unitSphereGeo, dMat2); m31D.position.set(sep * 0.5, 0, 0); m31D.scale.setScalar(0.068);
+        report(rf.id, () => ({ illustrated: rf.label }), ln, mwD, m31D);
         refGroup.add(mwD, m31D); refDisposables.push(dMat1, dMat2);
         refLabels.push({ pos: new T.Vector3(0, -rW * Math.sin(0.28) - 0.34, rW * Math.cos(0.28)), id: `giant_${item.id}_${rf.id}`, name: rf.label, sub: rf.sub, kind: 'comet' });
         rulerItems.push({ label: rf.label, sub: rf.sub, color: hex });
@@ -1780,7 +1938,7 @@ export function buildScaleGiantsStage(lean, track) {
         const cmbMat = new T.ShaderMaterial({
           name: 'Giants last scattering surface',
           transparent: true, depthWrite: false, side: T.BackSide, blending: T.AdditiveBlending,
-          uniforms: { uMap: { value: null }, uHas: { value: false } },
+          uniforms: { uMap: { value: null } },
           vertexShader: `
             varying vec3 vN, vEye;
             varying vec2 vUv;
@@ -1796,24 +1954,28 @@ export function buildScaleGiantsStage(lean, track) {
           `,
           fragmentShader: `
             uniform sampler2D uMap;
-            uniform bool uHas;
             varying vec3 vN, vEye;
             varying vec2 vUv;
             void main(){
               float f = 1.0 - clamp(abs(dot(normalize(vN), normalize(vEye))), 0.0, 1.0);
-              vec3 c = uHas ? texture2D(uMap, vUv).rgb : vec3(0.45, 0.58, 0.85);
+              vec3 c = texture2D(uMap, vUv).rgb;
               gl_FragColor = vec4(mix(c, vec3(0.92, 0.78, 0.48), 0.25) * f * f * 0.32, 1.0);
             }
           `
         });
-        lazyTex(SITE.assetRoot + 'cosmos/planck-2k.webp', t => {
-          cmbMat.uniforms.uMap.value = t;
-          cmbMat.uniforms.uHas.value = true;
-        }, { wrapS: T.RepeatWrapping });
+        // Without the measured map there is no shell to show.
         const cmbSp = new T.Mesh(unitHiSphere, cmbMat);
+        cmbSp.visible = false;
+        refGroup.add(cmbSp);
+        // A map that is already here answers at once.
+        lazyTex(SITE.assetRoot + 'cosmos/planck-2k.webp', t => {
+          if (!cmbSp.parent) return;
+          cmbMat.uniforms.uMap.value = t;
+          cmbSp.visible = true;
+        }, { width: 2048, globe: true, anisotropy: 4, blocks: false });
+        report(rf.id, photo(cmbSp, 'ESA/Planck Collaboration, ESA Standard Licence'), cmbSp);
         cmbSp.quaternion.copy(grid.quaternion);
         cmbSp.scale.setScalar(rW * CMB_RADIUS_GLY / HORIZON_RADIUS_GLY);
-        refGroup.add(cmbSp);
         refDisposables.push(cmbMat);
         refLabels.push({ pos: new T.Vector3(-rW * 0.62, rW * 0.72, 0), id: `giant_${item.id}_${rf.id}`, name: rf.label, sub: rf.sub, kind: 'comet' });
         rulerItems.push({ label: rf.label, sub: rf.sub, color: hex });
@@ -1868,13 +2030,17 @@ export function buildScaleGiantsStage(lean, track) {
         const px = sideCursorX;
         // Earth remains a physical sphere even when only a few pixels
         // wide. The surrounding pin and the distance guides are labels.
-        const earth = rf.id === 'earth' && item.visual.isSun;
-        const pm = earth ? earthMat : new T.MeshBasicMaterial({ color: rf.color });
+        const isEarth = rf.id === 'earth' && item.visual.isSun;
+        const pm = isEarth ? earthMat : new T.MeshBasicMaterial({ color: rf.color });
         const dot = new T.Mesh(unitSphereGeo, pm);
         dot.position.set(px, 0, 0);
-        dot.scale.set(rW, earth ? rW * EARTH_POLE_RATIO : rW, rW);
+        dot.scale.set(rW, isEarth ? rW * EARTH_POLE_RATIO : rW, rW);
         refGroup.add(dot);
-        if (!earth) refDisposables.push(pm);
+        if (isEarth) {
+          earthMesh = dot;
+          useEarthMaps(EARTH_DOT_MAPS);
+          report(rf.id, earth, dot);
+        } else refDisposables.push(pm);
         const bm = new T.LineBasicMaterial({ color: rf.color, transparent: true, opacity: 0.78, depthWrite: false, blending: T.AdditiveBlending });
         const br = new T.LineLoop(circleGeo, bm);
         br.position.set(px, 0, 0); br.rotation.x = Math.PI / 2; br.scale.setScalar(0.14);
@@ -1886,6 +2052,9 @@ export function buildScaleGiantsStage(lean, track) {
       }
     }
 
+    if (earthPair) { clearTimeout(earthTimer); earthTimer = 0; }
+    else if (borrowed.size && !earthTimer) earthTimer = setTimeout(returnEarth, EARTH_STAY);
+
     // Subtle horizontal equator alignment hairline for side-by-side lineups
     if (hasSideRef) {
       const lg = new T.BufferGeometry().setFromPoints([new T.Vector3(minX - 0.35, 0, -0.05), new T.Vector3(maxX + 0.35, 0, -0.05)]);
@@ -1893,6 +2062,8 @@ export function buildScaleGiantsStage(lean, track) {
       refGroup.add(new T.Line(lg, lm));
       refDisposables.push(lg, lm);
     }
+
+    refGroup.traverse(obj => { if (obj.material) fadeNearCamera(obj.material, refShare); });
 
     // The label follows the illustrated burst field inside the horizon.
     const isHerc = vk === 'web' && item.visual.wtype === 'hercrb';
@@ -1925,10 +2096,16 @@ export function buildScaleGiantsStage(lean, track) {
       isHerc ? heroRulerHalf * 1.14 : vk === 'ic1101' ? R : Math.max(visualHalfH, 0.48 * R);
   }
 
+  function select(item) {
+    if (activeItem !== item) applyItem(item);
+    else for (const image of itemImages) void image.ask();
+    if (item.visual.isSun) { void ensureSunMaps(); renewSunCorona(); }
+  }
+  // Any other name changes nothing and gets no answer.
   function setFocus(id) {
     const found = SCALE_GIANTS_LIST.find(g => g.id === id);
-    if (!found) return activeItem.id;
-    if (activeItem !== found) applyItem(found);
+    if (!found) return null;
+    select(found);
     return found.id;
   }
 
@@ -1949,14 +2126,16 @@ export function buildScaleGiantsStage(lean, track) {
   const framedAim = new T.Vector3();
   const sheetLayout = globalThis.matchMedia?.('(max-width: 640px)');
   const compactLayout = globalThis.matchMedia?.('(max-width: 960px)');
-  let lastT = null, lastPrepared = null;
-  let starPixelScale = 1;
+  let lastT = null, lastPrepared = null, lag = 0;
   framedAim.set(curAimX, curAimY, 0);
 
   // The host applies the aspect correction after it has set the camera.
   // Frame against that final field of view, including on high DPI phones.
   function prepareCamera(time, width, height, wide = 1, state) {
-    const snap = lastT === null;
+    // Reduced motion: a new object is in place at once, the camera does not sway, and the clock of the object stands.
+    const still = !!state?.still, sway = still ? 0 : 1;
+    if (still && lastT !== null) lag += time - lastT;
+    const snap = lastT === null || still;
     const dt = snap ? 0 : clamp(time - lastT, 0, 0.08);
     lastPrepared = lastT = time;
     const aspect = Math.max(0.1, width / Math.max(1, height));
@@ -1967,7 +2146,6 @@ export function buildScaleGiantsStage(lean, track) {
     const baseTan = Math.tan(cam.fov * 0.5 * DEG);
     const tanY = Math.tan(fitVerticalFov(cam.fov, aspect) * 0.5 * DEG);
     const tanX = aspect * tanY;
-    starPixelScale = baseTan / tanY;
 
     const shift = phone ? 0 : compact ? 0.465 : clamp(380 / (globalThis.innerWidth || width), 0.23, 0.39);
     const lift = phone ? 0.465 : 0;
@@ -1989,11 +2167,11 @@ export function buildScaleGiantsStage(lean, track) {
 
     // Solve the near limit along the actual orbit arm. This also covers
     // a tilted view with a planet to one side of the centre of rotation.
-    const az = cam.az + (state?.yaw || 0) + Math.sin(time * 0.11) * cam.driftAz;
+    const az = cam.az + (state?.yaw || 0) + Math.sin(time * 0.11) * cam.driftAz * sway;
     const radius = kind === 'bh' ? activeItem.heroR * 3.2 :
       kind === 'planet' || kind === 'star' ? activeItem.heroR * 1.13 : 0;
     if (radius && curDist * zoom < radius + Math.hypot(curAimX, curAimY)) {
-      const el = clamp(cam.elev + (state?.pitch || 0) + Math.cos(time * 0.085) * cam.driftEl, -1.18, 1.18);
+      const el = clamp(cam.elev + (state?.pitch || 0) + Math.cos(time * 0.085) * cam.driftEl * sway, -1.18, 1.18);
       const dx = shift * tanX, dy = -lift * tanY;
       const armX = Math.cos(az) * dx + Math.sin(az) * (Math.cos(el) - dy * Math.sin(el));
       const armY = Math.sin(el) + dy * Math.cos(el);
@@ -2020,11 +2198,16 @@ export function buildScaleGiantsStage(lean, track) {
     lens: { bloom: 0.28, exposure: 0.98, knee: 0.72, sky: 0.28 },
     setFocus,
     getFocus: () => activeItem.id,
+    leave: returnEarth,
+    stars: [starAsset],
+    fading: refGroup,
+    getStar: () => activeItem.visual.kind === 'star' ? starAsset : null,
+    getPivot(out) { return out.set(curAimX, curAimY, 0); },
     getAimOffset(out) { out.set(framedAim.x, framedAim.y, framedAim.z); },
     configure(cs) {
       const startId = cs?.raw?.initialGiantId || cs?.initialGiantId || 'stephenson2_18';
       const found = SCALE_GIANTS_LIST.find(g => g.id === startId) || SCALE_GIANTS_LIST[7];
-      if (activeItem !== found) applyItem(found);
+      select(found);
       curDist = targetDist; curAimX = targetAimX; curAimY = targetAimY;
       cam.dist = curDist;
       framedAim.set(curAimX, curAimY, 0);
@@ -2032,6 +2215,9 @@ export function buildScaleGiantsStage(lean, track) {
     },
     update(_p, time, _flux, camera, height, width, wide, state) {
       if (lastPrepared !== time) prepareCamera(time, width || 1280, height || 720, wide, state);
+      refShare.value.y = state?.outside ?? 1;
+      refGroup.visible = refShare.value.y > 0.004;
+      time -= lag;
       jupMat.uniforms.uTime.value = time;
       earthMat.uniforms.uTime.value = time;
       if (hotJupGroup.visible) {
@@ -2041,10 +2227,13 @@ export function buildScaleGiantsStage(lean, track) {
       if (starAsset.root.visible) {
         starAsset.root.getWorldPosition(centre);
         source.set(centre.x, centre.y, centre.z, 1);
-        starAsset.body.rotation.y = time * (activeItem.visual.isSun ? 0.036 : 0.022);
+        if (activeItem.visual.isSun) {
+          sunStart ??= time;
+          starAsset.body.rotation.y = sunTurnTowards(-0.3) + (time - sunStart) * SUN_SPIN;
+        } else starAsset.body.rotation.y = time * 0.022;
         starAsset.bodyMat.uniforms.uIntensity.value = activeItem.visual.isSun ? 0.96 : 0.94;
         starAsset.coronaMat.uniforms.uIntensity.value = getGlobalStarFilter() === 'coronagraph' ? 1.05 : (activeItem.visual.isSun ? 0.78 : 0.74);
-        starAsset.update?.(time, camera, (height || 1080) * starPixelScale);
+        starAsset.update?.(time, camera, height || 1080);
         if (shellOuter.visible) {
           shellMat.uniforms.uTime.value = time;
           shellOuter.rotation.y = activeItem.visual.shell === 'betel' ? 0.04 * Math.sin(time * 0.12) : time * 0.018;
@@ -2058,9 +2247,17 @@ export function buildScaleGiantsStage(lean, track) {
         bhMat.uniforms.uTime.value = time;
         bhJetMat.uniforms.uTime.value = time;
       }
+      if (earthPair === EARTH_DOT_MAPS && camera) {
+        const away = earthMesh.getWorldPosition(centre).distanceTo(camera.position);
+        if (earthMesh.scale.x * camera.projectionMatrix.elements[5] * (height || 720) > DOT_PIXELS * away) {
+          useEarthMaps(EARTH_MAPS);
+        }
+      }
+      showEarth();
       if (camera) {
         if (plate.visible) plate.quaternion.copy(camera.quaternion);
-        if (orionPlate?.visible) orionPlate.quaternion.copy(camera.quaternion);
+        if (plateFrame.visible) plateFrame.quaternion.copy(camera.quaternion);
+        orionPlate?.quaternion.copy(camera.quaternion);
         if (icSprite.visible) icSprite.quaternion.copy(camera.quaternion);
       }
       if (cloud?.points.visible) {
@@ -2090,27 +2287,32 @@ export function buildScaleGiantsStage(lean, track) {
       const out = [];
       let guide = 0;
       const phone = sheetLayout?.matches ?? width <= 640;
-      for (const rl of refLabels) {
+      // On a phone the ruler stands between the subject and the bottom sheet.
+      const aboveRuler = height * 0.45 - 66;
+      // The sheet of a phone hides the ruler, so each label says it as well.
+      const own = `giant_${activeItem.id}_`;
+      if (refShare.value.y > 0.5) for (const rl of refLabels) {
+        const gap = parts[rl.id.startsWith(own) ? rl.id.slice(own.length) : 'hero']?.().missing, sub = gap ?? rl.sub;
         _proj.copy(rl.pos).project(camera);
         if (!Number.isFinite(_proj.x) || !Number.isFinite(_proj.y) || !Number.isFinite(_proj.z) || _proj.z < -1 || _proj.z > 1) continue;
         let x = (_proj.x * 0.5 + 0.5) * width;
         let y = (-_proj.y * 0.5 + 0.5) * height;
         if (x < 0 || x > width || y < 0 || y > height) continue;
         if (phone || rl.kind === 'sun') {
-          const labelWidth = Math.ceil(rl.name.length * 7.6 + (rl.sub ? rl.sub.length * 6.5 + 12 : 0) + 34);
+          const labelWidth = Math.ceil(rl.name.length * 7.6 + (sub ? sub.length * 6.5 + 12 : 0) + 34);
           x = clamp(x - 0.43 * labelWidth, 16, Math.max(16, width - labelWidth - 16));
           if (rl.kind === 'sun') y = Math.max(60, y - 18);
           // Keep the labels of the shorter guides clear of the subject
           // when the bottom sheet takes up most of a phone screen.
           if (phone && rl.kind === 'comet' && activeItem.layout === 'orbit') {
-            y = rl.id === 'giant_hercrb_obs' ? 64 : height * 0.45 - 28 - (guide++ * 24);
+            y = rl.id === 'giant_hercrb_obs' ? 64 : aboveRuler - (guide++ * 24);
           } else if (phone && rl.id === 'giant_tarantula_prox') {
-            y = Math.max(y, height * 0.45 - 34);
+            y = Math.max(y, aboveRuler);
           }
         }
         if (!phone && rl.id === 'giant_hercrb_sloan') y += 52;
         if (y < 58 || y > height - 108) continue;
-        out.push({ id: rl.id, name: rl.name, sub: rl.sub, kind: rl.kind, x, y, dist: 1, stopKey: '' });
+        out.push({ id: rl.id, name: rl.name, sub, kind: rl.kind, missing: !!gap, x, y, dist: 1, stopKey: '' });
       }
       return out;
     },
@@ -2142,18 +2344,23 @@ export function buildScaleGiantsStage(lean, track) {
       const x0 = (_pL.x * 0.5 + 0.5) * width;
       const x1 = (_pR.x * 0.5 + 0.5) * width;
       const pxW = clamp(Math.abs(x1 - x0), 48, Math.max(48, width - (width <= 820 ? 78 : 482)));
+      const image = activeItem.visual.isSun ? sunImageState(getGlobalStarFilter()) : subjectImage?.state ?? null;
       return {
+        id: activeItem.id,
+        image,
+        near: refShare.value.y <= 0.5,
         pxW,
         span: activeItem.ruler?.span || activeItem.diamLabel,
         mid: activeItem.ruler?.mid || '',
         note: activeItem.ruler?.note || '',
-        credit: activeItem.credit || '',
+        credit: creditOf(Object.values(parts).map(part => part())),
         items: rulerItems
       };
     },
     dispose() {
       disposed = true;
-      texCache.clear();
+      returnEarth();
+      for (const { asset } of images.values()) asset.forget();
       clearRefs();
       cloud = null;
       fields.clear();

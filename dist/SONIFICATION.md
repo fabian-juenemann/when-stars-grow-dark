@@ -6,10 +6,10 @@ The pitches are a listening aid. A star with a constant measured brightness can 
 
 ## What goes into a note
 
-The player reads the same full epoch arrays as the chart, using `showcase_lightcurves.json` where available and the unpacked `lightcurves_1914.json` elsewhere. These files belong to the Gaia DR4 dip candidate catalogue, Zenodo v1.0.1, DOI `10.5281/zenodo.25384688`. See [the data credits](THIRD_PARTY_LICENSES.md) for the catalogue licence CC BY-NC 4.0 and the ESA/Gaia/DPAC credit under CC BY-NC 3.0 IGO.
+The player reads the same full epoch arrays as the chart, using `showcase_lightcurves.json` where available and the unpacked `lightcurves_1914.json` elsewhere. These files belong to release 2.0 of the Gaia DR4 dip candidate catalogue, DOI `10.5281/zenodo.25581101`. See [the data credits](THIRD_PARTY_LICENSES.md) for the catalogue licence CC BY-NC 4.0 and the ESA/Gaia/DPAC credit under CC BY-NC 3.0 IGO.
 
 - Only finite pairs of `t_day` and `flux_g` within the selected window qualify. Context objects and partial lists containing only marked observations are excluded. The other bands, ground observations, model predictions and interpolated chart values contribute no notes.
-- The catalogue gives time in days as BJD(TCB) minus 2455197.5. The full chart runs from day 1660 to 3675 for this release. The player maps that interval linearly onto 7.2 seconds, retaining the margins and gaps. Each note can ring for up to 0.4 seconds.
+- The catalogue gives time in days as BJD(TDB) minus 2455197.5. The full chart runs from day 1660 to 3675 for this release. The player maps that interval linearly onto 7.2 seconds, retaining the margins and gaps. Each note can ring for up to 0.4 seconds.
 - The catalogue divides G flux by the median of unmarked G measurements, falling back to the median of all G measurements. A relative flux of 1 sounds at 440 Hz. The same scale applies to every star.
 
 | Distance from the baseline | Dimmer | Brighter |

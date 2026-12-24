@@ -1,8 +1,16 @@
 // CPU only. Exercise a cold survey and concurrent comparison without a renderer.
 import assert from 'node:assert/strict';
+import { registerHooks } from 'node:module';
 import { Vector3, Matrix4, PerspectiveCamera, Frustum } from 'three';
-import { createSurveyNucleus, createNucleusRehearsal } from '../src/survey-nucleus.js';
-import { acquireBlackHoleTransfer, prebakeBlackHoleTransfer } from '../src/black-hole-stage.js';
+
+registerHooks({
+  resolve(name, context, next) {
+    if (!name.startsWith('/saltkit/')) return next(name, context);
+    return { url: new URL('../../salt-engine/' + name.slice(9), import.meta.url).href, shortCircuit: true };
+  }
+});
+const { createSurveyNucleus, createNucleusRehearsal } = await import('../src/survey-nucleus.js');
+const { acquireBlackHoleTransfer, prebakeBlackHoleTransfer } = await import('../src/black-hole-stage.js');
 
 const eye = new Vector3(0, 0, 0.00015);
 const record = Object.freeze({ nucleus: 'quasar', seed: 42 });

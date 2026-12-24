@@ -5,7 +5,9 @@ import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { chromium } from 'playwright-core';
-import { STORY_END, storySeconds } from '../src/story-score.js';
+
+// The film has one clock. Its length stands in data/narration.json.
+const STORY_END = 370.1;
 
 const entry = new URL(process.argv[2]);
 entry.searchParams.set('intro', '0');
@@ -82,7 +84,7 @@ try {
   };
   const begin = await capture('playing');
   assert.equal(Number(await slider.getAttribute('max')), STORY_END);
-  assert.match(await slider.getAttribute('aria-valuetext'), / of 9:02 · /);
+  assert.match(await slider.getAttribute('aria-valuetext'), / of 6:10 · /);
   const [left, top, width, height] = begin.rail;
   const centre = left + width / 2, y = top + height / 2;
   await touch('touchStart', centre, y);
@@ -92,7 +94,7 @@ try {
   await shot('320-preview');
   const preview = await capture('playing drag');
   checkGeometry(begin, preview);
-  assert.equal(preview.preview.chapter, '06 Oddities');
+  assert.equal(preview.preview.chapter, '06 Three more');
   assert.equal(preview.voice, begin.voice);
   assert(preview.speaking && preview.voiceTime > begin.voiceTime);
   assert.deepEqual(preview.seeks, []);
@@ -106,13 +108,13 @@ try {
   assert.equal(released.seeks.length, 1);
   assert.equal(released.resets, 1);
   const [m, s] = preview.preview.stamp.split(':').map(Number);
-  assert.equal(Math.floor(storySeconds(released.seeks[0])), 60 * m + s, 'Release time differs from preview');
+  assert.equal(Math.floor(released.seeks[0]), 60 * m + s, 'Release time differs from preview');
 
   await page.setViewportSize({ width: 393, height: 852 });
   await page.waitForFunction(() => innerWidth === 393);
   const paused = await capture('paused');
   const [l, t, w, h] = paused.rail;
-  const thumb = l + w * storySeconds(paused.time) / STORY_END, line = t + h / 2;
+  const thumb = l + w * paused.time / STORY_END, line = t + h / 2;
   await touch('touchStart', thumb + 4, line);
   await touch('touchMove', thumb - 78, line);
   await page.locator('#transport.seeking .seek-chapter').waitFor();
@@ -133,35 +135,35 @@ try {
   await page.keyboard.press('ArrowRight');
   const key = await capture('native keyboard');
   assert.equal(key.seeks.length, 2);
-  assert(Math.abs(storySeconds(key.seeks.at(-1)) - from - .05) < .001);
+  assert(Math.abs(key.seeks.at(-1) - from - .05) < .001);
   assert(key.paused && !key.preview);
   assert.equal(await slider.evaluate(input => document.activeElement === input), true);
   await page.touchscreen.tap(l + .25 * w, line);
   const tap = await capture('tap');
   assert.equal(tap.seeks.length, 3);
-  assert(Math.abs(storySeconds(tap.seeks.at(-1)) / STORY_END - .25) <= 1 / w && tap.paused && !tap.preview);
+  assert(Math.abs(tap.seeks.at(-1) / STORY_END - .25) <= 1 / w && tap.paused && !tap.preview);
 
   const mid = l + w / 2;
-  const outer = storySeconds(69.8) / STORY_END;
+  const outer = 69.8 / STORY_END;
   const aim = l + w * outer;
   await touch('touchStart', mid, line);
   await touch('touchMove', aim, line);
   await page.locator('#transport.seeking .seek-chapter').waitFor();
-  const planets = await capture('outer planets');
-  assert.equal(planets.preview.chapter, 'Outer planets');
-  assert.match(await slider.getAttribute('aria-valuetext'), / of 9:02 · Outer planets$/);
+  const planets = await capture('third chapter');
+  assert.equal(planets.preview.chapter, '03 Home');
+  assert.match(await slider.getAttribute('aria-valuetext'), / of 6:10 · 03 Home$/);
   assert.deepEqual(planets.seeks, tap.seeks);
   await touch('touchEnd');
   await page.waitForFunction(() => window.seekProbe.seeks.length === 4);
-  const passage = await capture('outer planets release');
+  const passage = await capture('third chapter release');
   const target = passage.seeks.at(-1);
-  assert(target >= 69.6 && target < 70);
+  assert(Math.abs(target - 69.8) < STORY_END / w);
   const [mm, ss] = planets.preview.stamp.split(':').map(Number);
-  assert.equal(Math.floor(storySeconds(target)), 60 * mm + ss);
+  assert.equal(Math.floor(target), 60 * mm + ss);
   await page.evaluate(() => document.activeElement?.blur());
   await page.keyboard.press('ArrowRight');
   const forward = await capture('five seconds ahead');
-  assert(Math.abs(storySeconds(forward.seeks.at(-1)) - storySeconds(target) - 5) < 1e-6);
+  assert(Math.abs(forward.seeks.at(-1) - target - 5) < 1e-6);
   const readout = await page.locator('#clockNow').boundingBox();
   const x = readout.x + readout.width / 2, cy = readout.y + readout.height / 2;
   await touch('touchStart', x, cy);
@@ -175,7 +177,7 @@ try {
   const committed = await capture('clock release');
   assert.equal(committed.seeks.length, forward.seeks.length + 1);
   const [minutes, seconds] = dragging.preview.stamp.split(':').map(Number);
-  assert.equal(Math.floor(storySeconds(committed.seeks.at(-1))), 60 * minutes + seconds);
+  assert.equal(Math.floor(committed.seeks.at(-1)), 60 * minutes + seconds);
   assert(committed.paused && !committed.preview);
   await page.touchscreen.tap(x, cy);
   assert.deepEqual((await capture('clock tap')).seeks, committed.seeks);

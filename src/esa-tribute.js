@@ -13,6 +13,7 @@
 import * as T from 'three';
 import { clamp } from '/saltkit/engine/math.js';
 import { SITE } from './config.js';
+import { optionalAsset, plainMap, twice } from './optional-asset.js';
 
 const DEG2RAD = Math.PI / 180;
 
@@ -229,6 +230,8 @@ export function buildEuropeOverlay() {
   const patchGeo = new T.BufferGeometry();
   patchGeo.setAttribute('position', new T.BufferAttribute(patchPos, 3));
   patchGeo.setAttribute('uv', new T.BufferAttribute(patchUv, 2));
+  // The renderer never asks for this ball, but the proof line does: how large the map is in the picture.
+  patchGeo.computeBoundingSphere();
   patchGeo.setIndex(patchIdx);
   const patchMat = new T.MeshBasicMaterial({
     name: 'ESA 23 Member Borders',
@@ -243,15 +246,22 @@ export function buildEuropeOverlay() {
   patchMesh.name = 'ESA Europe Borders Patch';
   patchMesh.renderOrder = -92;
   patchMesh.frustumCulled = false;
+  patchMesh.userData.still = true;
   patchMesh.visible = false;
   group.add(patchMesh);
   disposables.push(patchGeo, patchMat);
+  // The shader reads a map from the start, so the late borders link no second program.
+  patchMat.map = plainMap('#000000', disposables);
   let bordersReady = false;
-  let overlayDisposed = false;
-  const ready = fetch(`${SITE.dataRoot || './data/'}esa-borders.json`)
-    .then(r => (r.ok ? r.json() : null))
-    .then(data => {
-      if (!data || overlayDisposed || typeof document === 'undefined') return;
+  // Without the borders, beacons and arcs still display cleanly.
+  const borders = optionalAsset({
+    request: twice(async signal => {
+      const response = await fetch(`${SITE.dataRoot || './data/'}esa-borders.json`, { signal });
+      if (!response.ok) throw Error('Borders fetch ' + response.status);
+      return response.json();
+    }),
+    use(data) {
+      if (typeof document === 'undefined') return;
       const W = 1280, H = 960;
       const cv = document.createElement('canvas');
       cv.width = W; cv.height = H;
@@ -298,15 +308,14 @@ export function buildEuropeOverlay() {
       tex.anisotropy = 4;
       tex.needsUpdate = true;
       patchMat.map = tex;
-      patchMat.needsUpdate = true;
       disposables.push(tex);
       bordersReady = true;
       if (dotMat.uniforms.uFade.value > 0.002) {
         patchMesh.visible = true;
         patchMat.opacity = dotMat.uniforms.uFade.value;
       }
-    })
-    .catch(() => { /* beacons & arcs still display cleanly */ });
+    }
+  });
 
   // 1. Soft glowing surface-aligned beacon discs for all 23 ESA Member States.
   const dotGeo = new T.PlaneGeometry(0.056, 0.056);
@@ -376,6 +385,7 @@ export function buildEuropeOverlay() {
   beacons.name = 'ESA 23 Member Beacons';
   beacons.renderOrder = -80;
   beacons.frustumCulled = false;
+  beacons.userData.still = true;
 
   const aHub = new Float32Array(count);
   const aPhase = new Float32Array(count);
@@ -468,6 +478,7 @@ export function buildEuropeOverlay() {
     line.name = `Gaia hub arc ${HUB_LINKS[i][0]}-${HUB_LINKS[i][1]}`;
     line.renderOrder = -85;
     line.frustumCulled = false;
+    line.userData.still = true;
     group.add(line);
     arcMats.push(mat);
     disposables.push(geo, mat);
@@ -526,7 +537,7 @@ export function buildEuropeOverlay() {
 
   return {
     group,
-    ready,
+    borders,
     set(fade, time) {
       const f = clamp(fade, 0, 1);
       group.visible = f > 0.002;
@@ -542,7 +553,7 @@ export function buildEuropeOverlay() {
     projectPins,
     anchorWorld,
     dispose() {
-      overlayDisposed = true;
+      borders.forget();
       group.removeFromParent();
       for (const d of disposables) d?.dispose?.();
     }

@@ -1,10 +1,12 @@
 // Run node --test scripts/test-local-aim.mjs from the application directory.
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { registerHooks } from 'node:module';
 import { PerspectiveCamera, Vector3 } from 'three';
 import { fitVerticalFov } from '../../salt-engine/engine/viewport.js';
 import { scaleFlightStep } from '../../salt-engine/engine/scale-track.js';
+import { WEB_VIEW } from '../src/journey-light.js';
 
 const aliases = registerHooks({
   resolve(name, context, next) {
@@ -28,9 +30,23 @@ function view(w,h,pose) {
 }
 const formats = [[1280,720],[390,844]];
 
+// The panel about the view is open from the start and takes the right 352 pixels of a wide screen.
+test('The Milky Way, Andromeda and Triangulum stand clear of the open panel', () => {
+  const pose = [12,35.8,62.2,24.6,-14.4,23.7];
+  assert(readFileSync(new URL('../src/engine.js', import.meta.url), 'utf8').includes(`moveCosmic(${pose.join(', ')})`));
+  for (const [w,h] of [[1024,768],[1280,720],[1440,900],[1920,1080]]) {
+    const c = view(w,h,pose);
+    for (const id of ['M31','M33','HOME']) {
+      const p = (NEIGHBOURS.get(id)?.centre.clone() || new Vector3()).project(c);
+      const x = w*(1+p.x)/2, y = h*(1-p.y)/2;
+      assert(x > 60 && x < w-352-24 && y > 90 && y < h-130, `${id} at ${Math.round(x)},${Math.round(y)} on ${w}x${h}`);
+    }
+  }
+});
+
 test('The local map has stable linear targets in both screen orientations', () => {
   for (const [w,h] of formats) {
-    const c = view(w,h,w>h ? [-16,12,48,12,-11,20] : [28,40,40,14,-10,20]);
+    const c = view(w,h,w>h ? [12,35.8,62.2,24.6,-14.4,23.7] : [28,40,40,14,-10,20]);
     const old = c.matrixWorld.clone();
     for (const id of ['M31','M33','LMC','SMC','HOME']) {
       const g = NEIGHBOURS.get(id);
@@ -70,16 +86,36 @@ test('Close views use the exact neighbouring body, including both Clouds and Sag
       c.updateMatrixWorld();
       assert.equal(galaxyAtPointer(c,w/2,h/2,w,h,id),null,'No target behind the camera');
     }
-    const map = view(w,h,[130,88,145,-8,6,-12]);
-    const home = new Vector3().project(map);
-    const x = w*(1+home.x)/2, y = h*(1-home.y)/2;
-    assert.equal(galaxyAtPointer(map,x,y,w,h),null,'No invisible core under a survey point');
-    assert.equal(galaxyAtPointer(map,x,y,w,h,'HOME')?.record.id,'HOME');
+    // The arrival at the Cosmic Web, and a view from above the disc.
+    for (const pose of [WEB_VIEW,[130,88,145,-8,6,-12]]) {
+      const map = view(w,h,pose);
+      const home = new Vector3().project(map);
+      const x = w*(1+home.x)/2, y = h*(1-home.y)/2;
+      assert.equal(galaxyAtPointer(map,x,y,w,h),null,'No invisible core under a survey point');
+      assert.equal(galaxyAtPointer(map,x,y,w,h,'HOME')?.record.id,'HOME');
+    }
+    // Halfway to the survey map its own rows answer in place of the fading models.
+    for (const [range,seen] of [[140,'M31'],[170,undefined]]) {
+      const m31 = NEIGHBOURS.get('M31').centre;
+      // From the side, so that the Milky Way does not stand in the same line.
+      const eye = new Vector3(0,1,0).cross(m31).setLength(range);
+      const c = view(w,h,[...eye.toArray(),...m31.toArray()]);
+      assert.equal(galaxyAtPointer(c,w/2,h/2,w,h)?.record.id,seen,`${range}`);
+      assert.equal(galaxyAtPointer(c,w/2,h/2,w,h,'M31')?.record.id,'M31',`Name at ${range}`);
+    }
     const horizon = view(w,h,[910,485,1265,0,0,0]);
-    assert.equal(galaxyAtPointer(horizon,w/2,h/2,w,h,'HOME'),null,'The horizon label is CMB');
+    assert.equal(galaxyAtPointer(horizon,w/2,h/2,w,h,'HOME')?.record.id,'HOME','The label is a way home from outside too');
+    assert.equal(galaxyAtPointer(horizon,w/2,h/2,w,h),null,'A bare point stays a point');
+    assert.equal(galaxyAtPointer(horizon,w/2,h/2,w,h,'M31'),null,'The models have ended');
     for (const r of [.53,240]) {
       const c = view(w,h,[r,0,0,...NEIGHBOURS.get('M31').centre.toArray()]);
       assert.equal(galaxyAtPointer(c,w/2,h/2,w,h,'M31'),null,'Hidden local layer');
+    }
+    // Inside the disc, away from the Sun, the neighbours stand in the sky in full light.
+    for (const eye of [[0,.6,0],[-.4,.1,.3],[.53,.32,0]]) for (const id of ['M31','LMC']) {
+      const c = view(w,h,[...eye,...NEIGHBOURS.get(id).centre.toArray()]);
+      assert.equal(galaxyAtPointer(c,w/2,h/2,w,h)?.record.id,id,`${id} from ${eye}`);
+      assert.equal(galaxyAtPointer(c,w/2,h/2,w,h,'HOME'),null,'Nobody flies home from inside');
     }
   }
 });

@@ -1,5 +1,5 @@
-// Fullscreen is opt-in. Some browsers expose only video fullscreen or refuse
-// the request. Cinema view keeps the documentary interactive within the tab.
+// A start fills the screen unless the visitor chose otherwise. Some browsers expose only video fullscreen or refuse
+// the request. Cinema view keeps the documentary interactive within the tab, and only on request.
 export function bindDisplayMode() {
   const root = document.documentElement;
   const gate = document.getElementById('btnGateFull');
@@ -17,15 +17,18 @@ export function bindDisplayMode() {
   const leave = standard ? document.exitFullscreen : document.webkitExitFullscreen;
   const isFull = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
   let cinema = false;
-  let fallback = standalone || !request;
+  const fallback = standalone || !request;
   let pending = false;
+  // The choice for the start. It counts until the first start, after that the buttons show what is on screen.
+  let wanted = !fallback, atStart = true, asked = true;
   let checkTimer;
   let priorFocus;
 
   function sync() {
     const full = isFull();
     if (full) cinema = false;
-    const native = full || !fallback;
+    // A refusal counts for that one click. The next one asks again, or the way back to the whole screen would be lost.
+    const native = full || !fallback && !cinema;
     const active = full || cinema;
     const name = native ? 'Fullscreen' : 'Cinema view';
     document.body.classList.toggle('cinema-view', cinema);
@@ -36,8 +39,11 @@ export function bindDisplayMode() {
       button.setAttribute('aria-label', name);
       button.title = native ? 'Toggle fullscreen (F)' : 'Toggle cinema view (F)';
     }
-    label.textContent = native ? (full ? 'Fullscreen: On' : 'Fullscreen') : (cinema ? 'Cinema: On' : 'Cinema');
-    gate.querySelector('kbd').hidden = !native || full;
+    const chosen = native && atStart ? full || wanted : active;
+    gate.classList.toggle('is-on', chosen);
+    gate.setAttribute('aria-pressed', String(chosen));
+    gate.title = native ? 'Start in fullscreen. F switches it at any time' : 'Toggle cinema view (F)';
+    label.textContent = native ? (chosen ? 'Fullscreen: On' : 'Fullscreen: Off') : (cinema ? 'Cinema: On' : 'Cinema');
     hint.hidden = !cinema;
     if (cinema) {
       hint.textContent = 'Select Controls to leave cinema view.' +
@@ -62,30 +68,44 @@ export function bindDisplayMode() {
     pending = false;
     clearTimeout(checkTimer);
     if (refused) {
-      fallback = true;
-      setCinema(true);
-    } else sync();
+      wanted = false;
+      if (asked) { setCinema(true); return; }
+    } else if (!isFull()) wanted = false;
+    sync();
+  }
+
+  async function enter() {
+    pending = true;
+    try {
+      // The call must happen inside the original click, before any await.
+      const result = request.call(root);
+      if (result?.then) { await result; settle(); }
+      else if (pending) checkTimer = setTimeout(settle, 1200);
+    } catch { settle(); }
   }
 
   async function toggle() {
     if (pending) return;
+    asked = true;
     if (isFull()) {
+      wanted = false;
       try { await leave.call(document); } catch { /* The browser still owns fullscreen. */ }
       sync();
-    } else if (fallback) {
+    } else if (fallback || cinema) {
       setCinema(!cinema);
     } else {
-      pending = true;
-      try {
-        // The call must happen inside the original click, before any await.
-        const result = request.call(root);
-        if (result?.then) { await result; settle(); }
-        else if (pending) checkTimer = setTimeout(settle, 1200);
-      } catch { settle(); }
+      wanted = true;
+      await enter();
     }
   }
+  // The button of the start screen shows a choice. Switched off before the start, it has nothing to leave.
+  function choose() {
+    if (atStart && wanted && !isFull() && !fallback && !pending) { wanted = false; sync(); }
+    else void toggle();
+  }
 
-  for (const button of [gate, controls, small]) button.addEventListener('click', toggle);
+  gate.addEventListener('click', choose);
+  for (const button of [controls, small]) button.addEventListener('click', toggle);
   for (const type of ['fullscreenchange', 'webkitfullscreenchange', 'fullscreenerror', 'webkitfullscreenerror']) {
     document.addEventListener(type, settle);
   }
@@ -112,6 +132,20 @@ export function bindDisplayMode() {
   });
   sync();
   return {
+    toggle,
+    /** Does this browser offer the whole screen? */
+    get offered() { return !fallback; },
+    /** For the click that begins the opening, or that starts the film or a flight. on: the choice, when the click makes one.
+     * last: the start screen closes. A refusal changes nothing in view. */
+    start({ on, last = true } = {}) {
+      if (typeof on === 'boolean') wanted = on && !fallback;
+      const go = wanted && !fallback && !pending && !isFull();
+      if (last) atStart = false;
+      asked = false;
+      if (go) return enter();
+      sync();
+      return Promise.resolve();
+    },
     leaveCinema() {
       if (!cinema) return false;
       setCinema(false);

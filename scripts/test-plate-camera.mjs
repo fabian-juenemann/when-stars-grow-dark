@@ -156,12 +156,17 @@ function session({ asyncRead = true, held = false, fault = '', signalPixels = 64
   const gate = Promise.withResolvers();
   let active = prior, face = 3, mip = 2, colour = original.clone(), alpha = .375;
   const counts = { updates: 0, renders: 0, reads: 0, disposals: 0, writes: 0 };
+  // Whose map is still on its way, and the order in which the plate asks.
+  const waiting = new Set(['M33']), order = [];
   const group = {};
   let eye, frame;
   const localGroup = {
     group,
+    settle: () => order.push('settle'),
+    part: id => { order.push(id); return waiting.has(id) ? 'awaited' : ''; },
     update(gain, x, y, z, distance, camera, height) {
       counts.updates++;
+      order.push('update');
       assert.deepEqual([gain, x, y, z, distance, height], [1, ...sun.toArray(), 0, 640]);
       eye = camera;
     }
@@ -227,7 +232,7 @@ function session({ asyncRead = true, held = false, fault = '', signalPixels = 64
     assert(colour.equals(original));
   };
   const draw = (field = GALAXY_FIELDS[0], signal = controller.signal) => renderPlate(renderer, localGroup, field, canvas(signal), signal);
-  return { counts, restored, draw, controller, gate, pixels: () => frame };
+  return { counts, restored, draw, controller, gate, order, waiting, pixels: () => frame };
 }
 
 test('sync and async reads preserve renderer state and convert a bottom-up buffer exactly once', async () => {
@@ -243,6 +248,18 @@ test('sync and async reads preserve renderer state and convert a bottom-up buffe
     assert.deepEqual(pixel(0, 639), [143, 0, 0, 255]);
     assert.deepEqual(pixel(639, 639), [0, 0, 0, 255]);
   }
+});
+
+test('Every map that is ready changes places before the plate, and the plate reports what it shows', async () => {
+  const run = session({ held: true });
+  const pending = run.draw(GALAXY_FIELDS[1]);
+  assert.deepEqual(run.order.toSorted(), ['M33', 'settle', 'update']);
+  assert.ok(run.order.indexOf('settle') < Math.min(run.order.indexOf('update'), run.order.indexOf('M33')));
+  // The map arrives while the pixels travel. They still show the painted model.
+  run.waiting.clear();
+  run.gate.resolve();
+  assert.deepEqual(await pending, { measured: false });
+  assert.deepEqual(await run.draw(GALAXY_FIELDS[1]), { measured: true });
 });
 
 test('preflight cancellation does no work', async () => {
@@ -304,13 +321,11 @@ test('an aborted read that later fails releases its own target exactly once', as
   run.restored();
 });
 
-test('closing during image decode aborts the old model and leaves the next view intact', async t => {
-  // A small DOM double exercises the real abort wiring without opening a
-  // browser. Defer the older frame until the replacement has been drawn.
-  const nodes = [], images = [], renders = [], draws = [];
-  const tick = () => new Promise(resolve => setImmediate(resolve));
-  const pending = Promise.withResolvers();
-  let hold = true;
+// A small DOM double exercises the real wiring without opening a browser. The panel is built once and
+// stays in the module, so both tests share one page. A deferred picture holds until its test lets it go.
+const nodes = [], images = [], draws = [], page = { hold: true, pending: Promise.withResolvers() };
+const tick = () => new Promise(resolve => setImmediate(resolve));
+function dom(t) {
   class Element extends EventTarget {
     constructor(tag) { super(); this.tag = tag; nodes.push(this); }
     children = [];
@@ -333,7 +348,7 @@ test('closing during image decode aborts the old model and leaves the next view 
       };
     }
   }
-  const doc = { createElement: tag => new Element(tag), body: new Element('body'), querySelector: () => null };
+  page.doc ??= { createElement: tag => new Element(tag), body: new Element('body'), querySelector: () => null };
   const oldDoc = globalThis.document, oldImage = globalThis.Image;
   t.after(() => {
     if (oldDoc === undefined) delete globalThis.document;
@@ -341,7 +356,7 @@ test('closing during image decode aborts the old model and leaves the next view 
     if (oldImage === undefined) delete globalThis.Image;
     else globalThis.Image = oldImage;
   });
-  globalThis.document = doc;
+  globalThis.document = page.doc;
   globalThis.Image = class {
     constructor() { images.push(this); }
     removeAttribute(key) { delete this[key]; }
@@ -350,13 +365,17 @@ test('closing during image decode aborts the old model and leaves the next view 
       const single = this.src.endsWith('m31.jpg');
       this.naturalWidth = single ? 1280 : 256;
       this.naturalHeight = single ? 828 : 256;
-      if (hold) await pending.promise;
+      if (page.hold) await page.pending.promise;
     }
   };
-  const trigger = new Element('button');
+  return { doc: page.doc, trigger: page.doc.createElement('button') };
+}
+
+test('closing during image decode aborts the old model and leaves the next view intact', async t => {
+  const { doc, trigger } = dom(t), { pending } = page, renders = [];
   const paint = (field, canvas, signal) => {
     renders.push({ id: field.id, canvas, signal });
-    if (hold) return pending.promise;
+    if (page.hold) return pending.promise;
   };
   const dialog = openGalaxyObservation('M33', trigger, paint);
   await tick();
@@ -364,7 +383,7 @@ test('closing during image decode aborts the old model and leaves the next view 
   assert.equal(images.length, 9);
   dialog.dispatchEvent(new Event('cancel', { cancelable: true }));
   assert(renders[0].signal.aborted && images.every(img => !img.src));
-  hold = false;
+  page.hold = false;
   openGalaxyObservation('M31', trigger, paint);
   await tick();
   assert.equal(dialog.dataset.state, 'ready');
@@ -416,4 +435,33 @@ test('closing during image decode aborts the old model and leaves the next view 
   assert.equal(layers.children.length, 0);
   assert(renders.at(-1).signal.aborted);
   assert.equal(doc.activeElement, trigger);
+});
+
+test('The comparison names the maps only for a plate that shows them, also after a second try', async t => {
+  const { trigger } = dom(t), maps = /follow ultraviolet and infrared maps/, painted = /The measured map is not on screen\..*are painted\./;
+  page.hold = false;
+  const words = () => nodes.find(n => n.id === 'galaxyDetails').children[2].textContent;
+  let plate = Promise.withResolvers();
+  const dialog = openGalaxyObservation('M33', trigger, () => plate.promise);
+  await tick();
+  // Nothing is claimed about a model that is not there yet.
+  assert.doesNotMatch(words(), maps); assert.doesNotMatch(words(), painted);
+  plate.resolve({ measured: false });
+  await tick();
+  assert.equal(dialog.dataset.state, 'ready');
+  assert.match(words(), painted); assert.doesNotMatch(words(), maps);
+  dialog.close();
+
+  plate = Promise.withResolvers();
+  openGalaxyObservation('M33', trigger, () => plate.promise);
+  plate.reject(Error('No picture'));
+  await tick();
+  assert.equal(dialog.dataset.state, 'error');
+  assert.doesNotMatch(words(), maps); assert.doesNotMatch(words(), painted);
+  plate = { promise: Promise.resolve({ measured: true }) };
+  nodes.find(n => n.id === 'galaxyRetry').dispatchEvent(new Event('click'));
+  await tick();
+  assert.equal(dialog.dataset.state, 'ready');
+  assert.match(words(), maps); assert.doesNotMatch(words(), painted);
+  dialog.close();
 });

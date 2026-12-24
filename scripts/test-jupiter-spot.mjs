@@ -14,7 +14,7 @@ const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-10, a + ' versus ' + b);
 const giant = () => ({
   root: { visible: true, scale: { x: 14.57 } },
   uniforms: { globe: { value: {} }, drift: { value: 0 } },
-  shell: { material: { uniforms: { uWeather: { value: { x: .653 } } } } }
+  shell: { material: { uniforms: { uStart: { value: .653 } } } }
 });
 
 {

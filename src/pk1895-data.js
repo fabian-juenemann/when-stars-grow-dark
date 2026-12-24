@@ -1,9 +1,11 @@
 // Data adapter, filter registry, distance rules, and compact light-curve helpers
-// for the pk1895 public release (1,914 AI-screened stars + 1 known binary benchmark = 1,915 walkable).
+// for the stars of release 2.0. The code for the first catalogue (1,914 screened stars and one known pair) stays for its tests.
 // Every 64-bit Gaia DR4 source_id is strictly handled as a string (never Number()).
 
 import { bpRpToRgb } from './config.js';
 import { isActiveNucleus } from './stellar-surface.js';
+import { sureModel } from './gaia-stars.js';
+import { hasReports } from './star-facts.js';
 
 export const OBSERVATIONAL_STAGES = new Set([
   'single-dip',
@@ -33,8 +35,7 @@ export const STAGE_LABELS = {
   'known-eclipsing-binary': 'Known benchmark · eclipsing binary',
   'known-planet-candidate': 'Known benchmark · planet candidate',
   'known-emission-star': 'Known benchmark · emission-line star',
-  'solar-home': 'Our home star · G2V',
-  'black-hole': 'Published Gaia reference · black hole'
+  'solar-home': 'Our home star · G2V'
 };
 
 export const MODEL_LABELS = {
@@ -51,7 +52,15 @@ export const MODEL_LABELS = {
   'microlensing': 'Gravitational microlensing',
   'flare-star': 'Stellar flare',
   'artefact-epsl': 'Instrumental artefact',
-  'white-dwarf-debris': 'Disintegrating debris'
+  'white-dwarf-debris': 'Disintegrating debris',
+  'triple-system': 'Three stars',
+  'quadruple-system': 'Four stars',
+  'tilting-orbit': 'An orbit that tips',
+  'hot-companion': 'Hot dwarf with a gas disc',
+  'dust-ring': 'Ring of dust',
+  'worlds-collide': 'Two worlds collide',
+  'breaking-planet': 'A planet falling apart',
+  'comet-swarm': 'A swarm of comets'
 };
 
 export const COLOUR_BADGE_META = {
@@ -87,52 +96,24 @@ export const ZTF_STATUS_LABELS = {
   'not_staged_ztf': 'Not in 66-tile ZTF pilot'
 };
 
-export const FILTERS_1915 = [
-  { key: 'default426', label: 'Default', count: 426, short: '426', primary: true,
-    note: '410 cleaner two-model picks (both AI readers flagged worth a closer look, no artefact or neighbour flag) plus 16 extra featured showcase stars (including benchmarks and artefact lessons).',
-    pred: s => !!(s.in_417_clean || s.is_showcase) },
-  { key: 'showcase50', label: 'Featured', count: 50, short: '50', primary: true,
-    note: 'All 50 narrated featured stories (49 pixel-audited inside 1,914 plus 1 unaudited known binary benchmark: 37 candidates incl. 4 ZTF period-matched EBs, 4 known benchmarks, 7 artefact lessons, 2 unconfirmed single events).',
-    pred: s => !!s.is_showcase },
-  { key: 'clean410', label: 'Clean', count: 410, short: '410', primary: true,
-    note: 'Two AI visual readers flagged these 410 uncatalogued stars for a closer look, with no artefact or neighbour-blend suspicion.',
-    pred: s => !!s.in_417_clean },
-  { key: 'shortlist575', label: 'Shortlist', count: 575, short: '575', primary: true,
-    note: 'Exploratory shortlist of 575 stars (311 core + 264 expanded, including 274 flagged by both models) in 17_exploratory_shortlist_575_v1.csv.',
-    pred: s => !!s.in_575 },
-  { key: 'all1915', label: 'All', count: 1915, short: '1,915', primary: true,
-    note: 'All 1,914 AI-screened stars plus 1 known binary benchmark, each with a full Gaia DR4 light curve.',
-    pred: () => true },
-  { key: 'both435', label: 'Both-Worth', count: 435, short: '435', primary: false,
-    note: 'Uncatalogued stars rated worth_closer_look by both AI readers before neighbour/artefact trimming.',
-    pred: s => !!s.in_435 },
-  { key: 'both417', label: 'No-Flag', count: 417, short: '417', primary: false,
-    note: 'Both-worth uncatalogued stars excluding D4_NEIGHBOUR and HINT_artefact triage flags (before removing 7 pixel-audit artefacts for Clean 410).',
-    pred: s => !!s.in_417 },
-  { key: 'core311', label: 'Core 311', count: 311, short: '311', primary: false,
-    note: 'Original 311-star subset inside the 575-star exploratory shortlist.',
-    pred: s => !!s.in_311 },
-  { key: 'one804', label: 'One+', count: 804, short: '804', primary: false,
-    note: 'Uncatalogued stars flagged worth_closer_look by at least one AI reader.',
-    pred: s => !!s.in_804 },
-  { key: 'uncat1144', label: 'No-Art', count: 1144, short: '1,144', primary: false,
-    note: 'Uncatalogued screened stars excluding 137 model-flagged artefact_or_noise entries.',
-    pred: s => !!s.in_1144 },
-  { key: 'uncat1281', label: 'Uncat', count: 1281, short: '1,281', primary: false,
-    note: 'All 1,281 screened stars without a matched variable-star entry (839 unmatched + 42 SIMBAD star-only + 400 generic Gaia tag).',
-    pred: s => !!s.in_1281 },
-  { key: 'known633', label: 'Known', count: 633, short: '633', primary: false,
-    note: '633 screened stars already matched to known or published Gaia/VSX/literature variable-star catalogues (shown in teal).',
-    pred: s => !!s.is_known_633 },
-  { key: 'acc106', label: 'Accel', count: 106, short: '106', primary: false,
-    note: '106 stars with a Gaia DR4 non-single-star acceleration/orbital solution (single-star parallax distance suppressed when weak).',
-    pred: s => !!s.has_acc },
-  { key: 'artefacts185', label: 'Artefacts', count: 185, short: '185', primary: false,
-    note: '185 stars flagged as likely instrumental artefacts by model screening or pixel audit (shown in coral-red; the 7 featured artefact lessons remain visible in Default).',
-    pred: s => !!s.is_artefact }
+/** The layers of the Star Map. The kinds are those of the table of the study, in its words. The numbers are counted from the loaded stars. */
+const kind = (cause, label, note) => ({ key: 'kind:' + cause, label, note, pred: s => s.cause_kind === cause });
+export const MAP_FILTERS = [
+  { key: 'all', label: 'All', note: 'All stars that were examined one by one. Each has its Gaia light curve and a report.', pred: () => true },
+  { key: 'finds', label: 'Finds', note: 'The most unusual stars, each told as a short story with its strongest doubt.', pred: s => !!s.is_showcase },
+  kind('eclipsing', 'Suns in front of suns', 'Most likely two or more stars that cover each other. This is the most common cause here.'),
+  kind('spots', 'Dark spots', 'Most likely dark spots that turn in and out of view with the star.'),
+  kind('dust', 'Dust', 'Most likely dust that passes in front of the star.'),
+  kind('gas disc', 'Disc of gas', 'Most likely a hot star that builds a disc of gas around itself.'),
+  kind('pulsation', 'Swelling stars', 'Most likely a star that swells and shrinks.'),
+  kind('outburst', 'Outbursts', 'Most likely an outburst. The star got brighter for a while.'),
+  kind('small body', 'Small dark bodies', 'Most likely a small dark body in front of the star, for example a planet or a very small star.'),
+  kind('other', 'Rare causes', 'Rare changes in or around the star, or gravity that magnifies its light.'),
+  kind('undecided', 'Still open', 'No explanation was clearly better than the others.'),
+  kind('measurement', 'Not the star itself', 'Here the change most likely came from the measurement, for example when the light of a neighbour slipped in.')
 ];
 
-export const FILTER_BY_KEY = new Map(FILTERS_1915.map(f => [f.key, f]));
+export const FILTER_BY_KEY = new Map(MAP_FILTERS.map(f => [f.key, f]));
 
 function hashSid(str) {
   let h = 2166136261 >>> 0;
@@ -148,6 +129,9 @@ function rgbToHex(rgb) {
   const to = v => Math.max(0, Math.min(255, Math.round((v || 0) * 255))).toString(16).padStart(2, '0');
   return '#' + to(rgb[0]) + to(rgb[1]) + to(rgb[2]);
 }
+
+/** The name of a cause on a button or in a line: the one from the table of the study, else the usual one. */
+export const causeName = (star, id) => star?.competing_models?.find?.(model => model.id === id)?.label_en || MODEL_LABELS[id] || id;
 
 export function resolveStarDistance(raw) {
   const sid = String(raw.source_id || raw.id || '');
@@ -172,6 +156,14 @@ export function resolveStarDistance(raw) {
       distLabel: 'Distance uncertain (SMC field)',
       distShort: 'SMC field · distance uncertain',
       distNote: 'In the direction of the Small Magellanic Cloud. The map uses the mean distance of the Cloud, about 200,000 light years. Membership is unconfirmed.'
+    };
+  }
+  // A distance from a model of the star's light, dust included. Without a sure parallax it stays uncertain, and the map says so.
+  if (Number.isFinite(raw.model_distance_pc) && raw.model_distance_pc > 0) {
+    const pc = raw.model_distance_pc, ly = pc * 3.26156, sure = sureModel(raw), text = `about ${(+ly.toPrecision(2)).toLocaleString('en-GB')} light years`;
+    return {
+      distLy: ly, distPc: pc, distUncertain: !sure, distLabel: sure ? text[0].toUpperCase() + text.slice(1) : `Distance uncertain, ${text}`, distShort: sure ? `~${(+ly.toPrecision(2)).toLocaleString('en-GB')} ly` : 'Uncertain dist.',
+      distNote: sure ? 'The distance comes from a Gaia model of the star.' : 'Gaia could not measure this distance well. The place on the map comes from a model.'
     };
   }
   const plx = raw.parallax;
@@ -213,7 +205,15 @@ export function resolveStarDistance(raw) {
   };
 }
 
+// The name of a star that has a report but no headline: its cause in plain words, with a question mark unless the report is sure.
+const CAUSE_TITLES = { eclipsing: 'Stars that hide each other', spots: 'Dark spots on a turning star', dust: 'Dust in front of a star', 'gas disc': 'A star with a disc of gas',
+  measurement: 'A fault of the measurement', pulsation: 'A star that swells and shrinks', outburst: 'An outburst of light', 'small body': 'A small body in front of a star' };
+
 function buildWalkableFallbackTitle(raw, stageType) {
+  if (raw.plain_en) {
+    if (!Object.hasOwn(CAUSE_TITLES, raw.cause_kind)) return raw.cause_kind === 'undecided' ? 'Cause still open' : 'A change of an unusual kind';
+    return CAUSE_TITLES[raw.cause_kind] + (/high/.test(raw.cause_confidence) ? '' : '?');
+  }
   const depthPct = Number.isFinite(raw.g_depth) ? Math.abs(raw.g_depth) * 100 : 0;
   const dur = Number.isFinite(raw.duration_min_d) ? raw.duration_min_d : 0;
   if (raw.is_artefact) return 'Flagged instrumental artefact';
@@ -227,6 +227,7 @@ function buildWalkableFallbackTitle(raw, stageType) {
 }
 
 function buildClassLabel(raw, meta) {
+  if (raw.plain_en) return ''; // the labels below name checks of the first catalogue
   const grp = meta?.showcase_group || raw.showcase_group || '';
   if (raw.ztf_eb_badge || meta?.ztf_eb_badge) return 'Period matched in ZTF (spectroscopy pending)';
   if (grp === 'known_ref') return raw.is_benchmark_only ? 'Known benchmark (not in 1,914 screen)' : 'Known reference benchmark';
@@ -241,6 +242,7 @@ function buildClassLabel(raw, meta) {
 }
 
 function buildStatusBadge(raw, meta) {
+  if (raw.plain_en) return '';
   const grp = meta?.showcase_group || raw.showcase_group || '';
   if (raw.is_artefact || grp === 'artefact_lesson') return 'ARTEFACT';
   if (raw.ztf_eb_badge || meta?.ztf_eb_badge) return 'ZTF PERIOD MATCH';
@@ -288,7 +290,8 @@ export function normalizeWalkableStars(walkableJson, showcase50Arr, showcaseLcMa
   for (let i = 0; i < rawList.length; i++) {
     const r = rawList[i];
     const sid = String(r.source_id || r.id || '');
-    const meta = metaBySid.get(sid) || null;
+    // The second file describes the stars of the first catalogue. A star with a report brings everything itself.
+    const meta = r.plain_en ? null : metaBySid.get(sid) || null;
     const isShowcase = !!(meta || r.is_showcase);
     const dist = resolveStarDistance(r);
     const possiblyExtragalactic=isActiveNucleus(r);
@@ -312,9 +315,11 @@ export function normalizeWalkableStars(walkableJson, showcase50Arr, showcaseLcMa
     const lc = showcaseLcMap?.[sid] || null;
     const markedDepth = lc ? computeMarkedDepth(lc) : rawDepth;
     const markedPeak = (isBright && lc) ? computeMarkedPeak(lc) : 0;
-    const pct = (isBright ? (markedPeak || rawDepth) : (markedDepth || rawDepth)) * 100;
+    // A star with a report shows the number that the report names, so it fits the words beside it. The change at the marked visit alone can be much smaller.
+    const pct = (r.plain_en ? Math.abs(r.told_change ?? r.gaia_change ?? 0) : isBright ? (markedPeak || rawDepth) : (markedDepth || rawDepth)) * 100;
     const headlineMetric = pct > 0 ? `${isBright ? '+' : ''}${pct.toFixed(1)}%` : 'See curve';
-    const headlineUnit = isBright ? 'Peak brightness surge (Gaia G-band)' : 'Deepest brightness dip (Gaia G-band)';
+    const headlineUnit = r.plain_en ? r.told_kind === 'full' ? 'Light lost at the deepest point' : r.told_kind === 'rise' ? 'Light gained at the peak' : isBright ? 'Light gained, measured by Gaia' : 'Light lost, measured by Gaia'
+      : isBright ? 'Peak brightness surge (Gaia G-band)' : 'Deepest brightness dip (Gaia G-band)';
 
     const tFirst = Number.isFinite(r.t_first) ? r.t_first : null;
     const tLast = Number.isFinite(r.t_last) ? r.t_last : null;
@@ -328,7 +333,7 @@ export function normalizeWalkableStars(walkableJson, showcase50Arr, showcaseLcMa
     const starHex = rgbToHex(bpRpToRgb(bpRp));
     const title = possiblyExtragalactic ?
       (isBright?'Brightening in a possible galaxy nucleus':'Dimming in a possible galaxy nucleus'):
-      meta?.title_en || r.showcase_title || buildWalkableFallbackTitle(r, stageType);
+      meta?.title_en || r.showcase_title || r.title_en || buildWalkableFallbackTitle(r, stageType);
 
     all[i] = {
       ...r,
@@ -338,6 +343,8 @@ export function normalizeWalkableStars(walkableJson, showcase50Arr, showcaseLcMa
       shortId: meta?.shortId || r.shortId || `DR4 ...${sid.slice(-6)}`,
       isShowcase,
       is_showcase: isShowcase,
+      /** May its panel offer possible causes? */
+      hasCauses: isShowcase || !!r.plain_en,
       coordsExact: Number.isFinite(r.gal_l) && Number.isFinite(r.gal_b),
       gal_l: r.gal_l,
       gal_b: r.gal_b,
@@ -351,6 +358,7 @@ export function normalizeWalkableStars(walkableJson, showcase50Arr, showcaseLcMa
       stageLabel: STAGE_LABELS[stageType] || 'Observed light curve',
       isObservational: OBSERVATIONAL_STAGES.has(stageType),
       showcase_index: meta?.showcase_index ?? r.showcase_index ?? null,
+      map_label: r.map_label ?? null, map_order: r.map_order ?? null,
       act_vi_order: meta?.act_vi_order ?? r.act_vi_order ?? null,
       showcase_group: meta?.showcase_group || r.showcase_group || '',
       showcase_sub: meta?.showcase_sub || r.showcase_sub || '',
@@ -361,7 +369,7 @@ export function normalizeWalkableStars(walkableJson, showcase50Arr, showcaseLcMa
       falsification_en: meta?.falsification_en || '',
       post_cutoff_note_en: meta?.post_cutoff_note_en || '',
       repeat_window: meta?.repeat_window || null,
-      competing_models: Array.isArray(meta?.competing_models) ? meta.competing_models : [],
+      competing_models: meta?.competing_models ?? r.competing_models ?? [],
       ztf_status: meta?.ztf_status || r.ztf_status || '',
       shortName: title,
       title,
@@ -520,9 +528,16 @@ export function formatZtfOverlay(entry) {
 
 export function gaiaDayToUtc(tDay) {
   if (!Number.isFinite(tDay)) return '';
-  // Gaia DR4 epoch origin: BJD(TCB) 2455197.5 = 2010-01-01T00:00:00 (approximate UTC to ~1 min)
+  // Epoch origin of release 2.0: BJD(TDB) 2455197.5 = 2010-01-01T00:00:00 (approximate UTC to ~1 min)
   const ms = Date.UTC(2010, 0, 1) + tDay * 86400000;
   return new Date(ms).toISOString().slice(0, 10);
+}
+
+/** The stops of the guided tour: the first ten finds of the study, or the ten stars of the first catalogue. */
+export function tourStops(stars) {
+  if (!hasReports(stars)) return GUIDED_TOUR_10;
+  return stars.filter(s => s.isShowcase && s.showcase_index > 0).sort((a, b) => a.showcase_index - b.showcase_index).slice(0, 10)
+    .map(s => ({ sid: s.id, tag: '', hint: s.shortName }));
 }
 
 // Curated 10-stop Guided Highlights Tour spanning all 4 showcase groups for first-time visitors.

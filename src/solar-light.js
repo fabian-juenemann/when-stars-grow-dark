@@ -6,6 +6,15 @@ export const SUN_POS = new Vector3(0, 0, -205);
 export const SUN_RADIUS = 19.5;
 export const EARTH_DOT_POS = new Vector3(5.5, .06, -54);
 export const MOON_DOT_OFFSET = new Vector3(2.15, 1.35, -.55);
+// Both views of Earth and Moon share one sunlight. The colour map of the Moon
+// averages .48, about four times the .12 that the Moon reflects, so its share is
+// lower. The night side is brighter than real earthshine, to keep a trace of it.
+// Close to the Moon the picture is exposed for the Moon instead of for Earth.
+// See PLANET-IMAGERY.md.
+export const EARTH_SUNLIGHT = 2.1;
+export const MOON_SUNLIGHT = .51;
+export const MOON_EARTHSHINE = .042;
+export const MOON_EXPOSURE = 1.96;
 
 // Rotate the camera and Earth by the same angle. The cut to Europe then
 // preserves the light on the map without ever moving the light as we zoom.

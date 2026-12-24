@@ -155,6 +155,80 @@ test('Failed downloads settle individually and cannot keep the renderer awake', 
   assert.ok(nebulae.items.every(item => !item.ready));
 });
 
+test('Free flight shows a ring where an image is missing, and the film shows none', t => {
+  const { calls, nebulae } = mockImages(t);
+  nebulae.prefetch();
+  calls[0].reject();
+  calls[1].resolve(new Texture());
+  const camera = { quaternion: new Quaternion() };
+  const look = (item, explore) => {
+    const { spec: s, anchor, front, ring } = item;
+    nebulae.update(1, camera, s.x, s.y, s.z + 2 * (explore ? s.widthUnits : s.size), explore);
+    return [anchor.visible && ring.visible && ring.material.opacity > .1, anchor.visible && front.mesh.visible];
+  };
+  // The first image has failed, the second is there and the third is still on its way.
+  assert.deepEqual(nebulae.items.slice(0, 3).map(item => look(item, true)), [[true, false], [false, true], [true, false]]);
+  assert.deepEqual(nebulae.items.slice(0, 3).map(item => look(item, false)), [[false, false], [false, true], [false, false]]);
+  calls[2].resolve(new Texture());
+  assert.deepEqual(look(nebulae.items[2], true), [false, true]);
+  // The ring lies on the visible edge of the round image.
+  const { ring, front, spec } = nebulae.items[0];
+  ring.geometry.computeBoundingSphere();
+  close(ring.geometry.boundingSphere.radius * ring.scale.x, .45 * spec.size, 1e-6);
+  close(front.mesh.scale.x, spec.size);
+});
+
+test('A silent download ends after 30 s, each visit asks again and a late image still serves', t => {
+  const { calls, nebulae } = mockImages(t);
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const camera = { quaternion: new Quaternion() }, visit = on => nebulae.update(on ? 1 : 0, camera, 0, 0, 0);
+  const id = fields[0].id, first = nebulae.items[0], count = fields.length;
+  nebulae.prefetch();
+  for (const job of calls.slice(1)) job.resolve(new Texture());
+  t.mock.timers.tick(29999);
+  assert.deepEqual([nebulae.loading, nebulae.missing(id)], [true, false]);
+  t.mock.timers.tick(1);
+  assert.deepEqual([nebulae.loading, nebulae.missing(id), nebulae.missing(fields[1].id), nebulae.missing('sun')], [false, true, false, false]);
+  // The first frame with the images is a visit. The next frames are not.
+  visit(true); visit(true);
+  assert.equal(calls.length, count + 1, 'only the missing image');
+  assert.equal(calls.at(-1).url, calls[0].url);
+  calls.at(-1).reject();
+  visit(true);
+  assert.deepEqual([calls.length, nebulae.missing(id)], [count + 1, true]);
+  visit(false); visit(true);
+  assert.equal(calls.length, count + 2);
+  // The choice of the image asks as well, but never twice at a time.
+  nebulae.retry(id);
+  assert.equal(calls.length, count + 2);
+  calls.at(-1).reject();
+  nebulae.retry(id); nebulae.retry(id); nebulae.retry('sun');
+  assert.equal(calls.length, count + 3);
+  assert.equal(nebulae.missing(id), true, 'still missing while the request runs');
+  // The first request answers at last and wins. The other image is not needed.
+  const late = new Texture(), spare = new Texture(), gone = t.mock.method(spare, 'dispose');
+  calls[0].resolve(late);
+  assert.deepEqual([first.ready, first.front.mat.uniforms.uMap.value === late, nebulae.missing(id), nebulae.loading], [true, true, false, false]);
+  calls.at(-1).resolve(spare);
+  assert.deepEqual([gone.mock.callCount(), first.front.mat.uniforms.uMap.value === late, nebulae.loading], [1, true, false]);
+  t.mock.timers.tick(60000);
+  nebulae.retry(id); visit(false); visit(true);
+  assert.deepEqual([calls.length, nebulae.missing(id)], [count + 3, false]);
+});
+
+test('The card says when the space view lacks the image and stops when it is there', () => {
+  const source = readFileSync(new URL('../src/hud.js', import.meta.url), 'utf8').match(/  function updateNebulaNote[\s\S]+?\n  }\n/)[0];
+  const el = { nebNote: { textContent: '', hidden: true } };
+  const note = Function('el', 'activeNebula', source + 'return updateNebulaNote;');
+  const update = note(el, fields[0]);
+  update(id => id === fields[0].id);
+  assert.match(el.nebNote.textContent, /has not arrived in the space view.+Each new visit asks for it again\./);
+  assert.equal(el.nebNote.hidden, false);
+  update(() => false);
+  assert.deepEqual([el.nebNote.textContent, el.nebNote.hidden], ['', true]);
+  note(el, null)(() => assert.fail('no card, no question'));
+});
+
 test('A synchronous loader failure leaves no outstanding work', t => {
   t.mock.method(console, 'warn', () => {});
   t.mock.method(TextureLoader.prototype, 'load', () => { throw new Error('Image unavailable'); });
@@ -185,6 +259,17 @@ test('Queued uploads stay active until the last attachment, including the fallba
   const item = nebulae.items.at(-1);
   assert.ok(item.ready);
   for (const layer of [item.front, item.back]) assert.equal(layer.mat.uniforms.uMap.value, last);
+});
+
+test('A closed scene ends its limits and asks for nothing', t => {
+  const { calls, nebulae } = mockImages(t);
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  nebulae.prefetch();
+  nebulae.dispose();
+  t.mock.timers.tick(30000);
+  assert.equal(console.warn.mock.callCount(), 0);
+  nebulae.retry(fields[0].id);
+  assert.equal(calls.length, fields.length);
 });
 
 test('Disposal cancels waiting uploads and releases late arrivals exactly once', async t => {

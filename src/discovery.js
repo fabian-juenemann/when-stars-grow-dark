@@ -7,7 +7,8 @@ const featured = new Map([
   [37, { label: 'Flickering in the dip', order: 2 }],
   [32, { label: 'Three slow swells', order: 3 }]
 ]);
-export const discoveryPick = star => star?.isShowcase ? featured.get(star.showcase_index) : undefined;
+// Newer data name their own few stars for the map, so nothing here depends on a number.
+export const discoveryPick = star => !star?.isShowcase ? undefined : star.map_label ? { label: star.map_label, order: star.map_order } : star.plain_en ? undefined : featured.get(star.showcase_index);
 
 // Keep the two Clouds out of the foreground disc. The film pull-out and
 // the gate use the same end pose, including when a phone is held upright.

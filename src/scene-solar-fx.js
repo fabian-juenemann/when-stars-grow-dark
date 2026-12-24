@@ -5,6 +5,7 @@
 import * as T from 'three';
 import { clamp, smooth } from '/saltkit/engine/math.js';
 import { LOCAL_SUN_GLSL, MOON_SHADOW_GLSL, SUN_POS, SUN_RADIUS } from './solar-light.js';
+import { FROM, drawn } from './proof-sources.js';
 
 const _UP = new T.Vector3(0, 1, 0);
 const _Q = new T.Quaternion();
@@ -648,13 +649,14 @@ function makeAuroraCrown({ flatten, latDeg = 76, height = 0.085, colorLow, color
 // The ice giants keep their clouds in the surface material.
 export function makePlanetExtras({ lean, jupiter, saturn, plutoObj, sunPosition = null, track }) {
   const created = [];
-  const addChild = (parent, obj) => { parent.add(obj); created.push(obj); return obj; };
+  // None of these was measured. The caption of a saved picture says so.
+  const addChild = (parent, obj, illustrated, from) => { obj.userData.shows = { illustrated, proof: drawn('the ' + illustrated, from) }; parent.add(obj); created.push(obj); return obj; };
 
   // 1. Jupiter: polar aurora ovals + whisper-subtle Io plasma torus
   const jupAurN = makeAuroraCrown({ flatten: 0.935, latDeg: 74, height: 0.082, colorLow: '#48c6ff', colorHigh: '#9866ff', tilt: 0.14, south: false, lean, track, name: 'Jupiter aurora N' });
   const jupAurS = makeAuroraCrown({ flatten: 0.935, latDeg: 74, height: 0.082, colorLow: '#48c6ff', colorHigh: '#9866ff', tilt: 0.14, south: true, lean, track, name: 'Jupiter aurora S' });
-  addChild(jupiter.root, jupAurN.mesh);
-  addChild(jupiter.root, jupAurS.mesh);
+  addChild(jupiter.root, jupAurN.mesh, 'auroras');
+  addChild(jupiter.root, jupAurS.mesh, 'auroras');
 
   const torusGeo = track(new T.TorusGeometry(1.48, 0.25, 16, lean ? 64 : 112));
   torusGeo.rotateX(Math.PI / 2);
@@ -702,7 +704,7 @@ export function makePlanetExtras({ lean, jupiter, saturn, plutoObj, sunPosition 
       }
     `
   }));
-  const ioTorus = addChild(jupiter.root, new T.Mesh(torusGeo, torusMat));
+  const ioTorus = addChild(jupiter.root, new T.Mesh(torusGeo, torusMat), 'plasma torus of Io');
   ioTorus.name = 'Io plasma torus';
   ioTorus.rotation.z = 0.11; // Jupiter's magnetic equator tilt (~10 deg)
   ioTorus.renderOrder = -1;
@@ -710,8 +712,8 @@ export function makePlanetExtras({ lean, jupiter, saturn, plutoObj, sunPosition 
   // 2. Saturn: polar aurorae + north-polar standing hexagon vortex + faint Enceladus-fed E-ring
   const satAurN = makeAuroraCrown({ flatten: 0.902, latDeg: 77, height: 0.072, colorLow: '#5ce0d8', colorHigh: '#a46cff', tilt: 0.01, south: false, lean, track, name: 'Saturn aurora N' });
   const satAurS = makeAuroraCrown({ flatten: 0.902, latDeg: 77, height: 0.072, colorLow: '#5ce0d8', colorHigh: '#a46cff', tilt: 0.01, south: true, lean, track, name: 'Saturn aurora S' });
-  addChild(saturn.root, satAurN.mesh);
-  addChild(saturn.root, satAurS.mesh);
+  addChild(saturn.root, satAurN.mesh, 'auroras');
+  addChild(saturn.root, satAurS.mesh, 'auroras');
 
   // Share the illuminated ellipsoid with the main cloud layer and rings.
   const uLocalSun = saturn.uniforms.uLocalSun ?? { value: new T.Vector4() };
@@ -791,7 +793,7 @@ export function makePlanetExtras({ lean, jupiter, saturn, plutoObj, sunPosition 
       }
     `
   }));
-  const satHex = addChild(saturn.root, new T.Mesh(hexGeo, hexMat));
+  const satHex = addChild(saturn.root, new T.Mesh(hexGeo, hexMat), 'hexagon on Saturn', FROM.hexagon);
   satHex.name = 'Saturn north polar hexagon';
   satHex.renderOrder = 2;
 
@@ -827,7 +829,7 @@ export function makePlanetExtras({ lean, jupiter, saturn, plutoObj, sunPosition 
       }
     `
   }));
-  const satERing = addChild(saturn.root, new T.Mesh(eRingGeo, eRingMat));
+  const satERing = addChild(saturn.root, new T.Mesh(eRingGeo, eRingMat), 'faint E ring of Saturn', FROM.eRing);
   satERing.name = 'Saturn E ring';
   satERing.renderOrder = -1;
 
@@ -881,7 +883,7 @@ export function makePlanetExtras({ lean, jupiter, saturn, plutoObj, sunPosition 
       }
     `
   }));
-  const plutoHaze = addChild(plutoObj, new T.Mesh(plutoHazeGeo, plutoHazeMat));
+  const plutoHaze = addChild(plutoObj, new T.Mesh(plutoHazeGeo, plutoHazeMat), 'haze of Pluto', FROM.plutoHaze);
   plutoHaze.name = 'Pluto blue haze';
   plutoHaze.renderOrder = 2;
 

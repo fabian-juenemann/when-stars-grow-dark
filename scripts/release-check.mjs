@@ -11,9 +11,12 @@ const git = (root, ...args) => execFileSync('git', ['--no-optional-locks', '-C',
   {encoding: 'utf8', windowsHide: true, maxBuffer: 8 * 1024 * 1024});
 
 export function checkEngine(lock, commit, tree, read) {
-  if (lock.repository !== 'fabian-juenemann/salt-engine' || lock.version !== '2.2.0' ||
-      !/^[a-f0-9]{40}$/.test(lock.commit) || !/^[a-f0-9]{40}$/.test(lock.tree) ||
-      commit !== lock.commit || tree !== lock.tree) throw Error('Wrong Salt revision');
+  if (lock.repository !== 'fabian-juenemann/salt-engine' || lock.version !== '2.3.0' ||
+      !/^[a-f0-9]{40}$/.test(lock.commit) || !/^[a-f0-9]{40}$/.test(lock.tree)) {
+    throw Error('The lockfile does not name a revision of Salt 2.3.0');
+  }
+  if (commit !== lock.commit) throw Error('Wrong Salt revision ' + commit + ', the lockfile names ' + lock.commit);
+  if (tree !== lock.tree) throw Error('Wrong tree ' + tree + ' in Salt revision ' + commit + ', the lockfile names ' + lock.tree);
   const bytes = read('manifest.json');
   if (sha256(bytes) !== lock.manifestSha256) throw Error('Different Salt manifest');
   const {files} = JSON.parse(bytes);
@@ -31,6 +34,26 @@ export function checkEngine(lock, commit, tree, read) {
   return seen.size;
 }
 
+function checkCheckout(appDir, engineDir) {
+  const lock = JSON.parse(readFileSync(resolve(appDir, 'salt-engine.lock.json'), 'utf8'));
+  const [commit, tree] = git(engineDir, 'rev-parse', 'HEAD', 'HEAD^{tree}').trim().split(/\s+/);
+  return { commit, count: checkEngine(lock, commit, tree, name => readFileSync(resolve(engineDir, name))) };
+}
+
+// Several engine revisions carry the same version. A build for others needs the
+// pinned one. A local preview also shows engine work in progress, and says so.
+export function requirePinnedEngine(appDir, engineDir, { preview = false, warn = console.warn, check = checkCheckout } = {}) {
+  try { check(appDir, engineDir); return true; }
+  catch (e) {
+    // Git gives its reason on the error stream. The message only repeats the command.
+    const cause = (e.stderr?.toString().trim() || e.message).split('\n')[0].replace(/\.$/, '');
+    const reason = 'The engine checkout differs from salt-engine.lock.json: ' + cause + '.';
+    if (!preview) throw Error(reason + ' Check out the pinned revision before building.', { cause: e });
+    warn('Warning: ' + reason + ' This preview uses the engine files as they are.');
+    return false;
+  }
+}
+
 export function compareSite(expected, generated, read) {
   if (!expected.size || !expected.has('index.html') || !expected.has('app.js')) throw Error('Missing committed site');
   for (const [name, id] of expected) {
@@ -44,9 +67,7 @@ export function compareSite(expected, generated, read) {
 }
 
 export function verifyRelease(appDir, engineDir, dist, output) {
-  const lock = JSON.parse(readFileSync(resolve(appDir, 'salt-engine.lock.json'), 'utf8'));
-  const [commit, tree] = git(engineDir, 'rev-parse', 'HEAD', 'HEAD^{tree}').trim().split(/\s+/);
-  const count = checkEngine(lock, commit, tree, name => readFileSync(resolve(engineDir, name)));
+  const { commit, count } = checkCheckout(appDir, engineDir);
   const expected = new Map(), built = new Map();
   for (const row of git(appDir, 'ls-tree', '-r', '-z', 'HEAD', '--', 'dist').split('\0')) {
     if (!row) continue;

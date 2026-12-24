@@ -59,6 +59,7 @@ const featured = {
 const dr4 = 'https://gea.esac.esa.int/archive/documentation/GDR4/';
 const references = {
   catalogue: ['Zenodo · Study catalogue v1.0.1', 'https://doi.org/10.5281/zenodo.25384688'],
+  release: ['Zenodo · Study catalogue 2.0', 'https://doi.org/10.5281/zenodo.25581101'],
   gaia: ['ESA · How Gaia measures light', dr4 + 'Data_processing/chap_cu5pho/sec_cu5pho_intro/'],
   agn: ['ESA · Selecting active galactic nuclei', dr4 + 'Data_analysis/chap_cu7var/sec_cu7var_agn/ssec_cu7var_agn_qa.html'],
   quasar: ['NASA · How quasars shine', 'https://science.nasa.gov/mission/webb/science-overview/science-explainers/what-are-active-galactic-nuclei/'],
@@ -91,6 +92,15 @@ const models = {
   'brightening-outburst': ['A burst of light', 'Material falling on to a star can release energy as light. A spectrum taken during a rise could reveal hot gas and help test that explanation.', 'outburst'],
   'microlensing': ['Light bent by gravity', 'A passing mass could focus light from a more distant star. In the simplest model each colour brightens by the same fraction. Compare that prediction with the blue and red points.', 'lens'],
   'flare-star': ['A stellar flare', 'A sudden release of magnetic energy can heat gas and produce a brief flash. Closely spaced measurements would show whether the light rises sharply and fades more slowly.', 'flare'],
+  'white-dwarf-debris': ['A small body falling apart', 'Pieces of a small, rocky body could cross the star one after another. Each would leave a short dip of its own. Many measurements in one night could show whether the dips change from turn to turn.', 'dust'],
+  'triple-system': ['Three stars', 'Two stars could circle each other closely while a third keeps its distance. The third can hide both of them, or shift the times of their eclipses. Watching those times for years could reveal it.', 'binary'],
+  'quadruple-system': ['Four stars in two pairs', 'Two pairs of stars could look like one point of light. Each pair would then add dips with a rhythm of its own. Spectra could show four sets of lines that move in pairs.', 'binary'],
+  'tilting-orbit': ['An orbit that tips', 'The pull of a third star can slowly tip the orbit of a pair. Eclipses then grow deeper or shallower over the years, and can even stop. More years of measurements would test this idea.', 'binary'],
+  'hot-companion': ['A hot dwarf with a gas disc', 'Gas could stream from a large star into a disc around a small, hot one. The disc can flare up or hide part of the light. A spectrum could show the glowing gas.', 'gas'],
+  'dust-ring': ['A ring of dust', 'A tilted ring of dust could cover the star for months or years. Fine dust would leave the star looking redder. Warm dust also glows in infrared light, so an infrared telescope could look for it.', 'dust'],
+  'worlds-collide': ['Two worlds collide', 'A crash between two rocky worlds would leave a cloud of hot dust. The cloud could cross the star and then spread along its orbit. A rise in infrared light around the time of the dip would support this idea.', 'dust'],
+  'breaking-planet': ['A planet falling apart', 'A small rocky world very close to its star could lose dust into space. Its tail would hide a different amount of light on every turn. A dip that repeats on time but changes in depth would support this idea.', 'dust'],
+  'comet-swarm': ['A swarm of comets', 'A group of comets with long tails could cross the star in quick succession. The dips would differ in shape and might never repeat. Only close, steady watching could catch the next group.', 'dust'],
   'artefact-epsl': ['A possible measurement effect', 'A sudden change in what reaches the detector can mimic a dip. This diagram illustrates that possibility. A repeat in another telescope would help test it.', 'artefact']
 };
 
@@ -124,6 +134,8 @@ const artefacts = {
 };
 
 function introduction(s, bright, artefact, nucleus) {
+  // A star with a report of its own starts with the words of that report. The sentences below were written before there were reports.
+  if (s.plain_en) return s.find?.ten_seconds || s.plain_en;
   if (featured[s.source_id]) return featured[s.source_id];
   // Use exactly the percentage currently shown by the app. It can change when
   // the full curve arrives, so never recalculate it from the catalogue depth.
@@ -229,11 +241,27 @@ function evidence(s, artefact) {
   return ['How the star was chosen', 'Two AI readers examined the same plot to help choose stars for further study. Even if they agreed, an independent observation would still be needed to check the signal.'];
 }
 
+/** How a star with a report of its own was examined. The checks of the first catalogue do not hold for it. */
+// The same pictures for a star that grew brighter. There, something that only hides light explains nothing.
+const brighter = {
+  'dust-cloud': 'Dust that hid part of the star could drift away or thin out. The star would then look brighter, and usually less red. The curve alone cannot show where the dust is.',
+  'dust-ring': 'The disc could flare up, or a gap in it could let more starlight through. Measurements in several colours would help tell the two apart.',
+  'starspot-rotation': 'Dark patches could shrink or turn out of view, and the star would look brighter. Spots grow and fade, so the pattern may change.',
+  'breaking-planet': 'Pieces of a small world could fall on to the star. The star would flare up, and warm dust could stay around it. A spectrum could look for traces of rock in the star.'
+};
+/** What a picture of the choice shows, in a few plain words. '' for a picture without a text. */
+export const pictureWords = (id, bright = false) => (bright && Object.hasOwn(brighter, id) && brighter[id]) || (Object.hasOwn(models, id) ? models[id][1] : '');
+
+function examined(s, artefact) {
+  if (artefact) return ['Why the warning matters', 'The report puts this change down to the measurement. Nothing had to happen at the star.', 'artefact'];
+  return ['How the star was examined', 'One AI model examined each star with measurements from several telescopes. Separate programs calculated the main results again. No astronomer has checked them.'];
+}
+
 function illustration(s, model, bright, artefact) {
   if (artefact) return ['Reading the diagram', 'The diagram illustrates how a measurement can mislead. The plotted points come from Gaia. The line between them crosses gaps when Gaia was looking elsewhere.'];
   if (model && Object.hasOwn(models, model) && Array.isArray(s.competing_models) && s.competing_models.some(m => m?.id === model)) {
-    const [label, text, ref] = models[model];
-    return ['Model · ' + label, filmModels[s.source_id]?.[model] ?? text, ref];
+    const [label, , ref] = models[model], text = pictureWords(model, bright);
+    return ['Model · ' + label, (s.plain_en ? null : filmModels[s.source_id]?.[model]) ?? text, ref];
   }
   if (s.stageType === 'known-eclipsing-binary') return ['The orbit in 3D', 'The pair is known, but its appearance here is illustrative. The animation fills the gaps between Gaia visits. The points on the graph show when Gaia actually measured the light.'];
   if (s.stageType === 'known-emission-star') return ['The gas in 3D', 'The animation explores how a disc of glowing gas might affect the light. Its orientation and structure are illustrative. Gaia’s brightness measurements alone cannot map the gas.', 'gas'];
@@ -257,13 +285,14 @@ export function studyReading(caseObj, extra = {}) {
   if (nucleus) {
     items.push(nucleusEvidence(s), ['Reading the point', 'Gaia flags a possible active galactic nucleus. The point marks a direction on the sky. Its depth on the map is illustrative. The light curve alone cannot establish the cause of the change.', 'agn']);
   } else {
-    items.push(evidence(s, artefact), illustration(s, extra?.model, bright, artefact));
+    items.push(s.plain_en ? examined(s, artefact) : evidence(s, artefact), illustration(s, extra?.model, bright, artefact));
   }
   if (extra?.listening && curve) {
     items.push(['Listening to the light curve', 'Higher notes mean brighter G readings. Closely spaced visits share a note, with marked readings taking priority. The rhythm follows Gaia’s visits. A pause can simply mean a gap in observations.']);
   }
   const sections = items.map(([heading, text]) => ({ heading, text }));
-  const refs = new Set(['catalogue', 'gaia']);
+  // A star with a report comes from release 2.0, the others from the first catalogue.
+  const refs = new Set([s.plain_en ? 'release' : 'catalogue', 'gaia']);
   for (const [, , ref] of items) if (ref) refs.add(ref);
   const sources = Array.from(refs, key => ({ label: references[key][0], url: references[key][1] }));
   return { intro, sections, sources };

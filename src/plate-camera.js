@@ -22,6 +22,7 @@ export function plateCamera(field){
 // One read per deliberate comparison. Borrow the existing volume textures
 // and vertex buffers, without moving the visitor's camera or creating another
 // WebGL context. The working target is short lived even on cancellation.
+// The answer says whether this plate shows the measured map of its galaxy.
 export async function renderPlate(renderer,localGroup,field,canvas,signal){
   if(signal.aborted)return;
   const {width:w,height:h}=field;
@@ -33,6 +34,10 @@ export async function renderPlate(renderer,localGroup,field,canvas,signal){
   const pixels=new Uint8Array(4*w*h);
   try{
     let result;
+    // A map that is ready changes places at once. A plate never shows a fade, and it reports what it shows:
+    // another map may arrive while the pixels travel.
+    localGroup.settle();
+    const measured=!localGroup.part(field.id);
     try{
       localGroup.update(1,SOLAR_X,SOLAR_Y,SOLAR_Z,0,eye,h);
       renderer.autoClear=false;
@@ -66,5 +71,6 @@ export async function renderPlate(renderer,localGroup,field,canvas,signal){
     }
     if(signalPixels<64)throw Error('Missing telescope model');
     ctx.putImageData(frame,0,0);
+    return {measured};
   }finally{target.dispose()}
 }

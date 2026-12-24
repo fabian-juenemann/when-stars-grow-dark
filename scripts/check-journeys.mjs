@@ -39,6 +39,7 @@ try {
       entry.searchParams.set('intro',name==='opening'?'1':'0');
       await page.goto(entry.href,{waitUntil:'domcontentloaded'});
       await page.locator(name==='opening'?'#prologue':'#btnStartExplore').waitFor();
+      if(name!=='opening')await page.waitForFunction(()=>window.__GAIA_DOKU__);
       const result=await choices[name](page,async()=>{});
       assert.deepEqual(errors,[]);
       console.log(JSON.stringify({name,viewport,result}));

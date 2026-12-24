@@ -1,9 +1,11 @@
 // HUD, Interactive Retina Light-Curve Canvas, Star Map Dock, Case Inspector Drawer,
 // Projected 3D Star Pins, Methods Dialog, and Transport Controls.
 
+import { REPORT_NOTE, filmRows, hasReports, passesInFront, reportWords, starFacts } from './star-facts.js';
+import { pictureWords } from './study-reading.js';
 import { createExploreGuide } from './explore-guide.js';
 import { SOLAR_LINE, OUTWARD_LINE, OUTWARD_START, OUTWARD_RATE, solarElapsed, solarCaption, outwardCaption } from './solar-clock.js';
-import { STORY_END, storySeconds, filmSeconds } from './story-score.js';
+import { placeHomePointer } from './home-pointer.js';
 import { SITE, FEATURES, KM_PER_SEC_C, formatClock, formatDistance, formatSpeed, formatGaiaDate, fmtInt } from './config.js';
 import { createCurveTools } from './curve-tools.js';
 import { closestVisit } from './observations.js';
@@ -12,28 +14,52 @@ import { createStarIndex } from './star-index.js';
 import { createDestinations } from './destinations.js';
 import { openGalaxyCatalogue } from './chart-controls.js';
 import { createEvidence } from './evidence.js';
+import { createCentreView } from './centre-view.js';
 import { createExplorePins } from './explore-pins.js';
 import { createMapLabels } from './map-labels.js';
 import { createInfographics } from './infographics.js';
 import { bindDisplayMode } from './display-mode.js';
 import { createHrDiagram } from './hr-diagram.js';
 import { buildMethodsChartsHtml } from './methods-charts.js';
-import { ESA_CONTEXT, SUN_LANDMARK, ALPHA_CEN_LANDMARK } from './esa-context.js';
+import { ESA_CONTEXT, SUN_LANDMARK, ALPHA_CEN_LANDMARK, alphaCenPlace } from './esa-context.js';
 import { ESA_MEMBERS } from './esa-tribute.js';
 import { DEEP_SKY_NEBULAE } from './scene-nebulae.js';
 import { GALAXY_FIELDS } from './galaxy-observation.js';
 import { LENS_FIELDS } from './lens-observation.js';
 import { PLANCK_FIELD } from './planck-field.js';
 import { SOLAR_INFO, SOLAR_PLANET_ORDER, COSMIC_CARD_ORDER, COSMIC_CARD_SET } from './solar-info.js';
+import { bindJupiterView, bindVenusView, missingNote } from './planet-views.js';
 import { SCALE_GIANTS_LIST, SCALE_GIANTS_LANDMARK } from './stage-scale-giants.js';
 import {
-  FILTER_BY_KEY, OBSERVATIONAL_DIP_STAGES, STAGE_LABELS, MODEL_LABELS,
-  COLOUR_BADGE_META, ARTEFACT_MECH_LABELS, ZTF_STATUS_LABELS, gaiaDayToUtc, GUIDED_TOUR_10
+  FILTER_BY_KEY, MAP_FILTERS, OBSERVATIONAL_DIP_STAGES, STAGE_LABELS, MODEL_LABELS, causeName,
+  COLOUR_BADGE_META, ARTEFACT_MECH_LABELS, ZTF_STATUS_LABELS, gaiaDayToUtc, tourStops
 } from './pk1895-data.js';
+import { IMAGE_LIMIT, caseEvidence, nebulaEvidence, secondEvidence, solarEvidence } from './evidence-class.js';
 import { estimateStarPhysics, setGlobalStarFilter, getGlobalStarFilter } from './star-assets.js';
+import { ensureSunCorona, sunCoronaSource, sunImageState } from './sun-corona.js';
+import { createProximaViews, proximaWords } from './proxima-card.js';
+import { getShownProximaView, proximaClimateState } from './proxima-climate.js';
+import { createJudge } from './judge.js';
+
+// Archive labels arrive in capitals. The panels show them as ordinary words.
+const TELEMETRY_LABELS = {
+  DISTANCE: 'Distance', 'FROM SUN': 'From the Sun', 'FROM EARTH': 'From Earth', 'FROM CENTER': 'From the centre',
+  'TO SUN': 'To the Sun', 'TO EARTH': 'To Earth', 'TO MILKY WAY': 'To the Milky Way',
+  VIEW: 'View', 'VIEW DIST': 'View distance', 'CAMERA DIST': 'Camera distance', 'MAP RADIUS': 'Map radius', SURVEY: 'Survey'
+};
+const plainLabel = text => /^[A-Z][A-Z :-]+$/.test(text)
+  ? (text[0] + text.slice(1).toLowerCase()).replace(/\bztf\b/gi, 'ZTF') : text.replace(/: [A-Z]+$/, m => m.toLowerCase());
 
 function escHtml(s) {
   return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+// One element with its class and content. Whatever comes from the data stays plain text.
+function made(tag, className, ...content) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  node.append(...content);
+  return node;
 }
 
 // Keep the archive wording intact wherever an image is shown. These links
@@ -60,6 +86,12 @@ function telescopeCredit(field, view) {
   return `<strong>${escHtml(name)}</strong>${byline}${notes}`;
 }
 
+const CENTRE_PAPERS = [
+  ['GRAVITY Collaboration 2024', 'https://arxiv.org/abs/2409.12261'],
+  ['K. Abd El Dayem and colleagues 2026', 'https://arxiv.org/abs/2607.12664'],
+  ['S. von Fellenberg and colleagues 2022', 'https://arxiv.org/abs/2205.07595']
+];
+
 function mapCredits() {
   const nasa = imageLink('https://science.nasa.gov/svs/deep-star-maps-2020/',
     'NASA Goddard Scientific Visualization Studio, Ernie Wright (USRA)', 'Deep Star Maps 2020', 'credit-source');
@@ -73,6 +105,7 @@ function mapCredits() {
     'Hubble map of Jupiter', 'credit-source');
   const poles = imageLink('https://www.solarsystemscope.com/textures/', 'Solar System Scope', 'Source of the polar detail');
   const cc = imageLink('https://creativecommons.org/licenses/by/4.0/', 'CC BY 4.0', 'Jupiter map and polar detail');
+  const by = purpose => imageLink('https://creativecommons.org/licenses/by/4.0/', 'CC BY 4.0', purpose);
   const hubbleUse = imageLink('https://esahubble.org/copyright/', 'Hubble usage terms', 'Jupiter map');
   return `<ul class="credit-images">
     <li><strong>Deep Star Maps 2020</strong>
@@ -87,6 +120,50 @@ function mapCredits() {
       ${opal} · ${cc}
       <p>The resized maps blend polar detail from ${poles} and Cassini into the Hubble view. Cloud motion is illustrative.</p>
       ${hubbleUse}
+    </li>
+    <li><strong>Jupiter · Cassini and Juno</strong>
+      ${imageLink('https://www.planetary.org/space-images/merged-cassini-and-juno', 'NASA/JPL-Caltech/SSI/SwRI/MSSS/ASI/INAF/JIRAM/Björn Jónsson', 'Cassini and Juno map of Jupiter', 'credit-source')} · ${imageLink('https://creativecommons.org/licenses/by/3.0/', 'CC BY 3.0', 'Cassini and Juno map of Jupiter')}
+      <p>Cassini images of December 2000, with poles from later Juno passes. Resized, contrast raised in the view. ${imageLink('./PLANET-IMAGERY.md', 'How the maps were prepared', 'Cassini and Juno map of Jupiter')}</p>
+    </li>
+    <li><strong>Mars · Measured heights</strong>
+      ${imageLink('https://pds-geosciences.wustl.edu/missions/mgs/megdr.html', 'NASA/JPL/GSFC, Mars Global Surveyor, MOLA Science Team', 'Height map of Mars', 'credit-source')}
+      <p>Resized and packed. The heights shape the ground and cast its shadows at their true scale.</p>
+    </li>
+    <li><strong>Moon · Measured heights</strong>
+      ${imageLink('https://science.nasa.gov/svs/cgi-moon-kit/', 'NASA Goddard Scientific Visualization Studio, Ernie Wright (USRA), LOLA team', 'Height map of the Moon', 'credit-source')}
+      <p>Resized and packed. The heights shape the ground and cast its shadows at their true scale.</p>
+    </li>
+    <li><strong>Earth · Clouds, mainly 20 March 2026</strong>
+      ${imageLink('https://doi.org/10.5067/VIIRS/CLDPROP_L2_VIIRS_NOAA20.011', 'NASA VIIRS Atmosphere SIPS, distributed by NASA LAADS DAAC', 'Cloud measurements by the NOAA-20 satellite', 'credit-source')}
+      <p>Cloud thickness converted to reflected light. Small gaps and both poles filled in. Imagery provided by ${imageLink('https://gibs.earthdata.nasa.gov/', 'Global Imagery Browse Services (GIBS)', 'Imagery services of NASA')}, part of the Earth Science Data and Information System (ESDIS) of NASA. ${imageLink('./PLANET-IMAGERY.md', 'How the map was prepared', 'Cloud map of Earth')}</p>
+    </li>
+    <li><strong>Uranus and Neptune · Hubble OPAL</strong>
+      ${imageLink('https://doi.org/10.17909/T9G593', 'NASA, ESA, A.A. Simon, M.H. Wong', 'Hubble maps of Uranus and Neptune', 'credit-source')} · ${by('Maps of Uranus and Neptune')}
+      <p>Three filters converted to visible colour. Joins softened and latitudes out of view filled in. ${imageLink('./PLANET-IMAGERY.md', 'How the maps were prepared', 'Planet maps')}</p>
+    </li>
+    <li><strong>Venus · Clouds in ultraviolet light</strong>
+      ${imageLink('https://doi.org/10.17597/isas.darts/vco-00016', 'ISAS/JAXA, S. Murakami, K. Ogohara, M. Takagi, H. Kashimura, M. Yamada, T. Kouyama, T. Horinouchi and T. Imamura', 'Akatsuki cloud map of Venus', 'credit-source')} · ${by('Akatsuki cloud map')}
+      <p>Ten images from Akatsuki joined into one map. The areas near the poles are filled in.</p>
+    </li>
+    <li><strong>Venus · Ground by radar</strong>
+      ${imageLink('https://astrogeology.usgs.gov/search/map/venus_magellan_global_c3_mdir_synthetic_color_mosaic_4641m', 'NASA, JPL, USGS Astrogeology Science Center', 'Magellan radar map of Venus', 'credit-source')}
+      <p>Resized. The colour is simulated and does not show the ground as the eye would see it.</p>
+    </li>
+    <li><strong>Saturn · Rings by Cassini and Voyager</strong>
+      ${imageLink('https://pds-rings.seti.org/', 'NASA/JPL-Caltech, Cassini UVIS and Voyager ISS teams, PDS Ring-Moon Systems Node', 'Measured profiles of the rings of Saturn', 'credit-source')}
+      <p>One star occultation and two brightness profiles averaged over 4,096 steps. A light law carries them on to other angles. The tint is an approximation.</p>
+    </li>
+    <li><strong>Colours of the stars</strong>
+      ${imageLink('https://www.cosmos.esa.int/web/gaia/dr3', 'ESA/Gaia/DPAC, Gaia Data Release 3', 'Spectra behind the star colours', 'credit-source')} · ${imageLink('https://creativecommons.org/licenses/by-nc/3.0/igo/', 'CC BY-NC 3.0 IGO', 'Gaia spectra')}
+      <p>Measured from spectra by Gaia, also for Alpha Centauri and in Size Comparisons. Each colour is the median of many stars with the same colour index. ${imageLink('./STELLAR-SURFACES.md', 'How the colours were measured', 'Star colours')}</p>
+    </li>
+    <li><strong>Sun · Surface, spring 2024</strong>
+      ${imageLink('https://sdo.gsfc.nasa.gov/data/rules.php', 'Courtesy of NASA/SDO and the AIA, EVE, and HMI science teams', 'Images of the Sun', 'credit-source')}
+      <p>Joined from 120 images and converted to relative brightness. ${imageLink('./STELLAR-SURFACES.md', 'How the maps were prepared', 'Maps of the Sun')}</p>
+    </li>
+    <li><strong>Sun · Corona, eclipse of 8 April 2024</strong>
+      ${imageLink('https://astro4edu.org/resources/media/ve826f38D945/', 'Carolin Liefke, Solar corona', 'Photograph of the solar corona', 'credit-source')} · ${by('Photograph of the solar corona')}
+      <p>Unwrapped around the Sun and divided by the mean of each ring. Dust, stars and grain removed. Prominences separated by colour.</p>
     </li>
   </ul>`;
 }
@@ -109,13 +186,28 @@ function buildCredits(credits) {
     <ul class="credit-images">
       <li><strong>DESI Data Release 1</strong>
         ${imageLink('https://data.desi.lbl.gov/doc/releases/dr1/#large-scale-structure-catalogs','Bright Galaxy Survey','DESI DR1','credit-source')} · ${imageLink('https://creativecommons.org/licenses/by/4.0/','CC BY 4.0','DESI terms')}
-        <p>300,017 redshifts from two survey regions. Positions use compressed distances. ${imageLink('./DESI.md','Selection and full acknowledgements','DESI acknowledgements')}</p></li>
+        <p>300,017 redshifts and galaxy colours from two survey regions. Positions use compressed distances. The colours are measured and corrected for redshift with the galaxy spectra of ${imageLink('https://doi.org/10.17909/t9-5bxk-dh29','Brown et al. (2014), MAST','Galaxy spectra')}, ${imageLink('https://creativecommons.org/licenses/by/4.0/','CC BY 4.0','Galaxy spectra')}. ${imageLink('./DESI.md','Selection and full acknowledgements','DESI acknowledgements')}</p></li>
+      <li><strong>Magellanic Clouds, Andromeda and Triangulum</strong>
+        ${imageLink('https://www.cosmos.esa.int/web/gaia/dr3','ESA/Gaia/DPAC, DR3','Gaia DR3','credit-source')} · ${imageLink('https://creativecommons.org/licenses/by-nc/3.0/igo/','CC BY-NC 3.0 IGO','Gaia terms')}
+        <p>Light, dust and stars follow measured maps from Gaia, WISE and GALEX. The depth is reconstructed. WISE is a joint project of UCLA and JPL/Caltech, funded by NASA. GALEX: NASA/JPL-Caltech/GALEX, MAST at STScI. ${imageLink('./LOCAL-GROUP.md','Sources and limits','Measured neighbour galaxies')}</p></li>
       <li><strong>Nearby galaxies</strong>
         ${imageLink('https://heasarc.gsfc.nasa.gov/W3Browse/catalog/twomassrsc.html','2MASS Redshift Survey','2MRS catalogue','credit-source')}
         <p>The outlines of resolved galaxies use near-infrared measurements where available. Their depth and visible colours are modelled. ${imageLink('./2MRS-SHAPES.md','How the shapes were chosen','Measured galaxy shapes')}</p></li>
+      <li><strong>Photographs of galaxies</strong>
+        ${imageLink('https://www.legacysurvey.org/acknowledgment/','Legacy Surveys / D. Lang (Perimeter Institute)','DESI Legacy Imaging Surveys','credit-source')} · ${imageLink('https://creativecommons.org/licenses/by/4.0/','CC BY 4.0','Galaxy photographs')}
+        <p>Cut out, turned and scaled. A heuristic clean-up of stars in front can leave a star or replace a real star cluster. Brightness and colour were adjusted. In about one picture in five the red light is an estimate from the other two colours. The tilt away from the view on Earth is a reconstruction. ${imageLink('./GALAXY-PHOTOS.md','How the photographs were prepared','Galaxy photographs')}</p></li>
       <li><strong>Planck SMICA</strong>
         ${imageLink(PLANCK_FIELD.sourcePage,PLANCK_FIELD.credit,'Planck SMICA map','credit-source')} · ${imageLink(PLANCK_FIELD.licence,'CC BY-NC 3.0 IGO','Planck measurements')}
         <p>The measured patch contains 16,384 temperature samples. Its colours use a fixed temperature scale. ${imageLink('./PLANCK-FIELD.md','Read about this field','Planck patch')}</p></li>
+    </ul>
+    <h4>Star orbits and climate models</h4>
+    <ul class="credit-images">
+      <li><strong>Star orbits around Sagittarius A*</strong>
+        ${CENTRE_PAPERS.map(([text, url]) => imageLink(url, text, 'Published star orbits', 'credit-source')).join(' · ')} · ${imageLink('https://creativecommons.org/licenses/by/4.0/','CC BY 4.0','Star orbit papers')}
+        <p>Positions are calculated from the published orbits. Some orbit sizes are derived from the periods. ${imageLink('./BLACK-HOLES.md','Units and limits','Star orbits')}</p></li>
+      <li><strong>Possible climates of Proxima b</strong>
+        ${imageLink('https://data.giss.nasa.gov/rocke3d/maps/','NExSS ROCKE-3D project, NASA GISS','Climate maps of Proxima b','credit-source')} · ${imageLink('https://doi.org/10.1089/ast.2017.1760','Del Genio et al. 2019','The simulations')} · ${imageLink('https://doi.org/10.3847/1538-4365/aa7a06','Way et al. 2017','The climate model')}
+        <p>A hypothesis from two published simulations. Five fields selected, the point of land at the south pole replaced and the brightness of the ice derived. ${imageLink('./ALPHA-CENTAURI.md','Processing and limits','Climate maps')}</p></li>
     </ul>
     <h4>Comparing nearby galaxies</h4>
     <ul class="credit-images">${GALAXY_FIELDS.map(f => `<li><strong>${escHtml(f.publicId)}</strong>
@@ -145,13 +237,14 @@ export function createHud({
   ztfOverlays = null,
   getLightcurve = null,
   ensureZtfLightcurves = null,
+  curvesFailed = null,
   startGated = false,
   callbacks
 }) {
   const allStars = [...cases, ...shortlist];
   const $ = id => document.getElementById(id);
 
-  const filmSlot=star=>star?.source_id?narration.storyAct6?.find(row=>String(row.source_id)===String(star.source_id)):null;
+  const filmSlot=star=>star?.source_id?filmRows(narration,allStars).find(row=>String(row.source_id)===String(star.source_id)):null;
   const evidence=createEvidence({
     resolveLc,
     renderModel:(...args)=>callbacks.onGalaxyObservation(...args),
@@ -161,7 +254,8 @@ export function createHud({
       alpha:{key:activeAcMode,name:currentCase?.worlds?.find(w=>w.id===activeAcMode)?.name}
     }),
     openStars:()=>starIndex.open(),
-    look:row=>callbacks.onSkyDirection?.(row)
+    look:row=>callbacks.onSkyDirection?.(row),
+    painted:id=>!!callbacks.missingPart?.(id)
   });
   const markers = createExplorePins($('explorePins'), {...callbacks,resolveLc,onReadPin:evidence.pin,starIntro:evidence.starIntro,onDetails:id=>{
     const neb=DEEP_SKY_NEBULAE.find(n=>n.id===id);
@@ -202,10 +296,7 @@ export function createHud({
     btnDockFilters: $('btnDockFilters'),
     dockMore: $('dockMore'),
     filterPills: $('filterPills'),
-    filterPillsExtra: $('filterPillsExtra'),
     mapFilterNote: $('mapFilterNote'),
-    themePills: $('themePills'),
-    hlCountPill: $('hlCountPill'),
     caseSearch: $('caseSearch'),
     caseList: $('caseList'),
     btnResetMap: $('btnResetMap'),
@@ -238,22 +329,40 @@ export function createHud({
     btnVisitAlphaCen: $('btnVisitAlphaCen'),
     acFocusWrap: $('acFocusWrap'),
     acFocusRow: $('acFocusRow'),
-    acWorlds: $('acWorlds'),
+    btnAcFirst: $('btnAcFirst'),
+    btnAcSecond: $('btnAcSecond'),
+    btnAcOrbit: $('btnAcOrbit'),
+    caseIntro: $('caseIntro'),
+    caseCrumb: $('caseCrumb'),
     giantsWrap: $('giantsWrap'),
     giantsTierRow: $('giantsTierRow'),
-    giantsPillRow: $('giantsPillRow'),
     giantsSelect: $('giantsSelect'),
     giantsRail: $('giantsRail'),
+    giantsLegend: $('giantsLegend'),
     giantsCounter: $('giantsCounter'),
     btnGiantPrev: $('btnGiantPrev'),
     btnGiantNext: $('btnGiantNext'),
     giantsRuler: $('giantsRuler'),
-    giantsCard: $('giantsCard'),
+    btnGiantFly: $('btnGiantFly'),
+    caseRatio: $('caseRatio'),
+    caseFacts: $('caseFacts'),
+    caseStarFacts: $('caseStarFacts'), caseStarNote: $('caseStarNote'),
+    caseFoundBlock: $('caseFoundBlock'), caseNumbers: $('caseNumbers'), caseReportBlock: $('caseReportBlock'), caseReport: $('caseReport'),
+    caseClassLine: $('caseClassLine'),
+    caseClassSecond: $('caseClassSecond'),
+    caseActions: $('caseActions'),
+    caseAboutAcc: $('caseAboutAcc'),
+    caseAboutHead: $('caseAboutHead'),
+    caseAbout: $('caseAbout'),
+    caseViewAcc: $('caseViewAcc'),
+    caseChecksAcc: $('caseChecksAcc'),
+    caseChecks: $('caseChecks'),
     starFilterBar: $('starFilterBar'),
     solStarFilter: $('solStarFilter'),
+    solVenusView: $('solVenusView'),
+    solJupiterView: $('solJupiterView'),
     btnFreeAlphaCen: $('btnFreeAlphaCen'),
     caseTestsWrap: $('caseTestsWrap'),
-    caseStatsAcc: $('caseStatsAcc'),
     caseTechAcc: $('caseTechAcc'),
     btnToggleDrawer: $('btnToggleDrawer'),
     btnCloseCase: $('btnCloseCase'),
@@ -293,6 +402,7 @@ export function createHud({
     btnCopyIdData: $('btnCopyIdData'),
     btnDownloadJson: $('btnDownloadJson'),
     caseDataExtLinks: $('caseDataExtLinks'),
+    caseCiteBox: $('caseCiteBox'),
     caseDiagGrid: $('caseDiagGrid'),
     caseDistNote: $('caseDistNote'),
     caseGateNote: $('caseGateNote'),
@@ -329,6 +439,7 @@ export function createHud({
     nebMeta: $('nebMeta'),
     nebLookback: $('nebLookback'),
     nebDesc: $('nebDesc'),
+    nebNote: $('nebNote'),
     nebCredit: $('nebCredit'),
     btnNebPrev: $('btnNebPrev'),
     btnNebNext: $('btnNebNext'),
@@ -362,6 +473,7 @@ export function createHud({
     btnPrevCase: $('btnPrevCase'),
     btnNextCase: $('btnNextCase'),
     caseCounter: $('caseCounter'),
+    caseHint: $('caseHint'),
     subtitleWrap: $('subtitleWrap'),
     subtitleText: $('subtitleText'),
     freeBar: $('freeBar'),
@@ -393,6 +505,8 @@ export function createHud({
     pngNote: $('pngNote'),
     btnClosePng: $('btnClosePng')
   };
+  /** What lies at the lower edge of the free flight: the row of places, or the full bar where it shows. */
+  const bottomEdge = () => [el.freeBar, $('qRow')].map(node => node?.getBoundingClientRect()).find(box => box?.height) ?? { height: 0, top: 0 };
 
   const infographics = createInfographics(el.infoStage);
   const availableFigs = new Set(manifest?.availableFigs || []);
@@ -406,15 +520,15 @@ export function createHud({
   let earthLeaderLines = new Map();
   let earthLeaderDots = new Map();
   let lastSpeed = 0;
-  let activeLayerFilter = 'default426';
-  let activeThemeFilter = 'all';
+  let activeLayerFilter = 'all', rareKind = false;
   let listRenderLimit = 120;
   let lcZoomed = false;
   let caseRateNote = '';
   let ztfOverlayOn = false;
   let activeDrawerTab = 'story';
   let activeModelOverride = null;
-  let activeTourIdx = -1; // -1 = not in guided tour; 0..GUIDED_TOUR_10.length-1
+  const reports = hasReports(allStars), tour = tourStops(allStars);
+  let activeTourIdx = -1; // -1 = not in guided tour; 0..tour.length-1
 
   let activeNebula = null;
   let lastLcPlotGeom = null;
@@ -431,20 +545,14 @@ export function createHud({
     onSelect: id => callbacks.onWarpToCase(id)
   });
 
-  // Data badge status
-  if (manifest?.mode === 'public-pk1895' || manifest?.mode === 'public-v1.0.0') {
-    el.dataBadge.textContent = 'PUBLIC · v1.0.0';
-    el.dataBadge.classList.add('is-release');
-  } else if (manifest?.mode === 'blinded-ready') {
-    el.dataBadge.textContent = 'BLINDED · v1.0.0';
-    el.dataBadge.classList.add('is-release');
-  } else if (manifest?.hasReleaseCatalog) {
-    el.dataBadge.textContent = 'RELEASE v1.0.0';
-    el.dataBadge.classList.add('is-release');
-  } else {
-    el.dataBadge.textContent = 'PREVIEW DATA';
+  // Data badge status. No invented stars stand in while the file of the checked stars is missing. The badge then says that they are missing.
+  function showDataState(missing) {
+    const release = missing ? ''
+      : manifest?.hasReleaseCatalog ? 'PUBLIC · ' + manifest.version : '';
+    el.dataBadge.textContent = release || (missing ? 'STARS NOT LOADED' : 'PREVIEW DATA');
+    el.dataBadge.classList.toggle('is-release', !!release);
   }
-  if (el.hlCountPill) el.hlCountPill.textContent = String(cases.length);
+  showDataState(false);
 
   const storyRail = createStoryTransport(el, narration, t => callbacks.onSeek(t));
 
@@ -583,17 +691,7 @@ export function createHud({
   syncDestination();
   syncMissionTray();
 
-  function matchesTheme(c, tf) {
-    if (!tf || tf === 'all' || tf === 'showcase') return true;
-    if (tf === 'candidates') return c.isShowcase && c.showcase_group === 'mystery';
-    if (tf === 'ztf_eb') return c.isShowcase && !!c.ztf_eb_badge;
-    if (tf === 'known_ref') return c.isShowcase && c.showcase_group === 'known_ref';
-    if (tf === 'artefacts') return c.isShowcase && c.showcase_group === 'artefact_lesson';
-    if (tf === 'unconfirmed') return c.isShowcase && c.showcase_group === 'unconfirmed_corner';
-    return true;
-  }
-
-  // Populate Case List in Star Map dock (supports all 1,915 walkable stars with fast batched DOM)
+  // Populate Case List in Star Map dock (all stars of the study with fast batched DOM)
   const SEARCH_LANDMARKS = [
     { c: ALPHA_CEN_LANDMARK, tag: 'TRIPLE', col: '#ffd980', hay: 'alpha centauri proxima centauri a b c rigil kentaurus toliman triple star nearest exoplanet s1 c1 jwst 4.34 ly 4.246 ly proxima 4.246 ly' },
     { c: SUN_LANDMARK, tag: 'HOME', col: '#ffe28a', hay: 'sun sol solar system sonne sonnensystem earth erde planets monde moons ceres comet halley 67p rosetta gaia l2' },
@@ -639,7 +737,6 @@ export function createHud({
       const c = allStars[i];
       if (!q) {
         if (layerObj && !layerObj.pred(c)) continue;
-        if (!matchesTheme(c, activeThemeFilter)) continue;
       } else {
         const hay = `${c.source_id || ''} ${c.publicId || ''} ${c.shortName || ''} ${c.stageType || ''} ${c.showcase_group || ''} ${c.colour_badge || ''} ${c.artefact_mechanism || ''} ${c.simbad_types || ''}`.toLowerCase();
         if (!hay.includes(q)) continue;
@@ -650,10 +747,13 @@ export function createHud({
     const totalShown = filtered.length + matchedLandmarks.length;
     const countTxt = totalShown.toLocaleString('en-GB');
     const label = q ? (totalShown === 1 ? 'match' : 'matches') : (totalShown === 1 ? 'star' : 'stars');
-    el.mapCount.textContent = q ? countTxt + ' ' + label : countTxt + ' of ' + allStars.length.toLocaleString('en-GB');
+    el.mapCount.textContent = q || totalShown === allStars.length ? countTxt + ' ' + label : countTxt + ' of ' + allStars.length.toLocaleString('en-GB');
     el.mapListHint.textContent = 'Show ' + countTxt + ' ' + label;
-    el.dockExpandLabel.textContent = q ? countTxt + ' ' + label : 'Stars · ' + countTxt;
-    el.btnDockFilters.classList.toggle('is-filtered', activeLayerFilter !== 'default426' || activeThemeFilter !== 'all');
+    // A chosen kind stands on its button and, with the list folded away, on the button that opens the list.
+    const kind = activeLayerFilter === 'all' ? '' : FILTER_BY_KEY.get(activeLayerFilter).label;
+    el.dockExpandLabel.textContent = q ? countTxt + ' ' + label : (kind || 'Stars') + ' · ' + countTxt;
+    el.btnDockFilters.textContent = kind || 'By cause';
+    el.btnDockFilters.classList.toggle('is-filtered', !!kind);
     if (!keepLimit) el.caseList.scrollTop = 0;
     const frag = document.createDocumentFragment();
     for (const item of matchedLandmarks) {
@@ -731,14 +831,14 @@ export function createHud({
       reset.type = 'button';
       reset.tabIndex = 0;
       reset.className = 'case-load-more';
-      reset.textContent = q ? 'No matches. Clear search' : 'No stars in this group. Show full layer';
+      reset.textContent = q ? 'No matches. Clear search' : 'No stars in this group. Show all';
       reset.addEventListener('click', () => {
         if (q) {
           el.caseSearch.value = '';
           renderCaseList();
           el.caseSearch.focus();
         } else {
-          el.themePills.querySelector('[data-theme="all"]').click();
+          el.filterPills.querySelector('[data-filter="all"]').click();
           el.caseList.querySelector('button')?.focus();
         }
       });
@@ -747,12 +847,21 @@ export function createHud({
     el.caseList.appendChild(frag);
   }
   function markMapFilters() {
-    for (const pill of el.mapDock.querySelectorAll('[data-filter], [data-theme]')) {
-      const active = pill.dataset.filter === activeLayerFilter || pill.dataset.theme === activeThemeFilter;
+    for (const pill of el.mapDock.querySelectorAll('[data-filter]')) {
+      const active = pill.dataset.filter === activeLayerFilter;
       pill.classList.toggle('is-active', active);
       pill.setAttribute('aria-pressed', String(active));
     }
   }
+  // One pill for each kind that the loaded stars have, with its number.
+  el.filterPills.replaceChildren(...MAP_FILTERS.map(({ key, label, note, pred }) => [key, label, note, allStars.filter(pred).length]).filter(([, , , n]) => n).map(([key, label, note, n]) => {
+    const pill = document.createElement('button'), number = document.createElement('b');
+    pill.type = 'button'; pill.className = 'f-pill'; pill.dataset.filter = key; pill.title = note;
+    number.textContent = n.toLocaleString('en-GB');
+    pill.append(label + ' ', number);
+    return pill;
+  }));
+  if (el.mapFilterNote) el.mapFilterNote.textContent = FILTER_BY_KEY.get(activeLayerFilter).note;
   markMapFilters();
   renderCaseList();
 
@@ -787,15 +896,14 @@ export function createHud({
     shortBox.innerHTML = `
       <div class="m-short-kicker">In short</div>
       <ul>
-        <li><b>Oddities</b> ${imageLink('./ODDITIES.md','Check the three light curves','Gaia and ground observations')} and see what each telescope measured.</li>
-        <li><b>What can cast a shadow?</b> A dip tells us how much light went missing. Its depth alone cannot identify the cause. The translucent silhouette and the scenes in the film show possible explanations.</li>
-        <li><b>Reading the map</b> Select a study star for its catalogue direction. The Data tab explains uncertain distances. The background models a population from sky and distance bins. Seeing a star towards a Magellanic Cloud does not prove it belongs to that Cloud.</li>
+        <li><b>The stars</b> Programs searched the light of 67.5 million stars for sudden changes. 2,649 stars were then examined one by one, each by an AI model with measurements of several telescopes. All are candidates. No astronomer has checked them yet.</li>
+        <li><b>What a star page says</b> First what happened, then the most likely cause, then the strongest doubt. The Data tab has the numbers and the words of the report.</li>
+        <li><b>What you see up close</b> The light curve is measured. The picture of the star is an illustration of the most likely cause. No telescope has seen it.</li>
+        <li><b>Reading the map</b> Each star stands in the direction where Gaia measured it. Where the distance is uncertain, the page says so.</li>
       </ul>
       <details class="m-sample">
-        <summary>Study sample and data access</summary>
-        <p>A private search examined 46,337 ESA Gaia DR4 light curves from 2014 to 2020. Of 714 Tier A stars, 27 were unlisted and 500 entered via Test 4 outside calibrated Bin 3. Two AI readers inspected the same plot as a screening step. Their opinions are not independent measurements. Human verification is welcome.</p>
-        <p>All 1,914 stars screened by AI and one known binary benchmark have full light curves. The exploratory shortlist contains 575 stars. The standard map combines 410 cleaner picks with the 50 featured stories, giving 426 distinct stars. Pixel checks covered 217 curves.</p>
-        <p>The Zenodo v1.0.1 release of ${escHtml(SITE.version)} includes 11 public files (1.04 GiB), frozen calibrated weights and SHA256SUMS. The <a href="${escHtml(SITE.doiUrl)}" target="_blank" rel="noopener">version DOI ${escHtml(SITE.doi)}</a> identifies this release. The <a href="${escHtml(SITE.conceptDoiUrl)}" target="_blank" rel="noopener">concept DOI ${escHtml(SITE.conceptDoi)}</a> covers the series. The <a href="${escHtml(SITE.pipelineRepo)}" target="_blank" rel="noopener">gaia-dr4-dip-candidates pipeline</a> uses Apache-2.0. The data, documentation and weights use CC BY-NC 4.0. ESA Gaia DR4 uses CC BY-NC 3.0 IGO with credit to ESA/Gaia/DPAC. Read each 64-bit Gaia DR4 <code>source_id</code> as text. The separate ESA Context layer includes Sgr A*, 26 Gaia DR4 black hole systems (BH1 to BH26, arXiv:2612.04279), 10 nebulae, the Magellanic Clouds, M31 and M33. These reference objects sit outside the study sample.</p>
+        <summary>All data and programs</summary>
+        <p>The measurements, the full report of each star, the table and all programs are open to everyone in release 2.0 of the study catalogue, <a href="${escHtml(SITE.doiUrl)}" target="_blank" rel="noopener">DOI ${escHtml(SITE.doi)}</a>. <a href="${escHtml(SITE.conceptDoiUrl)}" target="_blank" rel="noopener">This link</a> always leads to the newest version. The <a href="${escHtml(SITE.pipelineRepo)}" target="_blank" rel="noopener">programs and texts</a> are also on GitHub.</p>
       </details>
     `;
     el.methodsBody.appendChild(shortBox);
@@ -807,10 +915,10 @@ export function createHud({
     el.methodsBody.appendChild(chartsWrap);
     addToc('m-charts', 'Charts');
 
-    const shortLabels = ['Scope', 'Tests & Rules', 'Follow-up', '575 Shortlist', 'Sweep & ZTF', 'Personal Note', 'Context & Licence'];
+    const shortLabels = ['The search', 'One AI per star', 'Checks', 'Levels', 'Found before', 'Limits', 'Drawn or measured', 'Personal note', 'Sources & licence'];
     const openingNote = {
       heading: 'Opening sky',
-      body: "The opening shows the stars in this study, projected from their Galactic coordinates. Gaia surveyed the sky for more than a decade. The fourth release covers 66 months, from July 2014 to January 2020.\n\nThree examples brighten and three fade. Each change starts at the individual star’s reference light level and leads to a measured Gaia G value. These observations came from different dates. The stars that stay still are there for context. They may also vary.\n\nThe timing, apparent sizes, colours and contrast are illustrative. Open Stars to see the individual visits, their uncertainties and the gaps between them. The original opening music was generated with Eleven Music. It does not represent a recording from space."
+      body: "The opening shows the stars in this study, projected from their Galactic coordinates. Gaia surveyed the sky for more than a decade. The fourth release covers 66 months, from July 2014 to January 2020.\n\nSome of them get brighter and more of them fade. Each one changes as much as Gaia measured at its strongest change. These changes happened on different dates. The stars that stay still are there for context. They may also vary.\n\nThe timing, apparent sizes, colours and contrast are illustrative. Open Stars to see the individual visits, their uncertainties and the gaps between them. The original opening music was generated with Eleven Music. It does not represent a recording from space."
     };
     [...(methods.sections || []), openingNote].forEach((sec, idx) => {
       const id = `m-sec-${idx}`;
@@ -838,7 +946,7 @@ export function createHud({
       <p class="proj-intro">Built independently with one guiding idea: AI should leave people more capable, not more dependent. If something in this documentary sparked your curiosity, here is where to explore next.</p>
       <a class="proj-card is-hero" href="https://github.com/fabian-juenemann/salt-engine" target="_blank" rel="noopener">
         <div class="proj-top">
-          <span class="proj-name">Salt Engine <small>(saltkit-webgl v2.2.0)</small></span>
+          <span class="proj-name">Salt Engine <small>(saltkit-webgl v2.3.0)</small></span>
           <span class="proj-tag is-gold">Powers this 3D demo</span>
         </div>
         <p class="proj-desc">Salt draws the stars, gas and dust in this film. Its WebGL2 renderer uses Three.js r187. On a still view, the engine can reuse the last view of the galaxy while the controls stay responsive.</p>
@@ -849,9 +957,9 @@ export function createHud({
         <a class="proj-card" href="https://github.com/fabian-juenemann/gaia-dr4-dip-candidates" target="_blank" rel="noopener">
           <div class="proj-top">
             <span class="proj-name">gaia-dr4-dip-candidates</span>
-            <span class="proj-tag">Pipeline &amp; verifier</span>
+            <span class="proj-tag">Catalogue &amp; programs</span>
           </div>
-          <p class="proj-desc">Reproducible analysis pipeline behind this catalogue: Detector v2.1 inference, all six artefact tests, and a one-command verifier (<code>verify_release.py</code>) for the Zenodo v1.0.0 package.</p>
+          <p class="proj-desc">The catalogue behind this app: the search for sudden changes, the task for the AI models word for word, and the programs that checked the results.</p>
           <p class="proj-why"><b>Great for you if:</b> you want to inspect the raw numbers, audit the methods, or run your own checks on Gaia DR4.</p>
           <div class="proj-meta">Python · Apache-2.0 / CC BY-NC 4.0 &#8599;</div>
         </a>
@@ -892,7 +1000,7 @@ export function createHud({
           <div class="proj-meta">JavaScript · Apache-2.0 &amp; CC BY 4.0 &#8599;</div>
         </a>
       </div>
-      <p class="proj-foot">All repositories &amp; profile: <a href="https://github.com/fabian-juenemann" target="_blank" rel="noopener">github.com/fabian-juenemann &#8599;</a> · Zenodo v1.0.0 dataset: <a href="${escHtml(SITE.doiUrl)}" target="_blank" rel="noopener">${escHtml(SITE.doi)} &#8599;</a></p>
+      <p class="proj-foot">All repositories &amp; profile: <a href="https://github.com/fabian-juenemann" target="_blank" rel="noopener">github.com/fabian-juenemann &#8599;</a> · Study catalogue 2.0: <a href="${escHtml(SITE.doiUrl)}" target="_blank" rel="noopener">${escHtml(SITE.doi)} &#8599;</a></p>
     `;
     el.methodsBody.appendChild(projSec);
     addToc('m-projects', 'Projects');
@@ -942,7 +1050,7 @@ export function createHud({
   const lcCtx = el.lcCanvas.getContext('2d');
   let lcScrubbing = false;
 
-  // Resolve real lightcurve (full normalized Gaia DR4 curve for all 1,915 walkable stars)
+  // Resolve real lightcurve (full normalized Gaia DR4 curve of every star of the study)
   const markedCache = new Map();
   function resolveLc(caseObj) {
     if (!caseObj || caseObj.isContext) return null;
@@ -991,7 +1099,7 @@ export function createHud({
   };
 
   function makeOddity(star, real) {
-    const view = oddityViews[star.source_id];
+    const view = star.plain_en ? null : oddityViews[star.source_id];
     if (!view || !real?.t_day || real.markedOnly) return null;
     const {stops, marks} = view;
     const start = stops[0][1], end = stops[stops.length - 1][1];
@@ -1107,6 +1215,13 @@ export function createHud({
     },
     getWindow:()=>getLcWindow(currentCase,resolveLc(currentCase)),
     getPhase:()=>lastLcPhase
+  });
+  const judge=createJudge({
+    manifest,drawer:el.caseDrawer,place:$('caseEvidence').querySelector('.study-actions'),
+    curveOf:id=>resolveLc({source_id:id}),
+    groundOf:async(telescope,id)=>telescope==='ztf'?(await ensureZtfLightcurves?.())?.[id]??null:null,
+    still:()=>!!callbacks.isMotionReduced?.(),hush:()=>{curveTools.stop();callbacks.onHushCase?.()},bare:on=>callbacks.onBareCase?.(on),
+    closed:()=>{if(currentCase)drawLightCurve(currentCase,lastLcPhase,lastGetFluxAt)}
   });
   function drawLightCurve(caseObj, phase, getFluxAt) {
     if (!caseObj || !lcCtx) return;
@@ -1539,8 +1654,8 @@ export function createHud({
     const skip = fromFilm || !caseObj || caseObj.isContext || isActiveNucleus(caseObj) || caseObj.kind === 'black-hole'
       || caseObj.stageType === 'solar-home' || caseObj.stageType === 'black-hole'
       || caseObj.stageType === 'artefact-epsl' || caseObj.stageType === 'instrument-artefact'
-      || caseObj.stageType === 'microlensing';
-    if (skip || !Number.isFinite(caseObj?.bp_rp)) {
+      || caseObj.stageType === 'microlensing' || caseObj.heat_doubt;
+    if (skip) {
       badge.hidden = true;
       return;
     }
@@ -1549,7 +1664,7 @@ export function createHud({
       badge.hidden = true;
       return;
     }
-    const tint = phys.swatchHex;
+    const tint = phys.swatchHex, told = !!caseObj.plain_en; // the class would be a guess of this page, and the report may name another
     const teffStr = phys.teff.toLocaleString('en-GB');
     const gradId = 'srbStarGrad';
     let svgInner = '';
@@ -1575,7 +1690,7 @@ export function createHud({
         const sunPx = Math.max(6, (1.0 / denom) * refMax);
         svgInner = `
           <circle cx="28" cy="29" r="${starPx.toFixed(1)}" fill="url(#${gradId})" stroke="${tint}" stroke-width="1.1"/>
-          <text x="28" y="10" text-anchor="middle" fill="${tint}" font-family="monospace" font-size="7.6">${phys.spectral}</text>
+          <text x="28" y="10" text-anchor="middle" fill="${tint}" font-family="monospace" font-size="7.6">${told ? 'Star' : phys.spectral}</text>
           <circle cx="76" cy="29" r="${sunPx.toFixed(1)}" fill="#ffede6" fill-opacity="0.88" stroke="#e8c47a" stroke-width="1.05"/>
           <text x="76" y="10" text-anchor="middle" fill="#e8c47a" font-family="monospace" font-size="7.6">Sun 1×</text>
         `;
@@ -1615,9 +1730,9 @@ export function createHud({
         ${svgInner}
       </svg>
       <div class="srb-txt">
-        <b>${escHtml(phys.fullCategory)}</b>
+        <b>${told ? (caseObj.cause_kind === 'eclipsing' ? 'As if it were one star' : 'Size and heat') : escHtml(phys.fullCategory)}</b>
         <em>${escHtml(line2)}</em>
-        <span>${escHtml(phys.sizeNote)}</span>
+        <span>${told ? (phys.modelled ? 'From a model' : 'From its colour') + ' · dust can mislead it' : escHtml(phys.sizeNote)}</span>
       </div>
     `;
     badge.hidden = false;
@@ -1648,17 +1763,16 @@ export function createHud({
     }
     if (activeModelOverride) {
       el.occulterBadge.hidden = true;
-      el.hypOverrideBanner.classList.remove('is-observed');
-      el.hypOverrideBanner.textContent = `ILLUSTRATIVE HYPOTHESIS · ${(MODEL_LABELS[activeModelOverride] || activeModelOverride).toUpperCase()} · NOT ESTABLISHED`;
-      el.hypOverrideBanner.hidden = false;
+      // The question under the picture and the line in the panel already say that this is one idea among others.
+      el.hypOverrideBanner.hidden = true;
       return;
     }
     el.hypOverrideBanner.hidden = true;
-    const isObsDip = OBSERVATIONAL_DIP_STAGES.has(caseObj.stageType) && !caseObj.is_artefact;
+    const isObsDip = OBSERVATIONAL_DIP_STAGES.has(caseObj.stageType) && !caseObj.is_artefact && passesInFront(caseObj);
     const depth = Number.isFinite(caseObj.markedDepth) ? caseObj.markedDepth : (caseObj.g_depth || 0);
     if (isObsDip && depth > 0.0005) {
       const wPct = Math.round(Math.sqrt(Math.max(0, Math.min(1, depth))) * 100);
-      const hasModels = !!(caseObj.isShowcase && !String(caseObj.stageType || '').startsWith('known-') && caseObj.competing_models?.length);
+      const hasModels = !!(caseObj.hasCauses && !String(caseObj.stageType || '').startsWith('known-') && caseObj.competing_models?.length);
       const lead = caseObj.ztf_eb_badge
         ? `<b>Likely companion star</b> · ≥ ${wPct}% as wide`
         : `<b>Occulter: unknown</b> · ≥ ${wPct}% of star width`;
@@ -1700,35 +1814,116 @@ export function createHud({
     return `${field.publicId}. ${field.wavelength} from ${field.telescope}.`;
   }
 
+  // Each picture gets its own element. A reused one keeps the last photograph
+  // on the screen until the next has arrived, and reports late answers for it.
+  // The old element gives up its request. The browser would join a new request
+  // for the same file to it, so a silent one needs a moment to end first.
+  const dropImage = {};
+  function freshImage(name, src, alt, settle) {
+    const image = document.createElement('img'), old = el[name];
+    const silent = !old.complete;
+    dropImage[name]?.();
+    old.removeAttribute('src');
+    let wanted = true, slow;
+    // A closed card asks for nothing any more. A picture that has arrived stays.
+    dropImage[name] = () => {
+      wanted = false;
+      clearTimeout(slow);
+      if (!image.complete) image.removeAttribute('src');
+    };
+    image.id = el[name].id;
+    image.alt = alt;
+    if (settle) {
+      slow = setTimeout(() => answer('stalled'), IMAGE_LIMIT);
+      const answer = state => { if (wanted) settle(state); };
+      image.addEventListener('load', () => { clearTimeout(slow); answer('ready'); });
+      image.addEventListener('error', () => { clearTimeout(slow); answer('failed'); });
+    }
+    old.replaceWith(image);
+    el[name] = image;
+    const start = () => { if (wanted) image.src = src; };
+    if (silent) setTimeout(start, 50);
+    else start();
+  }
   function showImage(src, alt, label, telescope) {
     el.pngDialog.setAttribute('aria-label', label);
     el.pngDialog.classList.toggle('is-telescope', telescope);
-    el.pngImg.alt = alt;
-    el.pngImg.src = src;
+    freshImage('pngImg', src, alt);
     el.pngDialog.showModal();
     el.pngOverlay.scrollTop = 0;
   }
 
+  // Every info panel reads in the same order: the name, one plain sentence, the
+  // facts that matter most, the class of evidence and the next actions.
+  // Everything else waits behind a labelled disclosure.
+  // `subject` names the object. A visitor finds the line in the panel that opens.
+  // What changes for the same object later also goes to the one status line. The answer
+  // holds these words, because a longer message in the same moment takes their place.
+  const say = text => { $('panelStatus').textContent = text; };
+  function showEvidenceClass(node, info, subject = '') {
+    if (!node) return '';
+    node.hidden = !info;
+    if (!info) { node.replaceChildren(); node.dataset.of = ''; return ''; }
+    const same = node.dataset.of === subject, before = node.textContent;
+    const label = document.createElement('b');
+    label.textContent = info.label;
+    const text = document.createElement('span');
+    text.textContent = info.text;
+    node.dataset.class = info.kind;
+    node.dataset.of = subject;
+    node.replaceChildren(label, ' ', text);
+    if (!subject) return '';
+    if (!same) say('');
+    else if (before !== node.textContent && node.getClientRects().length) {
+      const words = `${info.label}. ${info.text}`;
+      say(`${subject}. ${words}`);
+      return words;
+    }
+    return '';
+  }
+  function showFacts(node, facts) {
+    if (!node) return;
+    const list = (facts || []).filter(f => f?.v).slice(0, 3);
+    node.replaceChildren(...list.map(f => made('div', 'sol-stat', made('small', '', f.k), made('b', '', f.v))));
+    node.hidden = !list.length;
+  }
+  // The line below the picture follows the picture itself. Without a picture
+  // there is nothing to enlarge.
+  function showNebulaImage(state) {
+    showEvidenceClass($('nebClass'), nebulaEvidence(state), activeNebula?.publicId);
+    if (!el.btnNebZoomImg) return;
+    el.btnNebZoomImg.hidden = state === 'failed' || state === 'stalled';
+    el.btnNebZoomImg.disabled = state !== 'ready';
+  }
   function showNebulaCard(neb) {
     if (!el.nebulaCard || !neb) return;
     activeNebula = neb;
     evidence.setNebula(neb);
-    const src = `${SITE.assetRoot}nebulae/${neb.file}`;
-    if (el.nebImg) { el.nebImg.alt = telescopeAlt(neb); el.nebImg.src = src; }
+    showNebulaImage('loading');
+    if (el.nebImg) freshImage('nebImg', `${SITE.assetRoot}nebulae/${neb.file}`, telescopeAlt(neb), showNebulaImage);
     el.btnNebZoomImg?.setAttribute('aria-label', 'Enlarge image of ' + neb.publicId);
     if (el.nebTitle) el.nebTitle.textContent = neb.publicId;
-    if (el.nebMeta) {
-      const parts = [neb.telescope, neb.wavelength, neb.distLabel, neb.realSizeLy, `l ${neb.gal_l.toFixed(1)}°, b ${neb.gal_b >= 0 ? '+' : ''}${neb.gal_b.toFixed(1)}°`].filter(Boolean);
-      el.nebMeta.textContent = parts.join(' · ');
-    }
+    const latitude = `${neb.gal_b >= 0 ? '+' : ''}${neb.gal_b.toFixed(1)}`;
+    showFacts($('nebStats'), [{ k: 'Distance', v: neb.distLabel }, { k: 'Size', v: neb.realSizeLy }]);
+    if (el.nebMeta) el.nebMeta.textContent = `${neb.telescope} · ${neb.wavelength} · Galactic coordinates l ${neb.gal_l.toFixed(1)}°, b ${latitude}°`;
     if (el.nebLookback) el.nebLookback.textContent = lookbackText(neb.distLy);
     if (el.nebDesc) el.nebDesc.textContent = neb.summary || neb.shortName || '';
     if (el.nebCredit) el.nebCredit.innerHTML = telescopeCredit(neb, 'card');
     el.nebulaCard.hidden = false;
     el.nebulaCard.scrollTop = 0;
   }
+  // The card and the space view load the image separately. The note is there
+  // only while the space view lacks it.
+  function updateNebulaNote(missing) {
+    if (!activeNebula || !el.nebNote) return;
+    const text = missing(activeNebula.id) ? 'The image has not arrived in the space view, so its place there is empty. Each new visit asks for it again.' : '';
+    if (el.nebNote.textContent !== text) el.nebNote.textContent = text;
+    el.nebNote.hidden = !text;
+  }
   function hideNebulaCard() {
+    keepFocus();
     activeNebula = null;
+    dropImage.nebImg?.();
     if (el.nebulaCard) el.nebulaCard.hidden = true;
   }
   el.btnNebClose?.addEventListener('click', hideNebulaCard);
@@ -1748,13 +1943,33 @@ export function createHud({
   el.btnNebNext?.addEventListener('click', () => stepNebula(1));
 
   // Solar System Orbit-Focus Info Card
-  let activeSolarKey = null;
+  // solarImage is the state of the picture on screen. solarLacks names what is not there, also behind the radar view of Venus
+  // and the Cassini view of Jupiter.
+  // solarMeasured says that measured rings or heights are on screen, not only the globe.
+  let activeSolarKey = null, solarImage, solarLacks = '', solarMeasured = false;
+  const solarView = () => viewSwitch[activeSolarKey]?.view ?? (solarMeasured ? 'measured' : '');
+  const syncSolarClass = () => showEvidenceClass($('solClass'), solarEvidence(activeSolarKey, solarImage, getGlobalStarFilter(), solarView()),
+    resolveSolarInfo(activeSolarKey)?.name);
+  // Without its clouds Earth is still the real planet, but nothing may be said about their day.
+  const lackOf = key => callbacks.missingPart?.(key) || (callbacks.clearSky?.(key) ? 'clouds' : '');
+  // The images of a body can arrive, or fail, after its card has opened.
+  function updateSolarImage(key, image) {
+    if (key !== activeSolarKey) return;
+    const lacks = lackOf(key), measured = !!callbacks.measured?.(key);
+    if (image === solarImage && lacks === solarLacks && measured === solarMeasured) return;
+    solarImage = image;
+    solarLacks = lacks;
+    solarMeasured = measured;
+    showSolarText();
+    if (key === 'sun') syncFilterBars();
+    viewSwitch[key]?.show();
+    syncSolarClass();
+  }
   function setSolarOrbitPaused(paused) {
     if (!el.btnSolOrbit) return;
     const p = !!paused;
-    el.btnSolOrbit.textContent = p ? 'Orbits: Hold' : 'Orbits: Live';
+    el.btnSolOrbit.textContent = p ? 'Resume orbits' : 'Pause orbits';
     el.btnSolOrbit.classList.toggle('is-paused', p);
-    el.btnSolOrbit.setAttribute('aria-pressed', String(p));
   }
   let daylightNotice=0;
   function resetEclipse(){
@@ -1785,11 +2000,114 @@ export function createHud({
     if(daylightNotice)clearTimeout(daylightNotice);
     daylightNotice=setTimeout(resetEclipse,3000);
   });
+  // One rule for the keyboard. A panel that closes, or removes the button in
+  // use, hands the focus to the panel in its place, otherwise to the view.
+  const visitCard = $('visitCard'), visitRetry = $('btnVisitRetry');
+  const panels = [visitCard, el.solarCard, el.nebulaCard, el.caseDrawer].filter(Boolean);
+  const inPanel = node => panels.some(panel => panel.contains(node));
+  const canFocus = node => !!node && node !== document.body && node.isConnected && node.getClientRects().length > 0;
+  function focusPanel() {
+    const close = panels.find(panel => !panel.hidden)?.querySelector('.neb-close, #btnCloseCase');
+    (canFocus(close) ? close : $('view')).focus({ preventScroll: true });
+  }
+  function keepFocus() {
+    if (!inPanel(document.activeElement)) return;
+    // The next panel can open within the same frame. A visit in progress decides for itself.
+    requestAnimationFrame(() => { if (!visitKey && !canFocus(document.activeElement)) focusPanel(); });
+  }
+  // A destination in the Solar System that is still loading, or did not open.
+  const VISIT_TEXT = {
+    loading: 'This view is loading. It opens as soon as it is ready.',
+    failed: 'This view could not be opened. Try again, or stay here.'
+  };
+  let visitDelay = 0, visitKey = null, visitFrom = null, visitName = '';
+  // Without a key the message ends: the visitor stays ('stay'), the view opens
+  // ('open'), or the visitor has already gone somewhere else.
+  function showVisit(key, state) {
+    clearTimeout(visitDelay);
+    if (!key) { endVisit(state); return; }
+    // Remember the control that asked for the visit, for a visitor who stays.
+    const now = document.activeElement;
+    if (!visitKey) visitFrom = null;
+    if (now !== document.body && !visitCard.contains(now)) visitFrom = now;
+    visitKey = key;
+    const open = () => {
+      const last = document.activeElement;
+      // The panel only steps aside. It comes back if the visitor stays.
+      if (el.solarCard) el.solarCard.hidden = true;
+      if (el.nebulaCard) el.nebulaCard.hidden = true;
+      const name = resolveSolarInfo(key)?.name ?? 'Solar System';
+      $('visitTitle').textContent = name;
+      $('visitText').textContent = VISIT_TEXT[state];
+      visitRetry.hidden = state === 'loading';
+      visitCard.hidden = false;
+      visitName = name;
+      say(`${name}. ${VISIT_TEXT[state]}`);
+      if (inPanel(visitFrom) && (last === document.body || inPanel(last)) && !visitCard.contains(last)) $('btnVisitClose').focus({ preventScroll: true });
+    };
+    // A quick arrival needs no message.
+    if (state === 'loading' && visitCard.hidden) visitDelay = setTimeout(open, 700);
+    else open();
+  }
+  function endVisit(how) {
+    if (!visitKey) return;
+    const last = document.activeElement, from = visitFrom, name = visitName;
+    const held = visitCard.contains(last) || last === document.body && inPanel(from);
+    visitKey = visitFrom = null;
+    visitName = '';
+    visitCard.hidden = true;
+    // After a quick arrival the line belongs to the panel, not to this message.
+    if (name) say('');
+    if (how === 'stay') {
+      if (el.solarCard) el.solarCard.hidden = !activeSolarKey;
+      if (el.nebulaCard) el.nebulaCard.hidden = !activeNebula;
+      if (held && canFocus(from)) from.focus({ preventScroll: true });
+      else if (held) focusPanel();
+      return;
+    }
+    // The panel of the new place is open by the next frame, if it has one.
+    requestAnimationFrame(() => {
+      if (visitKey) return;
+      if (el.solarCard?.hidden && activeSolarKey) hideSolarCard();
+      if (el.nebulaCard?.hidden && activeNebula) hideNebulaCard();
+      if (held && !canFocus(document.activeElement)) focusPanel();
+      if (name && how === 'open') say(`${name}. This view is open.`);
+    });
+  }
+  visitRetry.addEventListener('click', () => {
+    callbacks.onUiSfx?.('filter');
+    $('btnVisitClose').focus({ preventScroll: true });
+    callbacks.onAnswerVisit?.(visitKey);
+  });
+  $('btnVisitClose').addEventListener('click', () => {
+    callbacks.onUiSfx?.('filter');
+    callbacks.onAnswerVisit?.(null);
+  });
+  // Venus has three views and Jupiter has two. The words on the card follow the one on screen.
+  const viewPanel = (key, onView) => ({
+    onView,
+    // The press comes between two frames, so the picture is asked for here.
+    onShow: () => {
+      solarImage = callbacks.pictureState?.(key) ?? solarImage;
+      showSolarText();
+      syncSolarClass();
+    },
+    say,
+    onSound: () => callbacks.onUiSfx?.('filter')
+  });
+  const viewSwitch = {
+    venus: el.solVenusView && bindVenusView(el.solVenusView, { hasClouds: key => !callbacks.missingPart?.(key), ...viewPanel('venus', id => callbacks.onVenusView?.(id)) }),
+    jupiter: el.solJupiterView && bindJupiterView(el.solJupiterView, viewPanel('jupiter', id => callbacks.onJupiterView?.(id)))
+  };
+  // A body that is not on the card any more returns to its first view.
+  function leaveViews(key) { for (const [body, view] of Object.entries(viewSwitch)) if (body !== key) view?.leave(); }
   function hideSolarCard() {
+    keepFocus();
     resetEclipse();
     activeSolarKey = null;
     if (el.solarCard) el.solarCard.hidden = true;
     if (el.solStarFilter) el.solStarFilter.hidden = true;
+    leaveViews();
     document.body.classList.remove('has-solar-focus');
   }
   function resolveSolarInfo(key) {
@@ -1801,11 +2119,12 @@ export function createHud({
       if (!g) return null;
       return {
         name: g.name,
-        badge: `COSMIC SCALE #${g.rank} · ${g.status}`,
+        badge: `Cosmic giant ${Number(g.rank)} of ${SCALE_GIANTS_LIST.length} · ${g.status}`,
         tagline: `${g.locLabel} · ${g.distLabel}`,
         stats: g.stats,
-        summary: g.note,
-        highlight: g.highlight,
+        // The highlight explains the drawing in the size comparison, not the map.
+        summary: g.mapNote || g.note,
+        highlight: 'The map shows only the place. Compare sizes opens a closer view.',
         giantId: g.id,
         children: []
       };
@@ -1813,33 +2132,40 @@ export function createHud({
     return null;
   }
   const solDetails = $('btnSolDetails');
+  // Details start closed. Once a visitor opens or closes them, that choice
+  // holds from place to place.
+  let solDetailsOpen = false;
   function setSolDetails(open, hasMoons) {
     solDetails.setAttribute('aria-expanded', String(open));
     if (hasMoons !== undefined) solDetails.dataset.moons = String(hasMoons);
     solDetails.textContent = open ? 'Hide details' : solDetails.dataset.moons === 'true' ? 'Details and moons' : 'Show details';
+    $('solExtras').hidden = !open;
+    el.solarCard.classList.toggle('is-open', open);
     el.solarCard.scrollTop = 0;
   }
   solDetails.addEventListener('click', () => {
     callbacks.onUiSfx?.('filter');
-    setSolDetails(solDetails.getAttribute('aria-expanded') !== 'true');
+    solDetailsOpen = solDetails.getAttribute('aria-expanded') !== 'true';
+    setSolDetails(solDetailsOpen);
   });
-  function showSolarCard(key, { orbitsPaused, isOrbit = true } = {}) {
+  function showSolarCard(key, { orbitsPaused, isOrbit = true, image } = {}) {
     if (!el.solarCard) return;
     const info = resolveSolarInfo(key);
     if (!info) { hideSolarCard(); return; }
+    keepFocus();
     resetEclipse();
-    el.solarCard.classList.toggle('has-flight-details', isOrbit || key === 'gaia' || key === 'earth');
-    if (activeSolarKey !== key) setSolDetails(false, info.children?.some(c => c.kind === 'moon') ?? false);
+    const beside = isOrbit || key === 'gaia' || key === 'earth';
+    el.solarCard.classList.toggle('has-flight-details', beside);
+    if (activeSolarKey !== key) setSolDetails(solDetailsOpen, info.children?.some(c => c.kind === 'moon') ?? false);
     activeSolarKey = key;
-    evidence.setSolar(key,info.name);
     hideNebulaCard();
     const isGiantPos = typeof key === 'string' && key.startsWith('GIANT_POS_');
     const isCos = COSMIC_CARD_SET.has(key) || isGiantPos;
     const chLbl = el.solChildrenWrap?.querySelector('.sol-children-lbl');
-    if (chLbl) chLbl.textContent = isGiantPos ? 'SIZE COMPARISON' : isCos ? (LENS_FIELDS.some(f=>f.id===key)?'EXPLORE FURTHER':'NEARBY IN SPACE') : 'IN THIS SYSTEM';
+    if (chLbl) chLbl.textContent = isGiantPos ? 'Size comparison' : isCos ? (LENS_FIELDS.some(f=>f.id===key)?'Explore further':'Nearby in space') : 'In this system';
     document.body.classList.toggle('has-solar-focus', !!isOrbit);
     markMissionVisited(key);
-    if (el.solBadge) el.solBadge.textContent = info.badge || 'SOLAR SYSTEM';
+    if (el.solBadge) el.solBadge.textContent = info.badge || 'Solar System';
     if (el.btnSolParent) {
       if (info.giantId) {
         el.btnSolParent.textContent = 'Compare sizes ↗';
@@ -1855,18 +2181,17 @@ export function createHud({
     }
     if (el.solTitle) el.solTitle.textContent = info.name;
     if (el.solTagline) el.solTagline.textContent = info.tagline || '';
-    if (el.solStats) {
-      el.solStats.innerHTML = (info.stats || []).slice(0, 3)
-        .map(s => `<div class="sol-stat"><small>${escHtml(s.k)}</small><b>${escHtml(s.v)}</b></div>`).join('');
-    }
-    if (el.solSummary) el.solSummary.textContent = info.summary || '';
-    if (el.solHighlight) {
-      if (info.highlight) { el.solHighlight.textContent = info.highlight; el.solHighlight.hidden = false; }
-      else { el.solHighlight.textContent = ''; el.solHighlight.hidden = true; }
-    }
+    solarImage = image ?? callbacks.pictureState?.(key);
+    solarLacks = lackOf(key);
+    solarMeasured = !!callbacks.measured?.(key);
+    leaveViews(key);
+    viewSwitch[key]?.show();
+    showSolarText();
     if (el.solStarFilter) el.solStarFilter.hidden = key !== 'sun';
     syncStarFilterUi();
-    if (el.solChildrenWrap && el.solChildren) {
+    // The buttons stay while the card of the same place opens again, for example on arrival.
+    if (el.solChildrenWrap && el.solChildren && el.solChildren.dataset.of !== key) {
+      el.solChildren.dataset.of = key;
       const kids = info.children || [];
       if (kids.length) {
         el.solChildren.innerHTML = '';
@@ -1940,88 +2265,162 @@ export function createHud({
   });
   el.btnFreeAlphaCen?.addEventListener('click', () => { callbacks.onUiSfx?.('filter'); callbacks.onVisitAlphaCen?.(); });
   el.btnVisitAlphaCen?.addEventListener('click', () => { callbacks.onUiSfx?.('filter'); callbacks.onVisitAlphaCen?.(); });
+  // Around Sagittarius A* the view decides what is measured and where scrolling out leads.
+  let centreScale = 'close';
+  let nearStar = false;
+  const syncCaseClass = () => {
+    const measured = !!currentCase && resolveLc(currentCase)?.t_day?.length > 0;
+    const words = showEvidenceClass(el.caseClassLine, currentCase && caseEvidence(currentCase, {
+      model: activeModelOverride, alpha: activeAcMode, giant: activeGiantId, centre: centreScale,
+      image: currentCase.isHome ? sunImageState(getGlobalStarFilter()) : giantImage,
+      filter: getGlobalStarFilter(), measured, near: nearStar,
+      proxima: { view: getShownProximaView(), image: proximaClimateState(getShownProximaView()) }
+    }), el.caseName.textContent);
+    showEvidenceClass(el.caseClassSecond, secondEvidence(currentCase, { centre: centreScale, alpha: activeAcMode, model: activeModelOverride, measured, near: nearStar }));
+    el.caseHint.textContent = currentCase?.id === 'SGR_A' && centreScale === 'close'
+      ? 'Drag to orbit · Scroll out to the stars around it' : 'Drag to orbit · Scroll out to leave';
+    return words;
+  };
+  // Close to a star the line speaks about its surface, and the chart moves to the second line.
+  function setNearStar(near) {
+    if (near === nearStar) return;
+    nearStar = near;
+    if (currentCase) syncCaseClass();
+  }
+  function syncCentreScale(state) {
+    const scale = state?.view === 'orbits' ? 'orbits' : 'close';
+    if (scale === centreScale) return;
+    centreScale = scale;
+    syncCaseClass();
+  }
+
+  // The longer text starts closed. Once a visitor unfolds or folds it, that
+  // choice holds from object to object.
+  let aboutOpen = false;
+  function showAbout(title, parts) {
+    const list = parts.filter(Boolean);
+    el.caseAboutAcc.hidden = !list.length;
+    el.caseAboutHead.textContent = title;
+    el.caseAbout.replaceChildren(...list.map(text => {
+      const p = document.createElement('p');
+      p.textContent = text;
+      return p;
+    }));
+    el.caseAboutAcc.open = aboutOpen;
+  }
+  el.caseAboutHead.addEventListener('click', () => { aboutOpen = !el.caseAboutAcc.open; });
+
   const AC_TOUR_ORDER = ['full', 'a', 's1', 'b', 'proxima', 'pd', 'pb', 'pc'];
+  const AC_ACTIONS = {
+    full: 'See the whole system', ab: 'See A and B together', a: 'Visit star A', s1: 'See the possible planet',
+    proxima: 'Visit Proxima', pd: 'Visit Proxima d', pb: 'Visit Proxima b'
+  };
+  // Two good next steps from each view. All nine views stay in the list below.
+  const AC_NEXT = {
+    full: ['proxima', 'ab'], ab: ['proxima', 'full'], a: ['ab', 's1'], s1: ['ab', 'a'], b: ['ab', 'proxima'],
+    proxima: ['pb', 'pd'], pd: ['pb', 'proxima'], pb: ['proxima', 'pd'], pc: ['proxima', 'pb']
+  };
   let activeAcMode = 'full';
-  let activeAcPaused = false;
-  function renderAlphaCenCard(mode) {
-    if (!el.acWorlds) return;
-    const isAc = !!currentCase?.isAlphaCen;
-    const sumBlk = $('caseSummaryBlock');
-    const hypBlk = $('caseHypBlock');
-    if (!isAc) {
-      el.acWorlds.innerHTML = '';
-      el.acWorlds.hidden = true;
-      if (!currentCase?.isScaleGiants) {
-        el.caseDrawer?.classList.remove('is-ac-single');
-        if (sumBlk) sumBlk.hidden = false;
-        if (hypBlk) hypBlk.hidden = false;
-      }
-      return;
-    }
-    const worlds = Array.isArray(currentCase.worlds) ? currentCase.worlds : [];
-    const w = worlds.find(item => item.id === mode || item.focus === mode);
-    el.caseDrawer?.classList.toggle('is-ac-single', !!w);
-    if (!w) {
-      // Overview ('full' or 'ab'): show the concise triple-system summary instead of a giant 7-card stack
-      el.acWorlds.innerHTML = `
-        <div class="ac-card-foot" style="margin-top:0;padding-top:0;border-top:none;">
-          <button type="button" class="mini-btn" data-ac-step="-1">← Prev body</button>
-          <button type="button" class="mini-btn" id="btnAcOrbit" aria-pressed="${activeAcPaused}">${activeAcPaused ? 'Orbits: Hold' : 'Orbits: Live'}</button>
-          <button type="button" class="mini-btn" data-ac-step="1">Start tour →</button>
-        </div>`;
-      el.acWorlds.hidden = false;
-      if (sumBlk) sumBlk.hidden = false;
-      if (hypBlk) hypBlk.hidden = false;
-      return;
-    }
-    // Single star or planet focused: show ONLY this body's sleek planet-style info card!
-    const statsHtml = (w.stats || []).slice(0, 3)
-      .map(s => `<div class="sol-stat"><small>${escHtml(s.k)}</small><b>${escHtml(s.v)}</b></div>`).join('');
-    el.acWorlds.innerHTML = `
-      <div class="ac-card">
-        <div class="ac-w-top" style="margin-bottom:4px;">
-          <span class="ac-w-tag is-${escHtml(w.tone || 'gold')}">${escHtml(w.status)}</span>
-          <button type="button" class="sol-parent-btn" data-ac="full">↑ Full Triple</button>
-        </div>
-        <h3 style="margin:0 0 2px;font-size:17px;font-weight:400;color:var(--ivory);">${escHtml(w.name)}${w.aka ? `<span class="ac-w-aka">${escHtml(w.aka)}</span>` : ''}</h3>
-        ${w.tagline ? `<div class="sol-tagline">${escHtml(w.tagline)}</div>` : ''}
-        ${statsHtml ? `<div class="sol-stats">${statsHtml}</div>` : ''}
-        <p class="sol-summary">${escHtml(w.note)}</p>
-        ${w.highlight ? `<p class="sol-highlight">${escHtml(w.highlight)}</p>` : ''}
-        <div class="ac-card-foot">
-          <button type="button" class="mini-btn" data-ac-step="-1">← Prev</button>
-          <button type="button" class="mini-btn" id="btnAcOrbit" aria-pressed="${activeAcPaused}">${activeAcPaused ? 'Orbits: Hold' : 'Orbits: Live'}</button>
-          <button type="button" class="mini-btn" data-ac-step="1">Next →</button>
-        </div>
-      </div>`;
-    el.acWorlds.hidden = false;
-    if (sumBlk) sumBlk.hidden = true;
-    if (hypBlk) hypBlk.hidden = true;
+  function setAlphaOrbitsPaused(paused) {
+    el.btnAcOrbit.textContent = paused ? 'Resume orbits' : 'Pause orbits';
   }
+  // The block for the three views of Proxima b is built once and stays in place, so the focus stays on the chosen button.
+  // It opens the card there. Each line of evidence follows what it speaks about: the picture first, then the measured facts.
+  let proximaViews = null, proximaState = '';
+  function showProximaViews(on) {
+    if (on && !proximaViews) {
+      proximaViews = createProximaViews({ onChange: () => callbacks.onUiSfx?.('filter') });
+      el.caseClassLine.before(proximaViews.root);
+    }
+    if (!proximaViews) return;
+    proximaViews.root.hidden = !on;
+    (on ? el.caseClassSecond : el.caseRatio).before(el.caseFacts);
+    if (on) proximaState = proximaViews.sync();
+  }
+  function showAlphaWords(body, system) {
+    el.caseIntro.textContent = body ? body.tagline : system.lead;
+    showAbout(body ? 'About ' + body.name : 'About the orbits',
+      body ? [body.note, body.highlight] : [system.summary, system.hypothesis]);
+  }
+  // The engine calls this whenever Proxima b changes. The words then name the planet on screen.
+  function syncProximaCard() {
+    evidence.renewProxima();
+    if (!currentCase?.isAlphaCen || activeAcMode !== 'pb' || !proximaViews) return;
+    const body = proximaWords(currentCase.worlds.find(item => item.id === 'pb')), news = [], state = proximaViews.sync();
+    if (el.caseIntro.textContent !== body.tagline) { showAlphaWords(body); news.push(body.tagline); }
+    if (state !== proximaState) { proximaState = state; news.push(state); }
+    const evidenceWords = syncCaseClass();
+    if (news.join('')) say([body.name + '.', ...news, evidenceWords].filter(Boolean).join(' '));
+  }
+  function renderAlphaCenCard() {
+    const system = currentCase?.isAlphaCen ? currentCase : null;
+    showProximaViews(!!system && activeAcMode === 'pb');
+    for (const node of [el.acFocusWrap, el.btnAcFirst, el.btnAcSecond, el.btnAcOrbit]) node.hidden = !system;
+    el.caseCrumb.hidden = true;
+    if (!system) return;
+    const body = proximaWords(system.worlds.find(item => item.id === activeAcMode));
+    el.caseCrumb.hidden = !body;
+    el.casePubId.textContent = body ? `${body.status} · ${body.aka}` : '';
+    el.caseName.textContent = body ? body.name : system.publicId;
+    showAlphaWords(body, system);
+    el.caseMetric.parentElement.hidden = !!body;
+    showFacts(el.caseFacts, body?.stats);
+    const place = alphaCenPlace(activeAcMode);
+    showCaseFacts(contextFacts(place));
+    el.caseId.textContent = place.placeLabel;
+    showExtLinks(place, true);
+    const [first, second] = AC_NEXT[activeAcMode] || AC_NEXT.full;
+    for (const [button, mode] of [[el.btnAcFirst, first], [el.btnAcSecond, second]]) {
+      button.dataset.ac = mode;
+      button.textContent = AC_ACTIONS[mode];
+    }
+    for (const b of el.acFocusRow.querySelectorAll('[data-ac]')) {
+      const on = b.dataset.ac === activeAcMode;
+      b.classList.toggle('is-active', on);
+      b.setAttribute('aria-pressed', String(on));
+    }
+    const at = AC_TOUR_ORDER.indexOf(activeAcMode);
+    el.caseCounter.textContent = at > 0 ? `${at} of ${AC_TOUR_ORDER.length - 1}` : activeAcMode === 'ab' ? 'A and B' : 'Whole system';
+    updateCaseStarFilterVisibility();
+    syncCaseClass();
+  }
+  // The engine also calls this after a click on a body in the view.
   function setAlphaCenFocus(mode) {
+    if (!currentCase?.isAlphaCen) return;
+    const changed = activeAcMode !== (mode || 'full');
     activeAcMode = mode || 'full';
-    if (el.acFocusRow) {
-      for (const b of el.acFocusRow.querySelectorAll('.ac-fbtn')) {
-        b.classList.toggle('is-active', b.dataset.ac === activeAcMode);
-      }
-    }
-    renderAlphaCenCard(activeAcMode);
-    if (el.starFilterBar && currentCase?.isAlphaCen) {
-      const isPlanet = activeAcMode === 's1' || activeAcMode === 'pd' || activeAcMode === 'pb' || activeAcMode === 'pc';
-      el.starFilterBar.hidden = isPlanet || document.body.classList.contains('from-film');
-    }
+    renderAlphaCenCard();
+    if (changed) say(`${el.caseName.textContent}. ${el.caseIntro.textContent}`);
   }
-  el.acFocusRow?.addEventListener('click', ev => {
-    const b = ev.target.closest?.('.ac-fbtn[data-ac]');
-    if (!b) return;
+  function chooseAlphaBody(mode) {
     callbacks.onUiSfx?.('filter');
-    setAlphaCenFocus(b.dataset.ac);
-    callbacks.onSetAlphaCenFocus?.(b.dataset.ac);
+    setAlphaCenFocus(mode);
+    callbacks.onSetAlphaCenFocus?.(mode);
+  }
+  function stepAlphaBody(dir) {
+    const count = AC_TOUR_ORDER.length;
+    // The pair is not a stop of its own. Stepping from it starts at the overview.
+    const at = Math.max(0, AC_TOUR_ORDER.indexOf(activeAcMode));
+    chooseAlphaBody(AC_TOUR_ORDER[(at + dir + count) % count]);
+  }
+  for (const host of [el.acFocusRow, el.caseActions, el.caseCrumb]) {
+    host.addEventListener('click', ev => {
+      const b = ev.target.closest('[data-ac]');
+      if (!b) return;
+      chooseAlphaBody(b.dataset.ac);
+      // The way back disappears on the overview, so focus moves to the next step.
+      if (b === el.caseCrumb) el.btnAcFirst.focus({ preventScroll: true });
+    });
+  }
+  el.btnAcOrbit.addEventListener('click', () => {
+    callbacks.onUiSfx?.('filter');
+    setAlphaOrbitsPaused(!!callbacks.onToggleAlphaCenOrbits?.());
   });
 
   // Top 20 Cosmic Giants 1:1 Scale Studio UI (clean rail + dropdown + visual ratio bar + live ruler)
   let activeGiantId = 'stephenson2_18';
   let activeGiantTier = 'all';
+  let giantImage = null;
   let lastRulerSig = '';
   let rulerBarEl = null;
   function giantMatchesTier(g, tier) {
@@ -2030,80 +2429,81 @@ export function createHud({
     if (tier === 'bh') return g.tier === 'bh';
     return g.tier === 'nebula' || g.tier === 'galaxy' || g.tier === 'jet' || g.tier === 'web';
   }
+  function syncGiantTier() {
+    for (const b of el.giantsTierRow.querySelectorAll('[data-gtier]')) {
+      const on = b.dataset.gtier === activeGiantTier;
+      b.classList.toggle('is-active', on);
+      b.setAttribute('aria-pressed', String(on));
+    }
+  }
   function renderGiantsNav() {
     if (el.giantsRail) {
       el.giantsRail.innerHTML = SCALE_GIANTS_LIST.map(g => {
         const cls = g.tier === 'bh' ? 'is-bh' : (g.tier === 'web' || g.tier === 'jet' || g.tier === 'galaxy' || g.tier === 'nebula') ? 'is-deep' : 'is-star';
         const act = g.id === activeGiantId ? ' is-active' : '';
         const dim = giantMatchesTier(g, activeGiantTier) ? '' : ' is-dim';
-        return `<button type="button" class="g-dot ${cls}${act}${dim}" data-giant="${escHtml(g.id)}" title="#${g.rank} ${escHtml(g.name)} (${escHtml(g.diamLabel)})"></button>`;
+        return `<button type="button" tabindex="-1" class="g-dot ${cls}${act}${dim}" data-giant="${escHtml(g.id)}" title="${Number(g.rank)}. ${escHtml(g.name)} (${escHtml(g.diamLabel)})"></button>`;
       }).join('');
     }
     if (el.giantsSelect) {
       const items = SCALE_GIANTS_LIST.filter(g => giantMatchesTier(g, activeGiantTier));
       el.giantsSelect.innerHTML = items.map(g =>
-        `<option value="${escHtml(g.id)}"${g.id === activeGiantId ? ' selected' : ''}>#${g.rank} · ${escHtml(g.name)} (${escHtml(g.diamLabel.replace(/\s*\(.*/, ''))})</option>`
+        `<option value="${escHtml(g.id)}"${g.id === activeGiantId ? ' selected' : ''}>${Number(g.rank)}. ${escHtml(g.name)} (${escHtml(g.diamLabel.replace(/\s*\(.*/, ''))})</option>`
       ).join('');
     }
   }
   function renderGiantsCard(id) {
-    if (!el.giantsCard) return;
-    const isG = !!currentCase?.isScaleGiants;
-    const sumBlk = $('caseSummaryBlock');
-    const hypBlk = $('caseHypBlock');
-    if (!isG) {
-      el.giantsCard.innerHTML = '';
-      el.giantsCard.hidden = true;
+    const show = !!currentCase?.isScaleGiants;
+    for (const node of [el.giantsWrap, el.giantsTierRow]) node.hidden = !show;
+    if (!show) {
+      el.caseRatio.hidden = el.btnGiantFly.hidden = true;
       updateGiantsRuler(null);
       return;
     }
-    const idx = Math.max(0, SCALE_GIANTS_LIST.findIndex(g => g.id === id));
-    const g = SCALE_GIANTS_LIST[idx];
+    const g = SCALE_GIANTS_LIST[Math.max(0, SCALE_GIANTS_LIST.findIndex(item => item.id === id))];
+    if (g.id !== activeGiantId) giantImage = null;
     activeGiantId = g.id;
-    if (el.starFilterBar) el.starFilterBar.hidden = g.tier !== 'star';
-    syncStarFilterUi();
-    el.caseDrawer?.classList.add('is-ac-single');
-    if (el.giantsCounter) el.giantsCounter.textContent = `${g.rank} / ${SCALE_GIANTS_LIST.length}`;
-    const statsHtml = (g.stats || []).slice(0, 3)
-      .map(s => `<div class="sol-stat"><small>${escHtml(s.k)}</small><b>${escHtml(s.v)}</b></div>`).join('');
+    el.giantsCounter.textContent = `${Number(g.rank)} of ${SCALE_GIANTS_LIST.length}`;
+    el.casePubId.textContent = `${g.tierLabel} · ${g.distLabel}`;
+    el.caseName.textContent = g.name;
+    el.caseIntro.textContent = g.tagline;
+    el.caseMetric.parentElement.hidden = true;
+    showFacts(el.caseFacts, g.stats);
     const rb = g.ratio;
-    let ratioHtml = '';
+    el.caseRatio.hidden = !rb;
     if (rb) {
       const heroW = rb.invert ? Math.max(3, rb.refPct) : 100;
       const refW = rb.invert ? 100 : Math.max(rb.magnified ? 1.8 : 2.5, rb.refPct);
-      const refNote = rb.magnified ? ' (bar magnified)' : '';
-      ratioHtml = `
-        <div class="g-ratio">
-          <div class="g-ratio-head"><span>RELATIVE SIZE</span><b>${escHtml(rb.ratioText)}</b></div>
-          <div class="g-ratio-row"><span>${escHtml(g.short)}</span><div class="g-bar"><i style="width:${heroW}%;background:#f0cf88;"></i></div></div>
-          <div class="g-ratio-row"><span>${escHtml(rb.ref)}${refNote}</span><div class="g-bar"><i style="width:${refW}%;background:${escHtml(rb.color || '#7ec8ff')};"></i></div></div>
-        </div>`;
+      const row = (name, width, colour) => {
+        const bar = made('i');
+        Object.assign(bar.style, { width: width + '%', background: colour });
+        return made('div', 'g-ratio-row', made('span', '', name), made('div', 'g-bar', bar));
+      };
+      el.caseRatio.replaceChildren(
+        made('div', 'g-ratio-head', made('span', '', 'Relative size'), made('b', '', rb.ratioText)),
+        row(g.short, heroW, '#f0cf88'),
+        row(rb.ref + (rb.magnified ? ' (bar magnified)' : ''), refW, rb.color || '#7ec8ff'));
     }
-    const flyBtn = g.flyKey
-      ? `<button type="button" class="g-fly-btn" data-giant-fly="${escHtml(g.flyKey)}">Visit map reference ↗</button>`
-      : '';
-    el.giantsCard.innerHTML = `
-      <div class="ac-card g-card">
-        <div class="g-meta-row">
-          <span class="ac-w-tag is-${escHtml(g.tone || 'gold')}">${escHtml(g.status)} · ${escHtml(g.tierLabel)}</span>
-          <span class="g-loc">${escHtml(g.distLabel)}</span>
-        </div>
-        <h3 class="g-title">${escHtml(g.name)}</h3>
-        <div class="g-where">${escHtml(g.locLabel || '')}</div>
-        <div class="sol-tagline">${escHtml(g.tagline)}</div>
-        <div class="sol-stats">${statsHtml}</div>
-        ${ratioHtml}
-        <p class="sol-summary">${escHtml(g.note)}</p>
-        <p class="sol-highlight">${escHtml(g.highlight)}</p>
-        ${flyBtn}
-      </div>`;
-    el.giantsCard.hidden = false;
-    if (sumBlk) sumBlk.hidden = true;
-    if (hypBlk) hypBlk.hidden = true;
+    el.btnGiantFly.hidden = !g.flyKey;
+    el.btnGiantFly.dataset.giantFly = g.flyKey || '';
+    el.caseActions.hidden = !g.flyKey;
+    showAbout('About ' + g.name.replace(/ \(.+\)$|\?$/, '').replace(/^The /, 'the '), [g.note, g.highlight]);
+    showCaseFacts([['Based on', g.status], ['Distance', g.distLabel], ['Location', g.locLabel], ['Size', g.diamLabel]]);
+    updateCaseStarFilterVisibility();
+    syncStarFilterUi();
+    syncCaseClass();
     renderGiantsNav();
   }
   function updateGiantsRuler(state) {
     if (!el.giantsRuler) return;
+    // The view reports whether the image of the chosen object is there.
+    const image = state?.id === activeGiantId ? state.image : null;
+    if (image !== giantImage) {
+      giantImage = image;
+      if (currentCase?.isScaleGiants) { syncCaseClass(); if (activeGiantId === 'sun') syncFilterBars(); }
+    }
+    // Close to the surface of a star no ruler fits the view.
+    if (state?.near) state = null;
     if (!state) {
       if (!el.giantsRuler.hidden) { el.giantsRuler.hidden = true; lastRulerSig = ''; }
       return;
@@ -2111,25 +2511,39 @@ export function createHud({
     const sig = `${state.span}|${state.mid}|${state.note}|${state.credit}|${(state.items || []).map(x => x.label + x.sub + x.dashed).join(',')}`;
     if (sig !== lastRulerSig) {
       lastRulerSig = sig;
-      const chips = (state.items || []).map(it =>
-        `<span class="gr-chip${it.isHero ? ' is-hero' : ''}"><i style="${it.dashed ? `border-top:2px dashed ${it.color};background:none;height:0;border-radius:0;` : `background:${it.color};`}"></i><b>${escHtml(it.label)}</b> <em>${escHtml(it.sub || '')}</em></span>`
-      ).join('');
-      el.giantsRuler.innerHTML = `
-        <div class="gr-legend">${chips}</div>
-        <div class="gr-bar-wrap">
-          <div class="gr-caliper" style="width:${Math.round(state.pxW)}px;">
-            <span class="gr-t gr-t0">0</span>
-            <span class="gr-t gr-tm">${escHtml(state.mid)}</span>
-            <span class="gr-t gr-t1">${escHtml(state.span)}</span>
-          </div>
-          <span class="gr-note">${escHtml(state.note)}</span>
-        </div>
-        ${state.credit ? `<div class="gr-credit">${escHtml(state.credit)}</div>` : ''}`;
-      rulerBarEl = el.giantsRuler.querySelector('.gr-caliper');
+      const chip = it => {
+        const mark = made('i');
+        Object.assign(mark.style, it.dashed ? { borderTop: '2px dashed ' + it.color, background: 'none', height: '0', borderRadius: '0' } : { background: it.color });
+        return made('span', 'gr-chip' + (it.isHero ? ' is-hero' : ''), mark, made('b', '', it.label), ' ', made('em', '', it.sub || ''));
+      };
+      const items = state.items || [];
+      // The panel already names the object itself, in its title and its facts.
+      el.giantsLegend.replaceChildren(...items.filter(it => !it.isHero).map(chip));
+      rulerBarEl = made('div', 'gr-caliper', made('span', 'gr-t gr-t0', '0'), made('span', 'gr-t gr-tm', state.mid), made('span', 'gr-t gr-t1', state.span));
+      rulerBarEl.style.width = `${Math.round(state.pxW)}px`;
+      el.giantsRuler.replaceChildren(made('div', 'gr-legend', ...items.map(chip)),
+        made('div', 'gr-bar-wrap', rulerBarEl, made('span', 'gr-note', state.note)),
+        ...state.credit ? [made('div', 'gr-credit', state.credit)] : []);
     } else if (rulerBarEl) {
       rulerBarEl.style.width = `${Math.round(state.pxW)}px`;
     }
-    el.giantsRuler.hidden = false;
+    if (el.giantsRuler.hidden) {
+      el.giantsRuler.hidden = false;
+      placeGiantsRuler();
+    }
+  }
+  // On an upright phone the drawer is a sheet along the bottom, and the ruler
+  // stands on its upper edge. Offsets ignore the slide of an opening sheet.
+  function placeGiantsRuler() {
+    if (el.giantsRuler.hidden) return;
+    const { offsetWidth, offsetTop } = el.caseDrawer;
+    const sheet = offsetWidth > innerWidth * 0.7 && offsetTop > innerHeight * 0.25;
+    // An open sheet leaves room for the scale and the credit. The sheet itself then lists the names,
+    // because the view labels only the outer guides.
+    const tight = sheet && offsetTop < innerHeight * 0.6;
+    el.giantsRuler.classList.toggle('is-tight', tight);
+    el.giantsLegend.hidden = !tight;
+    el.giantsRuler.style.setProperty('--sheet', sheet ? innerHeight - offsetTop + 'px' : '0px');
   }
   function stepGiant(dir) {
     callbacks.onUiSfx?.('filter');
@@ -2140,12 +2554,17 @@ export function createHud({
   }
   function setGiantFocus(id) {
     renderGiantsCard(id);
+    say(`${el.caseName.textContent}. ${el.caseIntro.textContent}`);
     callbacks.onSetAlphaCenFocus?.(activeGiantId);
   }
   el.btnGiantPrev?.addEventListener('click', () => stepGiant(-1));
   el.btnGiantNext?.addEventListener('click', () => stepGiant(1));
   function updateCaseStarFilterVisibility(isFilm = document.body.classList.contains('from-film')) {
     if (!el.starFilterBar || !currentCase) return;
+    syncCaseStarFilter(isFilm);
+    el.caseViewAcc.hidden = [el.starFilterBar, el.giantsTierRow, el.btnAcOrbit].every(node => node.hidden);
+  }
+  function syncCaseStarFilter(isFilm) {
     if (isFilm) { el.starFilterBar.hidden = true; return; }
     if (currentCase.isScaleGiants) {
       const g = SCALE_GIANTS_LIST.find(x => x.id === activeGiantId);
@@ -2161,13 +2580,59 @@ export function createHud({
     const nonStar = !!(isActiveNucleus(currentCase) || currentCase.isBlackHole || currentCase.isNebula || /black-hole|\bbh\b|nebula|artefact|microlensing/i.test(stageStr));
     el.starFilterBar.hidden = nonStar;
   }
+  // The words on the card follow the picture beside them. The Sun brings a text for each filter and for each of its
+  // stand-ins, Venus one for the radar view and Jupiter one for the map by Cassini. Neither of these
+  // two views needs the first map of its planet. Saturn, Mars and the Moon speak of measurements only while those are on screen. For every other missing
+  // map or model a note says what stands in. The note also opens the field notes.
+  function showSolarText() {
+    const key = activeSolarKey, info = resolveSolarInfo(key);
+    let view = solarLacks === 'clouds' ? 'clear' : solarView();
+    if (key === 'sun') {
+      const filter = getGlobalStarFilter(), corona = filter === 'coronagraph';
+      const source = corona ? sunCoronaSource() : solarImage === 'ready' ? 'photo' : solarImage === 'loading' ? 'loading' : 'missing';
+      view = source === 'photo' ? filter : (corona ? 'corona_' : filter + '_') + source;
+    }
+    // The card of a neighbour galaxy says itself that a painted model stands in, and whether its map is still on its way.
+    const { summary, highlight } = { ...info, ...info.views?.[view] }, painted = solarLacks === 'painted' || solarLacks === 'awaited';
+    const note = !solarLacks || view === 'radar' || view === 'cassini' ? '' : solarLacks === 'photo' ? summary + ' ' + highlight : painted || view === 'clear' ? highlight : missingNote(key, info.name, solarLacks);
+    // The field notes explain the measured rings and heights, so they also say when these are missing.
+    evidence.setSolar(key, info.name, [note, view !== 'measured' && info.views?.measured?.without].filter(Boolean).join(' '));
+    showFacts(el.solStats, info.stats);
+    if (el.solSummary) el.solSummary.textContent = summary || '';
+    if (el.solHighlight) {
+      el.solHighlight.textContent = (key === 'sun' ? '' : note) || highlight || '';
+      el.solHighlight.hidden = !el.solHighlight.textContent;
+    }
+  }
+  const SUN_CORONA_TAGS = {
+    photo: 'Eclipse photo, 8 April 2024 · C. Liefke, CC BY 4.0',
+    loading: 'Model of the corona · eclipse photo is loading',
+    missing: 'Model of the corona · eclipse photo not available',
+    pole: 'Model of the corona · no eclipse photo from above a pole',
+    open: 'The disc is not covered from here'
+  };
+  const filtersSun = bar => bar === el.solStarFilter || (currentCase?.isScaleGiants ? activeGiantId === 'sun' : currentCase?.id === 'SUN');
+  // Every change of the filter comes through here, also a reset by the view, and
+  // so does every change of the images of the Sun. Each filter has its own.
   function syncStarFilterUi() {
+    if (activeSolarKey === 'sun') {
+      solarImage = sunImageState(getGlobalStarFilter());
+      solarLacks = callbacks.missingPart?.('sun') || '';
+      showSolarText();
+    }
+    if (activeGiantId === 'sun') giantImage = sunImageState(getGlobalStarFilter());
+    syncSolarClass();
+    if (currentCase) syncCaseClass();
+    syncFilterBars();
+  }
+  function syncFilterBars() {
     const mode = getGlobalStarFilter();
     const isHa = mode === 'halpha';
     const isCor = mode === 'coronagraph';
-    const tagTxt = isHa ? '656.3 nm · narrowband chromosphere' : isCor ? 'Occulted disc · K-corona / dust · dashed = 1 R*' : '';
     for (const bar of [el.starFilterBar, el.solStarFilter]) {
       if (!bar) continue;
+      const tagTxt = isHa ? '656.3 nm · narrowband chromosphere'
+        : !isCor ? '' : filtersSun(bar) ? SUN_CORONA_TAGS[sunCoronaSource()] : 'Illustrated corona · dashed line = edge of the star';
       bar.classList.toggle('is-halpha', isHa);
       bar.classList.toggle('is-cor', isCor);
       for (const b of bar.querySelectorAll('[data-sfilter]')) {
@@ -2185,6 +2650,7 @@ export function createHud({
       if (!b) return;
       callbacks.onUiSfx?.('filter');
       setGlobalStarFilter(b.dataset.sfilter);
+      if (b.dataset.sfilter === 'coronagraph' && filtersSun(bar)) void ensureSunCorona(); // also after a failed request
       syncStarFilterUi();
     });
   }
@@ -2203,39 +2669,36 @@ export function createHud({
     if (!b) return;
     callbacks.onUiSfx?.('filter');
     activeGiantTier = b.dataset.gtier || 'all';
-    for (const x of el.giantsTierRow.querySelectorAll('[data-gtier]')) x.classList.toggle('is-active', x === b);
+    syncGiantTier();
     const items = SCALE_GIANTS_LIST.filter(g => giantMatchesTier(g, activeGiantTier));
     if (items.length && !items.some(g => g.id === activeGiantId)) setGiantFocus(items[0].id);
     else renderGiantsNav();
   });
-  el.giantsCard?.addEventListener('click', ev => {
-    const fl = ev.target.closest?.('[data-giant-fly]');
-    if (fl) {
-      callbacks.onUiSfx?.('filter');
-      const key = fl.dataset.giantFly;
-      if (key === 'SGR_A' || key === 'M31' || key === 'LMC') callbacks.onWarpToCase?.(key);
-      else callbacks.onFreeStop?.(key);
-    }
+  el.btnGiantFly.addEventListener('click', () => {
+    callbacks.onUiSfx?.('filter');
+    const key = el.btnGiantFly.dataset.giantFly;
+    if (key === 'SGR_A' || key === 'M31' || key === 'LMC') callbacks.onWarpToCase?.(key);
+    else callbacks.onFreeStop?.(key);
   });
 
   // Guided 10-Stop Highlights Tour
   function updateTourBar() {
     if (!el.tourBar) return;
-    if (activeTourIdx < 0 || activeTourIdx >= GUIDED_TOUR_10.length) {
+    if (activeTourIdx < 0 || activeTourIdx >= tour.length) {
       el.tourBar.hidden = true;
       return;
     }
-    const stop = GUIDED_TOUR_10[activeTourIdx];
-    if (el.tourBarStep) el.tourBarStep.textContent = `GUIDED TOUR · ${activeTourIdx + 1} / ${GUIDED_TOUR_10.length} · ${stop.tag.replace(/^Stop \d+ · /, '').toUpperCase()}`;
+    const stop = tour[activeTourIdx], name = stop.tag.replace(/^Stop \d+ · /, '').toUpperCase();
+    if (el.tourBarStep) el.tourBarStep.textContent = `GUIDED TOUR · ${activeTourIdx + 1} / ${tour.length}${name && ' · ' + name}`;
     if (el.tourBarHint) el.tourBarHint.textContent = stop.hint;
-    if (el.btnTourNext) el.btnTourNext.textContent = activeTourIdx === GUIDED_TOUR_10.length - 1 ? 'Finish tour' : 'Next stop →';
+    if (el.btnTourNext) el.btnTourNext.textContent = activeTourIdx === tour.length - 1 ? 'Finish tour' : 'Next stop →';
     el.tourBar.hidden = false;
   }
   function startGuidedTour(idx = 0) {
-    activeTourIdx = Math.max(0, Math.min(GUIDED_TOUR_10.length - 1, idx));
+    activeTourIdx = Math.max(0, Math.min(tour.length - 1, idx));
     hideNebulaCard();
     updateTourBar();
-    callbacks.onWarpToCase(GUIDED_TOUR_10[activeTourIdx].sid);
+    callbacks.onWarpToCase(tour[activeTourIdx].sid);
   }
   function exitGuidedTour() {
     activeTourIdx = -1;
@@ -2248,7 +2711,7 @@ export function createHud({
   });
   el.btnTourNext?.addEventListener('click', () => {
     callbacks.onUiSfx?.('filter');
-    if (activeTourIdx >= GUIDED_TOUR_10.length - 1) {
+    if (activeTourIdx >= tour.length - 1) {
       exitGuidedTour();
       callbacks.onCloseCase();
     } else {
@@ -2273,18 +2736,24 @@ export function createHud({
   el.btnTabStory?.addEventListener('click', () => { callbacks.onUiSfx?.('filter'); setDrawerTab('story'); });
   el.btnTabData?.addEventListener('click', () => { callbacks.onUiSfx?.('filter'); setDrawerTab('data'); });
 
+  function showExtLinks(caseObj, isCtx) {
+    const html = buildExtLinksHtml(caseObj, isCtx);
+    el.caseExtLinks.innerHTML = html;
+    el.caseExtLinks.hidden = !html;
+  }
   function buildExtLinksHtml(caseObj, isCtx) {
     const links = [];
     const hasEq = Number.isFinite(caseObj.ra_deg) && Number.isFinite(caseObj.dec_deg);
+    const byName = name => ['SIMBAD', `https://simbad.cds.unistra.fr/simbad/sim-basic?Ident=${encodeURIComponent(name)}`];
     const raS = hasEq ? caseObj.ra_deg.toFixed(6) : '';
     const decS = hasEq ? caseObj.dec_deg.toFixed(6) : '';
     if (hasEq) {
       links.push(['ESASky', `https://sky.esa.int/esasky/?target=${raS}%20${decS}&hips=DSS2+color&fov=0.05&cooframe=J2000`]);
       links.push(['Aladin', `https://aladin.cds.unistra.fr/AladinLite/?target=${encodeURIComponent(raS + ' ' + decS)}&fov=0.05&survey=P%2FDSS2%2Fcolor`]);
-      links.push(['SIMBAD', `https://simbad.cds.unistra.fr/simbad/sim-coo?Coord=${encodeURIComponent(raS + ' ' + decS)}&Radius=5&Radius.unit=arcsec`]);
+      // A nearby star has moved out of a small search field since J2000, so its name finds it.
+      links.push(caseObj.simbadName ? byName(caseObj.simbadName) : ['SIMBAD', `https://simbad.cds.unistra.fr/simbad/sim-coo?Coord=${encodeURIComponent(raS + ' ' + decS)}&Radius=5&Radius.unit=arcsec`]);
     } else if (caseObj.simbadIdent || caseObj.source_id) {
-      const q = caseObj.simbadIdent || `Gaia DR3 ${caseObj.source_id}`;
-      links.push(['SIMBAD', `https://simbad.cds.unistra.fr/simbad/sim-basic?Ident=${encodeURIComponent(q)}`]);
+      links.push(byName(caseObj.simbadIdent || `Gaia DR3 ${caseObj.source_id}`));
     }
     if (caseObj.source_id && !isCtx) {
       links.push(['VizieR', `https://vizier.cds.unistra.fr/viz-bin/VizieR-S?Gaia%20DR3%20${encodeURIComponent(caseObj.source_id)}`]);
@@ -2296,14 +2765,24 @@ export function createHud({
 
   function renderCaseBadges(caseObj) {
     if (!el.caseBadges) return;
-    if (caseObj.isContext) { el.caseBadges.innerHTML = ''; return; }
+    // A star with a report tells its own checks among the measured numbers.
+    el.caseChecksAcc.hidden = !!caseObj.isContext || !!caseObj.plain_en;
+    if (el.caseChecksAcc.hidden) { el.caseBadges.replaceChildren(); return; }
     const chips = [];
+    // The film shows the short badges. The panel in Explore spells them out.
+    const rows = [
+      [caseObj.statusBadge, el.caseClass.textContent],
+      [oddity?.label || STAGE_LABELS[caseObj.stageType] || caseObj.stageLabel, '']
+    ];
     const seen = new Set();
     const add = (txt, tone = '', tip = '') => {
       const key = String(txt || '').trim().toLowerCase();
       if (!key || seen.has(key)) return;
       seen.add(key);
-      chips.push(`<span class="c-badge${tone ? ' is-' + tone : ''}" title="${escHtml(tip || txt)}">${escHtml(txt)}</span>`);
+      rows.push([txt, tip]);
+      const chip = made('span', 'c-badge' + (tone ? ' is-' + tone : ''), txt);
+      chip.title = tip || txt;
+      chips.push(chip);
     };
     const cb = COLOUR_BADGE_META[caseObj.colour_badge];
     if (cb) add(cb.label, cb.tone, cb.tip);
@@ -2317,11 +2796,15 @@ export function createHud({
     if (caseObj.artefact_mechanism) add(ARTEFACT_MECH_LABELS[caseObj.artefact_mechanism] || caseObj.artefact_mechanism, 'warn');
     if (caseObj.is_benchmark_only) add('Benchmark only (not in 1,914)', 'blue');
     if (caseObj.lmc_smc_region) add(`${caseObj.lmc_smc_region} footprint`, 'blue', 'Extragalactic footprint from sky position and negative parallax.');
-    el.caseBadges.innerHTML = chips.join('');
+    el.caseBadges.replaceChildren(...chips);
+    $('caseChecksHead').textContent = 'Checks: ' + plainLabel(caseObj.statusBadge || 'Candidate');
+    el.caseChecks.replaceChildren(...rows.filter(([name]) => name).map(([name, tip]) =>
+      made('div', '', made('dt', '', plainLabel(name)), ...tip ? [made('dd', '', tip)] : [])));
   }
 
   function renderEvidenceStrip(caseObj) {
     if (!el.caseEvidenceStrip) return;
+    if (caseObj.plain_en) { el.caseEvidenceStrip.hidden = true; return; }
     const cons = caseObj.consensus || (caseObj.is_benchmark_only ? 'benchmark_only' : 'n/a');
     const consMap = {
       both_worth: ['Both: closer look', 'ok'],
@@ -2385,10 +2868,15 @@ export function createHud({
     document.body.classList.remove('has-morph-dock');
   }
 
+  // Shows the words for a cause in the panel of the open star.
+  let tellCause = null;
   function renderWhatCouldThisBe(caseObj, fromFilm = false) {
+    tellCause = null;
     if (!el.caseHypAcc || !el.caseHypBtns || !el.caseHypCard) return;
     const models = Array.isArray(caseObj.competing_models) ? caseObj.competing_models : [];
-    const hide = !caseObj.isShowcase || isActiveNucleus(caseObj) || String(caseObj.stageType || '').startsWith('known-') || caseObj.isContext || !models.length;
+    // The pictures come from the causes that the table of the study names. Each is explained in plain words; the report's own stand under Data.
+    const told = !!caseObj.plain_en;
+    const hide = !caseObj.hasCauses || ['undecided', 'other'].includes(caseObj.cause_kind) || isActiveNucleus(caseObj) || String(caseObj.stageType || '').startsWith('known-') || caseObj.isContext || !models.length;
     el.caseHypAcc.hidden = hide;
     el.caseHypAcc.open = false;
     el.caseHypCard.hidden = true;
@@ -2407,12 +2895,12 @@ export function createHud({
     if (isArtefactOnly) {
       const m = models[0] || {};
       if (headB) headB.textContent = 'Artefact diagnosis';
-      if (headS) headS.textContent = 'Illustrative schematic · not a real dimming';
+      if (headS) headS.textContent = 'Illustrative schematic · not a real change';
       el.caseHypBtns.innerHTML = '';
       el.caseHypBtns.hidden = true;
       hideMorphDock();
       el.caseHypCard.innerHTML = `
-        <p class="hc-pro"><b>MECHANISM ·</b> ${escHtml(m.pro_en || 'Matches an instrumental or crowding signature rather than an astrophysical dimming.')}</p>
+        <p class="hc-pro"><b>${told ? 'THE REPORT' : 'MECHANISM'} ·</b> ${escHtml(told ? 'This change comes from the measurement. Nothing had to happen at the star.' : m.pro_en || 'Matches an instrumental or crowding signature rather than an astrophysical dimming.')}</p>
         ${m.contra_en ? `<p class="hc-con"><b>NOTE ·</b> ${escHtml(m.contra_en)}</p>` : ''}
       `;
       el.caseHypCard.hidden = false;
@@ -2421,7 +2909,7 @@ export function createHud({
     if (headB) headB.textContent = '✦ What could this be?';
     if (headS) headS.textContent = 'Tap a theory to transform 3D view';
     el.caseHypBtns.hidden = false;
-    const allBtns = [{ id: '', label: 'Observed', pro_en: '', contra_en: '' }, ...models.map(m => ({ ...m, label: MODEL_LABELS[m.id] || m.id }))];
+    const allBtns = [{ id: '', label: 'Observed', pro_en: '', contra_en: '' }, ...models.map(m => ({ ...m, label: causeName(caseObj, m.id) }))];
     el.caseHypBtns.innerHTML = '';
     if (el.morphDockBtns) el.morphDockBtns.innerHTML = '';
 
@@ -2441,14 +2929,10 @@ export function createHud({
       if (selId && el.morphDock) el.morphDock.classList.remove('is-invite');
     };
 
-    const selectBtn = (m) => {
-      if (m.id) userTriedMorph = true;
-      activeModelOverride = m.id || null;
-      syncButtons(activeModelOverride);
-      if (m.id) {
-        setDrawerTab('story');
+    tellCause = (m) => {
+      if (m?.id) {
         let sizeCaveat = '';
-        if (m.id === 'exoplanet-transit' || m.id === 'known-planet-candidate') {
+        if (!told && (m.id === 'exoplanet-transit' || m.id === 'known-planet-candidate')) {
           const hp = estimateStarPhysics(caseObj);
           const dep = Math.abs(caseObj.markedDepth ?? caseObj.g_depth ?? 0);
           if (hp.sizeKnown && dep > 0) {
@@ -2458,17 +2942,29 @@ export function createHud({
             }
           }
         }
-        el.caseHypCard.innerHTML = `
+        el.caseHypCard.innerHTML = told ? `
+          ${pictureWords(m.id, caseObj.event_sign === 'brightening') ? `<p class="hc-pro"><b>THE IDEA ·</b> ${escHtml(pictureWords(m.id, caseObj.event_sign === 'brightening'))}</p>` : ''}
+          ${m.contra_en ? `<p class="hc-con"><b>BUT ·</b> ${escHtml(m.contra_en)}</p>` : ''}
+        ` : `
           <p class="hc-pro"><b>FOR ·</b> ${escHtml(m.pro_en || 'Matches part of the observed light curve.')}</p>
           <p class="hc-con"><b>AGAINST ·</b> ${escHtml(m.contra_en || 'Requires follow-up spectroscopy or photometry.')}</p>
           ${sizeCaveat}
         `;
-        el.caseHypCard.hidden = false;
+        el.caseHypCard.hidden = !!told && !pictureWords(m.id, caseObj.event_sign === 'brightening') && !m.contra_en;
       } else {
         el.caseHypCard.hidden = true;
       }
+    };
+
+    const selectBtn = (m) => {
+      if (m.id) userTriedMorph = true;
+      activeModelOverride = m.id || null;
+      syncButtons(activeModelOverride);
+      if (m.id) setDrawerTab('story');
+      tellCause(m);
+      syncCaseClass();
       el.caseStageLabel.textContent = activeModelOverride
-        ? `Illustrative hypothesis · ${MODEL_LABELS[activeModelOverride] || activeModelOverride}`
+        ? `Illustrative hypothesis · ${causeName(caseObj, activeModelOverride)}`
         : (STAGE_LABELS[caseObj.stageType] || caseObj.stageLabel);
       updateOcculterOverlay(caseObj, false);
       callbacks.onSelectModelOverride?.(activeModelOverride);
@@ -2540,16 +3036,17 @@ export function createHud({
       [`RA / Dec (J${caseObj.ref_epoch || 2017.5})`, `${fmt(caseObj.ra_deg, 5)}°, ${(Number.isFinite(caseObj.dec_deg) && caseObj.dec_deg >= 0) ? '+' : ''}${fmt(caseObj.dec_deg, 5)}°`],
       ['Galactic (l, b)', `l ${fmt(caseObj.gal_l, 2)}°, b ${(Number.isFinite(caseObj.gal_b) && caseObj.gal_b >= 0) ? '+' : ''}${fmt(caseObj.gal_b, 2)}°`],
       ['Proper motion', pmStr],
-      ['G / BP-RP (obs.)', `${fmt(caseObj.g_mag, 2)} / ${fmt(caseObj.bp_rp, 2)}`],
-      ['M_G (obs.)', caseObj.distUncertain ? 'suppressed' : fmt(caseObj.abs_g, 2)],
+      ['G / BP-RP (obs.)', `${fmt(caseObj.g_mag, 2)} / ${fmt(caseObj.bp_rp_seen ?? caseObj.bp_rp, 2)}`],
+      ['M_G (obs.)', caseObj.distUncertain ? 'suppressed' : fmt(caseObj.abs_g, 2)],   // First catalogue only, see `kept`
       ...(() => {
         if (isActiveNucleus(caseObj)) return [['Possible source','Active galactic nucleus']];
-        if (!Number.isFinite(caseObj.bp_rp)) return [];
         const p = estimateStarPhysics(caseObj);
+        if (caseObj.heat_doubt) return [['Temperature', 'The report calls it a hot star. The temperature from the Gaia model does not fit that, dust can mislead it.']];
+        if (!Number.isFinite(caseObj.bp_rp) && !p.modelled) return [];
         if (!Number.isFinite(p.teff)) return [['Colour estimate', p.sizeNote]];
         return [
-          ['Apparent class', `${p.fullCategory} · ~${p.teff.toLocaleString('en-GB')} K`],
-          ['Approx. radius', p.sizeKnown ? `${formatRadiusShort(p.rSun).replace('×', '')} R☉ (not dust-corr.)` : 'suppressed (uncertain dist.)']
+          caseObj.plain_en ? ['Temperature', `~${p.teff.toLocaleString('en-GB')} K (from ${p.modelled ? 'a model' : 'its colour'}${caseObj.cause_kind === 'eclipsing' ? ', as if it were one star' : ''})`] : ['Apparent class', `${p.fullCategory} · ~${p.teff.toLocaleString('en-GB')} K`],
+          ['Approx. radius', p.sizeKnown ? `${formatRadiusShort(p.rSun).replace('×', '')} R☉ (${p.modelled ? 'from a model' + (caseObj.cause_kind === 'eclipsing' ? ', as if it were one star' : '') : 'not dust-corr.'})` : p.modelled ? 'not in the model' : 'suppressed (uncertain dist.)']
         ];
       })(),
       ['RUWE / IPD multi', `${fmt(caseObj.ruwe, 2)} / ${fmt(caseObj.ipd_multi, 2)}`],
@@ -2573,14 +3070,16 @@ export function createHud({
       ['ZTF / ATLAS pts', `${caseObj.ztf_n ?? 0} / ${caseObj.atlas_n_good ?? 0}`],
       ['Pixel verdict', caseObj.pixel_verdict || 'Not audited']
     ];
-    el.caseDiagGrid.innerHTML = rows.map(([k, v]) => `<div class="sg-item"><span class="sg-lbl">${escHtml(k)}</span><span class="sg-val">${escHtml(v)}</span></div>`).join('');
+    // Only what the table of the study holds. The other rows are checks of the first catalogue.
+    const kept = caseObj.plain_en ? rows.filter(([k]) => /^(Distance|RA|Galactic|G \/ BP|Epochs|Temperature|Approx)/.test(k)) : rows;
+    el.caseDiagGrid.innerHTML = kept.map(([k, v]) => `<div class="sg-item"><span class="sg-lbl">${escHtml(k)}</span><span class="sg-val">${escHtml(v)}</span></div>`).join('');
     if (el.caseDistNote) {
       el.caseDistNote.textContent = caseObj.distNote || '';
       el.caseDistNote.hidden = !caseObj.distNote;
     }
     if (el.caseGateNote) {
       const gm = caseObj.g_mag;
-      if (Number.isFinite(gm) && gm >= 9.5 && gm <= 13.6) {
+      if (!caseObj.plain_en && Number.isFinite(gm) && gm >= 9.5 && gm <= 13.6) {
         const gTxt = real?.flags ? ` Gated transits in this curve: ${gtAll}/${real.flags.length}.` : '';
         el.caseGateNote.textContent = `Bright-star note (G = ${gm.toFixed(2)}): TDI-gate transitions can affect G ~ 10 to 12 (among 9 tested bright stars: 5 showcase, 4 walkable; 5 with mixed gated/ungated baselines showed |step| <= 0.16%; 4 were constantly gated, not applicable). The separate Gaia 2D/1D window-class switch near G ~ 13 was not checked in stage 1.${gTxt}`;
         el.caseGateNote.hidden = false;
@@ -2625,6 +3124,7 @@ export function createHud({
       concept_doi: SITE.conceptDoi,
       concept_doi_url: SITE.conceptDoiUrl,
       sha256sums: SITE.sha256sums,
+      ...(c.plain_en ? { report: { who_was_first: c.first_en || null, finding: c.found_en, cause: c.cause_en, confidence: c.cause_confidence, second_cause: c.second_en, weakest_point: c.doubt_en, period_d: c.period_d, telescopes: c.telescopes, note: REPORT_NOTE } } : {}),
       pipeline_repo: SITE.pipelineRepo,
       licence: SITE.licence,
       source_id: sid,
@@ -2636,7 +3136,9 @@ export function createHud({
       parallax: c.parallax, parallax_error: c.parallax_error,
       distance_label: c.distLabel, distance_uncertain: !!c.distUncertain,
       lmc_smc_region: c.lmc_smc_region || '',
-      g_mag: c.g_mag, bp_rp: c.bp_rp, abs_g: c.distUncertain ? null : c.abs_g,
+      g_mag: c.g_mag, bp_rp: c.bp_rp_seen ?? c.bp_rp,
+      ...(c.plain_en ? { gaia_model: { note: 'Corrected for dust. The model takes the point of light for one star.', bp_rp_corrected: c.heat_doubt ? null : c.bp_rp, temperature_k: c.temperature_k ?? null, radius_solar: c.distUncertain ? null : c.radius_solar ?? null, luminosity_solar: c.distUncertain ? null : c.luminosity_solar ?? null } }
+        : { abs_g: c.distUncertain ? null : c.abs_g }),
       stage_type: c.stageType, colour_badge: c.colour_badge,
       showcase_group: c.showcase_group, ztf_eb_badge: !!c.ztf_eb_badge,
       artefact_mechanism: c.artefact_mechanism || '',
@@ -2646,7 +3148,7 @@ export function createHud({
       repeat_window: c.repeat_window, competing_models: c.competing_models,
       diagnostics: { ruwe: c.ruwe, ipd_multi: c.ipd_multi, ccd_ratio: c.ccd_ratio, al_off_z: c.al_off_z, nn_sep: c.nn_sep, nn_dg: c.nn_dg, n_ang_10deg: c.n_ang_10deg, test1a_res: c.test1a_res, triage_flags: c.triage_flags, gaia_and_vsx_flags: c.gaia_and_vsx_flags },
       lightcurve_gaia_dr4: real ? {
-        t_origin: 'BJD(TCB) - 2455197.5',
+        t_origin: 'BJD(TDB) - 2455197.5',
         t_day: real.t_day,
         flux_g: real.flux_g,
         flux_g_err: real.flux_g_err ?? null,
@@ -2659,7 +3161,7 @@ export function createHud({
         flag_bits: { 1: 'marked', 2: 'fov2', 4: 'blended', 8: 'multipeak', 16: 'gated' },
         g_err_med: real.g_err_med ?? null
       } : null,
-      ztf_dr24: ztfOverlays?.[sid] ? { status: ztfOverlays[sid].status, period_d: ztfOverlays[sid].period_d, summary: ztfOverlays[sid].summary, n_raw: ztfOverlays[sid].n_raw } : null
+      ztf_dr24: !c.plain_en && ztfOverlays?.[sid] ? { status: ztfOverlays[sid].status, period_d: ztfOverlays[sid].period_d, summary: ztfOverlays[sid].summary, n_raw: ztfOverlays[sid].n_raw } : null
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
@@ -2673,7 +3175,9 @@ export function createHud({
   function updateLcCaption(caseObj, real) {
     if (!el.lcCaption) return;
     if (!real || !real.t_day?.length) {
-      el.lcCaption.textContent = 'Loading full Gaia DR4 brightness measurements...';
+      // The outline comes from the stage model, while the file loads and after it failed.
+      el.lcCaption.textContent = 'Sketch only. ' + (curvesFailed?.() ? 'The Gaia measurements could not be loaded. Each visit to a star asks for them again.'
+        : 'The Gaia measurements are still loading.');
       return;
     }
     const ratePrefix = caseRateNote ? `${caseRateNote} · ` : '';
@@ -2684,7 +3188,7 @@ export function createHud({
         : `${ratePrefix}Zoomed event · Click Full for 5.5 yr.`;
       return;
     }
-    const ztfTxt = hasZtf ? ' Green/coral = ZTF (to 2025).' : '';
+    const ztfTxt = !hasZtf ? '' : ztfOverlays?.[String(caseObj.source_id)] ? ' Green/coral = ZTF (to 2025).' : ' The ZTF measurements are not here yet.';
     el.lcCaption.textContent = real.isCompact
       ? `${ratePrefix}${real.t_day.length} Gaia visits; amber = flagged.${ztfTxt}`
       : `${ratePrefix}5.5 yr Gaia DR4 · Amber = flagged.${ztfTxt}`;
@@ -2709,8 +3213,23 @@ export function createHud({
     }
   });
 
+  const NOT_IN_STUDY = ['In this Gaia study', 'No, shown for context'];
+  const contextFacts = item => [
+    ['Distance', item.distLabel],
+    ['Mass (published)', item.massLabel || (item.placeLabel ? '' : 'n/a')],
+    ['Position of', item.placeLabel],
+    ['RA / Dec (ICRS)', Number.isFinite(item.ra_deg) ? `${item.ra_deg.toFixed(4)}°, ${item.dec_deg >= 0 ? '+' : ''}${Number(item.dec_deg).toFixed(4)}°` : 'All-sky comparator'],
+    ['Galactic (l, b)', Number.isFinite(item.gal_l) ? `l ${item.gal_l.toFixed(2)}°, b ${item.gal_b >= 0 ? '+' : ''}${Number(item.gal_b).toFixed(2)}°` : 'Multiple objects'],
+    ['Companion', item.companionLabel || (item.placeLabel ? '' : 'n/a')],
+    NOT_IN_STUDY
+  ];
+  function showCaseFacts(rows) {
+    el.caseStats.replaceChildren(...rows.filter(([, v]) => v).map(([k, v]) =>
+      made('div', 'sg-item', made('span', 'sg-lbl', k), made('span', 'sg-val', v))));
+  }
   function showCase(caseObj, { fromFilm = false, returnLabel = 'Star Map' } = {}) {
     hideNebulaCard();
+    nearStar = false; // a new star opens from afar
     if(!uiRehearsal){
       if(fromFilm||caseObj.isContext||caseObj.id!==steppingTo)studySequence=null;
       steppingTo=null;
@@ -2721,8 +3240,8 @@ export function createHud({
     invalidateFilm();
     activeModelOverride = null;
     // Sync guided tour step if user navigated directly into another star
-    if (activeTourIdx >= 0 && GUIDED_TOUR_10[activeTourIdx]?.sid !== String(caseObj.source_id || caseObj.id)) {
-      activeTourIdx = GUIDED_TOUR_10.findIndex(s => s.sid === String(caseObj.source_id || caseObj.id));
+    if (activeTourIdx >= 0 && tour[activeTourIdx]?.sid !== String(caseObj.source_id || caseObj.id)) {
+      activeTourIdx = tour.findIndex(s => s.sid === String(caseObj.source_id || caseObj.id));
     }
     updateTourBar();
     // Auto-enable ZTF overlay on stars with ground-based ZTF DR24 follow-up (e.g. ZTF-solved EBs show repeating dips immediately!)
@@ -2761,73 +3280,64 @@ export function createHud({
       lastModeState = { mode: 'case', inCase: true, fromFilm: false, fromFree };
       syncModeButtons();
     }
-    if (el.btnFlySolar) el.btnFlySolar.hidden = !((caseObj.isHome || caseObj.isAlphaCen) && !fromFilm);
-    if (el.btnVisitAlphaCen) el.btnVisitAlphaCen.hidden = !(caseObj.isHome && !fromFilm);
-    if (el.acFocusWrap) {
-      el.acFocusWrap.hidden = !caseObj.isAlphaCen;
-      activeAcPaused = false;
-      setAlphaCenFocus('full');
-    }
-    if (el.giantsWrap) {
-      const isG = !!caseObj.isScaleGiants;
-      el.giantsWrap.hidden = !isG;
-      if (isG) {
-        activeGiantTier = 'all';
-        for (const x of (el.giantsTierRow?.querySelectorAll('[data-gtier]') || [])) x.classList.toggle('is-active', x.dataset.gtier === 'all');
-        renderGiantsCard(caseObj.initialGiantId || 'stephenson2_18');
-      } else {
-        renderGiantsCard('');
-      }
-      updateCaseStarFilterVisibility(fromFilm);
-      syncStarFilterUi();
-    }
+    el.btnFlySolar.hidden = el.btnVisitAlphaCen.hidden = !caseObj.isHome || fromFilm;
     hrDiagram.setActive(caseObj.id);
 
     evidence.setCase(caseObj,fromFilm,filmSlot(caseObj));
     curveTools.setCase(fromFilm||uiRehearsal?null:caseObj,resolveLc(caseObj));
+    judge.setCase(fromFilm||uiRehearsal||caseObj.plain_en?null:caseObj);
     const isCtx = !!caseObj.isContext;
     const pill = el.caseStatusPill;
     pill.classList.remove('is-art', 'is-exo', 'is-ctx', 'is-home');
-    pill.hidden=!!caseObj.ztf_eb_badge&&!fromFilm;
+    pill.hidden=!!caseObj.plain_en||!!caseObj.ztf_eb_badge&&!fromFilm;
     pill.textContent = caseObj.statusBadge || 'CANDIDATE';
     if (caseObj.isHome) pill.classList.add('is-home');
     else if (isCtx) pill.classList.add('is-ctx');
     else if (caseObj.is_artefact || caseObj.stageType === 'instrument-artefact' || caseObj.stageType === 'artefact-epsl') pill.classList.add('is-art');
     else if (caseObj.showcase_group === 'known_ref' || caseObj.is_known_633 || caseObj.ztf_eb_badge) pill.classList.add('is-exo');
 
-    if (el.casePubId) el.casePubId.textContent = caseObj.publicId || caseObj.id || '';
+    const isStar = !isCtx;
+    el.caseDrawer.dataset.panel = isStar ? 'star' : caseObj.isAlphaCen ? 'alpha' : caseObj.isScaleGiants ? 'giants' : 'object';
+    el.casePubId.textContent = isStar ? caseObj.publicId || caseObj.id || '' : caseObj.kicker || '';
     el.caseId.textContent = caseObj.publicId || caseObj.id;
     if (el.btnCopyId) {
       el.btnCopyId.hidden = !caseObj.source_id;
       el.btnCopyId.textContent = 'Copy ID';
     }
     el.caseClass.textContent = isActiveNucleus(caseObj)?'Possible active galactic nucleus':caseObj.classLabel || '';
-    el.caseName.textContent = caseObj.shortName;
+    el.caseName.textContent = isStar ? caseObj.shortName : caseObj.publicId;
+    el.caseMetric.parentElement.hidden = false;
+    showFacts(el.caseFacts, null);
+    el.caseStarFacts.hidden = el.caseStarNote.hidden = true;
     el.caseStageLabel.textContent = oddity?.label || STAGE_LABELS[caseObj.stageType] || caseObj.stageLabel || '';
     el.caseMetric.textContent = caseObj.headlineMetric;
     el.caseMetricUnit.textContent = oddity ? 'Deepest Gaia dip' : caseObj.headlineUnit;
     renderCaseBadges(caseObj);
 
-    if (el.caseExtLinks) {
-      const html = buildExtLinksHtml(caseObj, isCtx);
-      el.caseExtLinks.innerHTML = html;
-      el.caseExtLinks.hidden = !html;
-    }
+    showExtLinks(caseObj, isCtx);
 
     if (el.caseLcBox) el.caseLcBox.hidden = isCtx;
     if (el.caseMetaBlock) el.caseMetaBlock.hidden = isCtx;
     if (el.caseTabs) el.caseTabs.hidden = isCtx || fromFilm;
     if (el.caseTechAcc) el.caseTechAcc.hidden = !isCtx;
-    if (el.caseStatsAcc) el.caseStatsAcc.hidden = !isCtx || !!caseObj.isScaleGiants;
     setDrawerTab('story');
+    tellCause = null;
+    el.caseActions.hidden = fromFilm || !(caseObj.isHome || caseObj.isAlphaCen);
+    el.caseAboutAcc.hidden = true;
+    for (const acc of [el.caseViewAcc, el.caseChecksAcc, el.acFocusWrap]) acc.open = false;
+    el.caseDrawer.querySelector('.drawer-foot').hidden = !!caseObj.isScaleGiants;
+    el.btnPrevCase.setAttribute('aria-label', caseObj.isAlphaCen ? 'Previous star or planet' : 'Previous Gaia star');
+    el.btnNextCase.setAttribute('aria-label', caseObj.isAlphaCen ? 'Next star or planet' : 'Next Gaia star');
+    activeAcMode = 'full';
+    // With reduced motion the orbits stand still until the visitor starts them.
+    setAlphaOrbitsPaused(!!callbacks.isMotionReduced?.());
 
     if (isCtx) {
       if (el.caseEvidenceStrip) el.caseEvidenceStrip.hidden = true;
       if (el.caseRepeatBox) el.caseRepeatBox.hidden = true;
       if (el.caseHypAcc) el.caseHypAcc.hidden = true;
       hideMorphDock();
-      if (el.caseSummaryBlock) el.caseSummaryBlock.hidden = false;
-      if (el.caseHypBlock) el.caseHypBlock.hidden = false;
+      el.casePaneStory.hidden = true;
       const isHome = !!caseObj.isHome;
       if (isHome && el.caseExtLinks) { el.caseExtLinks.innerHTML = ''; el.caseExtLinks.hidden = true; }
       const stats = isHome
@@ -2837,32 +3347,36 @@ export function createHud({
             ['Spectral type', caseObj.spectralLabel || 'G2V · ~5,772 K'],
             ['Mass', caseObj.massLabel || '1.00 M☉'],
             ['System', caseObj.companionLabel || '8 planets (Earth at 1 AU)'],
-            ['Dataset status', 'NOT in catalogue']
+            NOT_IN_STUDY
           ]
-        : [
-            ['Distance', caseObj.distLabel],
-            ['Mass (published)', caseObj.massLabel || 'n/a'],
-            ['RA / Dec (ICRS)', Number.isFinite(caseObj.ra_deg) ? `${caseObj.ra_deg.toFixed(4)}°, ${caseObj.dec_deg >= 0 ? '+' : ''}${Number(caseObj.dec_deg).toFixed(4)}°` : 'All-sky comparator'],
-            ['Galactic (l, b)', Number.isFinite(caseObj.gal_l) ? `l ${caseObj.gal_l.toFixed(2)}°, b ${caseObj.gal_b >= 0 ? '+' : ''}${Number(caseObj.gal_b).toFixed(2)}°` : 'Multiple objects'],
-            ['Companion', caseObj.companionLabel || 'n/a'],
-            ['Dataset status', 'NOT in catalogue']
-          ];
-      el.caseStats.innerHTML = stats.map(([k, v]) => `<div class="sg-item"><span class="sg-lbl">${k}</span><span class="sg-val">${v}</span></div>`).join('');
+        : contextFacts(caseObj);
+      showCaseFacts(stats);
       if (el.caseTests) { el.caseTests.innerHTML = ''; el.caseTests.hidden = true; }
       if (el.caseTestsWrap) el.caseTestsWrap.hidden = true;
-      if (el.caseStatsAcc) el.caseStatsAcc.open = false;
       if (el.btnReplayCase) el.btnReplayCase.hidden = true;
       if (el.caseModelsBlock) el.caseModelsBlock.hidden = true;
-      if (el.caseSummaryHead) el.caseSummaryHead.textContent = isHome ? 'Our Home Star' : caseObj.isAlphaCen ? 'The Triple System' : 'Published Reference';
-      if (el.caseHypHead) el.caseHypHead.textContent = isHome ? 'Physical Profile' : caseObj.isAlphaCen ? 'Reading the Orbits' : 'How to read this model';
-      el.caseSummary.textContent = caseObj.summary;
-      el.caseHypothesis.textContent = caseObj.hypothesis;
-      el.caseCaveat.textContent = caseObj.caveat;
-      el.caseCounter.textContent = isHome ? 'Home' : 'Context';
+      el.caseIntro.textContent = caseObj.lead || caseObj.shortName;
+      el.caseCaveat.textContent = caseObj.isScaleGiants ? `${caseObj.hypothesis} ${caseObj.caveat}` : caseObj.caveat;
+      el.caseCounter.textContent = 'Gaia stars';
+      showAbout('About ' + caseObj.publicId, [caseObj.summary, caseObj.hypothesis]);
+      renderAlphaCenCard();
+      if (caseObj.isScaleGiants) {
+        activeGiantTier = 'all';
+        syncGiantTier();
+      }
+      renderGiantsCard(caseObj.initialGiantId || 'stephenson2_18');
+      updateCaseStarFilterVisibility(fromFilm);
+      syncStarFilterUi();
+      syncCaseClass();
       el.caseDrawer.querySelector('.drawer-scroll').scrollTop = 0;
       return;
     }
 
+    renderAlphaCenCard();
+    renderGiantsCard('');
+    updateCaseStarFilterVisibility(fromFilm);
+    syncStarFilterUi();
+    syncCaseClass();
     const real = resolveLc(caseObj);
     const hasRealLc = !!(real && real.t_day?.length > 0);
     if (el.btnLcZoom) el.btnLcZoom.hidden = !hasRealLc;
@@ -2874,13 +3388,26 @@ export function createHud({
     }
 
     renderEvidenceStrip(caseObj);
-    if (el.caseSummaryHead) el.caseSummaryHead.textContent = caseObj.isShowcase ? 'Why It Stands Out' : 'What Gaia Measured';
-    const storyText = isActiveNucleus(caseObj)?'The light may come from the active centre of a distant galaxy. The map shows a measured direction with an illustrative depth.':caseObj.lay_hook_en || caseObj.summary || 'Open Data for the measurements and their limitations.';
+    const facts = starFacts(caseObj), report = !!caseObj.plain_en;
+    el.caseStarFacts.replaceChildren(...facts.flatMap(([name, words]) => [Object.assign(document.createElement('dt'), { textContent: name }), Object.assign(document.createElement('dd'), { textContent: words })]));
+    el.caseStarFacts.hidden = !facts.length;
+    el.caseStarNote.hidden = !report;
+    el.caseStarNote.textContent = REPORT_NOTE;
+    // What the study found: each number with the telescopes behind it. The technical sentences of the report wait under Data.
+    const measured = report ? caseObj.measured || [] : [], line = (tag, text, small) => { const node = document.createElement(tag); node.textContent = text; if (small) node.append(Object.assign(document.createElement('small'), { textContent: small })); return node; };
+    el.caseNumbers.replaceChildren(...measured.flatMap(([what, value, source]) => [line('dt', what, source), line('dd', value)]));
+    el.caseFoundBlock.hidden = !measured.length;
+    const deep = reportWords(caseObj);
+    el.caseReport.replaceChildren(...deep.flatMap(([name, words]) => [line('dt', name), line('dd', words)]));
+    el.caseReportBlock.hidden = !deep.length;
+    if (el.caseSummaryHead) el.caseSummaryHead.textContent = caseObj.isShowcase ? 'Why it stands out' : report ? 'Worth knowing' : 'What Gaia measured';
+    const storyText = isActiveNucleus(caseObj)?'The light may come from the active centre of a distant galaxy. The map shows a measured direction with an illustrative depth.':caseObj.find?.thirty_seconds || caseObj.why_en || caseObj.lay_hook_en || caseObj.summary || 'Open Data for the measurements and their limitations.';
     el.caseSummary.textContent = storyText;
     if (el.caseSummaryBlock) el.caseSummaryBlock.hidden = false;
 
-    const refuteText = caseObj.falsification_en || '';
-    if (el.caseHypHead) el.caseHypHead.textContent = 'What Would Refute This?';
+    // The next step on a card is written for everybody. The one in the table is written for astronomers and stands under Data.
+    const refuteText = report ? caseObj.isShowcase && caseObj.next_en || '' : caseObj.falsification_en || '';
+    if (el.caseHypHead) el.caseHypHead.textContent = report ? 'What to look for next' : 'What would refute this?';
     el.caseHypothesis.textContent = refuteText;
     if (el.caseHypBlock) el.caseHypBlock.hidden = !refuteText;
 
@@ -2900,8 +3427,12 @@ export function createHud({
   }
 
   function hideCase() {
+    keepFocus();
+    nearStar = false;
+    tellCause = null;
     if (oddity) setOddity(null);
     curveTools.setCase(null,null);
+    judge.setCase(null);
     if(el.caseDrawer.classList.contains('shows-curve'))setFilmCurve(false);
     currentCase = null;
     activeModelOverride = null;
@@ -2939,9 +3470,8 @@ export function createHud({
   const mapLabels = createMapLabels({
     host: el.starPins, tip: el.starHoverTip, canvas: $('view'), sun: SUN_LANDMARK,
     blockers: [el.mapDock, el.btnExpandDock, el.hrPanel, document.querySelector('.topbar'),
-      el.nebulaCard, el.solarCard, el.scaleRibbon, $('mapGuideSlot'), $('exploreIntro')],
+      el.nebulaCard, el.solarCard, $('visitCard'), el.scaleRibbon, $('mapGuideSlot'), $('exploreIntro')],
     visit: id => callbacks.onWarpToCase(id),
-    accepts: item => activeThemeFilter === 'all' || matchesTheme(item, activeThemeFilter),
     isNucleus: isActiveNucleus
   });
 
@@ -2953,7 +3483,7 @@ export function createHud({
       return;
     }
     markers.hide('cosmic');
-    if (show) mapLabels.update(projected, sunProj, contextPins, activeId, activeLayerFilter === 'default426', mapDist, activeThemeFilter);
+    if (show) mapLabels.update(projected, sunProj, contextPins, activeId, activeLayerFilter === 'all', mapDist, rareKind);
   }
 
   // Projected 3D Solar System planet & moon callout pins (clickable smooth glide in Free Flight)
@@ -2978,11 +3508,20 @@ export function createHud({
     const active = _activeSolarSet;
     active.clear();
     const avoidRects = [];
-    if (el.solarCard && !el.solarCard.hidden) avoidRects.push(el.solarCard.getBoundingClientRect());
+    for (const card of [el.solarCard, visitCard]) if (card && !card.hidden) avoidRects.push(card.getBoundingClientRect());
     if (el.caseDrawer && !el.caseDrawer.hidden) avoidRects.push(el.caseDrawer.getBoundingClientRect());
+    if (!el.giantsRuler.hidden && el.giantsRuler.classList.contains('is-tight')) {
+      // A long credit takes two lines. The labels then move up by one step.
+      const { left, right, top, bottom } = el.giantsRuler.getBoundingClientRect();
+      avoidRects.push({ left, right, top: top + 12, bottom });
+    }
+    const bar = document.getElementById('centreView')?.getBoundingClientRect();
+    if (bar?.width) avoidRects.push(bar);
+    const line = document.getElementById('proofLine')?.getBoundingClientRect();
+    if (line?.width) avoidRects.push(line);
     const hitsAvoid = (x, y, w) => avoidRects.some(r => x + w > r.left - 8 && x < r.right + 8 && y + 18 > r.top - 8 && y < r.bottom + 8);
     // Keep labels clear of the real Free-Flight dock height (1-3 rows, tutorial) instead of a fixed guess
-    const fbRect = (el.freeBar && !el.freeBar.hidden) ? el.freeBar.getBoundingClientRect() : null;
+    const fbRect = bottomEdge();
     const maxY = fbRect && fbRect.height > 0 ? Math.min(vh - 24, fbRect.top - 16) : vh - 108;
     const fitsAt = (x, y, w) => {
       if (x < 14 || x + w > vw - 14 || y < 58 || y > maxY) return false;
@@ -2995,7 +3534,7 @@ export function createHud({
     };
     for (const lb of sorted) {
       if (!Number.isFinite(lb.x) || !Number.isFinite(lb.y)) continue;
-      const subLen = lb.kind === 'moon' ? 0 : (lb.sub?.length || 0);
+      const subLen = lb.kind === 'moon' && !lb.missing ? 0 : (lb.sub?.length || 0);
       const estW = Math.ceil(lb.name.length * 7.6 + (subLen ? subLen * 6.5 + 12 : 0) + 34);
       if (lb.y < 58 || lb.y > maxY) continue;
       const flippedX = lb.x - estW - 10;
@@ -3004,35 +3543,38 @@ export function createHud({
       const candidates = canNudge
         ? [[lb.x, lb.y], [flippedX, lb.y], [lb.x, lb.y + 20], [flippedX, lb.y + 20], [lb.x, lb.y - 20], [flippedX, lb.y - 20]]
         : [[lb.x, lb.y], [flippedX, lb.y]];
+      // A phone stacks the guide labels where the line stands. They go on above it.
+      if (canNudge && line?.width && vw <= 640) for (let row = 1; row < 7; row++) candidates.push([lb.x, line.top - 8 - row * 22]);
       for (const [cx, cy] of candidates) {
         if (fitsAt(cx, cy, estW)) { px = cx; py = cy; ok = true; break; }
       }
       if (!ok) continue;
       let node = solarPinNodes.get(lb.id);
-      const pinCls = 'star-pin ' + (lb.kind === 'sun' ? 'is-sun' : lb.kind === 'comet' ? 'is-comet' : lb.kind === 'moon' ? 'is-moon' : lb.kind === 'mission' ? 'is-mission' : 'is-planet');
-      const pinSig = `${lb.kind}|${lb.name}|${lb.sub || ''}`;
+      const pinCls = 'star-pin ' + (lb.kind === 'sun' ? 'is-sun' : lb.kind === 'comet' ? 'is-comet' : lb.kind === 'moon' ? 'is-moon' : lb.kind === 'mission' ? 'is-mission' : 'is-planet') + (lb.missing ? ' is-missing' : '');
+      const pinSig = `${lb.kind}|${lb.name}|${lb.sub || ''}|${lb.missing || ''}`;
       if (!node) {
-        node = document.createElement('button');
-        node.type = 'button';
-        node.addEventListener('click', ev => {
-          ev.stopPropagation();
-          const sk = node.dataset.stopKey || lb.stopKey;
-          if (!sk) return;
-          callbacks.onUiSfx?.('filter');
-          callbacks.onFreeStop(sk);
-        });
+        // A label without a destination is plain text, so the keyboard skips it.
+        node = document.createElement(lb.stopKey ? 'button' : 'span');
+        if (lb.stopKey) {
+          node.type = 'button';
+          node.addEventListener('click', ev => {
+            ev.stopPropagation();
+            callbacks.onUiSfx?.('filter');
+            callbacks.onFreeStop(node.dataset.stopKey);
+          });
+        }
         el.solarPins.appendChild(node);
         solarPinNodes.set(lb.id, node);
       }
       if (node.dataset.pinSig !== pinSig) {
         node.dataset.pinSig = pinSig;
-        node.className = pinCls;
+        node.className = lb.stopKey ? pinCls : `${pinCls} is-label-only`;
         node.innerHTML = `${lb.name} <span>${lb.sub || ''}</span>`;
         node.title = lb.stopKey
-          ? (lb.kind === 'moon' ? `Fly to ${lb.name} (moon of ${lb.sub})` : `Fly to ${lb.name} (${lb.sub || ''})`)
+          ? (lb.kind === 'moon' && !lb.missing ? `Fly to ${lb.name} (moon of ${lb.sub})` : `Fly to ${lb.name} (${lb.sub || ''})`)
           : `${lb.name}${lb.sub ? ' - ' + lb.sub : ''}`;
       }
-      node.dataset.stopKey = lb.stopKey;
+      if (lb.stopKey) node.dataset.stopKey = lb.stopKey;
       node.style.display = 'inline-flex';
       node.style.left = `${px.toFixed(1)}px`;
       node.style.top = `${py.toFixed(1)}px`;
@@ -3409,6 +3951,21 @@ export function createHud({
   const gatePrepWrap = $('gatePrepWrap');
   const gatePrepFill = $('gatePrepFill');
   const gatePrep = $('gatePrep');
+  // One bar on the start screen for the whole wait: building the engine fills its first part, preparing the
+  // scenes of the film the rest.
+  const BUILD_SHARE = .45;
+  let lastPrep = null, filmPreparing = false;
+  function showStartPrep(pct, msg) {
+    if (!gatePrep) return;
+    lastPrep = [pct, msg];
+    const v = Math.max(0, Math.min(100, Math.round(pct)));
+    if (gatePrepWrap) {
+      gatePrepWrap.hidden = false;
+      gatePrepWrap.classList.toggle('is-ready', v >= 100);
+    }
+    if (gatePrepFill) gatePrepFill.style.width = `${v}%`;
+    setText(gatePrep, v >= 100 ? 'Ready' : `${msg || 'Preparing scenes...'} ${v}%`);
+  }
   let gateSoundOn = true;
   const btnGateSound = $('btnGateSound');
   const syncGateSoundBtn = () => {
@@ -3425,9 +3982,9 @@ export function createHud({
   });
   const gateMeta = startGate?.querySelector('.gate-meta');
   const subtitle = gateMeta?.textContent;
-  const startStoryFromGate = async () => {
-    if (!startGate || startGate.hidden || startGate.getAttribute('aria-busy') === 'true') return;
-    const holding = !!callbacks.isStartPending?.();
+  const gateIdle = () => !!startGate && !startGate.hidden && startGate.getAttribute('aria-busy') !== 'true';
+  // Keeps the start screen up while the choice is carried out, with its progress bar when there is a wait.
+  const holdGate = async (holding, choice, job) => {
     const controls = startGate.querySelectorAll('button:enabled');
     startGate.setAttribute('aria-busy', 'true');
     for (const button of controls) button.disabled = true;
@@ -3439,30 +3996,42 @@ export function createHud({
     }
     let started = false;
     try {
-      await callbacks.onStartExperience?.(gateSoundOn);
+      await job();
       started = true;
     } catch {
       try { await callbacks.onStartFailed?.(); } catch {}
       if (gateMeta) gateMeta.textContent = 'Could not start. Please try again.';
-      return;
     } finally {
       startGate.classList.remove('is-preparing');
       startGate.removeAttribute('aria-busy');
       for (const button of controls) button.disabled = false;
-      if (!started) $('btnStartStory')?.focus({ preventScroll: true });
+      if (!started) $(choice)?.focus({ preventScroll: true });
     }
+    return started;
+  };
+  const startStoryFromGate = async () => {
+    if (!gateIdle() || !await holdGate(!!callbacks.isStartPending?.(), 'btnStartStory',
+      () => callbacks.onStartExperience?.(gateSoundOn))) return;
     closeStartGate();
     syncAudioUi(callbacks.onGetAudioMix?.());
   };
   const startExploreFromGate = async (target = 'discover') => {
-    if (!startGate || startGate.hidden || startGate.getAttribute('aria-busy') === 'true') return;
+    if (!gateIdle()) return;
+    if (callbacks.isEnginePending?.() && !await holdGate(true, target === 'map' ? 'btnStartMap' : 'btnStartExplore',
+      () => callbacks.onWaitForEngine?.(gateSoundOn))) return;
     closeStartGate();
     await callbacks.onStartExplore?.(target, gateSoundOn);
     syncAudioUi(callbacks.onGetAudioMix?.());
   };
-  $('btnStartStory')?.addEventListener('click', () => { void startStoryFromGate(); });
-  $('btnStartMap')?.addEventListener('click', () => { void startExploreFromGate('map'); });
-  $('btnStartExplore')?.addEventListener('click', () => { void startExploreFromGate(); });
+  // The sound first, then the whole screen. Both must be asked for inside the click itself.
+  const startWith = begin => () => {
+    if (!gateIdle()) return;
+    void begin();
+    void displayMode.start();
+  };
+  $('btnStartStory')?.addEventListener('click', startWith(startStoryFromGate));
+  $('btnStartMap')?.addEventListener('click', startWith(() => startExploreFromGate('map')));
+  $('btnStartExplore')?.addEventListener('click', startWith(() => startExploreFromGate()));
 
   // The list, filters and destinations share one scroll area. Only one
   // occupies the map at a time, including on short landscape screens.
@@ -3581,7 +4150,7 @@ export function createHud({
     const fObj = FILTER_BY_KEY.get(key);
     if (!fObj) return;
     activeLayerFilter = key;
-    activeThemeFilter = 'all';
+    rareKind = allStars.filter(fObj.pred).length <= 24;
     markMapFilters();
     el.caseSearch.value = '';
     if (el.mapFilterNote) el.mapFilterNote.textContent = fObj.note;
@@ -3590,7 +4159,6 @@ export function createHud({
     callbacks.onMapFilter(key);
   };
   el.filterPills.addEventListener('click', onLayerPillClick);
-  el.filterPillsExtra?.addEventListener('click', onLayerPillClick);
 
   el.chkCtx3d.addEventListener('change', () => {
     const on = el.chkCtx3d.checked;
@@ -3615,15 +4183,6 @@ export function createHud({
     callbacks.onUiSfx?.('filter');
     if (btn.dataset.mapStop) callbacks.onFreeStop?.(btn.dataset.mapStop);
     else callbacks.onWarpToCase(btn.dataset.ctx);
-  });
-  el.themePills?.addEventListener('click', ev => {
-    const btn = ev.target.closest('.t-pill');
-    if (!btn) return;
-    activeThemeFilter = btn.dataset.theme || 'showcase';
-    markMapFilters();
-    el.caseSearch.value = '';
-    callbacks.onUiSfx?.('filter');
-    renderCaseList(el.caseSearch.value);
   });
   function hideMapChart(restoreFocus = true) {
     el.hrPanel.hidden = true;
@@ -3680,7 +4239,8 @@ export function createHud({
   const filmOrigin={x:.5,y:.5,scale:1};
   const smallFilm=window.matchMedia('(max-width: 1050px), (max-aspect-ratio: 6/5), (max-height: 610px)');
   let measureFilm=true,measureStudy=true;
-  const invalidateFilm=()=>{measureFilm=measureStudy=true};
+  let open=null,measureOpen=true;
+  const invalidateFilm=()=>{measureFilm=measureStudy=measureOpen=true};
   const studyOrigin={x:.5,y:.5,scale:1};
   let useStudyOrigin=false;
   function studyLayout(){
@@ -3701,10 +4261,28 @@ export function createHud({
     }
     return useStudyOrigin?studyOrigin:null;
   }
-  const filmObserver=new ResizeObserver(invalidateFilm);
+  // The part of the window that the case card and the bar above it leave free: its middle and size as shares.
+  // A card at the side leaves the band between the top bar and the one below the picture, a card across the
+  // window the band between both bars and itself.
+  const wholeArea={x:.5,y:.5,width:1,height:1};
+  function openArea(){
+    const page=document.body.classList;
+    if(page.contains('hud-hidden')||page.contains('cinema-view'))return wholeArea;
+    if(measureOpen&&el.caseDrawer.offsetWidth){
+      const card=el.caseDrawer.getBoundingClientRect(),side=card.left/innerWidth;
+      const [top,bar]=['.topbar','#centreView'].map(name=>document.querySelector(name)?.getBoundingClientRect());
+      const beside=side>.34,above=Math.max(0,top?.bottom||0,!beside&&bar?.bottom||0);
+      const below=beside?bar?.height?bar.top:innerHeight:card.top;
+      const height=Math.max(.05,(below-above)/innerHeight);
+      open={x:beside?side/2:.5,y:Math.min(1,above/innerHeight+height/2),width:beside?side:1,height};
+      measureOpen=false;
+    }
+    return open;
+  }
+  const filmObserver=new ResizeObserver(()=>{invalidateFilm();placeGiantsRuler();});
   filmObserver.observe(el.caseDrawer);
   filmObserver.observe(el.transport);
-  window.addEventListener('resize',invalidateFilm,{passive:true});
+  window.addEventListener('resize',()=>{invalidateFilm();placeGiantsRuler();},{passive:true});
   // Reserve stable caption space so the camera never bobs as a line changes.
   function filmLayout(){
     if(!smallFilm.matches||el.caseDrawer.hidden)return null;
@@ -3751,6 +4329,8 @@ export function createHud({
     setFilmCurve(!el.caseDrawer.classList.contains('shows-curve'));
     callbacks.onUiSfx?.('filter');
   });
+  // On a phone the panel is a sheet at the bottom. What stands on it needs its height, open or folded.
+  new ResizeObserver(() => document.body.style.setProperty('--case-sheet', el.caseDrawer.offsetHeight + 'px')).observe(el.caseDrawer);
   el.btnToggleDrawer?.addEventListener('click', () => {
     const compact = el.caseDrawer.classList.toggle('is-compact');
     if(compact)curveTools.stop();
@@ -3769,10 +4349,12 @@ export function createHud({
   el.btnInspectFull?.addEventListener('click', () => {
     if (currentCase) callbacks.onInspectFullCase?.(currentCase.id);
   });
-  el.btnFlySolar?.addEventListener('click', () => {
-    callbacks.onUiSfx?.('filter');
-    callbacks.onFlySolar?.();
-  });
+  for (const button of el.caseDrawer.querySelectorAll('[data-fly-solar]')) {
+    button.addEventListener('click', () => {
+      callbacks.onUiSfx?.('filter');
+      callbacks.onFlySolar?.();
+    });
+  }
   el.btnFreeLabels?.addEventListener('click', () => {
     freeLabelsVisible = !freeLabelsVisible;
     if (!freeLabelsVisible) markers.hide();
@@ -3799,6 +4381,7 @@ export function createHud({
   });
   const getStepList = () => studySequence||(visibleList.some(c => c.id === currentCase?.id) ? visibleList : allStars);
   el.btnPrevCase.addEventListener('click', () => {
+    if (currentCase?.isAlphaCen) { stepAlphaBody(-1); return; }
     const list = getStepList();
     const cur = list.findIndex(c => c.id === currentCase?.id);
     const next = (cur >= 0 ? cur - 1 + list.length : list.length - 1) % list.length;
@@ -3806,6 +4389,7 @@ export function createHud({
     callbacks.onWarpToCase(list[next].id, true);
   });
   el.btnNextCase.addEventListener('click', () => {
+    if (currentCase?.isAlphaCen) { stepAlphaBody(1); return; }
     const list = getStepList();
     const cur = list.findIndex(c => c.id === currentCase?.id);
     const next = (cur >= 0 ? cur + 1 : 0) % list.length;
@@ -3840,31 +4424,13 @@ export function createHud({
       `${title} diagnostic light curve`, false);
   });
   el.btnClosePng.addEventListener('click', () => el.pngDialog.close());
+  el.pngDialog.addEventListener('close', () => dropImage.pngImg?.());
   el.pngDialog.addEventListener('click', ev => { if (ev.target === el.pngDialog) el.pngDialog.close(); });
-  el.acWorlds?.addEventListener('click', ev => {
-    const orbBtn = ev.target.closest?.('#btnAcOrbit');
-    if (orbBtn) {
-      callbacks.onUiSfx?.('filter');
-      activeAcPaused = !!callbacks.onToggleAlphaCenOrbits?.();
-      orbBtn.textContent = activeAcPaused ? 'Orbits: Hold' : 'Orbits: Live';
-      orbBtn.setAttribute('aria-pressed', String(activeAcPaused));
-      return;
-    }
-    const stepBtn = ev.target.closest?.('[data-ac-step]');
-    if (stepBtn) {
-      callbacks.onUiSfx?.('filter');
-      const dir = parseInt(stepBtn.dataset.acStep, 10) || 1;
-      const curIdx = AC_TOUR_ORDER.indexOf(activeAcMode);
-      const next = AC_TOUR_ORDER[((curIdx < 0 ? 0 : curIdx) + dir + AC_TOUR_ORDER.length) % AC_TOUR_ORDER.length];
-      setAlphaCenFocus(next);
-      callbacks.onSetAlphaCenFocus?.(next);
-      return;
-    }
-    const b = ev.target.closest?.('[data-ac]');
-    if (!b) return;
-    callbacks.onUiSfx?.('filter');
-    setAlphaCenFocus(b.dataset.ac);
-    callbacks.onSetAlphaCenFocus?.(b.dataset.ac);
+  const centreView = createCentreView(el.caseDrawer, {
+    onView: view => { callbacks.onUiSfx?.('filter'); callbacks.onCentreView?.(view); },
+    onPause: () => { callbacks.onUiSfx?.('filter'); callbacks.onToggleAlphaCenOrbits?.(); },
+    onYear: year => callbacks.onCentreYear?.(year),
+    onLayout: () => { invalidateFilm(); callbacks.onCentreLayout?.(); }
   });
   el.btnExitFree.addEventListener('click', () => {
     if (document.body.classList.contains('has-solar-focus') && callbacks.onClearSolarFocus) {
@@ -3921,16 +4487,31 @@ export function createHud({
         $('phaseSlider').focus({ preventScroll: true });
       }
     } else if (action === 'pair' || action === 'proxima') {
-      const button = el.acFocusWrap.querySelector(action === 'pair' ? '[data-ac="ab"]' : '[data-ac="proxima"]');
-      button.click();
-      jump(button);
+      if (el.caseDrawer.classList.contains('is-compact')) el.btnToggleDrawer.click();
+      chooseAlphaBody(action === 'pair' ? 'ab' : 'proxima');
+      jump(el.btnAcFirst);
     } else if (action === 'sizes') {
       jump(el.giantsSelect);
     } else if (action === 'places' || action === 'nebulae') {
       $('chooseStop').click();
       if (action === 'nebulae') $('destKinds').querySelector('[data-kind="nebulae"]').click();
     } else if (action === 'record') {
-      el.scaleRibbon.click();
+      // The entry opens from the panel at the edge, and closing it leads back there.
+      const part = name => document.querySelector('#viewInfo' + name);
+      // The panel comes a moment after a flight has ended.
+      // Whoever touches anything else in the meantime wants something else.
+      let waits = true;
+      const stop = () => { waits = false; for (const kind of ['pointerdown', 'keydown', 'wheel']) removeEventListener(kind, stop, true); };
+      for (const kind of ['pointerdown', 'keydown', 'wheel']) addEventListener(kind, stop, true);
+      const open = left => {
+        if (!waits) return;
+        const panel = part('Panel'), here = !!panel?.parentElement && !panel.parentElement.closest('[hidden], .is-away');
+        if (here && panel.hidden) part('Btn').click();
+        if (here && !panel.hidden) { stop(); part('More').click(); }
+        else if (left) setTimeout(open, 100, left - 1);
+        else stop();
+      };
+      open(12);
     } else if (action === 'back') {
       $('chartBack').click();
     } else if (action === 'survey') {
@@ -3947,7 +4528,9 @@ export function createHud({
     openGuide: overview => showExploreIntro({ force: true, overview }),
     mode: () => lastModeState.mode,
     markersVisible: () => freeLabelsVisible,
-    rehearsing: () => uiRehearsal
+    rehearsing: () => uiRehearsal,
+    // The free flight has two short lessons of its own (free-flight.js). Nothing else explains itself unasked.
+    tips: false
   });
 
   function showModeLesson(mode) {
@@ -3999,10 +4582,10 @@ export function createHud({
               <circle cx="31" cy="15" r="6" stroke-dasharray="2.2 2.2"/>
             </svg>
           </div>
-          <div class="ft-label"><b>Speed</b><span>Scroll over empty sky</span></div>
+          <div class="ft-label"><b>Wheel</b><span>Scroll to fly forwards or back</span></div>
         </div>
       </div>
-      <p class="ei-hint ei-pointer">Hold Shift to fly faster.<span class="ei-reset"> Select Speed to return to Auto.</span></p>
+      <p class="ei-hint ei-pointer">Hold Shift to fly faster.</p>
       <div class="ft-grid ft-touch">
         <div class="ft-step" data-step="look">
           <div class="ft-vis" aria-hidden="true">
@@ -4033,11 +4616,8 @@ export function createHud({
     const page = guide.lesson();
     eiKicker.textContent = `Guide · ${eiIdx + 1} / ${EI_SLIDES.length}`;
     eiTitle.textContent = eiIdx === 0 ? page.title : eiIdx === 1 && page.orbit ? 'Move around' : s.title;
-    $('btnEiSkip').textContent = guide.skipped ? 'Restore tips' : 'Skip tips';
     eiBody.scrollTop = 0;
     $('eiPractice').hidden = eiIdx !== 0;
-    $('btnPractise').hidden = lastModeState.mode !== 'free' || !guide.level;
-    $('btnPractise').textContent = guide.level === 'discover' ? 'Practise flying' : 'Practise in the Milky Way';
     if (eiIdx !== 1) {
       guide.fullPage(eiBody, eiIdx === 2);
     } else if (page.orbit) {
@@ -4085,21 +4665,14 @@ export function createHud({
         ev.target.closest?.('#btnFreeGuide, #btnHelpGuide, #btnExploreHint, #view')) return;
     hideExploreIntro(false);
   }, { capture: true });
-  $('btnPractise').addEventListener('click', () => {
-    hideExploreIntro(false);
-    guide.practise();
-  });
+
   $('btnEiRoutes').addEventListener('click', () => {
     eiIdx = 2;
     renderExploreIntro();
     eiEl.focus({ preventScroll: true });
   });
   $('btnEiClose')?.addEventListener('click', () => { callbacks.onUiSfx?.('filter'); hideExploreIntro(true); });
-  $('btnEiSkip')?.addEventListener('click', () => {
-    callbacks.onUiSfx?.('filter');
-    hideExploreIntro(true);
-    guide.toggleTips();
-  });
+
   btnEiBack?.addEventListener('click', () => { callbacks.onUiSfx?.('filter'); if (eiIdx > 0) { eiIdx--; renderExploreIntro(); } });
   btnEiNext?.addEventListener('click', () => {
     callbacks.onUiSfx?.('filter');
@@ -4143,9 +4716,10 @@ export function createHud({
     }
   }, { passive: true });
   window.addEventListener('pointerup', () => { ftDragStart = null; }, { passive: true });
-  viewCanvas?.addEventListener('wheel', () => {
-    if (isControlsGuideOpen()) markFreeTutStep('speed');
-  }, { passive: true });
+  // Heard on the way down: in the free flight the wheel is taken before it reaches the view.
+  window.addEventListener('wheel', ev => {
+    if (ev.target === viewCanvas && isControlsGuideOpen()) markFreeTutStep('speed');
+  }, { capture: true, passive: true });
   const fingerGap = ([a, b]) => Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
   viewCanvas?.addEventListener('touchstart', ev => {
     ftPinch = isControlsGuideOpen() && ev.touches.length === 2 ? fingerGap(ev.touches) : null;
@@ -4193,6 +4767,7 @@ export function createHud({
   // ResizeObserver runs before paint, including after the button first
   // appears. Moving its transform never invalidates these measurements.
   let homeLayout, homeTarget, homeX, homeY, homeAngle;
+  const homePlace = {}, homeCards = [el.solarCard, el.nebulaCard, $('visitCard'), $('proofLine'), $('qTools'), $('qAsk')].filter(Boolean);
   function measureHome() {
     const button = el.mwBeacon;
     if (button.hidden) return;
@@ -4200,32 +4775,20 @@ export function createHud({
     const cx = innerWidth / 2, cy = innerHeight / 2;
     const px = box.width / 2 + 9, py = box.height / 2 + 9;
     const roof = document.querySelector('.topbar').getBoundingClientRect();
-    const floor = el.freeBar.getBoundingClientRect();
+    const floor = bottomEdge();
     const tag = el.scaleRibbon.getBoundingClientRect();
     homeLayout = {
       cx, cy, side: cx - px, top: roof.bottom + py, bottom: (floor.height ? floor.top : innerHeight) - py,
-      tagLeft: tag.left - px, tagRight: tag.right + px, tagBottom: tag.height ? tag.bottom + py : 0
+      tag: { left: tag.left - px, right: tag.right + px, bottom: tag.height ? tag.bottom + py : 0 },
+      cards: [...homeCards, document.getElementById('chartActions')].filter(Boolean).map(card => card.getBoundingClientRect()).filter(card => card.width).map(card =>
+        ({ left: card.left - px, right: card.right + px, top: card.top - py, bottom: card.bottom + py }))
     };
     positionHome();
   }
   function positionHome() {
     if (!homeLayout || !homeTarget) return;
     const b = el.mwBeacon;
-    const {cx, cy, side, top, bottom, tagLeft, tagRight, tagBottom} = homeLayout;
-    const dx = homeTarget.x - cx, dy = homeTarget.y - cy;
-    // Travel inwards on the projected bearing, leaving an untouched point
-    // exactly where the camera placed it. The ribbon only blocks its own span.
-    let f = Math.max(0, Math.min(1, side / Math.max(1, Math.abs(dx)),
-      dy < 0 ? (top - cy) / dy : dy > 0 ? (bottom - cy) / dy : 1));
-    const x = cx + dx * f;
-    if (x > tagLeft && x < tagRight && cy + dy * f < tagBottom) {
-      const alongSide = dx ? ((dx > 0 ? tagLeft : tagRight) - cx) / dx : 0;
-      f = Math.max(0, alongSide, dy < 0 ? (tagBottom - cy) / dy : 0);
-    }
-    const bx = cx + dx * f;
-    const minY = bx > tagLeft && bx < tagRight ? Math.max(top, tagBottom) : top;
-    const by = Math.min(bottom, Math.max(minY, cy + dy * f));
-    const edge = !homeTarget.onScreen || f < 1;
+    const { x: bx, y: by, edge } = placeHomePointer(homeLayout, homeTarget, homePlace);
     const icon = edge ? 'mw-arr' : 'mw-dot';
     if (b.firstElementChild.className !== icon) b.firstElementChild.className = icon;
     const x10 = Math.round(bx * 10), y10 = Math.round(by * 10);
@@ -4261,11 +4824,15 @@ export function createHud({
   };
   return {
     syncStarFilter: syncStarFilterUi,
+    syncProximaCard,
     leaveCinema: displayMode.leaveCinema,
+    display: displayMode,
     setProgress(pct, msg) {
       el.loaderFill.style.width = `${Math.max(0, Math.min(100, pct))}%`;
       el.loaderPct.textContent = `${Math.round(pct)}%`;
       if (msg) el.loaderMsg.textContent = msg;
+      // The film may be prepared before the engine is complete. From then on the bar follows the film alone.
+      if (startGated && !filmPreparing && !document.body.classList.contains('loading')) showStartPrep(pct * BUILD_SHARE, 'Preparing scenes...');
     },
     hideLoader() {
       document.body.classList.remove('loading');
@@ -4276,16 +4843,7 @@ export function createHud({
       // After its 0.3 s fade the hidden loader would keep restyling its title sheen every frame.
       setTimeout(() => { if (!document.body.classList.contains('loading')) el.loader?.classList.add('is-gone'); }, 450);
     },
-    setStartPrep(pct, msg) {
-      if (!gatePrep) return;
-      const v = Math.max(0, Math.min(100, Math.round(pct)));
-      if (gatePrepWrap) {
-        gatePrepWrap.hidden = false;
-        gatePrepWrap.classList.toggle('is-ready', v >= 100);
-      }
-      if (gatePrepFill) gatePrepFill.style.width = `${v}%`;
-      setText(gatePrep, v >= 100 ? 'Ready' : `${msg || 'Preparing scenes...'} ${v}%`);
-    },
+    setStartPrep(pct, msg) { filmPreparing = true; showStartPrep(100 * BUILD_SHARE + pct * (1 - BUILD_SHARE), msg); },
     // Chrome rasterizes DOM through Skia Graphite on Dawn, which compiles a GPU pipeline the first time a
     // draw type appears and blocks the GPU thread meanwhile: the first solar row switch (ft 35.5 s, 83 ms)
     // and the first Act 6 drawer + light-curve canvas (ft 194 s, 100-166 ms) stalled the film, and so did
@@ -4293,8 +4851,8 @@ export function createHud({
     // the subtitles (ft 3 s) and the Earth tribute card with its member-state pins, whose blurred text
     // shadow, fractionally placed label layers and fades compiled three more (ft 45-56 s, 30-60 ms each).
     // Show those exact elements once, in their film state and through their real transitions, under a
-    // 0.996-opacity loader (fully opaque layers would let the compositor skip rasterizing what lies
-    // beneath), then restore the film HUD.
+    // 0.996-opacity loader, opening or start screen (fully opaque layers would let the compositor skip
+    // rasterizing what lies beneath), then restore the film HUD.
     async rehearseUi(caseObj, frame) {
       if (uiRehearsal || typeof frame !== 'function') return;
       uiRehearsal = true;
@@ -4308,9 +4866,10 @@ export function createHud({
         x: cx + (i % 6) * 17.3 + k * 0.29, y: cy + Math.floor(i / 6) * 9.7 + k * 0.17,
         alpha: 0.6 + 0.4 * ((i % 3) / 2)
       }));
+      // At least a few frames, too: the scenes may be built at the same time, with long tasks in between.
       const framesFor = async (ms, each) => {
         const until = performance.now() + ms;
-        for (let k = 0; k < 48 && performance.now() < until; k++) { each?.(k); await frame(); }
+        for (let k = 0; k < 48 && (k < 15 || performance.now() < until); k++) { each?.(k); await frame(); }
       };
       let rhCaseOpen = false;
       let rhSolarCard = false;
@@ -4446,39 +5005,46 @@ export function createHud({
             el.freeBar.hidden = barHidden;
           }
         }
-        // Compile button, progress and hover styles before the first interaction.
-        if (startGate?.hidden && !gatePresented && document.body.classList.contains('loading')) {
+        // Compile button, progress and hover styles before the first interaction, under the loader or the opening.
+        if (startGate?.hidden && !gatePresented) {
           const prepFill = gatePrepFill;
           const prepWidth = prepFill ? prepFill.style.width : '';
           const prepHidden = gatePrepWrap ? gatePrepWrap.hidden : true;
           const prepReady = gatePrepWrap ? gatePrepWrap.classList.contains('is-ready') : false;
           const hoverables = startGate.querySelectorAll('button');
           const extras = startGate.querySelectorAll('.gate-extras button[hidden]');
-          for (const b of extras) b.hidden = false;
+          // Shown by style alone. The opening decides whether these buttons are on offer.
+          for (const b of extras) b.style.setProperty('display', 'inline-flex', 'important');
+          const settle = async count => { for (let k = 0; k < count && !gatePresented; k++) await frame(); };
           if (gatePrepWrap) { gatePrepWrap.hidden = false; gatePrepWrap.classList.remove('is-ready'); }
           startGate.hidden = false;
           startGate.classList.add('is-visible');
           try {
-            await frame(); await frame();
+            await settle(2);
             for (let k = 0; k < GATE_PREP_REHEARSAL_WIDTHS.length; k++) {
               if (gatePresented) break;
               if (prepFill) prepFill.style.width = GATE_PREP_REHEARSAL_WIDTHS[k];
               for (const b of hoverables) b.classList.toggle('rh-hover', k % 2 === 0);
-              await frame(); await frame();
+              await settle(2);
             }
             // The toggles above never let the 0.18 s hover transition finish; the settled hover state is
             // a re-raster of its own (an 80 ms GPU-process stall in the Story click, as the transition ends).
-            for (const b of hoverables) b.style.transition = 'none';
-            for (const b of hoverables) b.classList.add('rh-hover');
-            await frame(); await frame(); await frame();
-            for (const b of hoverables) b.classList.remove('rh-hover');
-            await frame(); await frame(); await frame();
+            if (!gatePresented) {
+              for (const b of hoverables) { b.style.transition = 'none'; b.classList.add('rh-hover'); }
+              await settle(3);
+              for (const b of hoverables) b.classList.remove('rh-hover');
+              await settle(3);
+            }
           } finally {
             for (const b of hoverables) { b.classList.remove('rh-hover'); b.style.transition = ''; }
-            if (!gatePresented) {
+            for (const b of extras) b.style.removeProperty('display');
+            // The bar goes back to the real progress, which may have moved on meanwhile.
+            if (lastPrep) showStartPrep(...lastPrep);
+            else {
               if (prepFill) prepFill.style.width = prepWidth;
               if (gatePrepWrap) { gatePrepWrap.hidden = prepHidden; gatePrepWrap.classList.toggle('is-ready', prepReady); }
-              for (const b of extras) b.hidden = true;
+            }
+            if (!gatePresented) {
               startGate.classList.remove('is-visible');
               startGate.hidden = true;
             }
@@ -4598,7 +5164,7 @@ export function createHud({
     setFreeMul(mul) {
       setText(el.freeMul, mul === 1 ? 'Auto' : `${Number(mul.toFixed(2))}×`);
     },
-    updateTimeline({ time, paused, act, cue, cueProgress = 0, infographic, edition }) {
+    updateTimeline({ time, paused, act, cue, cueProgress = 0, infographic, stars, edition }) {
       if (edition && edition !== currentEdition) applyEditionUi(edition);
       el.btnPlay.classList.toggle('is-paused', paused);
       const action = paused ? 'Play' : 'Pause';
@@ -4639,7 +5205,7 @@ export function createHud({
       if (uiRehearsal) {
         // rehearseUi owns the infographic panel while the loader is up
       } else if (infographic) {
-        infographics.update({ ...infographic, time, edition: currentEdition });
+        infographics.update({ ...infographic, stars, time, edition: currentEdition });
         document.body.classList.add('has-ig');
       } else {
         infographics.hide();
@@ -4652,7 +5218,10 @@ export function createHud({
         }
       }
     },
-    updateTelemetry({ speedKmS, distKm, distLabel, starLabel, snap = false, hideSpeed=false }) {
+    updateTelemetry({ speedKmS, distKm, distLabel, starLabel, snap = false, hideSpeed=false, hidden = false }) {
+      const panel = el.telSpeed.closest('.telemetry');
+      if (panel && panel.hidden !== hidden) panel.hidden = hidden;
+      if (hidden) return;
       if(el.telSpeed.parentElement.hidden!==hideSpeed)el.telSpeed.parentElement.hidden=hideSpeed;
       if (typeof speedKmS === 'number') {
         if (snap || speedKmS < 1e-3 || lastSpeed > speedKmS * 500 + 1e9) lastSpeed = speedKmS;
@@ -4661,7 +5230,7 @@ export function createHud({
         // rehearseUi owns the warp glow while the loader is up
         if (!uiRehearsal) el.telSpeed.classList.toggle('is-warp', lastSpeed > KM_PER_SEC_C * 0.5);
       }
-      if (distLabel !== undefined) setText(el.telDistLbl, distLabel);
+      if (distLabel !== undefined) setText(el.telDistLbl, TELEMETRY_LABELS[distLabel] || distLabel);
       if (distKm !== undefined) setText(el.telDist, typeof distKm === 'string' ? distKm : formatDistance(distKm));
       if (starLabel !== undefined) setText(el.telStars, starLabel);
     },
@@ -4676,29 +5245,48 @@ export function createHud({
     showCase,
     hideCase,
     showNebulaCard,
+    updateNebulaNote,
     hideNebulaCard,
+    isNebulaCardOpen: () => !!(el.nebulaCard && !el.nebulaCard.hidden),
     showSolarCard,
+    updateSolarImage,
+    showVisit,
     hideSolarCard,
     updateMoonLight,
+    // The map of a neighbour galaxy has arrived or failed. An open card and an open reading change with it.
+    renewNeighbour(id) { updateSolarImage(id, callbacks.pictureState?.(id)); evidence.renew(id); },
     isSolarCardOpen: () => !!(el.solarCard && !el.solarCard.hidden),
     setSolarOrbitPaused,
     setAlphaCenFocus,
+    setAlphaOrbitsPaused,
+    setNearStar,
+    syncCentreView: state => { centreView.sync(state); syncCentreScale(state); },
     markMissionVisited,
-    setScaleRibbon(info) {
+    hasScaleReading: () => evidence.hasScale(),
+    openScaleReading: button => evidence.openScale(button),
+    setScaleRibbon(info, { visible = true } = {}) {
       if (!el.scaleRibbon) return;
       const hideSight = !info?.row;
       if (el.skySight.hidden !== hideSight) el.skySight.hidden = hideSight;
       if (!info) {
+        if (lastRibbonKey !== '') {
+          lastRibbonKey = '';
+          evidence.setScale(null, '', null);
+        }
         if (!el.scaleRibbon.hidden) el.scaleRibbon.hidden = true;
         return;
       }
-      const key = `${info.id}|${info.scale}|${info.note || ''}`;
+      const key = `${visible}|${info.id}|${info.scale}|${info.note || ''}`;
       if (key !== lastRibbonKey) {
         lastRibbonKey = key;
         evidence.setScale(info.id||activeFreeStopKey,info.scale,info.row);
-        el.scaleRibbon.innerHTML = `<b>${escHtml(info.scale)}</b><span>${escHtml(info.note || '')}</span>`;
+        if (visible) el.scaleRibbon.innerHTML = `<b>${escHtml(info.scale)}</b><span>${escHtml(info.note || '')}</span>`;
       }
-      if (el.scaleRibbon.hidden) el.scaleRibbon.hidden = false;
+      if (visible) {
+        if (el.scaleRibbon.hidden) el.scaleRibbon.hidden = false;
+      } else if (!el.scaleRibbon.hidden) {
+        el.scaleRibbon.hidden = true;
+      }
     },
     updateMwBeacon(info) {
       const b = el.mwBeacon;
@@ -4710,9 +5298,11 @@ export function createHud({
         beaconDistance = document.createTextNode('');
         b.lastElementChild.prepend(beaconDistance);
         const sizes = new ResizeObserver(measureHome);
-        for (const node of [document.documentElement, document.querySelector('.topbar'), el.scaleRibbon, el.freeBar, b]) {
+        for (const node of [document.documentElement, document.querySelector('.topbar'), el.scaleRibbon, el.freeBar, $('qRow'), b, ...homeCards]) {
           sizes.observe(node);
         }
+        // A card can slide without changing its size.
+        for (const card of homeCards) card.addEventListener('transitionend', measureHome);
       }
       homeTarget = info;
       setText(beaconDistance, (info.distText || '') + ' ');
@@ -4720,8 +5310,8 @@ export function createHud({
       if (b.hidden) b.hidden = false;
       positionHome();
     },
-    flashScreenshot(filename) {
-      if (el.shotFlash) {
+    flashScreenshot(filename, note = 'Screenshot saved') {
+      if (el.shotFlash && filename) {
         el.shotFlash.hidden = false;
         el.shotFlash.classList.remove('is-pop');
         void el.shotFlash.offsetWidth;
@@ -4730,7 +5320,7 @@ export function createHud({
         el.shotFlash._t = setTimeout(() => { el.shotFlash.hidden = true; }, 280);
       }
       if (el.shotToast) {
-        el.shotToast.textContent = 'Screenshot saved';
+        el.shotToast.textContent = note;
         el.shotToast.title = filename || '';
         el.shotToast.hidden = false;
         clearTimeout(el.shotToast._t);
@@ -4738,6 +5328,10 @@ export function createHud({
       }
     },
     setModelOverrideState(modelId, opts = {}) {
+      // For and against belong to a chosen model. The note of a fault in the measurement stays.
+      if (activeModelOverride && !modelId && el.caseHypCard) el.caseHypCard.hidden = true;
+      // A star that opens on a cause of its report shows the words for it at once.
+      if (modelId && currentCase?.plain_en) tellCause?.(currentCase.competing_models?.find(m => m.id === modelId));
       activeModelOverride = modelId || null;
       curveTools.setModel(activeModelOverride);
       const isFilm = opts.fromFilm !== undefined ? !!opts.fromFilm : document.body.classList.contains('from-film');
@@ -4757,12 +5351,14 @@ export function createHud({
       }
       if (currentCase) {
         el.caseStageLabel.textContent = oddity ? oddity.label : activeModelOverride
-          ? `Illustrative hypothesis · ${MODEL_LABELS[activeModelOverride] || activeModelOverride}`
+          ? `Illustrative hypothesis · ${causeName(currentCase, activeModelOverride)}`
           : (STAGE_LABELS[currentCase.stageType] || currentCase.stageLabel);
+        syncCaseClass();
         updateOcculterOverlay(currentCase, isFilm);
         updateCaseStarFilterVisibility(isFilm);
       }
     },
+    showDataState,
     refreshActiveCaseLc() {
       starIndex.refresh?.();
       markers.refreshCurve?.();
@@ -4774,13 +5370,14 @@ export function createHud({
       }
       if (el.caseMetric && currentCase.headlineMetric) el.caseMetric.textContent = currentCase.headlineMetric;
       if (!oddity && el.caseMetricUnit && currentCase.headlineUnit) el.caseMetricUnit.textContent = currentCase.headlineUnit;
+      // The first sentence quotes the same percentage.
+      if (!document.body.classList.contains('from-film')) el.caseIntro.textContent = evidence.starIntro(currentCase);
       renderCaseBadges(currentCase);
+      syncCaseClass();
       renderDataPane(currentCase, real);
       updateOcculterOverlay(currentCase, document.body.classList.contains('from-film'));
-      if (real && real.t_day?.length > 0) {
-        if (el.btnLcZoom) el.btnLcZoom.hidden = false;
-        updateLcCaption(currentCase, real);
-      }
+      if (real && real.t_day?.length > 0 && el.btnLcZoom) el.btnLcZoom.hidden = false;
+      updateLcCaption(currentCase, real);
       drawLightCurve(currentCase, lastLcPhase, lastGetFluxAt);
     },
     get oddity() { return oddity; },
@@ -4804,12 +5401,14 @@ export function createHud({
       button.setAttribute('aria-pressed',String(on));
       $('surveyLegend').hidden=!on||activeFreeDomain!=='cosmic';
     },
+    // The place or body that the open card describes
+    get solarCardKey() { return activeSolarKey; },
     get exploreLabels() {
       return freeLabelsVisible &&
         !document.body.classList.contains('hud-hidden') && !document.body.classList.contains('cinema-view');
     },
     dismissMarker: () => mapLabels.dismiss() || markers.dismiss(true),
-    filmLayout,studyLayout,
+    filmLayout,studyLayout,openArea,
     updateEarthPins(pins, fade, opts) {
       if (uiRehearsal) return; // rehearseUi owns the Earth pins while the loader is up
       updateEarthPins(pins, fade, opts);
@@ -4834,16 +5433,13 @@ export function createHud({
   };
 }
 
-// The engine uses film coordinates for scene selection in both editions.
-// Keep the visible ruler, touch gestures and keyboard on the same clock.
+// The visible ruler, touch gestures and keyboard use the clock of the film.
 export function createStoryTransport(el, narration, onSeek) {
   const { seek, clockNow, clockEnd, railFill, railTicks, actNav } = el;
   const doc = seek.ownerDocument;
   let story, end, marks, position = 0, film = 0;
   let lastFill = '', lastQuarter = -1, lastLabel = '';
-  const shown = time => story ? storySeconds(time) : time;
   const bounded = seconds => Math.max(0, Math.min(end, seconds));
-  const internal = seconds => story ? filmSeconds(bounded(seconds)) : bounded(seconds);
   const stamp = seconds => formatClock(seconds >= end ? Math.round(end) : seconds + 1e-8);
   const title = seconds => marks.findLast(mark => mark.start <= seconds)?.title || '';
   const hint = seconds => stamp(seconds) + ' · ' + title(seconds);
@@ -4876,7 +5472,7 @@ export function createStoryTransport(el, narration, onSeek) {
   function commit(seconds) {
     if (!Number.isFinite(seconds)) return;
     const target = bounded(seconds);
-    film = internal(target);
+    film = target;
     position = target;
     paint(target, true);
     onSeek(film);
@@ -4891,16 +5487,14 @@ export function createStoryTransport(el, narration, onSeek) {
     if (story === (name !== 'deep')) return;
     cancel();
     story = name !== 'deep';
-    end = story ? STORY_END : (narration.duration || 270);
+    end = narration.duration || 270;
     seek.max = String(end);
     seek.step = 'any';
     clockEnd.textContent = stamp(end);
     clockEnd.title = story ? 'Story length at normal speed' : 'Deep Dive timeline';
     marks = narration.acts.map(act => ({
-      start: shown(act.start), title: act.num + ' ' + act.short
+      start: act.start, title: act.num + ' ' + act.short
     }));
-    if (story) marks.push({ start: shown(OUTWARD_START), title: 'Outer planets' });
-    marks.sort((a, b) => a.start - b.start);
     railTicks.replaceChildren();
     for (const mark of marks) {
       if (!mark.start) continue;
@@ -4912,9 +5506,9 @@ export function createStoryTransport(el, narration, onSeek) {
     }
     for (const chip of actNav.children) {
       const act = narration.acts.find(item => item.id === chip.dataset.act);
-      chip.title = hint(shown(act.start));
+      chip.title = hint(act.start);
     }
-    position = shown(film);
+    position = film;
     paint(position, true);
     clockEnd.hidden = true;
     clockNow.title = 'Drag to seek';
@@ -4961,10 +5555,10 @@ export function createStoryTransport(el, narration, onSeek) {
     cancel, edition,
     update(time) {
       film = time;
-      position = bounded(shown(time));
+      position = bounded(time);
       if (!sliding) paint(position);
     },
-    shift(time, delta) { return internal(shown(time) + delta); }
+    shift(time, delta) { return bounded(time + delta); }
   };
 }
 

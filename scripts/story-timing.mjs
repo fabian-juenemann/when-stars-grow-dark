@@ -1,3 +1,4 @@
+// Written for the film of versions 1.0 and 1.1. It does not fit the film of version 2.0.
 // A score clock for the normal speed Story edition.
 // Import storyTiming() for the cue sheet or storyClock() for arbitrary cuts.
 // start and end are elapsed seconds from Play. filmStart and filmEnd use the

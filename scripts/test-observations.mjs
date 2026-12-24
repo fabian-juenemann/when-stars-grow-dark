@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { firstData } from './first-catalogue.mjs';
 import { closestVisit, lastG } from '../src/observations.js';
 import { DocAudio } from '../src/audio.js';
 
@@ -13,7 +14,7 @@ const { createCurveTools } = await import('../src/curve-tools.js');
 if (previousWindow === undefined) delete globalThis.window;
 
 const curve = (t_day, flux_g) => ({ t_day, flux_g });
-const read = file => JSON.parse(readFileSync(new URL('../data/' + file, import.meta.url), 'utf8'));
+const read = file => JSON.parse(readFileSync(firstData(file), 'utf8'));
 
 test('All catalogue visits, arrival dates, endpoints and the longest gap in each curve', () => {
   const manifest = read('manifest.json');

@@ -71,8 +71,8 @@ body.hud-hidden .sky-sight,body:not(.in-free) .sky-sight {display:none}
 .comparison-grid strong{font-size:clamp(13px,3.8vw,15px);overflow-wrap:anywhere;letter-spacing:-.03em}
 #comparisonDate{min-width:0;text-align:center;text-wrap:balance}
 @media (pointer:coarse) {
-  #curveTools button,#exampleModel{min-height:42px}
-  .comparison-row button{min-width:42px}
+  #curveTools button,#exampleModel{min-height:44px}
+  .comparison-row button{min-width:44px}
 }
 
 .sky-pin.is-home:not(.is-star) { --pin-colour: #dfedff; }
@@ -182,7 +182,7 @@ body.in-case:not(.from-film) .lc-head .lc-legend {
   justify-content: flex-end;
   margin: 0;
   font-family: var(--font-sans);
-  font-size: 11.5px !important;
+  font-size: 12px !important;
   color: #dce5ef;
 }
 body.in-case:not(.from-film) .lc-head .mini-btn {
@@ -190,21 +190,21 @@ body.in-case:not(.from-film) .lc-head .mini-btn {
   height: var(--study-hit);
   padding: 0 5px !important;
   border-radius: 6px;
-  font: 500 11.5px/1.2 var(--font-sans) !important;
+  font: 500 12px/1.2 var(--font-sans) !important;
   letter-spacing: 0;
 }
 body.in-case:not(.from-film) .lc-scrubber-row { flex-wrap: wrap; gap: 3px 6px; }
 body.in-case:not(.from-film) #phaseSlider { flex: 1 1 88px; min-height: calc(var(--study-hit) - 6px); margin: 0; }
 body.in-case:not(.from-film) .lc-flux {
   flex: 1 1 auto;
-  font-size: 10.5px;
+  font-size: 12px;
   white-space: normal;
   text-align: center;
   text-wrap: balance;
 }
 body.in-case:not(.from-film) :is(.lc-caption, .lc-help-box) {
   color: var(--study-muted);
-  font-size: 11.5px !important;
+  font-size: 12px !important;
   line-height: 1.4;
 }
 body.in-case:not(.from-film) #caseDrawer :is(button, select, input, summary):focus-visible {

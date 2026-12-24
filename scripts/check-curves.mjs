@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync,writeFileSync,readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { chromium } from 'playwright-core';
+import { inFlight, press } from './quiet-edges.mjs';
 
 const entry=new URL(process.argv[2]);
 entry.searchParams.set('intro', '0');
@@ -32,7 +33,7 @@ function measure(label){
     .filter(e=>e.clientWidth>0).map(e=>[e.id||e.className,e.scrollWidth-e.clientWidth]).filter(([,d])=>d>2);
   const result={frame:[innerWidth,innerHeight],issues};
   if(E.mode==='case'&&!$('dialog[open]')){
-    const top=box($('.topbar')),drawer=box($('#caseDrawer')),head=box($('.drawer-top')),scroll=box($('.drawer-scroll'));
+    const top=box($('.topbar'))??box($('#qTools')),drawer=box($('#caseDrawer')),head=box($('.drawer-top')),scroll=box($('.drawer-scroll'));
     const caption=$('#subtitleWrap.is-visible');
     const cc=caption&&Number(getComputedStyle(caption).opacity)>.5?box($('#subtitleText')):null;
     Object.assign(result,{top,drawer,head,scroll,cc,curve:box($('#lcCanvas'))});
@@ -45,8 +46,7 @@ function measure(label){
       if(!button.contains(hit))issues.push(button.id+' covered by '+(hit?.id||hit?.className||'viewport edge'));
     }
     if(label==='study'){
-      if(!cc||!$('#subtitleText').textContent.trim())issues.push('No study caption');
-      else if(gap(cc,top)<-1||gap(cc,drawer)<-1||cc[0]<-1||cc[2]>innerWidth+1||cc[3]>innerHeight+1)issues.push('Caption outside clear area');
+      if(cc&&(gap(cc,top)<-1||gap(cc,drawer)<-1||cc[0]<-1||cc[2]>innerWidth+1||cc[3]>innerHeight+1))issues.push('Caption outside clear area');
       let body;
       E.activeScene.traverseVisible(obj=>{if(obj.name==='Observed Host Star Body')body=obj});
       if(!body)issues.push('No visible observed star');
@@ -83,10 +83,10 @@ try {
     const url=new URL(route.request().url());
     return url.origin===entry.origin||url.protocol==='data:'||url.protocol==='blob:'?route.continue():route.abort();
   });
-  const click=async selector=>{
-    const element=page.locator(selector).first();
-    await (touch?element.tap():element.click());
-  };
+  const click=selector=>press(page,selector,css=>{
+    const element=page.locator(css).first();
+    return touch?element.tap():element.click();
+  });
   let prefix='';
   const image=async label=>{
     const file=prefix+label+'.jpg';
@@ -178,7 +178,7 @@ try {
   });
   await click('#btnStartExplore');
   await page.waitForFunction(()=>E.mode==='free');
-  await click('#endFlight');
+  await inFlight(page);
   for(const viewport of sizes)await journey(viewport);
   assert.equal(errors.length,0);
   assert.deepEqual(layout.filter(frame=>frame.overflow.length),[]);
@@ -199,14 +199,13 @@ try {
       await page.setViewportSize({width:393,height:852});
     }
     await click('[data-stars="story"]');
-    assert.equal(await page.locator('.index-row').count(),3);
+    assert.equal(await page.locator('.index-row').count(),4);
     await click('.index-row .index-open');
     await page.waitForFunction(()=>E.mode==='case'&&E.activeSceneKey==='hypotheses'&&!document.querySelector('#curveTools').hidden);
-    await captionState(true);
-    await snap('study','Check the star, caption contrast and spacing around the curve and header.');
-    await click('#btnCc');await captionState(false);
-    await click('#btnCc');await captionState(true);
-    captions.push({viewport,visibleAtStart:true,hiddenOnToggle:true,visibleOnReturn:true});
+    // A star opens with its most likely cause. The star alone stands under the first button.
+    await click('#morphDockBtns .md-btn');
+    await page.waitForFunction(()=>{let shown=false;E.activeScene.traverseVisible(obj=>{shown||=obj.name==='Observed Host Star Body'});return shown});
+    await snap('study','Check the star and the spacing around the curve and header.');
     await click('#compareCurve');
     await page.locator('#comparisonDetail').scrollIntoViewIfNeeded();
     await snap('visits');
@@ -261,17 +260,23 @@ try {
     await click('#readCase');await snap('evidence');
     await click('#readingDialog [aria-label*="Close"]');
     await page.waitForFunction(()=>document.activeElement?.id==='readCase'&&E.mode==='case');
-    const start=await page.evaluate(()=>{
-      const cs=E.allStars.find(c=>c.publicId===document.getElementById('caseId').textContent);
-      return D.narration.storyAct6.find(row=>String(row.source_id)===String(cs.source_id)).start;
-    });
+    // The four stars of the film and the start of their scene, as in data/narration.json.
+    const start={'422386638882662144':209.99,'1856281944758569344':252.04,'1872351964339629184':278.21,'4659984132576444800':298.61}[(await page.locator('#caseId').textContent()).replace('Gaia DR4 ','')];
+    assert(start>0,'A star of the film');
     await click('#watchCase');
     await page.waitForFunction(()=>E.mode==='film'&&E.docEdition==='story'&&!E.paused);
     assert(Math.abs(await page.evaluate(()=>E.time)-start)<2);
-    await snap('film');
+    await captionState(true);
+    await snap('film','Check the caption contrast.');
+    await click('#btnCc');await captionState(false);
+    await click('#btnCc');await captionState(true);
+    captions.push({viewport,visibleAtStart:true,hiddenOnToggle:true,visibleOnReturn:true});
     await click('#modeFree');
     await page.waitForFunction(()=>E.mode==='free'&&!E.inFlight);
     assert.equal(await page.evaluate(()=>E.freeStopKey),'discover');
+    // The first flight keeps the menu closed until it ends. It starts a moment after the arrival.
+    await inFlight(page);
+    if(await page.locator('#endFlight').waitFor({timeout:3000}).then(()=>true,()=>false))await click('#endFlight');
     await click('#btnExploreStars');
     await click('[data-stars="any"]');
     await page.locator('.index-recent').waitFor();

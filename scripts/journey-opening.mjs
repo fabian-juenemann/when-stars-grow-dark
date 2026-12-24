@@ -24,8 +24,15 @@ export async function openingJourney(page, shot) {
   });
 
   await el('#prologue:focus').waitFor();
+  // The opening is up before the engine has loaded.
+  await wait(() => window.__GAIA_DOKU__);
   assert.equal(await el('#btnStartStory').isVisible(), false);
-  assert.equal((await stage())[5], 6);
+  assert.ok((await stage())[5] > 60);
+  // The first visit asks how to start. Nothing plays before the answer.
+  assert.equal(await el('#openingChoice').isVisible(), true);
+  assert.equal(await el('#openingTitle').evaluate(node => node.getAnimations().length), 0);
+  await use('#openingQuiet');
+  await wait(() => document.getElementById('openingChoice').hidden && document.activeElement?.id === 'prologue');
   await press('Space');
   await el('#openingPause').filter({ hasText: 'Resume' }).waitFor();
   await el('#openingTitle').evaluate(node => node.getAnimations()[0].ready.then(() => true));
@@ -53,9 +60,11 @@ export async function openingJourney(page, shot) {
   await press('Escape');
   await atGate();
   assert.equal(await el('#btnGateSound').getAttribute('aria-pressed'), 'false');
-  assert.equal((await stage())[5], 0);
-  assert.equal(await el('#openingSky').getAttribute('width'), '1');
-  assert.equal(await el('#prologue').evaluate(n => n.getAnimations({subtree:true}).length), 0);
+  // The stars of the opening stay behind the menu, at rest.
+  const stars = (await stage())[5];
+  assert.ok(stars > 60);
+  for (const id of ['#prologue', '#startGate'])
+    assert.equal(await el(id).evaluate(n => n.getAnimations({subtree:true}).filter(a => a.playState === 'running' && a.effect.target.closest('#openingField')).length), 0);
   await use('#btnGateSound');
   await sounding();
   await use('#btnGateIntro');
@@ -75,10 +84,12 @@ export async function openingJourney(page, shot) {
   await shot('title');
   await atGate();
   await sounding();
-  assert.deepEqual(await stage(), [false, 'running', 1, 0, 'startGate', 0]);
+  assert.deepEqual(await stage(), [false, 'running', 1, 0, 'startGate', stars]);
   assert.equal(await el('#btnGateMusic').isVisible(), false);
   await use('#btnStartStory');
   await wait(() => window.__GAIA_DOKU__.engine.time > .6);
+  // They leave with the menu.
+  await wait(() => !document.getElementById('openingLights').childElementCount && document.getElementById('openingSky').width === 1);
   const [enabled, state, channels] = await stage();
   assert.deepEqual([enabled, state, channels], [true, 'running', 0]);
   return { touch, title: true, musicAtMenu: true, story: true };

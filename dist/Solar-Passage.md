@@ -17,7 +17,7 @@ The Story clock converts saved positions to playback time. The planet times belo
 | 01:20.900 | Mercury |
 | 01:27.800 | Venus |
 | 01:34.300 | Europe and the Moon |
-| 01:38.300 | Close view of Europe |
+| 01:38.311 | Close view of Europe |
 | 02:10.119 | Lunar distance marker |
 | 02:25.636 | Both viewing directions of Gaia |
 | 02:56.733 | Departure from Gaia |

@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { firstData } from './first-catalogue.mjs';
 
 const prior = globalThis.window;
 globalThis.window ??= {};
@@ -86,7 +87,7 @@ test('A faint reading and the comparison both select the correct row at a repeat
 test('A real Gaia observation opens outside the event window and keeps its marker during playback', t => {
   const { tools, $, click, phase, window, sheet } = inspector(t, [2600, 2800]);
   const id = '2198108637988867072';
-  const data = JSON.parse(readFileSync(new URL('../data/showcase_lightcurves.json', import.meta.url), 'utf8'));
+  const data = JSON.parse(readFileSync(firstData('showcase_lightcurves.json'), 'utf8'));
   const curve = (data.data || data)[id];
   const star = { source_id: id, stageType: 'repeated-dips' };
   tools.setCase(star, curve);

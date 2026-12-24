@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { test } from 'node:test';
 import * as T from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { SUN_POS } from '../src/solar-light.js';
 
 const hooks = registerHooks({
@@ -22,12 +21,8 @@ if (previous === undefined) delete globalThis.window;
 
 test('the solar passage looks ahead, glances across daylit limbs and keeps its cues on seek', async t => {
   t.mock.method(globalThis, 'fetch', async () => ({ ok: false }));
-  t.mock.method(T.TextureLoader.prototype, 'load', () => new T.Texture());
-  t.mock.method(GLTFLoader.prototype, 'load', () => {});
-  t.mock.method(GLTFLoader.prototype, 'loadAsync', async () => ({
-    scene: new T.Group().add(new T.Mesh(new T.BoxGeometry(), new T.MeshStandardMaterial()))
-  }));
-  const solar = await createSolarScene({ lean: true, load: async () => new T.Texture() });
+  const models = { load: async () => ({ scene: new T.Group() }), release() {} };
+  const solar = await createSolarScene({ lean: true, load: async () => new T.Texture(), models });
   t.after(() => solar.dispose());
   const camera = new T.PerspectiveCamera();
   const previousEye = new T.Vector3(), previousPose = new T.Quaternion();

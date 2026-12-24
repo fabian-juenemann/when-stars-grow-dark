@@ -2,11 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { prepareOpening } from '../src/prologue.js';
-import { openingHalo, openingIntensity, visitFor } from '../src/opening-sky.js';
+import { openingHalo, openingIntensity, openingAccents } from '../src/opening-sky.js';
 
 const load = name => JSON.parse(readFileSync(new URL('../data/' + name + '.json', import.meta.url), 'utf8'));
-const curves = load('showcase_lightcurves');
-const catalogue = load('walkable_1914_public').stars.filter(s => visitFor(s.source_id, curves));
+const catalogue = load('walkable_1914_public').stars;
+const changing = openingAccents(catalogue).length;
 
 // Keep the real opening controller, visit filter and event listeners. Only
 // stand in for the browser, animation timer and device in these unit tests.
@@ -78,7 +78,7 @@ function scene(t, query = 'intro=1', reduced = false, { seen, unsupported, devic
     openScoreChannel() { calls.push('requested'); return null; }
   };
   const opening = prepareOpening(new URLSearchParams(query), true)({
-    audio, catalogue, curves, menu: choice => {
+    audio, catalogue, menu: choice => {
       assert.equal(get('app').getAttribute('inert'), '');
       assert.equal(get('startGate').getAttribute('inert'), undefined);
       assert.equal(get('gatePrepWrap').getAttribute('aria-live'), 'polite');
@@ -101,7 +101,7 @@ test('A visit waits for a decision even on an already unlocked output device', t
   assert.equal(get('startGate').getAttribute('inert'), '');
   assert.equal(get('gatePrepWrap').getAttribute('aria-live'), 'off');
   assert.match(get('prologue').getAttribute('aria-label'), /When Stars Grow Dark/);
-  assert.equal(get('openingLights').children.length, 6);
+  assert.equal(get('openingLights').children.length, changing);
   assert.equal(get('openingWords').children.length, 0);
   key('m');
   key(' ');
@@ -120,7 +120,7 @@ test('A visit waits for a decision even on an already unlocked output device', t
 
 test('Silent entry keeps the same stars and fixed title, even after replay', t => {
   const { get, key, motions, calls, choices, opening } = scene(t);
-  const six = [...get('openingLights').children];
+  const before = [...get('openingLights').children];
   const title = get('openingTitle');
   get('openingQuiet').click();
   get('openingWithSound').click();
@@ -142,7 +142,7 @@ test('Silent entry keeps the same stars and fixed title, even after replay', t =
   assert.equal(get('openingTitle').host, 'prologue');
   key('Escape');
   assert.equal(get('startGate').dataset.in, 'still');
-  assert.ok(six.every((star, i) => get('openingLights').children[i] === star));
+  assert.ok(before.every((star, i) => get('openingLights').children[i] === star));
   assert.equal(calls.length, 0);
   opening.leave(false);
   assert.ok(get('openingSky').width > 1);
@@ -178,7 +178,7 @@ test('A shared menu link creates a still sky and does not prompt for sound', t =
   const { get, calls, motions } = scene(t, 'intro=0');
   assert.equal(get('openingChoice').hidden, true);
   assert.equal(get('openingTitle').host, 'startGate');
-  assert.equal(get('openingLights').children.length, 6);
+  assert.equal(get('openingLights').children.length, changing);
   assert.equal(get('startGate').dataset.in, 'still');
   assert.equal(motions.length + calls.length, 0);
 });
@@ -192,19 +192,13 @@ test('Reduced motion removes the sky zoom and delayed menu entrance', t => {
   assert.equal(get('startGate').dataset.in, 'still');
 });
 
-test('Stronger light cues retain the order and direction of the same six measured visits', () => {
-  assert.equal(catalogue.length, 6);
-  for (const row of catalogue) {
-    const { g } = visitFor(row.source_id, curves);
-    const previous = g ** 1.02;
-    if (g < 1) {
-      assert.ok(openingIntensity(g) < .57 * g ** 2.45);
-      assert.ok(openingHalo(g) < previous);
-    } else {
-      assert.ok(openingIntensity(g) > openingIntensity(1));
-      assert.ok(openingHalo(g) > previous);
-    }
+test('Stronger light cues retain the order and direction of the measured changes', () => {
+  const levels = openingAccents(catalogue).map(a => a.g).sort((a, b) => a - b);
+  for (const g of levels) {
+    assert.equal(openingIntensity(g) > openingIntensity(1), g > 1);
+    assert.equal(openingHalo(g) > openingHalo(1), g > 1);
   }
+  levels.forEach((g, i) => assert.ok(!i || openingHalo(g) >= openingHalo(levels[i - 1])));
   assert.equal(openingHalo(1), 1);
   assert.ok(openingHalo(10000) <= 2.2);
   assert.ok(openingHalo(.0001) >= .34);
@@ -262,4 +256,40 @@ test('The opening and menu share one scheduled transition on an unlocked device'
   assert.ok(stops.includes('menu'));
   get('btnGateIntro').click();
   assert.equal(get('prologue').hidden, true);
+});
+
+test('Heavy work behind the opening waits for its fades and for nothing else', async t => {
+  const { get, motions, key, opening } = scene(t);
+  const state = async promise => {
+    let done = false;
+    void promise.then(() => { done = true; });
+    await new Promise(next => setImmediate(next));
+    return done;
+  };
+  assert.equal(await state(opening.calm()), true, 'The sound choice stands still');
+  get('openingQuiet').click();
+  const clock = motions.find(m => m.node === get('openingTitle'));
+  const at = async seconds => { clock.currentTime = seconds * 1000; return state(opening.calm()); };
+  assert.equal(await at(1), true, 'The first line stands');
+  assert.equal(await at(3.8), false, 'The first line is about to fade');
+  assert.equal(await at(6), true, 'The second line stands');
+  assert.equal(await at(13.6), false, 'A star is brightening');
+  assert.equal(await at(24), false, 'The sky is moving');
+  get('openingPause').click();
+  assert.equal(await at(24), true, 'A paused opening stands still');
+  get('openingPause').click();
+  const waiting = opening.calm();
+  assert.equal(await state(waiting), false);
+  key('Escape');
+  await waiting;
+  assert.equal(await state(opening.calm()), true, 'The start menu stands still');
+});
+
+test('A failed start closes a running opening', t => {
+  const { get, motions, doc, opening } = scene(t);
+  get('openingQuiet').click();
+  opening.releaseBackdrop();
+  assert.equal(get('prologue').hidden, true);
+  assert.equal(doc.body.classList.contains('opening-active'), false);
+  assert.ok(motions.every(m => m.cancelled));
 });

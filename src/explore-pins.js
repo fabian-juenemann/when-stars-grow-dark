@@ -43,6 +43,8 @@ function describe(id,p,solar) {
       const first=info.summary.split(/(?<=\.)\s+(?=[A-Z])/)[0];
       if(first.length<=133)summary=first;
     }
+    // A stand-in is called that before anything is said about the real body.
+    if(p.missing)summary=p.sub+'.';
     stop=p.stopKey;
   } else if(place) {
     [title,meta,summary,stop]=place;
@@ -96,13 +98,14 @@ export function createExplorePins(layer,callbacks) {
   const nodes=new Map(), slots=[], ordered=[], nearby=[], used=[], active=new Set();
   const bar=document.getElementById('freeBar'), solarCard=document.getElementById('solarCard');
   const ribbon=document.getElementById('scaleRibbon'), head=document.querySelector('.topbar');
-  const obstacles=[bar,solarCard,ribbon,head,document.getElementById('nebulaCard'),document.getElementById('mwBeacon'),document.getElementById('exploreIntro'),document.getElementById('exploreHint')];
+  const obstacles=[bar,solarCard,document.getElementById('visitCard'),ribbon,head,document.getElementById('nebulaCard'),document.getElementById('mwBeacon'),document.getElementById('exploreIntro'),document.getElementById('exploreHint'),document.getElementById('qRow'),document.getElementById('qTools')];
   const avoid=[];
   let dirty=true,domain='',reader=null,locked=false,timer,quiet=false,stamp=0;
   const allowTap=guardStarTap(layer);
   let points=[],pointed=null,pendingPin=false,filmOnly=false;
   let panelWidth=0,panelHeight=0,top=0,bottom=0,width=0,height=0;
   const invalidate=()=>{dirty=true};
+  obstacles.push(document.getElementById('proofLine'));
   const observer=new ResizeObserver(invalidate);
   for(const node of obstacles)if(node)observer.observe(node);
   observer.observe(panel);
@@ -273,15 +276,28 @@ export function createExplorePins(layer,callbacks) {
     q.button.lastElementChild.textContent=label;
     q.textWidth=Math.min(142,Math.ceil(label.length*6.8)+15);
   }
+  function announce({button,copy,study,missing}){
+    button.setAttribute('aria-label',copy.title+'. '+copy.meta+'. '+(missing?copy.summary+' ':'')+(study?copy.action+'. View light curve':'Show information'));
+    button.classList.toggle('is-missing',!!missing);
+  }
+  // A map or a model can fail or arrive while its label is on screen, even while its panel is open.
+  function follow(q,data){
+    const missing=data.missing||'';
+    if(q.missing===missing)return;
+    q.missing=missing;
+    q.copy=describe(q.id,data,true);
+    announce(q);
+    if(reader===q)summary.textContent=q.copy.summary;
+  }
   function make(p,solar) {
     const button=document.createElement('button');
     const copy=describe(p.id,p.data,solar);
     const item=p.data.caseObj||p.data.lm||p.data;
     const study=!solar&&isStudy(p.data.caseObj);
     const read=!!(study&&callbacks.starIntro||!solar&&(item.kind==='black-hole'||item.kind==='dwarf'||['SGR_A','SUN'].includes(p.id)));
-    const q={id:p.id,button,copy,x:0,y:0,stamp,item,study,read};
+    const q={id:p.id,button,copy,x:0,y:0,stamp,item,study,read,missing:p.data.missing||''};
     button.type='button';button.className='sky-pin';button.dataset.object=p.id;
-    button.setAttribute('aria-label',copy.title+'. '+copy.meta+'. '+(study?copy.action+'. View light curve':'Show information'));
+    announce(q);
     if(study)button.setAttribute('aria-controls','caseDrawer');
     else{
       button.setAttribute('aria-haspopup','dialog');button.setAttribute('aria-controls',panel.id);
@@ -376,6 +392,7 @@ export function createExplorePins(layer,callbacks) {
       const key=next+'/'+c.id;
       let q=nodes.get(key);
       if(!q){q=make(c,solar);nodes.set(key,q)}
+      else if(solar)follow(q,c.data);
       const text=q.textWidth;
       let side='';let l,r;
       const sides=((reader===q&&q.side==='left')||c.id==='M31'&&ordered.some(entry=>entry.id==='M33'&&entry.data.x>x)||c.data.isFilm&&x>width*.55)?fromLeft:fromRight;

@@ -7,7 +7,7 @@ A crescent appears when only a sliver of the sunlit side faces the camera. An ec
 * Direct light follows the direction to the Sun as the camera moves, a planet tilts or a surface map rotates. Clouds and terrain affect local brightness.
 * A moon can shade its planet and rings. The planet can shade the moon and rings. The main rings of Saturn and Uranus also attenuate sunlight reaching the planet and its moons. One radial profile controls both bands and shadows. [Cassini saw shadows through Saturn's C ring and the Cassini Division](https://science.nasa.gov/missions/cassini/strings-of-shadowy-rings-drape-saturn/).
 * Orbiting moons keep one face towards their parent. [Triton follows a retrograde orbit](https://science.nasa.gov/neptune/moons/triton/). Pluto and Charon turn together. See [the image sources](PLANETS.md) for map coverage and artistic treatments.
-* Night lights, aurorae, volcanic glow and reflected light can remain visible in shadow. Spacecraft and asteroids receive a little fill light. The model omits shadows between planetary systems, between pairs of moons and across spacecraft parts. The [size comparisons](GIANTS.md) have separate lighting.
+* Night lights, aurorae, volcanic glow and reflected light can remain visible in shadow. Spacecraft and asteroids receive a little fill light. The model omits shadows between planetary systems, between pairs of moons and across the parts of a spacecraft. Only [Gaia](GAIA-SPACECRAFT.md) shades its own parts. The [size comparisons](GIANTS.md) have separate lighting.
 
 ## Story moons and Jupiter
 
@@ -15,7 +15,7 @@ The [outward flight](Solar-Passage.md) models 19 moons of Mars and the four gian
 
 The orbits are circular. Starting angles separate the moons in the picture. The chosen orbital planes keep Iapetus and Triton in view. For barely resolved moons, a soft point adds light according to apparent area, phase and shadow. The moon's silhouette and shadow retain their local size.
 
-Jupiter's Great Red Spot faces the camera in sunlight at 03:10.433. The primary map comes from [Hubble's observations on 27 June 2019](https://esahubble.org/images/heic1914b/). The cloud model sets the storm's longitude for the shot, between the meridians facing the camera and the Sun. It moves nearby cloud bands at different rates and keeps the oval intact.
+Jupiter's Great Red Spot faces the camera in sunlight at 03:05.433. The primary map comes from [Hubble's observations on 27 June 2019](https://esahubble.org/images/heic1914b/). The cloud model sets the storm's longitude for the shot, between the meridians facing the camera and the Sun. It moves nearby cloud bands at different rates and keeps the oval intact.
 
 ## Time and the daylight control
 
@@ -51,9 +51,9 @@ For the selected moon, `getMoonLight` reports the projected area average as `vis
 
 ## Earth, the Moon and Gaia
 
-Europe already faces the incoming Story camera. The Moon stays fully opaque. Parallax can carry it out of a narrow portrait frame while it remains visible on a wider screen. At 01:43.311 the camera and local frame turn together. The Moon keeps its orientation and its compressed distance in Earth radii across the cut. The direction of sunlight also matches. The close view treats sunlight as parallel.
+Europe already faces the incoming Story camera. The Moon stays fully opaque. Parallax can carry it out of a narrow portrait frame while it remains visible on a wider screen. At 01:38.311 the camera and local frame turn together. The Moon keeps its orientation and its compressed distance in Earth radii across the cut. The direction of sunlight also matches. The close view treats sunlight as parallel.
 
-[Gaia orbited L2](https://esoc.esa.int/content/gaia), about 1.5 million kilometres beyond Earth in the direction away from the Sun. The model places the enlarged spacecraft on a schematic Lissajous loop clear of Earth's shadow. It preserves [the 45° solar aspect angle and 106.5° separation of the viewing directions](https://www.esa.int/media/gaia-scanning-the-sky-en-338906) and accelerates the scan.
+[Gaia orbited L2](https://esoc.esa.int/content/gaia), about 1.5 million kilometres beyond Earth in the direction away from the Sun. The model places the enlarged spacecraft on a schematic Lissajous loop clear of Earth's shadow. It preserves [the 45° solar aspect angle and 106.5° separation of the viewing directions](https://www.esa.int/media/gaia-scanning-the-sky-en-338906) and accelerates the scan. [The Gaia spacecraft](GAIA-SPACECRAFT.md) lists the size of its parts and their sources.
 
 [Observations ended on 15 January 2025](https://www.esa.int/media/esa-s-gaia-spacecraft-leaves-for-retirement-orbit). [ESA switched off Gaia on 27 March 2025](https://www.esa.int/ga/articles/about-us/directorates/operations/farewell-gaia-spacecraft-operations-come-to-an-end) after placing it in a retirement orbit around the Sun.
 
@@ -64,5 +64,5 @@ The Jupiter flyby uses 512 by 256 pixel previews of Io, Europa, Ganymede and Cal
 Run the checks from the application directory. They cover orbital phases, the Great Red Spot, shadow contacts, daylight controls, map loading and the transfer from Earth to Gaia.
 
 ```sh
-node --test scripts/test-solar-light.mjs scripts/test-gaia-environment.mjs scripts/test-jupiter-spot.mjs
+node --test scripts/test-solar-light.mjs scripts/test-gaia-craft.mjs scripts/test-jupiter-spot.mjs
 ```

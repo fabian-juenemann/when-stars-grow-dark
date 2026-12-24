@@ -54,7 +54,8 @@ function readRange(range, size) {
   return start <= end ? [start, end] : null;
 }
 
-export function previewServer(output, root) {
+// The portable archive is offered only when the caller vouches for the build.
+export function previewServer(output, root, { portable = false } = {}) {
   const index = entries(output, root);
   let busy = false;
   const server = createServer((req, res) => {
@@ -72,6 +73,11 @@ export function previewServer(output, root) {
       name = decodeURIComponent(url.pathname.slice(1)) || 'index.html';
     } catch { return end(400); }
     if (name === downloadName) {
+      if (!portable) {
+        res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+        res.writeHead(404);
+        return res.end(req.method === 'HEAD' ? undefined : 'No portable archive: the engine differs from salt-engine.lock.json.\n');
+      }
       if (busy) return end(503);
       res.setHeader('Content-Type','application/zip');
       res.setHeader('Content-Disposition','attachment; filename="' + downloadName + '"');
@@ -106,8 +112,11 @@ export function previewServer(output, root) {
   return server;
 }
 
-export function serveLocal(output, root, port = 4184) {
+export function serveLocal(output, root, port = 4184, options) {
   if (!Number.isInteger(port) || port < 1024 || port > 65535) throw Error('Choose a local port between 1024 and 65535');
-  const server = previewServer(output, root);
-  return server.listen(port, '127.0.0.1', () => console.log('Local preview at http://127.0.0.1:' + port + '/'));
+  const server = previewServer(output, root, options);
+  return server.listen(port, '127.0.0.1', () => {
+    console.log('Local preview at http://127.0.0.1:' + port + '/');
+    if (!options?.portable) console.log('No portable archive: the engine differs from salt-engine.lock.json');
+  });
 }

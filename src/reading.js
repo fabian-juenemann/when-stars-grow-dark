@@ -62,11 +62,14 @@ function buildReading(onFieldNotes) {
   }
   document.body.append(dialog);
   let origin;
+  const kept = new WeakSet();
 
   function disclosure(heading, content, id) {
     const details = node('details', id);
     details.append(node('summary', '', heading), content);
     details.addEventListener('toggle', () => {
+      // Opened again by a refresh, not by the reader.
+      if (kept.delete(details)) return;
       if (!details.open || !details.isConnected || !dialog.open) return;
       // Reveal a newly opened paragraph at the fold. A long reference list
       // should start at its heading, with the remaining links below it.
@@ -79,19 +82,8 @@ function buildReading(onFieldNotes) {
     return details;
   }
 
-  function open(opener, data) {
-    if (!dialog.open) origin = opener || document.activeElement;
-    title.textContent = plain(data.title);
-    intro.textContent = plain(data.intro);
+  function disclosures(data) {
     const rows = [];
-    if(data.offer){
-      const action=node('button',data.offer.id,data.offer.label);
-      action.className='reading-action';
-      action.setAttribute('aria-haspopup','dialog');
-      const openStudy=data.offer.open;
-      action.addEventListener('click',()=>openStudy(action));
-      rows.push(action);
-    }
     for (const section of Array.isArray(data.sections) ? data.sections : []) {
       const heading = plain(section?.heading);
       const text = plain(section?.text);
@@ -109,10 +101,44 @@ function buildReading(onFieldNotes) {
         rows.push(disclosure(links.length === 1 ? 'Source' : 'Sources', list, 'readingSources'));
       }
     }
-    sections.replaceChildren(...rows);
+    return rows;
+  }
+
+  function open(opener, data) {
+    if (!dialog.open) origin = opener || document.activeElement;
+    title.textContent = plain(data.title);
+    intro.textContent = plain(data.intro);
+    const rows = [];
+    if(data.offer){
+      const action=node('button',data.offer.id,data.offer.label);
+      action.className='reading-action';
+      action.setAttribute('aria-haspopup','dialog');
+      const openStudy=data.offer.open;
+      action.addEventListener('click',()=>openStudy(action));
+      rows.push(action);
+    }
+    sections.replaceChildren(...rows, ...disclosures(data));
     if (!dialog.open) dialog.showModal();
     body.scrollTop = 0;
     dismiss.focus({ preventScroll: true });
+  }
+
+  // The facts behind an open reading have changed. The button above the paragraphs stays, because another
+  // dialog may return to it. Open paragraphs, the place on the page and the focus stay as well. The focus goes to the
+  // close button only if its heading is gone.
+  function refresh(data) {
+    const old = [...sections.children].filter(row => row.tagName === 'DETAILS');
+    const wide = old.filter(row => row.open).map(row => row.firstElementChild.textContent);
+    const active = document.activeElement, inside = old.some(row => row.contains(active)), top = body.scrollTop;
+    const heading = old.some(row => row.firstElementChild === active) && active.textContent;
+    intro.textContent = plain(data.intro);
+    const rows = disclosures(data);
+    for (const row of rows) if (wide.includes(row.firstElementChild.textContent)) { kept.add(row); row.open = true; }
+    for (const row of old) row.remove();
+    sections.append(...rows);
+    body.scrollTop = top;
+    const again = rows.find(row => row.firstElementChild.textContent === heading)?.firstElementChild;
+    if (inside) (again ?? dismiss).focus({ preventScroll: true });
   }
 
   function restoreFocus() {
@@ -125,7 +151,7 @@ function buildReading(onFieldNotes) {
     if (document.activeElement === document.body && !document.querySelector('dialog[open]')) {
       const fallback = document.querySelector(
         'body.cinema-view #btnLeaveCinema, body.hud-hidden:not(.cinema-view) #btnShowHud, ' +
-        'body:not(.cinema-view,.hud-hidden) .mode-btn[aria-pressed="true"]');
+        'body.q-free:not(.cinema-view,.hud-hidden) #qMore, body:not(.q-free,.cinema-view,.hud-hidden) .mode-btn[aria-pressed="true"]');
       (fallback || document.getElementById('view'))?.focus({ preventScroll: true });
     }
   }
@@ -151,7 +177,7 @@ function buildReading(onFieldNotes) {
     if (event.clientX < bounds.left || event.clientX > bounds.right ||
         event.clientY < bounds.top || event.clientY > bounds.bottom) close();
   });
-  return { open, close, isOpen: () => dialog.open };
+  return { open, refresh, close, isOpen: () => dialog.open };
 }
 
 // No new elements, listeners or source requests during the film or rehearsal.
@@ -164,6 +190,7 @@ export function createReading({ onFieldNotes } = {}) {
       reader.open(opener, data);
       return true;
     },
+    refresh(data) { reader?.refresh(data); },
     close() { reader?.close(); },
     isOpen() { return reader?.isOpen() ?? false; }
   };

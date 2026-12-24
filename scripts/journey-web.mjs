@@ -1,19 +1,20 @@
 import assert from 'node:assert/strict';
+import { inFlight, press } from './quiet-edges.mjs';
 
 // Check an actual 2MRS position on the edge of the Virgo target.
 // Projection reads the camera. All movement goes through ordinary input.
 export async function webJourney(page, shot) {
   const touch=await page.evaluate(()=>navigator.maxTouchPoints>0);
   const el=css=>page.locator(css);
-  const use=css=>touch?el(css).tap():el(css).click();
+  const use=css=>press(page,css,to=>touch?el(to).tap():el(to).click());
   const wait=async(fn,params)=>{
     const h=await page.waitForFunction(fn,params,{timeout:35000});
     const v=await h.jsonValue();await h.dispose();return v;
   };
   await use('#btnStartExplore');
   await wait(()=>window.__GAIA_DOKU__.engine.mode==='free');
-  await use('#endFlight');
-  await use('[data-domain="web"]');
+  await inFlight(page);
+  await use('#qDepth [data-key="web"]');
   const start=await wait(()=>{
     const e=window.__GAIA_DOKU__.engine;
     if(e.inFlight||e.freeStopKey!=='web'||!e.surveyAim)return false;
@@ -48,9 +49,9 @@ export async function webJourney(page, shot) {
   });
   assert.equal(entered,id);assert.equal(await el('dialog[open]').count(),0);
   await shot?.('web-inside');
-  await use('#scaleRibbon');
+  await use('#viewInfoBtn');await use('#viewInfoMore');
   assert.equal(await el('#chartLookup').inputValue(),id);
-  await use('#chartClose');await use('#chartBack');
+  await use('#chartClose');await use('#viewInfoClose');await use('#chartBack');
   const home=()=>wait(origin=>{
     const e=window.__GAIA_DOKU__.engine;
     return !e.inFlight&&!e.surveySelection&&e.freePos.toArray().every((n,i)=>Math.abs(n-origin[i])<1e-8);
@@ -90,7 +91,7 @@ export async function webJourney(page, shot) {
       await wait(key=>{
         const e=window.__GAIA_DOKU__.engine;
         return e.surveyAim?.id===key&&e.surveyUsage.weight===0&&
-          document.querySelector('#scaleRibbon').textContent.includes('behind you');
+          document.querySelector('#viewInfoSummary').textContent.includes('behind you');
       },id);
       await page.waitForTimeout(650);
       await shot?.('web-through');

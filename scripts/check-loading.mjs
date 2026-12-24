@@ -1,6 +1,7 @@
 // Run against the local compiled app. Commas separate fresh sessions.
 // node scripts/check-loading.mjs --cases=normal,worker,mp3+survey+ext
 import { chromium } from 'playwright-core';
+import { inFlight } from './quiet-edges.mjs';
 
 const base = new URL('http://127.0.0.1:4184/');
 const args = process.argv.slice(2);
@@ -17,7 +18,7 @@ function install(faults) {
   const p = window.__loadingCheck = { attempts: 0, denied: 0, messages: 0, stopped: 0, workerErrors: 0,
     received: new WeakSet(), extensions: 0, rehearsed: false };
   const observer = new MutationObserver(() => {
-    if (document.body?.matches('.loading.ui-rehearsal')) {
+    if (document.body?.matches('.ui-rehearsal')) {
       p.rehearsed = true;
       observer.disconnect();
     }
@@ -123,15 +124,17 @@ async function check(browser, name) {
     if (has('worker')) expect(r.denied === 1 && !r.messages && !r.workerAtlases, 'worker-fallback');
     else expect(!r.workerErrors && r.stopped === 1 && r.messages > 0 && r.workerAtlases === r.messages, 'worker-transfer');
     if (has('ext')) expect(r.extensions > 0 && !r.hdr && !r.timer, 'extension-fallback');
-    if (references.has(r.lean)) expect(references.get(r.lean) === sums, 'atlas-bytes');
-    else if (r.gpuAtlases === 4) references.set(r.lean, sums);
+    // Without the worker the page paints stand-ins for the measured maps, so each way has its own reference.
+    const kind = `${r.lean} ${has('worker')}`;
+    if (references.has(kind)) expect(references.get(kind) === sums, 'atlas-bytes');
+    else if (r.gpuAtlases === 4) references.set(kind, sums);
 
     phase = 'explore';
     const mp3 = has('mp3') && page.waitForResponse(response =>
       response.status() === 404 && /\.mp3$/i.test(new URL(response.url()).pathname)).catch(() => null);
     await page.locator('#btnStartExplore').click();
     await page.waitForFunction(() => window.__GAIA_DOKU__.engine.mode === 'free');
-    await page.locator('#endFlight').click();
+    await inFlight(page);
     if (mp3) expect(await mp3 && result.mp3Blocked > 0, 'mp3-not-requested');
     phase = 'survey';
     const survey = async () => {

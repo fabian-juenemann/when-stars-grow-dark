@@ -1,7 +1,7 @@
 // Core Salt 2.0 WebGL Documentary Engine:
 // - Native HiDPI 1920x914 via LensPass.setSubrect(true) + Stage.setSubrect(...)
 // - 64-bit Float64 galactocentric camera coordinates (RTE double-single star cloud)
-// - Silent background streaming of Solar System, Earth/Moon & MIT Gaia GLB during Act 1
+// - Silent background streaming of Solar System, Earth/Moon & the Gaia spacecraft during Act 1
 // - Seamless exponential warp flight to any highlight case (with live km/s -> Mly/s readout)
 // - Scale-aware Free-Flight exploration & 7-act documentary timeline + interactive 3D Star Map
 
@@ -16,11 +16,14 @@ import { features, chooseProfile } from '/saltkit/engine/capabilities.js';
 import { DeviceBudget } from '/saltkit/engine/device-budget.js';
 import { LensPass } from '/saltkit/engine/lens.js';
 import { LensGlare } from '/saltkit/engine/glare.js';
+import { StillImage } from '/saltkit/engine/still-image.js';
+import { ToneCurve } from '/saltkit/engine/tone.js';
 import { createOpeningFlight, OPENING_RATE, OPENING_EXIT_RATE, OPENING_SECONDS, openingTime, openingFrame } from './opening-flight.js';
-import { storyPace, storySeconds, STORY_TAIL } from './story-score.js';
+import { STORY_TAIL } from './story-score.js';
 import { HOMEWARD_SECONDS, SOLAR_LINE, SOLAR_RATE, solarElapsed, solarFrame, solarProgress, isOutward,
   OUTWARD_LINE, OUTWARD_START, outwardFrame, outwardProgress, journeyLabel } from './solar-clock.js';
 import { startAtlasPreload } from './atlas-preload.js';
+import { BlockEncoder } from '/saltkit/engine/block-textures.js';
 import { ImageBank, uploadViaImageBitmap } from '/saltkit/engine/image-bank.js';
 import { imagePolicy } from '/saltkit/engine/image-policy.js';
 import { Panorama } from '/saltkit/engine/travel-camera.js';
@@ -32,25 +35,40 @@ import {
   KM_PER_AU, KM_PER_LY, fmtInt
 } from './config.js';
 import { surveyPose, isSurveyRow } from './charted-galaxies.js';
+import { setSunMapLoader } from './sun-maps.js';
+import { setSunCoronaLoader, sunMissing, sunView } from './sun-corona.js';
+import { getShownProximaView, proximaClimateState, setProximaClimateLoader } from './proxima-climate.js';
 import { createNucleusRehearsal } from './survey-nucleus.js';
 import { rehearseBlackHoleApproach } from './black-hole-stage.js';
 import { flightLesson } from './explore-guide.js';
-import { createChartControls, surveyName } from './chart-controls.js';
+import { createChartControls, surveyClass } from './chart-controls.js';
+import { surveyName } from './galaxy-record.js';
 import { planFlight, sampleFlight, planChartFlight, chartModelGain } from './cosmic-flight.js';
 import { SOLAR_INFO } from './solar-info.js';
+import { NEIGHBOUR_MAPS, describeNeighbours } from './neighbour-maps.js';
+import { captionOf, bodyLayer, earthLayer, GAIA } from './picture-caption.js';
+import { shiftWith } from './pixel-shift.js';
+import { starProof } from './proof-causes.js';
+import { skyProof } from './proof-sources.js';
+import { createProofMode } from './proof-mode.js';
 import { NEIGHBOURS, neighbourView, galaxyAtPointer, bindLocalGalaxyPins } from './local-group.js';
 import { createCosmicScene } from './scene-cosmic.js';
-import { createSpaceEnv } from './scene-earth-gaia.js';
+import { createStoryFilm } from './story-film.js';
+import { createVisitLine } from './visit-line.js';
 import { CLUSTER_POSITIONS } from './cluster-positions.js';
 import { PLANCK_FIELD } from './planck-field.js';
-import { scaleState, viewCaption, localText, LAST_SCATTER_RADIUS } from './cosmic-scale.js';
+import { scaleState, mapLimits, viewCaption, localText, HORIZON_RADIUS, LAST_SCATTER_RADIUS } from './cosmic-scale.js';
+import { skyVeil, WEB_VIEW } from './journey-light.js';
 import { lastG } from './observations.js';
 import { createExploreRest } from './explore-rest.js';
+import { starSetView } from './star-set-view.js';
 import { discoveryView } from './discovery.js';
 import { captureStarView } from './star-projection.js';
 import { ESA_CONTEXT, SUN_LANDMARK, ALPHA_CEN_LANDMARK } from './esa-context.js';
 import { SCALE_GIANTS_LANDMARK } from './stage-scale-giants.js';
-import { FILTER_BY_KEY, OBSERVATIONAL_DIP_STAGES } from './pk1895-data.js';
+import { FILTER_BY_KEY, OBSERVATIONAL_DIP_STAGES, MODEL_LABELS } from './pk1895-data.js';
+import { ARRIVAL_LIMIT, twice, within } from './optional-asset.js';
+import { filmRows, firstCause } from './star-facts.js';
 import { setGlobalStarFilter, getGlobalStarFilter, onStarFilterChange, getSharedStarResources } from './star-assets.js';
 
 const nextFrame = () => new Promise(r => requestAnimationFrame(r));
@@ -120,6 +138,11 @@ const finaleTrack = new ScaleTrack([
   [270,  2.55,   1.16,  0.26,  0.08,   -0.060,   0.00,    45, 0.00]
 ], { log: [0] });
 
+// Scenes that run once from their beginning to their end, and those of them that are an event.
+const EVENTS = new Set(['worlds-collide', 'comet-swarm', 'breaking-planet']), WHOLE_SWEEP = new Set([...EVENTS, 'triple-system', 'quadruple-system', 'tilting-orbit', 'dust-ring', 'hot-companion']);
+
+const eventStart = dip => (dip + 0.58) % 1;
+
 export async function createEngine(canvas, {
   narration,
   cases,
@@ -135,7 +158,10 @@ export async function createEngine(canvas, {
   paused = false,
   lean = false,
   initialEdition = 'story',
-  prepareAudioEarly = null
+  // Awaited before heavy graphics work while the scenes are built. The opening delays it during its fades.
+  calm = () => {},
+  // The start screen waits for the film. Its scenes are prepared while the interface still rehearses.
+  prepare = false
 }) {
   hud.setProgress(8, 'Initializing WebGL2 optics...');
 
@@ -148,7 +174,12 @@ export async function createEngine(canvas, {
   const stage = new Stage({ canvas, offscreen: true, measure: true, minFps: 30, adaptive: true, maxPixels: initBudget.maxPixels });
   const { renderer, camera, dimensions } = stage;
   const warmJobs = new Set();
-  let rewarmSky=null, resetWarmState=null, warmEpoch=0;
+  // When the view last changed: a chosen place, a new scene, the last frame of a flight or a restored context. Infinity
+  // until the loading screen has gone. `travels` counts the chosen places that still load.
+  let opened = Infinity, travels = 0;
+  const unsettle = () => { opened = Math.max(opened, performance.now()); };
+  const travel = async way => { travels++; try { return await way(); } finally { travels--; unsettle(); } };
+  let rewarmSky=null, resetWarmState=null, warmStill=null, warmEpoch=0;
   stage.onContext=lost=>{
     if(lost){
       warmEpoch++;
@@ -157,14 +188,15 @@ export async function createEngine(canvas, {
       hud.stopSonification?.();
     }
     audio.setRendererLost?.(lost);
-    if(!lost){rewarmSky?.();stage.request(3)}
+    if(!lost){unsettle();rewarmSky?.();warmStill?.();stage.request(3)}
   };
   const caps = features(canvas, { context: renderer.getContext() });
   const profile = chooseProfile(caps);
   lean = lean || profile.name === 'low';
   const atlasPreload = startAtlasPreload({ lean, filaments:true });
   stage.own(atlasPreload);
-  const reduced = !!(caps.reduceMotion || matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const lessMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  let reduced = !!(caps.reduceMotion || lessMotion.matches);
   // Desktop browsers without KHR_parallel_shader_compile (Firefox, Safari) link every WebGL program
   // synchronously in the GPU process: streaming the solar/Earth scenes at ft 1-3 s cost 0.1-0.4 s
   // stalls and the hypothesis stages at ft 109 s froze Firefox for ~3.5 s. Those browsers build and
@@ -177,6 +209,9 @@ export async function createEngine(canvas, {
     reducedMotion: reduced
   });
   lens.setSubrect(true);
+  // Small GPUs pay for closed branches of the camera shader. Draw with a program of the used features once
+  // it has compiled in the background. The full one stays ready for the frame a feature comes on.
+  lens.trimFinal = true;
   // Keep the unmodified camera shader for frames with no glare sources. Both
   // materials use the same live exposure, grading, bloom and viewport uniforms.
   const withGlare = lens.final;
@@ -185,10 +220,17 @@ export async function createEngine(canvas, {
     name: 'Camera without glare', vertexShader, fragmentShader, uniforms, defines,
     depthTest: false, depthWrite: false
   });
+  // The film curve per channel stays as it was. Other curves are ready for comparison: engine.tone.mode = 'hue'.
+  const tone = new ToneCurve(lens, { mode: 'channel' }).add(withoutGlare);
   const glare = new LensGlare({ maxLights: 1, lean }).attach(lens);
+  // A view at rest settles into the mean of a few frames, each shifted by a fraction of a pixel.
+  const still = stage.own(new StillImage(stage));
+  shiftWith(lens);
   stage.own({ dispose() {
+    shiftWith(null);
     lens.final = withGlare;
     glare.dispose();
+    tone.dispose();
     withoutGlare.dispose();
     lens.dispose();
   } });
@@ -221,12 +263,22 @@ export async function createEngine(canvas, {
   // sky + solar + 14 moons + earthGaia footprint (~240 MiB @ 4K Earth, ~176 MiB @ 2K, ~46 MiB @ 1K).
   const small = lean || (caps.memoryGiB != null ? manager.maxBytes <= 128 * MiB : (caps.touch || (caps.threads ?? 4) <= 4 || caps.maxTexture < 8192));
   const tiny = caps.memoryGiB != null ? manager.maxBytes <= 64 * MiB : (caps.touch && (caps.threads ?? 4) <= 4);
-  const images = new ImageBank({ bytes: (tiny ? 160 : small ? 300 : 540) * MiB, ...imagePolicy(manager, caps) });
+  // Loaded pictures turn into block textures of a quarter of the size where the measured error stays invisible. Nobody
+  // waits for that, so it rests from the choice of a place until its arrival, while any scene and its pictures load and
+  // link, while the film plays and while a still picture settles. A moving picture leaves little time for it, a view at
+  // rest leaves more.
+  const quiet = () => performance.now() - opened > 2500 && !travels && !warp && !freeGlide && !enteringStar &&
+    !(solarPromise && !solar) && !(earthGaiaPromise && !earthGaia) && !(hypPromise && !hypotheses) &&
+    !arriving && !bootWarming && !filmPrepBusy && !warmJobs.size && (mode !== 'film' || isPaused);
+  const blocks = new BlockEncoder(stage, { budgetMs: () => !quiet() || still.settling ? 0 : stage.continuous ? 3 : 12 });
+  stage.own(blocks);
+  const images = new ImageBank({ bytes: (tiny ? 160 : small ? 300 : 540) * MiB, stallMs: 20000, blocks, ...imagePolicy(manager, caps) });
   stage.own(images);
 
-  // Both Earth scenes read only .r from these linear maps. Keep every texel and
-  // mip level at its original precision, without allocating three unused channels.
-  const singleChannelMaps = new Set(['space/earth-clouds.webp', 'space/earth-water.webp', 'space/moon-height.webp']);
+  // The scenes read only .r from these linear maps. Keep every texel and mip
+  // level at its original precision, without allocating three unused channels.
+  // The Earth clouds are stored as sRGB, which WebGL 2 lacks for one channel.
+  const singleChannelMaps = new Set(['space/earth-water.webp', 'space/moon-height.webp']);
   async function loadTex(relPath, srgb = true, width = 4096, opts = {}) {
     const url = (relPath.startsWith('/') || relPath.startsWith('./') || relPath.startsWith('http'))
       ? relPath : SITE.mediaRoot + relPath;
@@ -234,18 +286,20 @@ export async function createEngine(canvas, {
     const isTiled = opts.tiled ?? relPath.includes('materials/');
     const cap = tiny ? 1024 : small ? 2048 : 4096;
     let w = Math.min(width, cap, renderer.capabilities.maxTextureSize);
-    let h = opts.height ?? (isGlobe ? w / 2 : w);
+    let h = opts.height ? opts.height * w / width : isGlobe ? w / 2 : w;
+    const least = Math.min(128, opts.height ?? 128);
     let lease = null;
     for (let attempt = 0; attempt < 4; attempt++) {
       try {
         lease = images.acquire(url, {
           width: Math.max(256, Math.round(w)),
-          height: Math.max(128, Math.round(h)),
+          height: Math.max(least, Math.round(h)),
           srgb,
           retainSource:opts.retainSource,
           signal:opts.signal,
-          redOnly: !srgb && singleChannelMaps.has(relPath),
+          redOnly: !srgb && (opts.redOnly || singleChannelMaps.has(relPath)),
           rgOnly: opts.rgOnly,
+          blocks: opts.blocks,
           wrapX: isGlobe || isTiled,
           wrapY: isTiled
         });
@@ -253,7 +307,7 @@ export async function createEngine(canvas, {
       } catch (err) {
         if (!(err instanceof RangeError) || w <= 256) throw err;
         w = Math.max(256, Math.floor(w / 2));
-        h = Math.max(128, Math.floor(h / 2));
+        h = Math.max(least, Math.floor(h / 2));
       }
     }
     const map = await lease.ready;
@@ -261,16 +315,68 @@ export async function createEngine(canvas, {
     if (opts.anisotropy) map.anisotropy = Math.min(opts.anisotropy, maxAniso);
     return map;
   }
+  // A scene can already be in view when one of its images arrives. Upload such
+  // images one after another, with free frames in between, before they are used.
+  let uploads = Promise.resolve(), bootWarming = false, arriving = 0;
+  async function loadSceneImage(...request) {
+    arriving++;
+    try { return await bringSceneImage(...request); } finally { arriving--; }
+  }
+  async function bringSceneImage(path, srgb, width, opts) {
+    const map = await loadTex(path, srgb, width, opts);
+    uploads = uploads.then(async () => {
+      if (stage.disposed || stage.lost || opts?.signal?.aborted) return;
+      if (!await uploadViaBitmap(map).catch(() => false)) {
+        // This path does not wait by itself while a title of the opening fades.
+        await calm();
+        if (stage.disposed || stage.lost || opts?.signal?.aborted) return;
+        try { renderer.initTexture(map); } catch { /* The first draw uploads it. */ }
+      }
+      if (!bootWarming) await new Promise(resolve => setTimeout(resolve, 80));
+      stage.request(2);
+    });
+    await uploads;
+    return map;
+  }
+  // The next engine on this page starts with loaders of its own.
+  stage.own({ dispose() {
+    setSunMapLoader(null);
+    setSunCoronaLoader(null);
+    setProximaClimateLoader(null);
+  } });
+  setSunMapLoader(loadSceneImage, { lean, root: SITE.assetRoot + 'sun/' });
+  setSunCoronaLoader(loadSceneImage, { lean, root: SITE.assetRoot + 'sun/', changed: () => {
+    if (stage.disposed) return;
+    hud.syncStarFilter?.(); // The card names the photograph only while it is shown.
+    if (!stage.continuous) stage.request(2);
+  } });
+  setProximaClimateLoader((path, signal) => twice(async stop => {
+    const response = await fetch(SITE.assetRoot + path, { signal: stop });
+    if (!response.ok) throw Error('HTTP ' + response.status);
+    return response.arrayBuffer();
+  })(signal), {
+    lean, still: () => reduced,
+    frame: () => { if (!stage.disposed && !stage.continuous) stage.request(2); },
+    changed: () => {
+      if (stage.disposed) return;
+      hud.syncProximaCard?.(); // The card names a climate only while the planet shows it.
+      if (!stage.continuous) stage.request(2);
+    }
+  });
 
   hud.setProgress(24, 'Loading Milky Way skybox...');
   // Warm both display variants here, including on synchronous WebGL drivers.
   const screenQuad = new T.PlaneGeometry(2, 2).deleteAttribute('normal');
   let skyLease = null;
-  const skyMap = (await Promise.all([
-    loadTex('space/galaxy-2k.webp', true, 2048, { anisotropy: maxAniso, onLease: lease => { skyLease = lease; } }),
+  // They link in the background while the cosmic scene is built on the main thread. Nothing draws before
+  // opticsReady is awaited below.
+  const opticsReady = Promise.all([
     lens.warmup(stage),
     compileForTarget(renderer, new T.Mesh(screenQuad, withoutGlare), camera, undefined, null)
-  ]).finally(() => screenQuad.dispose()))[0];
+  ]).finally(() => screenQuad.dispose());
+  opticsReady.catch(() => {}); // An early failure is reported by the await below.
+  // The sky cube replaces this panorama soon, so blocks would be wasted work.
+  const skyMap = await loadTex('space/galaxy-2k.webp', true, 2048, { anisotropy: maxAniso, blocks: false, onLease: lease => { skyLease = lease; } });
   // Fix Three.js SphereGeometry BackSide longitude mirroring so l=+90 (Cygnus) sits on +Z (left of GC -X)
   skyMap.wrapS = T.RepeatWrapping;
   skyMap.repeat.set(-1, 1);
@@ -287,10 +393,13 @@ export async function createEngine(canvas, {
     : Promise.resolve();
   // Salt keeps the source available for context restoration. Temporary
   // decoded faces are shared and closed on success or failure.
-  const uploadViaBitmap = tex => uploadViaImageBitmap(stage, tex);
+  // Large pictures reach the graphics card in one go, so not while a title fades. Decoding them takes no notice of it.
+  const uploadViaBitmap = tex => uploadViaImageBitmap(stage, tex, { before: calm });
   let skyPrep = null;
   let skyWarmed = false;
-  const warmSkyCubemap = () => {
+  const warmSkyCubemap = async () => {
+    // Without the bitmap the pictures go up here, also not while a title fades.
+    if (!skyWarmed && !skyPrep) await calm();
     if (skyWarmed || stage.disposed || stage.lost || !skyCubeTex) return;
     if (skyPrep) { skyPrep.then(warmSkyCubemap); return; } // bitmap decode in flight: never fall back to a sync <img> upload
     skyWarmed = true;
@@ -316,6 +425,7 @@ export async function createEngine(canvas, {
     enabled: !small && renderer.capabilities.maxTextureSize >= 2048,
     renderOrder: -480,
     name: 'Milky Way 8K Cubemap',
+    blocks,
     onUpgrade: (cube) => {
       skyCubeTex = cube || null;
       if (skyCubeTex) {
@@ -323,7 +433,8 @@ export async function createEngine(canvas, {
         skyLease?.release();
         skyLease = null;
       }
-      const p = uploadViaBitmap(skyCubeTex).catch(() => false).finally(() => { if (skyPrep === p) skyPrep = null; });
+      // Six faces of 2048 pixels would decode on the main thread for almost half a second.
+      const p = uploadViaImageBitmap(stage, skyCubeTex, { before: calm, refetch: true }).catch(() => false).finally(() => { if (skyPrep === p) skyPrep = null; });
       skyPrep = p;
       p.then(() => {
         resolveSkyReady?.();
@@ -334,17 +445,33 @@ export async function createEngine(canvas, {
   });
   stage.own(sky);
 
-  hud.setProgress(52, 'Building cosmic web & 46,337-star map...');
-  const cosmic = await createCosmicScene({ lean, cases, atlasPreload,
+  hud.setProgress(52, 'Building the cosmic web and the star map...');
+  // The map of a neighbour galaxy that arrives late goes to the graphics card in a quiet frame of its own.
+  let atlasUploads = Promise.resolve();
+  const prepareAtlas = texture => atlasUploads = atlasUploads.then(async () => {
+    await calm();
+    await nextFrame();
+    if (stage.disposed || stage.lost) return;
+    try { renderer.initTexture(texture); } catch { /* the first draw tries again */ }
+  });
+  // First for all four, then for each map that arrives or fails.
+  const describeGalaxies = ({ measured, waiting }, id) => {
+    describeNeighbours(SOLAR_INFO, measured, lean, waiting);
+    if (id) hud.renewNeighbour?.(id);
+  };
+  const cosmic = await createCosmicScene({ lean, cases, atlasPreload, prepareAtlas, neighboursChanged: describeGalaxies,
     invalidate:()=>{if(!stage.disposed&&!stage.continuous)stage.request(2)},
+    reducedMotion:()=>!!caps.reduceMotion||lessMotion.matches,
     maxTextureSize:renderer.capabilities.maxTextureSize, deferCatalog: !!manifest?.hasReleaseCatalog });
   cosmicRef = cosmic.scene;
   stage.own(cosmic);
+  await opticsReady;
 
   const allStars = [...cases, ...shortlist];
-  cosmic.setWalkableStars?.(allStars,narration.storyAct6||[]);
+  cosmic.setWalkableStars?.(allStars,filmRows(narration,allStars));
   if (manifest?.hasReleaseCatalog) {
-    await cosmic.tryLoadRealCatalog(SITE.dataRoot, true, cases, shortlist);
+    await cosmic.tryLoadRealCatalog(true);
+    hud.showDataState?.(cosmic.catalog?.mode === 'preview');
   }
 
   // Documentary narration edition: 'story' (default, accessible, 3 Act VI stars) vs 'deep' (verbatim pk1895, 4 Act VI stars)
@@ -355,7 +482,6 @@ export async function createEngine(canvas, {
   hud.setDocEdition?.(docEdition);
 
   // Dynamic Act 6 guided showcase windows: Deep Dive keeps untouched pk1895 act_vi_order = 1..4;
-  // Story uses the curated 3-star arc (narration.storyAct6) so every cut shifts colour, shader and story beat.
   const act6Ordered = cases.filter(c => c.act_vi_order != null).sort((a, b) => a.act_vi_order - b.act_vi_order);
   const act6Picks = act6Ordered.length ? act6Ordered.slice(0, 4) : cases.slice(0, 4);
   const ACT6_BOUNDS_DEEP = [[194.0, 207.4], [207.4, 218.8], [218.8, 230.4], [230.4, 242.0]];
@@ -382,25 +508,13 @@ export async function createEngine(canvas, {
       morphAt: ACT6_MORPH_AT_DEEP[i] ?? 0.48
     };
   });
-  const ACT6_CASES_STORY = (Array.isArray(narration.storyAct6) && narration.storyAct6.length)
-    ? narration.storyAct6.map((spec, i) => {
-        const cs = allStars.find(c => String(c.source_id || c.id) === String(spec.source_id));
-        const fb = ACT6_CASES_DEEP[i] || ACT6_CASES_DEEP[0];
-        if (!cs) return fb;
-        const tf = Number.isFinite(cs.t_first_marked) ? cs.t_first_marked - 90 : null;
-        const tl = Number.isFinite(cs.t_last_marked) ? cs.t_last_marked + 90 : null;
-        return {
-          id: cs.id,
-          start: spec.start,
-          end: spec.end,
-          tStart: tf != null ? Math.max(1660, tf) : 1750,
-          tEnd: tl != null ? Math.min(3675, tl) : 3620,
-          morphModel: spec.morphModel || fb?.morphModel || null,
-          morphAt: spec.morphAt ?? 0.56
-        };
-      }).filter(Boolean)
-    : ACT6_CASES_DEEP;
-  const getAct6Cases = () => (docEdition === 'story' ? ACT6_CASES_STORY : ACT6_CASES_DEEP);
+  const getAct6Cases = () => ACT6_CASES_DEEP;
+  // The interface only needs drawn frames to rehearse. It can do so while the scenes are built.
+  const interfaceReady = Promise.resolve(hud.rehearseUi?.(getCaseById(getAct6Cases()[0]?.id),
+    async () => { await calm(); await nextFrame(); })).catch(() => {});
+  // Resolved in the last step of this function. Before that the page has no engine to start the film with.
+  let built;
+  const engineBuilt = new Promise(done => { built = done; });
 
   // Lazy background-streamed scene modules (loaded strictly sequentially while user watches Start Gate / Act 1!)
   let solar = null, solarPromise = null, solarWarmed = false;
@@ -411,8 +525,12 @@ export async function createEngine(canvas, {
   let solarSyncOffset = 0.0;
   let lastSolarU = 0.0;
   let lastSolarJourney = null;
-  const hasOuterFlight = t => docEdition === 'story' && isOutward(t);
-  const usesSolar = t => (t >= 28 && t < 44) || hasOuterFlight(t);
+  const hasOuterFlight = () => false;
+  const usesSolar = t => docEdition !== 'story' && t >= 28 && t < 44;
+  const storyFilm = createStoryFilm(narration);
+  audio.storyMusic = narration.music;
+  audio.voiceLevels = Object.fromEntries(narration.cuesStory.map(cue => [cue.audio.replace('.mp3', ''), cue.lufs]));
+  const storyStars = filmRows(narration, allStars).map(row => allStars.find(s => s.source_id === row.source_id));
 
   const virgo=CLUSTER_POSITIONS.VIRGO;
   // The film follows its original scale track. Interactive telemetry uses
@@ -571,7 +689,8 @@ export async function createEngine(canvas, {
   }
   async function drawRehearsalSliced(chunk, sceneObj, maxBytes = 1 << 20, maxMeshes = 16) {
     const meshes = [];
-    chunk.traverse(o => { if ((o.isMesh || o.isLine || o.isPoints) && o.geometry) meshes.push(o); });
+    // An object on no layer is never seen, such as a cloud of points that point-triangles draws in its place.
+    chunk.traverse(o => { if ((o.isMesh || o.isLine || o.isPoints) && o.geometry && o.layers.mask) meshes.push(o); });
     let i = 0;
     while (i < meshes.length) {
       if (stage.disposed) return;
@@ -582,6 +701,8 @@ export async function createEngine(canvas, {
         slice.push(m);
         bytes += geometryBytes(m.geometry);
       }
+      await calm();
+      if (stage.disposed) return;
       drawSlice(chunk, slice, sceneObj, passTarget(stage));
       await nextFrame();
     }
@@ -603,6 +724,9 @@ export async function createEngine(canvas, {
     waitingWarmups.add(work);
     unwatchWarmups ??= stage.use(resumeWarmups);
   }
+  // The next frame that can use the graphics card, or now if that is possible.
+  const nextWarmFrame = () => new Promise(done => waitForWarmFrame({ resume: done, drop: done }));
+  const warmFrame = async () => { if (!canWarm()) await nextWarmFrame(); };
   function resumeWarmups() {
     if (!canWarm()) return;
     unwatchWarmups?.();
@@ -613,6 +737,7 @@ export async function createEngine(canvas, {
   stage.own({ dispose() {
     unwatchWarmups?.();
     unwatchWarmups = null;
+    for (const work of waitingWarmups) work.drop?.();
     waitingWarmups.clear();
     for (const job of warmJobs) job.stop();
   } });
@@ -625,8 +750,7 @@ export async function createEngine(canvas, {
     const texKeys = ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'bumpMap', 'emissiveMap', 'alphaMap', 'envMap'];
     const chunks = [];
     for (const child of sceneObj.children) {
-      if (!child || child.name === 'NASA spacecraft geek landmarks (lazy)') continue;
-      if (child.isLight) continue;
+      if (!child || child.isLight) continue;
       let hasRenderable = false;
       child.traverse(obj => {
         if (obj.isMesh || obj.isPoints || obj.isLine || obj.isSprite) hasRenderable = true;
@@ -652,6 +776,10 @@ export async function createEngine(canvas, {
     const stepMs = lean ? 80 : (!caps.parallelCompile ? 90 : 80);
     // Burst (no pauses) while the Start Gate prepares the film, also for a pump that started earlier.
     const gap = (ms) => (bootWarming ? 0 : ms);
+    // Behind the start screen no moving picture has to be protected. Start one chunk per tick without waiting for
+    // the one before, so that the links overlap on the driver's own threads. Elsewhere they stay one by one.
+    const overlap = () => bootWarming && !!caps.parallelCompile;
+    const links = [];
     return new Promise(resolve => {
       let tIdx = 0, cIdx = 0, timer = null, epoch = 0;
       function cancel() {
@@ -668,7 +796,7 @@ export async function createEngine(canvas, {
         lost() {
           // A lost context also invalidates the work already completed.
           cancel();
-          tIdx = cIdx = 0;
+          tIdx = cIdx = links.length = 0;
           waitForWarmFrame(work);
         }
       };
@@ -682,10 +810,18 @@ export async function createEngine(canvas, {
         timer = null;
         if (blocked()) return;
         const token = epoch;
+        if (cIdx < chunks.length && renderer.compileAsync && overlap()) {
+          const job = compileChunkForcedVisible(chunks[cIdx++], sceneObj, passTarget(stage));
+          if (typeof job?.then === 'function') links.push(job.then(() => {}, () => {}));
+          timer = setTimeout(pump, 0);
+          return;
+        }
         if (tIdx < textures.length) {
           // <img> textures decode off-thread first; bitmaps/data/canvas textures keep the direct upload
           const t = textures[tIdx++];
-          uploadViaBitmap(t).catch(() => false).then(ok => {
+          uploadViaBitmap(t).catch(() => false).then(async ok => {
+            // The direct upload also waits while a title fades.
+            if (!ok && token === epoch && canWarm()) await calm();
             if (token !== epoch) return;
             if (blocked()) { if (!ok) tIdx--; return; }
             if (!ok) {
@@ -709,6 +845,10 @@ export async function createEngine(canvas, {
           } else afterCompile();
           return;
         }
+        if (links.length) {
+          Promise.all(links.splice(0)).then(() => { if (token === epoch) pump(); });
+          return;
+        }
         work.stop();
       }
       warmJobs.add(work);
@@ -716,20 +856,18 @@ export async function createEngine(canvas, {
     });
   }
 
-  // A spacecraft model that arrives during Solar free flight is readied before its first visible frame:
+  // A spacecraft model that arrives in a scene is readied before its first visible frame:
   // textures uploaded, programs linked, then its buffers drawn into a single pixel in slices
   // (drawRehearsalSliced). Models arrive together, so they are readied one after another: the per-frame
   // budget then holds for all of them, not per model.
-  let solarModelQueue = Promise.resolve();
-  function prepareSolarModel(obj) {
-    const job = solarModelQueue.then(() => prepareSolarModelNow(obj));
-    solarModelQueue = job.catch(() => {});
+  let modelQueue = Promise.resolve();
+  function prepareSceneModel(obj, sceneObj) {
+    const job = modelQueue.then(() => prepareSceneModelNow(obj, sceneObj));
+    modelQueue = job.catch(() => {}).then(() => { if (!stage.disposed) stage.request(2); }); // Also for a view at rest.
     return job;
   }
-  async function prepareSolarModelNow(obj) {
-    if (stage.disposed || !renderer || !obj) return;
-    const sceneObj = solar?.scene;
-    if (!sceneObj) return;
+  async function prepareSceneModelNow(obj, sceneObj) {
+    if (stage.disposed || !renderer || !obj || !sceneObj) return;
     const texKeys = ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'aoMap', 'alphaMap'];
     const textures = new Set();
     obj.traverse(o => {
@@ -741,6 +879,9 @@ export async function createEngine(canvas, {
       const ok = await uploadViaBitmap(t).catch(() => false);
       if(stage.lost||stage.disposed)return;
       if (!ok) {
+        // This path does not wait by itself while a title of the opening fades.
+        await calm();
+        if (stage.disposed || stage.lost) return;
         const props = renderer.properties?.get?.(t);
         if (!props || props.__version !== t.version) {
           try { renderer.initTexture(t); } catch { /* ignore */ }
@@ -758,13 +899,25 @@ export async function createEngine(canvas, {
   }
 
   let solarFails = 0, solarRetryAt = 0;
-  let bootWarming = false;
+  let endBoot = () => {};
+  stage.own({ dispose() { endBoot(); } });
+  // The visitor has left the start screen: the film runs, or another part of the app is open. The class of the screen
+  // does not tell, because it can appear after the preparation has begun.
+  const leftStart = () => mode !== 'film' || !isPaused || time > 0;
   let solarWarmP = null, earthGaiaWarmP = null;
   let hypSerialWarmed = false;
-  const hypRestBlockedByFilm = () => mode === 'film' && !isPaused && (hypSerialWarmed || time < 108);
+  // The stages the film does not show wait for the preparation of the film, and for the film itself.
+  const hypRestBlockedByFilm = () => filmPrepBusy > 0 || mode === 'film' && !isPaused && (hypSerialWarmed || time < 108);
+  function resumeHypRest() {
+    if (!hypRestWaiting || !hypRestWarm || hypRestBlockedByFilm() || activeSceneKey === 'hypotheses') return;
+    hypRestWaiting = false;
+    hypRestWarm();
+  }
   let earthGaiaFails = 0, earthGaiaRetryAt = 0;
   let hypFails = 0, hypRetryAt = 0;
+  // The film and the preparation at rest give up after three failures. A deliberate visit or jump always asks again.
   const MAX_SCENE_FAILS = 3;
+  const missed = () => hud.flashScreenshot?.('', 'This place has not loaded. Choose it again to retry.');
 
   function warmSolar(repeat = false) {
     solarWarmed = false;
@@ -773,22 +926,28 @@ export async function createEngine(canvas, {
       .then(() => { solarWarmed = true; warmAtRest(); });
     return solarWarmP;
   }
-  function ensureSolar() {
+  // Both planet scenes are complete with stand-ins as soon as they are built, and
+  // that is all that anything here ever waits for: the preparation behind the
+  // opening screen, the film, a jump on its timeline and a visit. Every image and
+  // model takes its place when it arrives, already uploaded by loadSceneImage and
+  // prepareSceneModel, so a late one costs the running film no long frame.
+  function ensureSolar(visit = false) {
     if (solar) return Promise.resolve(solar);
-    if (solarFails >= MAX_SCENE_FAILS || performance.now() < solarRetryAt) return Promise.resolve(null);
+    if (visit) solarFails = solarRetryAt = 0;
     if (!solarPromise) {
+      if (solarFails >= MAX_SCENE_FAILS || performance.now() < solarRetryAt) return Promise.resolve(null);
       solarPromise = import('./scene-solar.js')
-        .then(m => m.createSolarScene({ lean, lens, load: loadTex, maxAniso, prepareModel: prepareSolarModel }))
+        .then(m => m.createSolarScene({ lean, small, lens, renderer, load: loadSceneImage, maxAniso, prepareModel: prepareSceneModel }))
         .then(s => {
           solar = s;
           solarFails = 0;
           stage.own(s);
-          warmSolar();
+          void warmSolar();
           return s;
         })
         .catch(e => {
           solarPromise = null;
-          if (stage.disposed || e?.name === 'AbortError') return null;
+          if (stage.disposed) return null;
           solarFails++;
           solarRetryAt = performance.now() + 2500 * solarFails;
           warmAtRest();
@@ -798,8 +957,7 @@ export async function createEngine(canvas, {
     }
     return solarPromise;
   }
-  let sharedSpaceEnvRT = null;
-  let lcPreloaded = false;
+  let lcPreloaded = false, lcMoment = null;
   function warmEarth(repeat = false) {
     earthGaiaWarmed = false;
     earthGaiaWarmP = warmSceneTexturesAndShaders(earthGaia.scene, 'earthGaia',
@@ -807,22 +965,31 @@ export async function createEngine(canvas, {
       .then(() => { earthGaiaWarmed = true; warmAtRest(); });
     return earthGaiaWarmP;
   }
-  function ensureEarthGaia() {
+  function ensureEarthGaia(visit = false) {
     if (earthGaia) return Promise.resolve(earthGaia);
-    if (earthGaiaFails >= MAX_SCENE_FAILS || performance.now() < earthGaiaRetryAt) return Promise.resolve(null);
+    if (visit) earthGaiaFails = earthGaiaRetryAt = 0;
     if (!earthGaiaPromise) {
+      if (earthGaiaFails >= MAX_SCENE_FAILS || performance.now() < earthGaiaRetryAt) return Promise.resolve(null);
       earthGaiaPromise = import('./scene-earth-gaia.js')
-        .then(m => m.createEarthGaiaScene({ lean, load: loadTex, maxAniso, assetRoot: SITE.assetRoot, renderer, sharedEnvRT: sharedSpaceEnvRT }))
+        .then(m => m.createEarthGaiaScene({ lean, load: loadSceneImage, maxAniso, renderer }))
         .then(s => {
           earthGaia = s;
           earthGaiaFails = 0;
+          // What each body shows, for the caption of a saved picture.
+          const say = (object, shows) => { object.userData.shows = shows; };
+          // The renderer never leaves out the beams of Gaia. Without still they count as near it.
+          const globe = s.scene.getObjectByName('Globe');
+          say(globe, () => ({ radius: 1, ...earthLayer(globe.material.uniforms.loaded.value.z > 0, s.getImageState('earth') === 'ready', globe.material.uniforms.cloudGap?.value.w > .5) }));
+          say(s.scene.getObjectByName('Moon'), () => ({ radius: s.bodies[1].r, ...bodyLayer('moon', s.getImageState('moon') === 'ready') }));
+          say(s.gaiaGroup, () => ({ radius: s.bodies[2].r, open: true, ...bodyLayer('gaia') }));
+          say(s.departureMars, () => ({ radius: s.departureMars.scale.x, ...bodyLayer('mars', solar?.getImageState('mars') === 'ready') }));
           stage.own(s);
-          warmEarth();
+          void warmEarth();
           return s;
         })
         .catch(e => {
           earthGaiaPromise = null;
-          if (stage.disposed || e?.name === 'AbortError') return null;
+          if (stage.disposed) return null;
           earthGaiaFails++;
           earthGaiaRetryAt = performance.now() + 2500 * earthGaiaFails;
           warmAtRest();
@@ -853,6 +1020,10 @@ export async function createEngine(canvas, {
   // Hypothesis stages the film shows in Act 6 (the parallax stage plus each film case and its morph model).
   function hypFilmKeys(h) {
     const keys = new Set(['parallax']);
+    if (docEdition === 'story') {
+      for (const stageType of ['single-dip', ...storyFilm.models]) keys.add(h.stageKeyFor?.({ stageType }));
+      return keys;
+    }
     for (const slot of getAct6Cases()) {
       const cs = getCaseById(slot.id);
       if (cs) keys.add(h.stageKeyFor?.(cs));
@@ -862,13 +1033,18 @@ export async function createEngine(canvas, {
   }
   // Link the Act 6 stages the current edition shows (plus the parallax field) with zero pauses.
   async function warmHypFilmStages(h) {
-    const epoch = warmEpoch;
-    if (!h || !renderer?.compileAsync || !h.getPrewarmItems || filmBlocked(epoch)) return;
+    const epoch = warmEpoch, atStart = !leftStart();
+    // Work that began behind the start screen ends with it.
+    const blocked = () => atStart && leftStart() || filmBlocked(epoch);
+    if (!h || !renderer?.compileAsync || !h.getPrewarmItems || blocked()) return;
+    // Uploads and first draws keep the graphics process busy, which also moves the opening. They wait while a title
+    // fades. Building a scene and linking its shaders do not hold the opening up.
     for (const t of hypTexList) {
       const props = renderer.properties?.get?.(t);
-      if (!props || props.__version !== t.version) {
-        try { renderer.initTexture(t); } catch { /* ignore */ }
-      }
+      if (props && props.__version === t.version) continue;
+      await calm();
+      if (blocked()) return;
+      try { renderer.initTexture(t); } catch { /* ignore */ }
     }
     const keys = hypFilmKeys(h);
     const burstPrewarmer = createStagePrewarmer(stage, {
@@ -876,19 +1052,32 @@ export async function createEngine(canvas, {
       compileFn: (r, obj, c, sc, rt) => compileChunkForcedVisible(obj, sc, rt)
     });
     const items = h.getPrewarmItems().filter(it => keys.has(it.key));
-    const linked = await burstPrewarmer.run(items, { camera, scene:h.scene, shouldYield:() => filmBlocked(epoch) });
-    if (!linked || filmBlocked(epoch)) return;
+    // Behind the start screen all links begin at once. The run below then only waits for what is left of them.
+    if (bootWarming && caps.parallelCompile) for (const { object } of items) {
+      if (blocked()) return;
+      if (object) void Promise.resolve(compileChunkForcedVisible(object, h.scene, passTarget(stage))).catch(() => {});
+      await new Promise(r => setTimeout(r, 0));
+    }
+    const linked = await burstPrewarmer.run(items, { camera, scene:h.scene, shouldYield:blocked });
+    if (!linked || blocked()) return;
     // Act 6 opened its first case with a 42 ms draw plus 50-66 ms frames in Firefox (first-use uniform
     // lookups and draw-time variants). Draw each film stage once while the Start Gate is still up.
     const rt = passTarget(stage);
     for (const it of items) {
       // Only behind the Start Gate (boot prep or an edition switch there), never during playback.
-      if (filmBlocked(epoch)) return;
-      if (!(bootWarming || filmPrepBusy > 0)) break;
+      if (!atStart) break;
+      await calm();
+      if (blocked()) return;
       if (it.object) drawRehearsal(it.object, h.scene, rt);
       await nextFrame();
     }
-    if (!filmBlocked(epoch)) hypSerialWarmed = true;
+    if (!blocked()) hypSerialWarmed = true;
+  }
+  // Without a finished preparation at the start screen the film stages link later, while the film is not playing.
+  function warmHypLater(h) {
+    prewarmer.schedule(() => {
+      if (mode !== 'film' && !stage.disposed && !hypSerialWarmed) void warmHypFilmStages(h);
+    }, { delayMs: 1500, idleTimeoutMs: 2000 });
   }
   // One synchronous LINK_STATUS query on the newest program waits until the GPU process has linked
   // everything queued before it, so the film never meets a half-linked program.
@@ -903,37 +1092,86 @@ export async function createEngine(canvas, {
   }
   // While the Start Gate is up, quietly preload and link the scenes + first narration clip on all
   // non-lean desktop browsers so pressing Story or Explore starts immediately with zero stutter.
+  // A visitor may go to Explore before it ends. The app then has its sound and its picture quality at once, and the
+  // rest of the preparation goes on in small steps.
   async function bootWarmSerial() {
+    if (leftStart()) return;
     bootWarming = true;
     const wasAdaptive = stage.adaptive;
     const keepScale = stage.budget?.scale ?? 1;
     stage.adaptive = false;
+    const left = new Promise(done => {
+      endBoot = () => {
+        if (!bootWarming) return;
+        bootWarming = false;
+        if (wasAdaptive && !stage.disposed) stage.quality(keepScale, true);
+        done();
+      };
+    });
+    const until = job => Promise.race([job, left]);
     try {
       setFilmPrepPct(8, 'Preparing scenes...');
       // Kick off CMB texture, first Story MP3, and opening piano stem cache fetch while scenes warm.
       void cosmic.preloadCmb?.();
-      const firstAudioP = Promise.all([
-        fetch(`${SITE.audioRoot}s01_01_story.mp3`).then(r => r.arrayBuffer()).catch(() => null),
-        audio.prepareScore?.() ?? fetch(`${SITE.audioRoot}score-wonder.mp3`).then(r => r.arrayBuffer()).catch(() => null)
-      ]);
-      if (await ensureSolar()) await solarWarmP;
+      // The start waits for none of them: each has a stand-in or simply streams.
+      void fetch(SITE.audioRoot + narration.cuesStory[0].audio).then(r => r.arrayBuffer()).catch(() => null);
+      void Promise.resolve(audio.prepareScore?.() ?? fetch(`${SITE.audioRoot}score-wonder.mp3`).then(r => r.arrayBuffer())).catch(() => null);
+      // The scenes are built one after the other, because each one is a long task. Where the browser links in the
+      // background, their textures and shaders overlap, and the last step waits for all of them.
+      const overlap = !!caps.parallelCompile;
+      // The Story opens at a star, so the scene of the stars comes first.
+      const h = await until(ensureHypotheses());
+      if (!bootWarming) return;
       setFilmPrepPct(38, 'Preparing scenes...');
-      if (await ensureEarthGaia()) await earthGaiaWarmP;
+      if (await until(ensureEarthGaia()) && !overlap) await until(earthGaiaWarmP);
+      if (!bootWarming) return;
       setFilmPrepPct(58, 'Preparing scenes...');
-      const h = await ensureHypotheses();
+      if (await until(ensureSolar()) && !overlap) await until(solarWarmP);
+      if (!bootWarming) return;
       setFilmPrepPct(74, 'Preparing scenes...');
-      if (h) await warmHypFilmStages(h);
+      // A page in the background and a lost graphics context stop these links. They begin again with the next frame
+      // that can draw, and nothing below runs before they are done.
+      while (h) {
+        await until(warmFrame());
+        if (!bootWarming) return;
+        repeatWarm.film = false;
+        await until(warmHypFilmStages(h));
+        if (!bootWarming) return;
+        if (!repeatWarm.film) break;
+      }
+      await until(Promise.all([solarWarmP, earthGaiaWarmP]));
+      if (!bootWarming) return;
       setFilmPrepPct(88, 'Finishing preload...');
-      await Promise.race([Promise.all([skyReady, firstAudioP]), new Promise(r => setTimeout(r, 3500))]);
+      if (docEdition === 'story') await until(engineBuilt.then(rehearseStory));
+      if (!bootWarming) return;
       if (serialBootWarm) waitForLinks();
-    } catch { /* fall back to in-film streaming */ }
-    bootWarming = false;
-    setFilmPrepPct(100, 'Ready');
-    if (wasAdaptive && !stage.disposed) stage.quality(keepScale, true);
+    } catch { /* fall back to in-film streaming */ } finally {
+      // The opening scene and the rehearsal of the interface can take longer than the film.
+      await until(engineBuilt);
+      // Stages that are still loading take care of themselves in ensureHypotheses.
+      if (!bootWarming && !stage.disposed && serialBootWarm && hypotheses && !hypSerialWarmed) warmHypLater(hypotheses);
+      endBoot();
+    }
+  }
+  // Lost work that waits for a frame is part of the preparation, although no job runs yet.
+  const filmPending = () => filmPrepBusy > 0 || !!filmPrep && waitingWarmups.has(repeatWarm);
+  async function filmPrepared() {
+    while (!stage.disposed && filmPending()) {
+      // The frame that ends this wait has already put the repeat in the queue.
+      if (!filmPrepBusy) { stage.request(); await nextWarmFrame(); }
+      await filmPrep;
+    }
   }
   function queueFilmPrep(fn) {
     filmPrepBusy++;
-    filmPrep = (filmPrep || Promise.resolve()).then(fn).catch(() => {}).finally(() => { filmPrepBusy--; });
+    filmPrep = (filmPrep || Promise.resolve()).then(fn).catch(() => {}).finally(() => {
+      filmPrepBusy--;
+      if (stage.disposed) return;
+      // "Ready" follows the last job, also one that repeats lost work or still waits for a frame to do so.
+      if (!filmPending()) setFilmPrepPct(100, 'Ready');
+      // No frame has to come at the start screen, so the stages that waited begin here, also after a failure.
+      resumeHypRest();
+    });
     return filmPrep;
   }
   // A lost context invalidates completed links. In-flight planet queues
@@ -999,16 +1237,19 @@ export async function createEngine(canvas, {
     if (!filmPrep) queueFilmPrep(bootWarmSerial);
     return filmPrep;
   }
-  function ensureHypotheses() {
+  function ensureHypotheses(visit = false) {
     if (hypotheses) return Promise.resolve(hypotheses);
+    if (visit) hypFails = hypRetryAt = 0;
     if (hypFails >= MAX_SCENE_FAILS || performance.now() < hypRetryAt) return Promise.resolve(null);
     if (!hypPromise) {
       hypPromise = import('./scene-hypotheses.js')
-        .then(m => m.createHypothesisStage({ lean }))
+        .then(m => m.createHypothesisStage({ lean, load: loadTex, maxAniso }))
         .then(s => {
           hypotheses = s;
           hypFails = 0;
+          s.root.userData.shows = caseLayer;
           stage.own(s);
+          warmAtRest();
           // Upload any textures referenced inside hypothesis stages (including 3D convection volume)
           // and compile nested hidden sub-meshes via compileChunkForcedVisible during idle ticks.
           const texList = [];
@@ -1029,11 +1270,7 @@ export async function createEngine(canvas, {
             // Film stages are linked by bootWarmSerial; the remaining stages link on first use behind
             // the case-open veil instead of freezing the film at ft 109 s. Without a Start Gate
             // (deep links) the film stages are linked later while the film is not playing.
-            if (!bootWarming) {
-              prewarmer.schedule(() => {
-                if (mode !== 'film' && !stage.disposed) void warmHypFilmStages(s);
-              }, { delayMs: 1500, idleTimeoutMs: 2000 });
-            }
+            if (!bootWarming) warmHypLater(s);
           } else if (renderer?.compileAsync && s.getPrewarmItems) {
             hypRestWarm = () => {
               cancelHypWarm?.();
@@ -1057,13 +1294,16 @@ export async function createEngine(canvas, {
                 if (shouldStop()) return retry();
                 const props = renderer.properties?.get?.(t);
                 if (!props || props.__version !== t.version) {
+                  // On a phone this can run beside the opening. The upload waits while a title fades.
+                  await calm();
+                  if (shouldStop()) return retry();
                   try { renderer.initTexture(t); } catch { /* ignore */ }
                   await new Promise(r => setTimeout(r, 40));
                 }
               }
               if (shouldStop()) return retry();
               const items = s.getPrewarmItems();
-              if (!hypSerialWarmed && !bootWarming && !(filmPrepBusy > 0)) {
+              if (!hypSerialWarmed) {
                 // No Start Gate prep links the film stages: link them first; the rest then waits for a
                 // pause or for Explore.
                 const filmKeys = hypFilmKeys(s);
@@ -1108,13 +1348,15 @@ export async function createEngine(canvas, {
   let isPaused = paused || reduced;
   let rate = 1;
   let activeSceneKey = null;
-  let mapFilter = 'default426';
+  let mapFilter = 'all';
   let lastFilmAct5Key = null;
   let contextVisible = true;
   let realGalaxiesVisible = false;
+  let starSetsShown = '', starSetsAway = null, starSetsBehind = false, starBackdrop = .6;
   let mapWarpMode = 'off'; // 'off' (shows pure warped disc edge-on) | 'on' (measurement cage)
   let activeCaseObj = null;
   let activeCaseModelOverride = null;
+  let caseBare = false;
   let caseFromFilm = false;
   let casePhase = 0.5;
   let casePhasePlaying = true;
@@ -1142,7 +1384,7 @@ export async function createEngine(canvas, {
   const _freeStepDir = new T.Vector3(0, 0, -1);
   const _actState = {
     mapMode: -1, selectedIdx: -1, hoveredIdx: -1, time: 0, viewH: 914, camDistToSun: 1,
-    gridOpacity: 0, warpOpacity: 0, tileOpacity: 0, tileProgress: 0, swarmAlpha: 0,
+    gridOpacity: 0, warpOpacity: 0, tileOpacity: 0, tileProgress: 0,
     reveal: 0, asteroidOpacity: 0, contextVisible: false, nebulaeOpacity: 0,
     filterArtefacts: 0, filterKnown: 0, filterTierA: 0, filterTierAUnknown: 0,
     filterDeep: 0, filterExo: 0, filterHighlights: 0, raysAlpha: 0
@@ -1155,9 +1397,7 @@ export async function createEngine(canvas, {
   const dipCache = new Map();
 
   function applyMapFilter(key) {
-    const legacy = ['all1915', 'shortlist575', 'clean410', 'uncat1281', 'shortlist575', 'showcase50', 'known633'];
-    const k = typeof key === 'number' ? (legacy[key] || 'default426') : String(key || 'default426');
-    mapFilter = FILTER_BY_KEY.has(k) ? k : 'default426';
+    mapFilter = FILTER_BY_KEY.has(key) ? key : 'all';
     const fObj = FILTER_BY_KEY.get(mapFilter);
     cosmic.setWalkableFilter?.(fObj ? fObj.pred : null);
     stage.request(2);
@@ -1167,6 +1407,8 @@ export async function createEngine(canvas, {
 
   function getEffectiveCase(cs) {
     if (!cs) return null;
+    // A bare star shows no cause. Stages that draw one as part of the star give way to the observed stage.
+    if (caseBare && !cs.isContext) return OBSERVATIONAL_DIP_STAGES.has(cs.stageType) ? cs : { ...cs, stageType: 'single-dip' };
     if (!activeCaseModelOverride) return cs;
     return { ...cs, stageType: activeCaseModelOverride, _isHypothesisOverride: true };
   }
@@ -1332,9 +1574,17 @@ export async function createEngine(canvas, {
       const midNext = 0.5 * (d.t + dips[k + 1].t);
       halfRight = Math.min(halfRight, Math.max(0.25, (midNext - d.t) * 0.94));
     }
+    // While a long dimming lasts, whatever causes it stays in front of the star. It leaves when the light comes back.
+    const IN_FRONT = 0.14;
+    const way = (gap, wide, half) => {
+      const edge = Math.min(wide, half * .75); // the way out always has room, also when the time window is cut short
+      const plain = gap / (2 * half);
+      if (fromFilm || edge / (2 * half) <= IN_FRONT) return plain;
+      return gap <= edge ? IN_FRONT * gap / edge : IN_FRONT + (0.5 - IN_FRONT) * (gap - edge) / Math.max(half - edge, 1e-6);
+    };
     const phase = tCur <= d.t
-      ? clamp(0.5 - (d.t - tCur) / (2 * halfLeft), 0, 0.5)
-      : clamp(0.5 + (tCur - d.t) / (2 * halfRight), 0.5, 1);
+      ? clamp(0.5 - way(d.t - tCur, d.t - firstT, halfLeft), 0, 0.5)
+      : clamp(0.5 + way(tCur - d.t, lastT - d.t, halfRight), 0.5, 1);
     return { phase, unwrapped: phase, eventIdx: k };
   }
 
@@ -1343,7 +1593,8 @@ export async function createEngine(canvas, {
   function computePeriodicPhase(caseObj, tCur, dips, spanRef, opts = {}) {
     const per = Number(caseObj.period_d);
     const hasPer = Number.isFinite(per) && per > 0;
-    const t0 = dips?.[0]?.t ?? (Number.isFinite(caseObj.eventCenterDay) ? caseObj.eventCenterDay : 2667);
+    // A star opens on its deepest visit, so the eclipse belongs there. The first dip can be the other eclipse of an uneven beat. The film keeps its own clock.
+    const t0 = (opts.fromFilm ? dips?.[0]?.t : getLandingDay(caseObj, getRealLc(caseObj))) ?? (Number.isFinite(caseObj.eventCenterDay) ? caseObj.eventCenterDay : 2667);
     const dps = (Number.isFinite(opts.daysPerSec) && opts.daysPerSec > 0) ? opts.daysPerSec : (spanRef * 0.016);
     if (hasPer) {
       if (per / dps < MIN_TRUE_ORBIT_SEC) {
@@ -1408,7 +1659,12 @@ export async function createEngine(canvas, {
     let precessOff = 0;
 
     const st = activeCaseModelOverride || caseObj.stageType;
-    if (st === 'plateau-eclipse') {
+    if (WHOLE_SWEEP.has(st)) {
+      // One turn of the scene for one sweep through the curve, with its dip on the deepest visit. The end of a sweep meets the start of the next.
+      unwrappedPhase = 0.5 + (tCur - getLandingDay(caseObj, real)) / winSpan;
+      stagePhase = ((unwrappedPhase % 1) + 1) % 1;
+      isPeriodic = true;
+    } else if (st === 'plateau-eclipse') {
       const evC = Number.isFinite(caseObj.eventCenterDay) ? caseObj.eventCenterDay : 3350;
       const evS = Math.max(80, caseObj.eventSpanDays || 360);
       const tStart = evC - evS * 0.48;
@@ -1560,7 +1816,7 @@ export async function createEngine(canvas, {
     az: 0.30, tAz: 0.30,
     el: 1.02, tEl: 1.02
   };
-  const caseOrbit = { yaw: 0, pitch: 0, zoom: 1, tYaw: 0, tPitch: 0, tZoom: 1 };
+  const caseOrbit = { yaw: 0, pitch: 0, zoom: 1, tYaw: 0, tPitch: 0, tZoom: 1, look: 0 };
   const filmLook = { yaw: 0, pitch: 0, tYaw: 0, tPitch: 0 };
 
   // Intentional scroll-in / fly-in transitions between 3D Star Map and clickable stars
@@ -1621,16 +1877,25 @@ export async function createEngine(canvas, {
   // Shift the projection into the space left by the controls. Keep the
   // same physical sightline for transits and shadow calculations.
   const filmOrigin=new T.Vector3();
-  function composeStar(layout){
+  function composeStar(layout,point){
     if(!layout)return;
     const {x,y,scale}=layout;
     const p=camera.projectionMatrix;
     const m=p.elements;
     m[0]*=scale;m[5]*=scale;
-    filmOrigin.set(0,0,0).project(camera);
+    (point?filmOrigin.copy(point):filmOrigin.set(0,0,0)).project(camera);
     m[8]+=filmOrigin.x-(x*2-1);
     m[9]+=filmOrigin.y-(1-y*2);
     camera.projectionMatrixInverse.copy(p).invert();
+  }
+  // A frame sets its camera first. Whatever follows reads the place and the lens of this very frame, also just
+  // after a screen has turned or another mode has left its own lens. The end of the frame fits the field for good.
+  function aimCamera() {
+    const field = camera.fov;
+    camera.fov = fitVerticalFov(field, camera.aspect);
+    camera.updateProjectionMatrix();
+    camera.updateMatrixWorld();
+    camera.fov = field;
   }
   const _reframeP = new T.Vector3();
   const _reframeA = new T.Vector3();
@@ -1681,6 +1946,8 @@ export async function createEngine(canvas, {
     if(starAxis.lengthSq()<1e-10)starAxis.set(.31,.46,.83);
     return starAxis.normalize();
   }
+  // Outside the bright bulge, with the bar and the first dust lanes in view.
+  const BAR_VIEW=[.30,.20,.47];
   function starReach(h){
     return clamp(Math.hypot(h.x-SOLAR_X,h.y-SOLAR_Y,h.z-SOLAR_Z)*.22,.0007,.009);
   }
@@ -1744,7 +2011,15 @@ export async function createEngine(canvas, {
   const _idQuat = new T.Quaternion();
   const _skyBlendQuat = new T.Quaternion();
   let lastSky = null;
-  let solarIn = null, solarOut = null, solarAspect = 0;
+  // The next frame has no past: the galaxy, the lens and the glare keep nothing of the frames before it.
+  // Every jump of the camera or of the film clock and every saved picture comes through here. Call it
+  // before the new time or pose is set, never after an await, so that no frame in between mixes two places.
+  function forgetPast(frames = 6) {
+    lens.cut();
+    glare.cut();
+    cosmic.cut();
+    stage.announceCut?.(frames);
+  }
   function mountScene(key, sceneObj, { veil: mountVeil = 1.0 } = {}) {
     // The Earth shot is a rigid reorientation of the same sky. The
     // scene may stay mounted when switching between Story and Explore.
@@ -1764,18 +2039,50 @@ export async function createEngine(canvas, {
     // A stellar case can resume an arbitrary solar pose. Keep its assets.
     if (activeSceneKey === 'solar' || key === 'solar')
       solar?.setParked?.(key === 'cosmic' || key === 'earthGaia');
+    if (activeSceneKey === 'hypotheses') hypotheses?.leave();
+    if (activeSceneKey === 'earthGaia') earthGaia?.leave();
+    if (activeSceneKey === 'cosmic') cosmic.leave();
     activeSceneKey = key;
-    if (key === 'cosmic') cosmic.resetGalaxyReadings();
+    unsettle();
+    if (key === 'cosmic') {
+      cosmic.resetGalaxyReadings();
+      // A stellar case can leave its shifted frustum behind. The scene aims before the frame renews it.
+      camera.updateProjectionMatrix();
+    }
     stage.scene = sceneObj;
     if (key !== 'solar' && key !== 'earthGaia') {
       lastSky = null;
       sky.setDefaultFrame(null);
     }
     sceneObj.add(sky.root);
-    lens.cut();
-    glare.cut();
-    stage.announceCut?.(8);
+    forgetPast(8);
   }
+
+  // Words and credit for the frame on the canvas. They follow the scene and the
+  // camera that drew it, never the next destination of a flight.
+  function pictureCaption() {
+    const film = mode === 'film' && findAct(time).act, distance = Math.hypot(curCamX, curCamY, curCamZ);
+    const [scene, place] = activeSceneKey === 'solar' ? ['solar-system', 'Solar System, compressed scale']
+      : activeSceneKey === 'earthGaia' ? ['earth-gaia-l2', 'Between Earth and L2, compressed scale']
+      : activeSceneKey === 'hypotheses' ? ['star']
+      : distance > HORIZON_RADIUS ? ['observable-universe', 'Observable Universe, compressed scale']
+      : distance > 110 ? ['cosmic-web', 'Cosmic web, compressed scale']
+      : distance > 12 ? ['local-group', 'Local Group'] : ['milky-way', 'Milky Way'];
+    return captionOf(stage.scene, camera, { title: film?.title, place, slug: film?.id ?? (mode === 'map' ? 'star-map' : scene),
+      held: mode === 'free' && activeSceneKey === 'solar' ? solarFocus?.key : null });
+  }
+  // A star of the study, a black hole, Alpha Centauri or the Sun. All are drawn. The stars of Alpha Centauri credit Gaia themselves.
+  function caseLayer() {
+    if (!activeCaseObj) return null;
+    const { id, publicId = id, shortName, isHome, isContext, source_id } = activeCaseObj, model = activeCaseModelOverride;
+    const sun = isHome && bodyLayer('sun', !sunMissing(getGlobalStarFilter()), sunView(getGlobalStarFilter()));
+    if (sun) return { ...sun, place: sun.name };
+    const place = shortName && !isContext ? `${shortName} (${publicId})` : publicId;
+    return { key: String(id).slice(0, 24), place, proof: starProof(activeCaseObj, isContext ? publicId : shortName || publicId, getGlobalStarFilter()), data: (source_id || !isContext) && GAIA, illustrated: place + (model ? ' as one model, ' + (MODEL_LABELS[model] || model) : '') };
+  }
+  sky.root.userData.shows = () => ({ far: true, data: 'NASA Goddard Scientific Visualization Studio',
+    light: Math.max(...sky.root.children.map(({ visible, material }) => visible ? material?.uniforms?.uGain?.value ?? material?.color?.r ?? 0 : 0)),
+    proof: skyProof(stage.scene === hypotheses?.scene && (activeCaseObj?.id === 'SGR_A' ? 'centre' : 'star')) });
 
   function findAct(t) {
     for (let i = narration.acts.length - 1; i >= 0; i--) {
@@ -1828,8 +2135,9 @@ export async function createEngine(canvas, {
     return ESA_CONTEXT.find(l => l.id === q || (l.source_id && l.source_id === raw) || l.shortId.toUpperCase() === q) || null;
   }
 
+  // Only a star that is drawn can be picked. A search by name finds every star.
   function getActivePickList() {
-    if (cosmic.walkableEntries?.length) return cosmic.walkableEntries;
+    if (cosmic.walkableEntries?.length) return cosmic.visibleWalkableEntries;
     return cosmic.catalog?.pickableIndices || cosmic.catalog?.highlightIndices || [];
   }
 
@@ -1837,7 +2145,7 @@ export async function createEngine(canvas, {
     const cs = getCaseById(id);
     if (!cs) return null;
     if (cs.isContext) return { index: -1, caseObj: cs, x: cs.x, y: cs.y, z: cs.z, isContext: true };
-    const list = getActivePickList();
+    const list = cosmic.walkableEntries?.length ? cosmic.walkableEntries : getActivePickList();
     return list.find(h => h.caseObj.id === cs.id || (cs.source_id && h.caseObj.source_id === cs.source_id)) || null;
   }
 
@@ -1852,6 +2160,7 @@ export async function createEngine(canvas, {
     const seamless = !!opts?.seamless;
     lastFlightLesson = null;
     const changed = mode !== next;
+    if (changed) unsettle(); // The next frame mounts another scene
     cancelPassage();
     motionYaw=null;
     warp = null;
@@ -1875,6 +2184,7 @@ export async function createEngine(canvas, {
     finalePullSec = -1;
     if (changed) {
       if (!seamless) {
+        forgetPast();
         transitionVeil = Math.max(transitionVeil, 1.0);
         hud.setWarpVeil(1.0);
       }
@@ -1890,7 +2200,7 @@ export async function createEngine(canvas, {
       preCaseReturn = null;
       hud.hideCase();
       hud.setMode('film');
-      if (time >= duration - 0.1) time = 0;
+      if (time >= duration - 0.1) rewind();
       hasPrevGal = false;
     } else if (next === 'map') {
       mode = 'map';
@@ -1905,6 +2215,7 @@ export async function createEngine(canvas, {
       hasPrevGal = false;
       lastFilmAct5Key = null;
       applyMapFilter(mapFilter);
+      askForStars();
       void ensureFullLightcurves?.();
       void ensureZtfLightcurves?.();
     } else if (next === 'free') {
@@ -2019,6 +2330,64 @@ export async function createEngine(canvas, {
     }
   }
 
+  // Switch between the views inside one stage, such as the stars of Alpha Centauri or the two scales
+  // around Sagittarius A*. Zoom starts afresh in the new view.
+  let stageFocusAt = -99;
+  const heldThrough = { f: false, b: false }; // keys held through a dive count again after their release
+  // Among the stars of Sagittarius A* the visitor can step back until all 25 are in the picture.
+  const ORBITS_REACH = 1.6;
+  // The closest zoom of the open view. Film and story keep theirs.
+  const caseNear = () => !caseFromFilm && hypotheses?.getClosestZoom?.() || 0.48;
+  // Move the zoom by a factor. It starts from the limit where a cover holds the camera further out for a while.
+  // Every zoom by hand ends the automatic camera, however slow it is, or that would pull the visitor back out.
+  const zoomCase = (factor, far) => {
+    const near = caseNear();
+    if (factor !== 1 && caseAutoTrack) { caseAutoTrack = false; hud.setPhaseTrackState?.(false); }
+    caseOrbit.tZoom = clamp(Math.max(caseOrbit.tZoom, near) * factor, near, far);
+  };
+  const turnPace = () => mode === 'case' && !caseFromFilm && hypotheses?.getTurnPace?.() || 1;
+  const caseReach = () => activeCaseObj?.id === 'SGR_A' && !caseFromFilm && hypotheses?.getStageFocus?.() === 'orbits' ? ORBITS_REACH : 1;
+  function focusStage(mode) {
+    const res = hypotheses?.setStageFocus?.(mode, { instant: reduced }) ?? null;
+    if (!res) return res;
+    rest.wake();
+    caseOrbit.tZoom = 1.0;
+    if (hypotheses.isStageMoving()) caseOrbit.zoom = 1.0; // the dive carries the zoom on
+    caseAutoTrack = false;
+    if (reduced) {
+      // The new view appears at once behind the veil, so nothing may turn or zoom afterwards.
+      forgetPast();
+      caseOrbit.zoom = 1.0;
+      if (res === 'orbits') caseOrbit.yaw = caseOrbit.tYaw = caseOrbit.pitch = caseOrbit.tPitch = 0;
+    }
+    if (activeCaseObj?.id === 'SGR_A') {
+      stageFocusAt = simTime;
+      if (reduced) transitionVeil = Math.max(transitionVeil, 0.96);
+    } else hud.setAlphaCenFocus?.(res);
+    return res;
+  }
+  // The system setting can change while the page is open. The view around the black hole follows at once.
+  function setReducedMotion(less) {
+    if (stage.disposed || less === reduced) return;
+    reduced = lens.reducedMotion = less;
+    if (less && mode === 'case' && !caseFromFilm && activeCaseObj?.id === 'SGR_A') {
+      const view = hypotheses?.getStageFocus?.();
+      if (hypotheses?.isStageMoving?.()) focusStage(view);
+      else if (view === 'orbits') hypotheses.setStagePaused(true);
+    }
+    if (mode === 'case' && !caseFromFilm && activeCaseObj?.id === 'ALPHA_CEN') {
+      // The orbits stop with the setting. After it they stand still until the visitor starts them again.
+      const paused = less || hypotheses.isStagePaused();
+      hypotheses.setStagePaused(paused);
+      hud.setAlphaOrbitsPaused?.(paused);
+    }
+    rest.wake();
+    stage.request(2);
+  }
+  const followSetting = event => setReducedMotion(event.matches);
+  lessMotion.addEventListener?.('change', followSetting);
+  stage.own({ dispose() { lessMotion.removeEventListener?.('change', followSetting); } });
+
   function exitCaseToMap(fromCase = activeCaseObj, targetDist = null, { flyPast = false } = {}) {
     const cs = fromCase;
     const h = cs ? getHighlightEntry(cs.id) : null;
@@ -2028,6 +2397,7 @@ export async function createEngine(canvas, {
       freePos:new T.Vector3(SOLAR_X,SOLAR_Y,SOLAR_Z),freeEuler:freeEuler.clone(),freeMul:1};
     preCaseReturn = null;
     caseFlyPastTimer = 0;
+    forgetPast();
 
     if (ret?.mode === 'free') {
       setMode('free');
@@ -2043,13 +2413,17 @@ export async function createEngine(canvas, {
         // The exit belongs to the star being inspected, including a different
         // star chosen via Next, not the camera from which the trip began.
         freeDomain='cosmic';
-        const approach=starApproach(h,ret.freeDomain==='cosmic'?ret.freePos:_tmp.set(SOLAR_X,SOLAR_Y,SOLAR_Z));
-        const step=starReach(h);
-        freePos.set(h.x,h.y,h.z).addScaledVector(approach,flyPast?-step:step);
+        // Stepping back from the central black hole by a star's distance
+        // would leave the visitor inside the bulge, in a plain glow.
+        const centre=h.caseObj.id==='SGR_A';
+        const approach=starApproach(h,centre?_tmp.set(...BAR_VIEW):
+          ret.freeDomain==='cosmic'?ret.freePos:_tmp.set(SOLAR_X,SOLAR_Y,SOLAR_Z));
+        const step=centre?Math.hypot(...BAR_VIEW):starReach(h);
+        freePos.set(h.x,h.y,h.z).addScaledVector(approach,flyPast&&!centre?-step:step);
         freeEuler.set(-Math.asin(clamp(approach.y,-1,1)),Math.atan2(approach.x,approach.z),0,'YXZ');
         if(!h.caseObj.isContext)locatedStar=h;
         hud.setFreeDomain?.('cosmic');
-        freeStopKey=locatedStar?'located':h.caseObj.id==='SGR_A'?'galaxy_bar':'sun_gal';
+        freeStopKey=locatedStar?'located':centre?'galaxy_bar':'sun_gal';
         hud.setActiveFreeStop?.(freeStopKey);
       }else hud.setFreeDomain?.(freeDomain==='cosmic'?'cosmic':'solar');
       camera.position.copy(freePos);
@@ -2127,12 +2501,19 @@ export async function createEngine(canvas, {
       if (ccPre) audio.preloadCue(ccPre);
     }
     enteringStar = true;
-    const hyp = await ensureHypotheses();
+    const hyp = await ensureHypotheses(!fromFilm);
     enteringStar = false;
-    if (!hyp || reqId !== openCaseReqId) return;
+    if (reqId !== openCaseReqId) return;
+    if (!hyp) { if (!fromFilm) missed(); return; }
     rest.wake();
     stage.request(2);
+    if (!fromFilm && prevId !== caseObj.id) forgetPast();
     activeCaseObj = caseObj;
+    // The open question belongs to one star. Another case or the film never starts bare.
+    if (fromFilm || prevId !== caseObj.id) caseBare = false;
+    // A star with a report opens on its most likely cause, so that the picture shows at once what may be happening. Not while its question is still open.
+    if (caseBare) initialModel = null;
+    else if (!fromFilm) initialModel ??= firstCause(caseObj);
     activeCaseModelOverride = initialModel || null;
     caseFromFilm = fromFilm;
     mode = fromFilm ? 'film' : 'case';
@@ -2162,6 +2543,8 @@ export async function createEngine(canvas, {
     const real = getRealLc(caseObj);
     const landDay = getLandingDay(caseObj, real);
     casePhase = clamp((landDay - w0) / Math.max(1, w1 - w0), 0.002, 0.998);
+    // An event is told from its beginning. Everything else opens on the dip.
+    if (!fromFilm && EVENTS.has(activeCaseModelOverride)) casePhase = eventStart(casePhase);
     // Decouple interactive star playback from the documentary's pause flag so stars & morphed hypotheses
     // smoothly begin animating after a brief landing pause (instead of staying frozen when opened from Star Map).
     casePhasePlaying = true;
@@ -2177,8 +2560,9 @@ export async function createEngine(canvas, {
     hud.setMode(fromFilm ? 'film' : 'case', { inCase: true, fromFilm, fromFree: !fromFilm && preCaseReturn?.mode !== 'map' });
     hud.setHoverTip?.(null);
     if (!fromFilm) {
-      const cc = narration.caseCues?.[caseObj.id];
-      caseSubText = cc?.subtitle || caseObj.narration || '';
+      // The same star chosen again while its question is open stays without its narration.
+      const cc = caseBare ? null : narration.caseCues?.[caseObj.id];
+      caseSubText = cc?.subtitle || (!caseBare && caseObj.narration) || '';
       caseSubCueId = cc?.id || null;
       caseSubStart = simTime;
       hud.setCaseSubtitle(caseSubText, 0);
@@ -2211,6 +2595,30 @@ export async function createEngine(canvas, {
   const COSMIC_STOPS = new Set(['discover','study','observable','web','virgo','local_group','lmc','galaxy','sun_gal',
     'sky_direction','galaxy_face','galaxy_edge','galaxy_bar','galaxy_arm','solar_sky','virgo_core','cmb']);
   const SURVEY_STOPS = new Set(['web','virgo','virgo_core',...SURVEY_PINS]);
+  // Each visit to the map of the stars asks again for a catalogue that is missing.
+  function askForStars() {
+    void cosmic.retryCatalog?.().then(here => hud.showDataState?.(!here));
+  }
+  // The switch and the badge follow the scene, whoever asked for a file and whenever it arrives.
+  const starSetsListeners=[],closeStars=allStars.filter(s=>!s.is_benchmark_only).length;
+  cosmic.onStarSets=tellStarSets;
+  function tellStarSets(){
+    const s=cosmic.starSets;
+    hud.showDataState?.(cosmic.catalog?.mode==='preview');
+    for(const f of starSetsListeners)f({visible:!!starSetsShown,short:starSetsShown==='short',choice:s.choice,status:s.status,count:s.count,placed:s.placed,closer:closeStars,near:!s.away,galaxies:starSetsBehind});
+  }
+  /** '' hides the switch, 'full' shows it, 'short' leaves one line with number and rule beside real stars. */
+  function showStarSets(how){
+    const behind=!!cosmic.galaxiesDrawn;
+    if(how===starSetsShown&&cosmic.starSets.away===starSetsAway&&behind===starSetsBehind)return;
+    starSetsShown=how;starSetsAway=cosmic.starSets.away;starSetsBehind=behind;tellStarSets();
+  }
+  function chooseStars(id){
+    cosmic.starSets.choose(id);
+    stage.request(2);
+  }
+  // All 46,337 checked stars have a measured direction. They are together only on the sky of the Sun.
+  function lookFromSun(){if(mode==='free')void goFreeStop('solar_sky');}
   function setSurveyMode(on) {
     realGalaxiesVisible=!!on;
     if(on)chart.aim?.update(false);
@@ -2224,13 +2632,16 @@ export async function createEngine(canvas, {
     stage.request(2);
     return realGalaxiesVisible;
   }
-  function warpToCase(id, instant = false) {
+  /** model: the explanation that the scene opens with, instead of the most likely one. */
+  function warpToCase(id, instant = false, model = null) {
     if (typeof id === 'string' && (id.startsWith('CL_') || id.startsWith('GIANT_POS_'))) {
       void goFreeStop(id);
       return;
     }
     const cs = getCaseById(id);
     if (!cs) return;
+    // A destination that is still loading must not pull the visitor away from this choice.
+    freeStopReqId++;
     hud.setHoverTip?.(null);
     if (cs.isContext && cs.kind === 'galaxy') {
       if (mode !== 'map' && COSMIC_GAL_SET.has(cs.id)) {
@@ -2269,32 +2680,35 @@ export async function createEngine(canvas, {
         -0.55, 0.55
       );
       if (instant) {
+        forgetPast();
         mapOrbit.aimX = mapOrbit.tAimX; mapOrbit.aimY = mapOrbit.tAimY; mapOrbit.aimZ = mapOrbit.tAimZ;
         mapOrbit.dist = mapOrbit.tDist; mapOrbit.az = mapOrbit.tAz; mapOrbit.el = mapOrbit.tEl;
       }
       audio.playSfx?.('focus');
+      cosmic.retryNebula?.(cs.id);
       hud.showNebulaCard?.(cs);
       return;
     }
     if (mode!=='map'&&mode!=='case'&&cs.isHome){void goFreeStop('sun',{instant});return}
     if (mode!=='map'&&mode!=='case' && (!cs.isContext||cs.isAlphaCen||cs.kind==='black-hole') && !cs.isScaleGiants && getHighlightEntry(cs.id)) {
-      void goFreeStop('visit:'+cs.id,{instant});
+      void goFreeStop('visit:'+cs.id,{instant,model});
       return;
     }
-    if (instant || cs.isScaleGiants || mode !== 'map') {
+    // With reduced motion the view changes at once.
+    if (instant || reduced || cs.isScaleGiants || mode !== 'map') {
       if (mode === 'map' || mode === 'free') capturePreCaseReturn();
-      void openCaseDirect(cs, { fromFilm: false });
+      void openCaseDirect(cs, { fromFilm: false, initialModel: model });
       return;
     }
     const h = getHighlightEntry(id);
     if (!h) {
       if (mode === 'map' || mode === 'free') capturePreCaseReturn();
-      void openCaseDirect(cs, { fromFilm: false });
+      void openCaseDirect(cs, { fromFilm: false, initialModel: model });
       return;
     }
     capturePreCaseReturn();
     selectedIdx = h.index;
-    const approachStage = cs.isHome ? ensureSolar() : ensureHypotheses();
+    const approachStage = cs.isHome ? ensureSolar(true) : ensureHypotheses(true);
     const ccWarp = narration.caseCues?.[cs.id];
     if (ccWarp) audio.preloadCue(ccWarp);
     // Same cosmic scene (Star Map or Free Flight Cosmos): launch from the exact current gaze and lens,
@@ -2310,6 +2724,7 @@ export async function createEngine(canvas, {
     warp = {
       arrival:voiceOf(cs),
       caseObj: cs,
+      model,
       tx: h.x, ty: h.y, tz: h.z,
       dirX, dirY, dirZ,
       d0,
@@ -2337,19 +2752,23 @@ export async function createEngine(canvas, {
     }
   });
 
+  // Play at the end of the film starts it again.
+  function rewind() {
+    forgetPast();
+    time = 0;
+  }
   async function seek(t, playAfter = null) {
     cancelPassage();
     const targetTime = clamp(t, 0, duration);
-    // Compare jumps in seconds at normal speed. The outer planets occupy
-    // less than one unit on the saved film timeline.
-    const jumpSeconds = docEdition === 'story'
-      ? Math.abs(storySeconds(targetTime) - storySeconds(time))
-      : Math.abs(targetTime - time);
+    const jumpSeconds = Math.abs(targetTime - time);
     const sameFilmSpot = mode === 'film' && !activeCaseObj && jumpSeconds < .01;
     if (getGlobalStarFilter() !== 'true') {
       setGlobalStarFilter('true');
       hud.syncStarFilter?.();
     }
+    // The scenes below can take seconds to load, and the film is drawn at the new time meanwhile.
+    const there = sameFilmSpot && targetTime === time;
+    if (!there) forgetPast();
     time = targetTime;
     filmTimeScaleSmooth = 1.0;
     act1SyncOffset = 0.0;
@@ -2368,7 +2787,8 @@ export async function createEngine(canvas, {
       solarFocus = null;
       hud.hideSolarCard?.();
     }
-    finalePullSec = -1;
+    // At the end the clock stands while the camera pulls out. A step forwards must not start that again.
+    if (!there) finalePullSec = -1;
     activeAct6Id = null;
     activeAct6Morph = null;
     activeAct6MorphInit = false;
@@ -2388,16 +2808,14 @@ export async function createEngine(canvas, {
       hud.setWarpVeil(transitionVeil);
     }
     // Pre-ensure required scene if user scrubs directly there
-    if ((usesSolar(time) || (docEdition === 'story' && time > 15.4 && time < 80)) && !solar) await ensureSolar();
-    if (time >= 44 && time < 70 && !hasOuterFlight(time) && !earthGaia) await ensureEarthGaia();
-    else if (time >= 194 && time < 242 && !hypotheses) await ensureHypotheses();
+    if (docEdition === 'story') await storyPlace(time, true);
+    else if (usesSolar(time) && !solar) await ensureSolar(true);
+    else if (time >= 44 && time < 70 && !earthGaia) await ensureEarthGaia(true);
+    else if (time >= 194 && time < 242 && !hypotheses) await ensureHypotheses(true);
     hasPrevGal = false;
     casePhaseSnap = true;
     if (!sameFilmSpot) {
       lensSnap = true;
-      lens.cut();
-      glare.cut();
-      stage.announceCut?.(6);
       audio.notifySeek?.();
       audio.stopVoice();
     }
@@ -2417,6 +2835,13 @@ export async function createEngine(canvas, {
     solarFocus = null;
     freeFollow = null;
     if (hideCard) hud.hideSolarCard?.();
+  }
+
+  // The card names the evidence only for images and models that have arrived.
+  function pictureState(key) {
+    // The measured map of a neighbour galaxy stands where the images of a planet stand.
+    if (Object.hasOwn(NEIGHBOUR_MAPS, key)) return { awaited: 'loading', painted: 'failed' }[cosmic?.neighbourPart?.(key)] ?? 'ready';
+    return (key === 'earth' || key === 'gaia' ? earthGaia : solar)?.getImageState(key);
   }
 
   function enterSolarFocusFromPose(key) {
@@ -2440,7 +2865,7 @@ export async function createEngine(canvas, {
     };
     freeFollow = null;
     freeVel.set(0, 0, 0);
-    hud.showSolarCard?.(solarFocus.key, { orbitsPaused: !!solar.orbitsPaused });
+    hud.showSolarCard?.(solarFocus.key, { orbitsPaused: !!solar.orbitsPaused, image: pictureState(solarFocus.key) });
   }
 
   // A return view records the actual pose, not just the destination name.
@@ -2476,6 +2901,7 @@ export async function createEngine(canvas, {
     freeVel.setScalar(0);freeBaseSmooth=-1;
     const angle=Math.hypot(turn.turn,turn.tilt);
     if(reduced||angle<.005||keys.f||keys.b||keys.l||keys.r||keys.u||keys.d){
+      if(angle>=.005)forgetPast();
       sampleFlight(turn,1,freePos,freeEuler);
     }else{
       turn.duration=.16+angle*.65;
@@ -2500,6 +2926,7 @@ export async function createEngine(canvas, {
     return snapshot;
   }
   function restoreView(item,prepared){
+    chartUI.forgetTap();
     if(trail.at(-1)===item)trail.pop();
     freePos.copy(item.pos);
     freeEuler.copy(item.angles);
@@ -2539,7 +2966,8 @@ export async function createEngine(canvas, {
     }
     flight.handover=null;
   }
-  async function previousView(){
+  async function previousView(){return travel(travelBack)}
+  async function travelBack(){
     const item=trail.at(-1);
     if(!item||mode!=='free'||freeDomain!=='cosmic'||freeGlide)return false;
     const serial=++freeStopReqId;
@@ -2556,6 +2984,7 @@ export async function createEngine(canvas, {
     cancelPassage();
     freeVel.setScalar(0);
     if(reduced||freePos.distanceToSquared(item.pos)<1e-22){
+      forgetPast();
       restoreView(item,prepared);return true;
     }
     const from=chart.current;
@@ -2643,6 +3072,8 @@ export async function createEngine(canvas, {
     else if(!repeat&&!chartAim.model&&(pin||freePos.lengthSq()<205*205)){
       const rect=known?canvas.getBoundingClientRect():null;
       local=galaxyAtPointer(camera,rect?x-rect.left:w*.5,rect?y-rect.top:h*.5,w,h,pin);
+      // Where the stars of the study can be chosen, the one under the pointer goes first.
+      if(known&&overStar&&!touch&&!pin)local=null;
     }
     let target,ray,origin,distance;
     if(local){
@@ -2654,11 +3085,10 @@ export async function createEngine(canvas, {
       chartAim.update(false);
     }else{
       if(!webFlightOn||pin||overStar&&!touch)return null;
-      const row=repeat?.target.record||(!touch&&chartUI.hoverTarget())||
-        (known?chartUI.pointerTarget(x,y,camera,touch):null)||
-        (key?chartAim.current?.record:null);
-      if(!row&&!key)return null;
-      target=chartAim.acquire(row,camera,w,h,simTime,refreshApproach);
+      // Over a crowd (false) a key names no galaxy either, and W just flies ahead.
+      const row=repeat?.target.record||chartUI.pointerTarget(x,y,camera,touch);
+      if(!row&&(!key||row===false))return null;
+      target=chartAim.acquire(row||undefined,camera,w,h,simTime,refreshApproach);
       if(!target?.ray)return null;
       target.through=true;
       ray=target.ray;origin=target.origin;distance=target.originDistance;
@@ -2772,7 +3202,52 @@ export async function createEngine(canvas, {
     if(which?.startsWith('galaxy'))return 'Milky Way';
     return '';
   }
-  async function goFreeStop(which, opts = {}) {
+  // Every body of the Solar System belongs to a scene that is built on demand
+  // and can fail. Keep the present view until it is there and say what happens.
+  // Its images get a moment to arrive. The new view then opens in any case.
+  let visitRequest = 0, visitOrigin = null;
+  // Whether the visitor is still where the visit began. A film that comes to its
+  // end meanwhile opens Explore by itself, which is nobody's change of mind.
+  const awaitsVisit = request => request === freeStopReqId && !stage.disposed &&
+    (mode === visitOrigin || visitOrigin === 'film' && mode === 'free');
+  function showVisit(which, state) {
+    visitRequest = state ? freeStopReqId : 0;
+    hud.showVisit?.(state ? which : null, state);
+  }
+  async function readyForVisit(which) {
+    // Mode, panel, camera and keyboard stay as they are until the destination
+    // opens, so a visitor who stays has lost nothing. Only the opening screen
+    // has no view to keep. Explore shows the Galaxy there meanwhile.
+    if (mode === 'film' && isPaused && time === 0) setMode('free');
+    // A flight to a star ends here, because it would open that star later.
+    // In the Solar System the present orbit or flight simply goes on.
+    else if (mode === 'free' && freeDomain === 'cosmic') stopHere();
+    else if (warp) { cancelPassage(); warp = null; }
+    const near = which === 'earth' || which === 'gaia', request = freeStopReqId;
+    const wanted = () => awaitsVisit(request);
+    visitOrigin = mode;
+    showVisit(which, 'loading');
+    // The scene itself waits for no image, so this ends without the network.
+    const scene = await (near ? ensureEarthGaia : ensureSolar)(true);
+    if (!wanted()) return false;
+    if (!scene) { showVisit(which, 'failed'); return false; }
+    try { await (near ? scene.prepareView(which) : scene.prepareBodyView(which)); } catch { /* use the stand-ins */ }
+    if (!wanted()) return false;
+    visitRequest = 0;
+    hud.showVisit?.(null, 'open');
+    return true;
+  }
+  // From the message itself: ask again, or stay in the present view.
+  function answerVisit(which) {
+    if (which) return goFreeStop(which);
+    if (!visitRequest) return false;
+    if (visitRequest === freeStopReqId) freeStopReqId++;
+    visitRequest = 0;
+    hud.showVisit?.(null, 'stay');
+    return true;
+  }
+  async function goFreeStop(which, opts = {}) { return travel(() => travelTo(which, opts)); }
+  async function travelTo(which, opts) {
     rest.wake();
     stage.request(3);
     if(which==='universe'||which==='observable-universe')which='observable';
@@ -2797,13 +3272,7 @@ export async function createEngine(canvas, {
       return;
     }
     if (typeof which === 'string' && which.startsWith('alphacen:')) {
-      const fm = which.slice(9);
-      const res = hypotheses?.setStageFocus?.(fm);
-      if (res) {
-        caseOrbit.tZoom = 1.0;
-        caseAutoTrack = false;
-        hud.setAlphaCenFocus?.(res);
-      }
+      focusStage(which.slice(9));
       return;
     }
     const direction=which==='sky_direction'?opts.direction:null;
@@ -2845,9 +3314,14 @@ export async function createEngine(canvas, {
     if(isSolarStop&&!isSolarOverview&&!Object.hasOwn(SOLAR_INFO,which))return;
     if(isCosmicCard&&which.startsWith('CL_')&&!cosmic?.getCosmicLandmark?.(which))return;
     if(isCosmicCard&&which.startsWith('GIANT_POS_')&&!cosmic?.getGiantLandmark?.(which))return;
-    const reqId=++freeStopReqId;
+    // Re-clicking the body you are already orbiting stays right at your chosen angle/zoom (no pull-back!).
+    const stays = isSolarStop && !isSolarOverview && wasFreeSolar && activeSceneKey === 'solar' && solarFocus?.key === which && !opts.recenter && !freeGlide;
+    freeStopReqId++;
     openCaseReqId++;
     enteringStar=false;
+    if (stays) void solar.prepareBodyView(which); // asks again for an image that has failed
+    else if (!isCosmic && !await readyForVisit(which)) return;
+    showVisit(null);
     if(wasFreeCosmic&&isCosmic&&(catalogueRow||nearby||COSMIC_GAL_SET.has(which)||
        chart.current||focusNeighbour))rememberView();
     if(!isCosmic)trail.length=0;
@@ -2857,10 +3331,9 @@ export async function createEngine(canvas, {
     if(!departing&&!catalogueRow)chart.clear();
     if(realGalaxiesVisible&&!SURVEY_STOPS.has(which))setSurveyMode(false);
 
-    // Re-clicking the body you are already orbiting stays right at your chosen angle/zoom (no pull-back!).
-    if (isSolarStop && !isSolarOverview && wasFreeSolar && activeSceneKey === 'solar' && solarFocus && solarFocus.key === which && !opts.recenter && !freeGlide) {
+    if (stays) {
       hud.setActiveFreeStop?.(which);
-      hud.showSolarCard?.(which, { orbitsPaused: !!solar.orbitsPaused });
+      hud.showSolarCard?.(which, { orbitsPaused: !!solar.orbitsPaused, image: pictureState(which) });
       return;
     }
 
@@ -2883,6 +3356,7 @@ export async function createEngine(canvas, {
     else if (COSMIC_GAL_SET.has(which)) hud.setActiveFreeStop?.('view:'+which);
 
     const setPose = (px, py, pz, tx, ty, tz) => {
+      forgetPast();
       freePos.set(px, py, pz);
       camera.position.copy(freePos);
       camera.lookAt(tx, ty, tz);
@@ -2891,18 +3365,13 @@ export async function createEngine(canvas, {
     };
 
     if (isSolarStop) {
-      await ensureSolar();
-      if (reqId !== freeStopReqId) return;
-      // Prime just the maps and companions in the intended arrival view.
-      try { await solar?.prepareBodyView?.(which); } catch { /* use the available maps */ }
-      if(reqId!==freeStopReqId||stage.disposed)return;
       rest.wake();
       stage.request(2);
       freeDomain = 'solar';
-      const view = solar?.getBodyView?.(which) || { pos: [196, 128, 255], target: [0, -2, 130] };
+      const view = solar.getBodyView?.(which) || { pos: [196, 128, 255], target: [0, -2, 130] };
       const focusKey = isSolarOverview ? null : which;
-      if (focusKey) hud.showSolarCard?.(focusKey, { orbitsPaused: !!solar.orbitsPaused });
-      if (wasFreeSolar && activeSceneKey === 'solar') {
+      if (focusKey) hud.showSolarCard?.(focusKey, { orbitsPaused: !!solar.orbitsPaused, image: pictureState(focusKey) });
+      if (wasFreeSolar && activeSceneKey === 'solar' && !opts.instant && !reduced) {
         // Silky in-domain camera glide between Solar System planets & moons (no black cut!)
         _gQuatA.setFromEuler(freeEuler);
         _tmp.set(view.pos[0], view.pos[1], view.pos[2]);
@@ -2930,7 +3399,7 @@ export async function createEngine(canvas, {
       return;
     }
 
-    if (!(isEarthGaia && wasFreeEarthGaia && activeSceneKey === 'earthGaia') && !(isCosmic && wasFreeCosmic)) {
+    if (!(isEarthGaia && wasFreeEarthGaia && activeSceneKey === 'earthGaia' && !opts.instant && !reduced) && !(isCosmic && wasFreeCosmic)) {
       transitionVeil = Math.max(transitionVeil, 0.96);
       hud.setWarpVeil(transitionVeil);
     }
@@ -2938,7 +3407,6 @@ export async function createEngine(canvas, {
       freeDomain = 'cosmic';
       _tmp.set(px,py,pz);
       _aim.set(tx,ty,tz);
-      const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       if(wasFreeCosmic&&!opts.instant&&!reduced&&freePos.distanceToSquared(_tmp)<1e-18){
         // Changing the observing direction at the Sun is a rotation.
         // Keep the eye fixed and suppress the travel and arrival sounds.
@@ -2970,7 +3438,13 @@ export async function createEngine(canvas, {
       moveCosmic(pos.x,pos.y,pos.z,aim.x,aim.y,aim.z);
       return;
     }
+    // A failed or stalled Planck map is asked for again, also when the camera is already there.
+    if(which==='cmb'||which==='observable')void cosmic.preloadCmb?.();
+    // The same holds for the galaxy surveys and for the stars of the study.
+    if(which==='cmb'||which==='observable'||SURVEY_STOPS.has(which))void chart.ensure(true);
+    if(which==='discover'||which==='study')askForStars();
     if(neb){
+      cosmic.retryNebula?.(neb.id);
       // Approach along the telescope sightline. Distances are in the same
       // units as the actual field, including the smallest planetary nebulae.
       const offset=starApproach(neb,_tmp.set(SOLAR_X,SOLAR_Y,SOLAR_Z));
@@ -2987,20 +3461,20 @@ export async function createEngine(canvas, {
       const speed=freeMul;
       moveCosmic(x+reach*axis.x,y+reach*axis.y,z+reach*axis.z,x,y,z);
       if(visit){
-        const approachStage=ensureHypotheses();
+        const approachStage=ensureHypotheses(true);
         const cue=narration.caseCues?.[chosen.caseObj.id];
         if(cue)audio.preloadCue(cue);
         // The flight carries its own sound. A direct jump has no travel noise.
         // Keep Explore active for the whole approach. A cancelled glide
         // cannot open its old destination after another choice.
         if(freeGlide){
-          freeGlide.inspect=chosen;
+          freeGlide.inspect=chosen;freeGlide.model=opts.model;
           prepareLensInFlight(chosen.caseObj,freeGlide,approachStage);
         }
         else {
           capturePreCaseReturn();
           preCaseReturn.freeMul=speed;
-          void openCaseDirect(chosen.caseObj);
+          void openCaseDirect(chosen.caseObj,{initialModel:opts.model});
         }
       }
       return;
@@ -3014,15 +3488,14 @@ export async function createEngine(canvas, {
         const gm = cosmic?.getGiantLandmark?.(which);
         if (gm) {
           const viewD = gm.viewD || (gm.domain === 'cosmic' ? 56 : 0.14);
-          const alreadyNear = wasFreeCosmic && freePos.distanceTo(_tmp.set(gm.x, gm.y, gm.z)) < viewD * 1.35;
-          if (!alreadyNear) {
-            if (gm.domain === 'cosmic') {
-              const dx = -gm.x, dy = -gm.y + 12, dz = -gm.z + 18;
-              const dl = Math.max(1e-3, Math.hypot(dx, dy, dz));
-              moveCosmic(gm.x + (dx / dl) * viewD, gm.y + (dy / dl) * viewD, gm.z + (dz / dl) * viewD, gm.x, gm.y, gm.z);
-            } else {
-              moveCosmic(gm.x + viewD * 0.55, gm.y + viewD * 0.58, gm.z + viewD * 0.78, gm.x, gm.y, gm.z);
-            }
+          // Always turn towards the place. Betelgeuse and Antares lie close
+          // together on this map, but on opposite sides of the Sun.
+          if (gm.domain === 'cosmic') {
+            const dx = -gm.x, dy = -gm.y + 12, dz = -gm.z + 18;
+            const dl = Math.max(1e-3, Math.hypot(dx, dy, dz));
+            moveCosmic(gm.x + (dx / dl) * viewD, gm.y + (dy / dl) * viewD, gm.z + (dz / dl) * viewD, gm.x, gm.y, gm.z);
+          } else {
+            moveCosmic(gm.x + viewD * 0.55, gm.y + viewD * 0.58, gm.z + viewD * 0.78, gm.x, gm.y, gm.z);
           }
         }
       } else if (which.startsWith('CL_')) {
@@ -3048,7 +3521,7 @@ export async function createEngine(canvas, {
     }
     if (which === 'discover') {
       moveCosmic(...discoveryView(camera.aspect));
-      if (opts.offerGuide) hud.enableExploreTips?.();
+      if (opts.offerGuide) hud.enableExploreTips?.(opts.offerGuide === 'film');
     } else if (which === 'study') {
       // Separate all three measured sightlines in the usable area above the dock.
       if(camera.aspect<.93)moveCosmic(.72,1.57,1.04,.32,0,-.025);
@@ -3058,7 +3531,7 @@ export async function createEngine(canvas, {
     } else if (which === 'galaxy_edge') {
       moveCosmic(-2.27,.063,.17,0,0,0);
     } else if (which === 'galaxy_bar') {
-      moveCosmic(.30,.20,.47,0,0,0);
+      moveCosmic(...BAR_VIEW,0,0,0);
     } else if (which === 'galaxy_arm') {
       moveCosmic(.44,.037,-.33,.22,0,.06);
     } else if (direction) {
@@ -3066,7 +3539,8 @@ export async function createEngine(canvas, {
       const [l,b]=equToGal(direction.raDeg,direction.decDeg);
       moveCosmic(SOLAR_X,SOLAR_Y,SOLAR_Z,...galToGalaxyUnits(l,b,GALAXY_RADIUS_LY));
     } else if (which === 'solar_sky') {
-      moveCosmic(SOLAR_X,SOLAR_Y,SOLAR_Z,0,0,0);
+      // The stars of the study fill the whole sky. Their view shows the Milky Way and both Magellanic Clouds.
+      moveCosmic(...starSetView('studySky'));
     } else if (which === 'virgo_core') {
       moveCosmic(virgo.x+8.4,virgo.y+8,virgo.z+5.7,virgo.x,virgo.y,virgo.z);
     } else if (which === 'cmb') {
@@ -3079,30 +3553,29 @@ export async function createEngine(canvas, {
       moveCosmic(910*fit,485*fit,1265*fit,0,0,0);
 
     } else if (which === 'web') {
-      moveCosmic(130, 88, 145, -8, 6, -12);
+      moveCosmic(...WEB_VIEW);
     } else if (which === 'virgo') {
       moveCosmic(24,76,18,virgo.x,virgo.y,virgo.z);
     } else if (which === 'local_group') {
       // Frame both the Milky Way (left) and Andromeda M31 + M33 (right) together across the Local Group (~2.54 Mly)
       // In portrait, project the long axis of the group along the height of the screen.
       if(camera.aspect<1.17)moveCosmic(28,40,40,14,-10,20);
-      else moveCosmic(-16, 12, 48, 12, -11, 20);
+      // A wide screen keeps its right side for the open panel, so all three stand to the left of it.
+      else moveCosmic(12, 35.8, 62.2, 24.6, -14.4, 23.7);
     } else if (which === 'lmc') {
       // Frame LMC near Gaia face-on (left), SMC (lower center), and warped Milky Way (upper center-right, zero overlap!)
       moveCosmic(-2.55, -3.20, -4.75, -0.10, -1.70, -1.95);
     } else if (which === 'galaxy') {
-      moveCosmic(0.62, 1.18, 1.48, 0.0, 0.0, 0.0);
+      moveCosmic(...starSetView('galaxy'));
     } else if (which === 'sun_gal') {
       moveCosmic(SOLAR_X + 0.14, SOLAR_Y + 0.16, SOLAR_Z + 0.24, SOLAR_X, SOLAR_Y, SOLAR_Z);
     } else if (which === 'earth' || which === 'gaia') {
-      await ensureEarthGaia();
-      if (reqId !== freeStopReqId) return;
       freeDomain = 'earthGaia';
-      const gp = earthGaia?.gaiaGroup?.position || new T.Vector3(4.6, 0.95, 9.4);
+      const gp = earthGaia.gaiaGroup?.position || new T.Vector3(4.6, 0.95, 9.4);
       const tgt = which === 'earth'
-        ? (earthGaia?.europeView ?? {p:[-1.3756478,-0.3848806,1.670886],t:[0.1395007,-0.0196179,0.1433691]})
+        ? (earthGaia.europeView ?? {p:[-1.3756478,-0.3848806,1.670886],t:[0.1395007,-0.0196179,0.1433691]})
         : { p: [gp.x - 1.05, gp.y + 0.50, gp.z + 1.25], t: [gp.x, gp.y, gp.z] };
-      if (wasFreeEarthGaia && activeSceneKey === 'earthGaia') {
+      if (wasFreeEarthGaia && activeSceneKey === 'earthGaia' && !opts.instant && !reduced) {
         // Silky continuous camera pan between sunlit ESA Europe and Gaia at L2 (no black cut!)
         transitionVeil = 0;
         hud.setWarpVeil(0);
@@ -3123,7 +3596,7 @@ export async function createEngine(canvas, {
       } else {
         setPose(tgt.p[0], tgt.p[1], tgt.p[2], tgt.t[0], tgt.t[1], tgt.t[2]);
       }
-      hud.showSolarCard?.(which, { orbitsPaused: !!solar?.orbitsPaused, isOrbit: false });
+      hud.showSolarCard?.(which, { orbitsPaused: !!solar?.orbitsPaused, isOrbit: false, image: pictureState(which) });
     }
   }
 
@@ -3153,32 +3626,15 @@ export async function createEngine(canvas, {
     const dx = Math.sin(az) * Math.cos(el);
     const dy = Math.sin(el);
     const dz = Math.cos(az) * Math.cos(el);
-    let cx = ax + dx * d;
-    let cy = ay + dy * d;
-    let cz = azz + dz * d;
+    const cx = ax + dx * d;
+    const cy = ay + dy * d;
+    const cz = azz + dz * d;
     camera.position.set(cx, cy, cz);
     camera.lookAt(_aim.set(ax, ay, azz));
     camera.rotateZ(roll);
-    let framing = fov;
-    const inbound = track === act1Track && t > 15.4;
-    if (docEdition === 'story' && solar?.solarBoundary && (inbound || (track === surveyTrack && t < 80))) {
-      if (!solarIn || solarAspect !== camera.aspect) {
-        solarAspect = camera.aspect;
-        solarIn = solar.solarBoundary(true, solarAspect);
-        solarOut = solar.solarBoundary(false, solarAspect);
-      }
-      const align = inbound ? smooth(15.4, 27.8, t) : 1 - smooth(70, 80, t);
-      const boundary = inbound ? solarIn : solarOut;
-      camera.quaternion.slerp(boundary.galactic, align);
-      camera.position.set(0, 0, d).applyQuaternion(camera.quaternion).add(_aim);
-      cx = camera.position.x;
-      cy = camera.position.y;
-      cz = camera.position.z;
-      framing = lerp(fov, boundary.fov, inbound ? smooth(24.2, 27.95, t) : 1 - smooth(70, 73.8, t));
-    }
     if (lookYaw) camera.rotateY(lookYaw);
     if (lookPitch) camera.rotateX(lookPitch);
-    camera.fov = framing;
+    camera.fov = fov;
     camera.near = clamp(d * 0.008, 0.000002, 0.05);
     camera.far = Math.max(540, d * 4.2);
     return { cx, cy, cz, d };
@@ -3196,6 +3652,14 @@ export async function createEngine(canvas, {
   // at the opening screen without a running frame loop or a desktop preload.
   const solarDelay = 0.30, earthDelay = 6.5, hypDelay = 12;
   function streamScenes(elapsed) {
+    if (docEdition === 'story' && mode === 'film') {
+      // One after the other in the order of the Story, which opens at a star. The planets are only needed after it.
+      const gate = atStartGate();
+      if (!hypPromise && (!gate || elapsed > solarDelay)) void ensureHypotheses();
+      if (!earthGaiaPromise && (hypotheses || hypFails >= MAX_SCENE_FAILS)) void ensureEarthGaia();
+      if (!solarPromise && earthGaiaWarmed && (gate ? elapsed > hypDelay : time > storyFilm.scenes[11])) void ensureSolar();
+      return;
+    }
     if (elapsed > solarDelay && !solarPromise) void ensureSolar();
     if (!earthGaiaPromise && (solarWarmed || elapsed > earthDelay || (mode === 'film' && time > 22))) void ensureEarthGaia();
     if (!hypPromise && earthGaiaWarmed && ((isPaused && elapsed > hypDelay) || mode !== 'film' || time > 108)) void ensureHypotheses();
@@ -3209,7 +3673,7 @@ export async function createEngine(canvas, {
     const image = [...camera.matrixWorld.elements, ...camera.projectionMatrix.elements, ...Array.from(_lensSm, Math.fround)];
     if (!image.every(Number.isFinite)) return;
     return JSON.stringify([image, freeStopKey, chart.current?.record?.id, realGalaxiesVisible,
-      locatedStar?.index, !!sightline, !!hud.exploreLabels, !!hud.isSonifying]);
+      locatedStar?.index, !!sightline, !!hud.exploreLabels, !!hud.isSonifying, cosmic.starSets.choice, cosmic.starSets.status, starBackdrop]);
   }
   const atStartGate = () => mode === 'film' && isPaused && time === 0 && document.body.classList.contains('has-gate');
   let gateTimer = null, gateEpoch = null, gatePausedAt = null;
@@ -3225,6 +3689,8 @@ export async function createEngine(canvas, {
     if (gateEpoch === null) return;
     clearGateTimer();
     if (stage.disposed || !atStartGate()) { gateEpoch = gatePausedAt = null; return; }
+    // The preparation of the film loads the scenes in its own order. Before it begins, nothing may run ahead of it.
+    if (prepare && !filmPrep && !lean && !caps.touch) return;
     if (!stage.running || document.hidden || !canWarm()) { pauseGate(); return; }
     const now = performance.now();
     if (gatePausedAt !== null) {
@@ -3236,6 +3702,13 @@ export async function createEngine(canvas, {
     // Wait for a deadline or the completion of a dependency. A pending
     // scene can take arbitrarily long without waking the main thread.
     let due = Infinity;
+    if (docEdition === 'story') {
+      if (!hypPromise && hypFails < MAX_SCENE_FAILS) due = Math.max(gateEpoch + solarDelay * 1000 + 1, hypRetryAt);
+      if (!earthGaiaPromise && earthGaiaFails < MAX_SCENE_FAILS && (hypotheses || hypFails >= MAX_SCENE_FAILS)) due = Math.min(due, Math.max(now, earthGaiaRetryAt));
+      if (!solarPromise && solarFails < MAX_SCENE_FAILS && earthGaiaWarmed) due = Math.min(due, Math.max(gateEpoch + hypDelay * 1000 + 1, solarRetryAt));
+      if (due < Infinity) gateTimer = setTimeout(warmAtRest, Math.max(250, Math.ceil(due - now)));
+      return;
+    }
     if (!solarPromise && solarFails < MAX_SCENE_FAILS)
       due = Math.max(gateEpoch + solarDelay * 1000 + 1, solarRetryAt);
     if (!earthGaiaPromise && earthGaiaFails < MAX_SCENE_FAILS)
@@ -3265,22 +3738,259 @@ export async function createEngine(canvas, {
     pageAway = false;
     if (gatePausedAt !== null || waitingWarmups.size) stage.request();
   }
+  // The film asks for a scene that failed MAX_SCENE_FAILS times only after a
+  // jump or a visit. When the connection returns, every scene gets all its
+  // attempts back, and the first one is due at once, at the opening screen as well.
+  function reopenScenes() {
+    solarFails = solarRetryAt = earthGaiaFails = earthGaiaRetryAt = hypFails = hypRetryAt = 0;
+    warmAtRest();
+    stage.request();
+  }
   stage.onActivity = gateActivity;
+  window.addEventListener('online', reopenScenes);
   window.addEventListener('pagehide', hidePage);
   window.addEventListener('pageshow', showPage);
   stage.own({ dispose() {
     clearGateTimer();
     if (stage.onActivity === gateActivity) stage.onActivity = priorActivity;
+    window.removeEventListener('online', reopenScenes);
     window.removeEventListener('pagehide', hidePage);
     window.removeEventListener('pageshow', showPage);
   } });
+
+  // The Story film. story-film.js says what is in view, the functions here draw it.
+  let storyShown = '', visitLine = null, storyWait = 0;
+  const story_view = new T.Vector3(), story_side = new T.Vector3(), story_up = new T.Vector3(), story_to = new T.Vector3(), story_from = new T.Vector3(), story_turn = new T.Quaternion(), story_sky = new T.Quaternion();
+  const UP = new T.Vector3(0, 1, 0);
+  function storyPlace(t, visit = false) {
+    const place = storyFilm.frame(t).place;
+    return place === 'star' ? ensureHypotheses(visit) : place === 'earth' ? ensureEarthGaia(visit) : null;
+  }
+  // The film never runs into a place that is still loading. It waits at the end of the picture before. A place that
+  // could not be loaded gets more attempts for STORY_PATIENCE seconds, so that the voice does not talk over a black picture.
+  const STORY_PATIENCE = 20;
+  function storyReady(t) {
+    const place = storyFilm.frame(t).place;
+    if (place === 'star' ? hypotheses : place === 'earth' ? earthGaia : true) { if (place === 'star' || place === 'earth') storyWait = 0; return true; }
+    if ((place === 'star' ? hypFails : earthGaiaFails) < MAX_SCENE_FAILS) return false;
+    if (storyWait > STORY_PATIENCE) return true;
+    void storyPlace(t, true);
+    return false;
+  }
+  // A line may end this much after its slot. The shortest pause between two lines is longer.
+  const STORY_SLACK = .25;
+  function advanceStory(sec) {
+    const cue = findCue(time), scale = audio.enabled && audio.voiceEnabled && !audio._playBlocked ? audio.getFilmTimeScale(cue, time, sec, STORY_SLACK) : 1;
+    filmTimeScaleSmooth = scale < .01 ? 0 : damp(filmTimeScaleSmooth, scale, 4.5, sec);
+    const next = Math.min(duration, time + sec * rate * filmTimeScaleSmooth);
+    if (!storyReady(next)) { void storyPlace(next); storyWait += sec; return true; }
+    time = next;
+    if (time < duration) { finalePullSec = -1; return true; }
+    if (finalePullSec < 0) finalePullSec = 0;
+    finalePullSec = Math.min(FINALE_PULL_DUR, finalePullSec + sec * rate);
+    if (finalePullSec < FINALE_PULL_DUR) return true;
+    // The last picture stays. The person takes over from here.
+    finalePullSec = -1;
+    setMode('free', { seamless: true });
+    freeStopKey = 'discover';
+    hud.setActiveFreeStop?.(freeStopKey);
+    hud.enableExploreTips?.(true);
+    return false;
+  }
+
+  function drawStoryStar(f) {
+    if (!hypotheses) return 1;
+    const cs = storyStars[f.star];
+    if (!cs) return 1;
+    const key = f.star + '|' + f.model;
+    if (storyShown !== key) {
+      if (activeSceneKey === 'hypotheses') forgetPast();
+      storyShown = key;
+      // Sizes and colours of the stars in the picture, where the report names them. The film brings them along.
+      const look = narration.storyStars[f.star].look;
+      hypotheses.setCase(f.model ? { ...cs, stageType: f.model, _isHypothesisOverride: true, ...(look && { scene: { ...cs.scene, ...look } }) } : { ...cs, stageType: 'single-dip', alone: true });
+    }
+    mountScene('hypotheses', hypotheses.scene, { veil: 0 });
+    const g = f.flux ?? null;
+    hypotheses.update(f.phase, simTime, { camera, dimensions, lens, sky, still: true, approach: false, film: true,
+      orbitYaw: f.yaw, orbitPitch: f.pitch, orbitZoom: f.zoom, pairs: f.pairs, unseen: f.unseen, realFlux: g === null ? null : { g, bp: g, rp: g }, isArc: false });
+    lens.exposure *= f.light;
+    return f.veil;
+  }
+
+  function drawUniverse(f) {
+    mountScene('cosmic', cosmic.scene, { veil: 0 });
+    const t = f.at, opening = t < 14.5 ? sampleOpening(camera, t, filmLook.yaw, filmLook.pitch, lerp(1, reduced ? 1.29 : 2.15, f.pull), reduced ? 0 : .068 * f.pull, act1Track.sample(t, _row, 0)) : null;
+    const { cx, cy, cz, d } = opening || sampleOrbitTrack(act1Track, t, filmLook.yaw, filmLook.pitch);
+    curCamX = cx; curCamY = cy; curCamZ = cz;
+    camera.far = Math.max(8400, d * 5.2);
+    const arrive = 1 - smooth(26.2, 28, t), galaxyOp = (opening?.local ?? smooth(6.2, 9.8, t)) * arrive, nebulae = smooth(19, 22, t) * (1 - smooth(23.4, 25.8, t)) * .34;
+    aimCamera();
+    cosmic.update({ camX: cx, camY: cy, camZ: cz, time: simTime, camera, dimensions, deepFieldGain: 1.65 * (1 - smooth(10.8, 16.5, t)), galaxyOp,
+      localGroupOp: (opening?.local ?? smooth(6.4, 9.4, t)) * smooth(1.6, 3.4, d) * arrive, nebulaeOp: nebulae, beyondGain: f.net, beyondWave: f.wave, opening, story: true });
+    cosmic.setState({ reveal: 0, walkableOpacity: 0, tileOpacity: 0, gridOpacity: 0, warpOpacity: 0, solarApproach: smooth(22.8, 25.6, t), solarDiameter: dimensions.y * lerp(.018, .075, smooth(25.3, 28, t)),
+      time: simTime, viewH: dimensions.y, asteroidOpacity: 0, raysAlpha: 0, contextVisible: false, giantsVisible: false, nebulaeOpacity: nebulae });
+    sky.set(.72 * smooth(21.5, 27.2, t));
+    lens.bloom = .28 - .06 * smooth(10, 18, t); lens.exposure = 1.04 - .08 * smooth(8, 16, t); lens.sharpness = .22;
+    lens.uniforms.knee.value = .52; lens.grade.set(1.02, 1.06, 0, .09);
+    return f.veil;
+  }
+
+  // Around the Earth, past it and out to Gaia. Lengths are in radii of the drawn Earth.
+  function drawEarth(f, sec) {
+    if (!earthGaia) return 1;
+    mountScene('earthGaia', earthGaia.scene, { veil: 0 });
+    // The stars of the next scene load on the way to Gaia.
+    cosmic.starSets.prepare();
+    const { gaia, sun } = earthGaia.places;
+    story_side.crossVectors(UP, sun).normalize();
+    // First the lit Earth, small and still. Then a curve past its edge to the spacecraft on the side away from the Sun.
+    const far = lerp(74, 9.4, f.arrive) - 1.3 * f.rest;
+    story_from.copy(sun).multiplyScalar(.80).addScaledVector(story_side, -.58).addScaledVector(UP, .10).normalize().multiplyScalar(far);
+    const a = -.35 + f.around * 1.75, near = lerp(1.42, 1.22, f.around);
+    story_to.copy(sun).multiplyScalar(Math.cos(a)).addScaledVector(story_side, Math.sin(a)).addScaledVector(UP, .26 - .12 * f.around).normalize().multiplyScalar(near).add(gaia);
+    story_up.copy(story_side).multiplyScalar(-3.1).addScaledVector(UP, .7).addScaledVector(sun, -.6);
+    const u = f.pass, v = 1 - u;
+    camera.position.set(0, 0, 0).addScaledVector(story_from, v * v).addScaledVector(story_up, 2 * u * v).addScaledVector(story_to, u * u);
+    story_view.copy(gaia).multiplyScalar(smooth(.12, .74, u));
+    camera.lookAt(story_view);
+    // For its visits the camera turns to where Gaia looks, and the spacecraft stays at the edge of the picture.
+    if (f.look > 0) {
+      story_turn.copy(camera.quaternion);
+      camera.rotateY(-.60); camera.rotateX(.08);
+      story_sky.copy(camera.quaternion);
+      camera.quaternion.copy(story_turn).slerp(story_sky, f.look);
+    }
+    if (filmLook.yaw) camera.rotateY(filmLook.yaw);
+    if (filmLook.pitch) camera.rotateX(filmLook.pitch);
+    camera.fov = 42;
+    const nearest = Math.min(Math.max(.05, camera.position.length() - 1), Math.max(.05, camera.position.distanceTo(gaia) - .3));
+    camera.near = clamp(nearest * .035, .012, .14);
+    camera.far = Math.max(90, camera.position.length() * 4.5 + 40);
+    aimCamera();
+    storyTurn += .24 * f.spin * (isPaused || storyRehearsal !== null ? 0 : sec * rate);
+    earthGaia.update(1, simTime, { camera, lens, glare, sky, portrait: 0, lights: null, free: true, film: { scan: .96 * Math.max(f.scan, .9 * f.again), turn: .65 + storyTurn } });
+    drawVisits(f);
+    return f.veil;
+  }
+  let storyTurn = 0;
+
+  // The visits hang in the air as points of light. The camera then flies along them.
+  function drawVisits(f) {
+    const v = f.visits, on = f.look > .02 && (v.before > 0);
+    if (!visitLine) {
+      const curve = getRealLc(storyStars[0]);
+      if (curve?.flux_g?.length > 20) {
+        visitLine = stage.own(createVisitLine(curve));
+        void renderer.compileAsync?.(visitLine.points, camera, earthGaia.scene)?.catch(() => {});
+      }
+      else void ensureFullLightcurves?.(String(storyStars[0]?.source_id));
+    }
+    if (!visitLine) return;
+    if (visitLine.points.parent !== earthGaia.scene) earthGaia.scene.add(visitLine.points);
+    visitLine.points.visible = on;
+    if (!on) return;
+    const u = visitLine.material.uniforms, wide = Math.min(1.25, camera.aspect / 1.6);
+    u.before.value = v.before; u.shallow.value = v.shallow; u.deep.value = v.deep; u.back.value = v.back; u.after.value = v.after;
+    u.height.value = dimensions.y; u.size.value = .15; u.span.value.set(5.6 * wide, 4.8); u.light.value = f.look;
+    // It keeps its place in space once the camera has turned to it.
+    camera.updateMatrixWorld();
+    visitLine.points.position.set(lerp(.45, -1.55 * wide, v.near), lerp(.58, .74, v.near), lerp(-5.2, -3.9, v.near)).applyMatrix4(camera.matrixWorld);
+    visitLine.points.quaternion.copy(camera.quaternion).multiply(story_turn.setFromAxisAngle(UP, .34));
+  }
+
+  function drawSurvey(f) {
+    mountScene('cosmic', cosmic.scene, { veil: 0 });
+    const { cx, cy, cz, d } = sampleOrbitTrack(surveyTrack, f.at, filmLook.yaw, filmLook.pitch, f.near);
+    const star = f.dive > 0 ? getHighlightEntry(storyStars[0]?.id) : null;
+    let x = cx, y = cy, z = cz;
+    if (star) { // down to the star of the beginning
+      const k = f.dive, q = Math.pow(.004, k);
+      x = star.x + (cx - star.x) * q; y = star.y + (cy - star.y) * q; z = star.z + (cz - star.z) * q;
+      camera.position.set(x, y, z);
+      story_turn.copy(camera.quaternion);
+      camera.lookAt(_aim.set(star.x, star.y, star.z));
+      story_sky.copy(camera.quaternion);
+      camera.quaternion.copy(story_turn).slerp(story_sky, smooth(0, .45, k));
+      camera.near = clamp(d * q * .008, .000002, .05);
+    }
+    curCamX = x; curCamY = y; curCamZ = z;
+    const inside = smooth(70, 73.5, f.at);
+    cosmic.starSets.prepare();
+    aimCamera();
+    cosmic.update({ camX: x, camY: y, camZ: z, time: simTime, camera, dimensions, deepFieldGain: 0, galaxyOp: inside * lerp(.80, .68, f.reveal), galaxyVolume: lerp(.84, .78, f.reveal), galaxyStarGain: lerp(.46, .32, f.reveal), localGroupOp: 0, nebulaeOp: 0, gaiaLight: f.gaia });
+    sky.set(.62 * (1 - smooth(70.5, 76, f.at)) + .04);
+    const s = _actState;
+    Object.assign(s, { mapMode: -1, selectedIdx: -1, hoveredIdx: -1, time: simTime, viewH: dimensions.y, camDistToSun: Math.hypot(x - SOLAR_X, y - SOLAR_Y, z - SOLAR_Z), solarApproach: 0, solarDiameter: 0, gridOpacity: 0,
+      walkableOpacity: f.examined, walkableSizeScale: .9, walkableRings: 0, warpOpacity: 0, tileOpacity: 0, tileProgress: 0, reveal: f.reveal, asteroidOpacity: 0, contextVisible: false, giantsVisible: false, nebulaeOpacity: 0,
+      filterArtefacts: 0, filterKnown: 0, filterTierA: 0, filterTierAUnknown: 0, filterDeep: 0, filterExo: 0, filterHighlights: 0, raysAlpha: 0, docReopen: 1, docDim: .55 * f.examined, bucketFocus: NO_FOCUS, scanWave: f.wave });
+    cosmic.setState(s);
+    lens.bloom = .24; lens.exposure = .98; lens.sharpness = .22; lens.uniforms.knee.value = .58; lens.grade.set(1.02, 1.05, 0, .09);
+    return f.veil;
+  }
+  const NO_FOCUS = [0, 0, 0];
+
+  // Back out through everything. It ends on the view in which the person starts to fly.
+  function drawEnding(f) {
+    mountScene('cosmic', cosmic.scene, { veil: 0 });
+    const pull = finalePullSec >= 0 ? clamp(finalePullSec / FINALE_PULL_DUR, 0, 1) : 0, e = pull * pull * pull * (pull * (pull * 6 - 15) + 10), u = f.u;
+    const [d0, az0, el0, ax0, ay0, azz0, fov0] = finaleTrack.sample(lerp(242, 255, u), _row, 0), [px, py, pz, tx, ty, tz] = discoveryView(camera.aspect);
+    const dx = px - tx, dy = py - ty, dz = pz - tz, d = lerp(d0, Math.hypot(dx, dy, dz), e), az = lerp(az0, Math.atan2(dx, dz), e), el = lerp(el0, Math.atan2(dy, Math.hypot(dx, dz)), e);
+    const ax = lerp(ax0, tx, e), ay = lerp(ay0, ty, e), am = lerp(azz0, tz, e);
+    const cx = ax + Math.sin(az) * Math.cos(el) * d, cy = ay + Math.sin(el) * d, cz = am + Math.cos(az) * Math.cos(el) * d;
+    camera.position.set(cx, cy, cz);
+    camera.lookAt(_aim.set(ax, ay, am));
+    if (filmLook.yaw) camera.rotateY(filmLook.yaw * (1 - e));
+    if (filmLook.pitch) camera.rotateX(filmLook.pitch * (1 - e));
+    camera.fov = lerp(fov0, 52, e);
+    const r = Math.hypot(cx, cy, cz), toSun = Math.hypot(cx - SOLAR_X, cy - SOLAR_Y, cz - SOLAR_Z);
+    camera.near = lerp(clamp(d * .008, .000002, .05), clamp(Math.min(r, toSun) * .006, .000002, .15), e);
+    camera.far = lerp(Math.max(540, d * 4.2), Math.max(2800, r * 4.5 + 1200), e);
+    curCamX = cx; curCamY = cy; curCamZ = cz;
+    aimCamera();
+    cosmic.update({ camX: cx, camY: cy, camZ: cz, time: simTime, camera, dimensions, deepFieldGain: e * freeCosmicWebGain(r), handOver: e, galaxyOp: lerp(.86, .96 * cosmic.starSets.model(starBackdrop), e), galaxyVolume: 1, galaxyStarGain: lerp(.92, cosmic.starSets.computed, e), localGroupOp: e * smooth(.95, 2.15, r) * .98, nebulaeOp: lerp(.35, .78, e) });
+    cosmic.setState({ mapMode: 0, reveal: 1 - e,
+      // Their light is lowest when they change into their look in Explore. By then all checked stars are there.
+      walkableOpacity: smooth(0, .02, u) * smooth(.02, .25, Math.abs(e - .6)), walkableRings: f.rings, time: simTime, viewH: dimensions.y, gridOpacity: 0, warpOpacity: 0, tileOpacity: 0, asteroidOpacity: 0, contextVisible: false, giantsVisible: false,
+      nebulaeOpacity: lerp(.35, .78, e), raysAlpha: 0, selectedIdx: -1, hoveredIdx: -1, camDistToSun: toSun, scanWave: [-10, 0], docDim: 0 });
+    sky.set(lerp(.06 * (1 - smooth(1.2, 3, d)), .24 * (1 - smooth(1.15, 2.85, r)), e));
+    applyCosmicGrade(lerp(.24, .18, e), lerp(1, .96, e));
+    return f.veil;
+  }
+
+  // Behind the start screen every place of the Story is drawn once in the dark. What a first picture has to upload is then
+  // done before the film begins, and no flight waits for it.
+  let storyRehearsal = null;
+  async function rehearseStory() {
+    if (isPaused && time === 0 && hypotheses && earthGaia) try {
+      for (const t of storyFilm.rehearsal) {
+        await calm();
+        if (!atStartGate() || stage.disposed || !canWarm()) break;
+        storyRehearsal = t;
+        stage.request();
+        await nextFrame();
+      }
+    } finally { storyRehearsal = null; stage.request(); }
+  }
+
+  function drawStory(sec) {
+    const f = storyFilm.frame(storyRehearsal ?? time);
+    if (storyRehearsal !== null) f.veil = 1;
+    return f.place === 'star' ? drawStoryStar(f) : f.place === 'universe' ? drawUniverse(f) : f.place === 'earth' ? drawEarth(f, sec) : f.place === 'survey' ? drawSurvey(f) : drawEnding(f);
+  }
 
   function run(dt) {
     const sec = Math.min(0.05, Math.max(0.001, dt));
     let flightMotion=0,flightScale=0,flightTurn=0,arrival=null,observedFlux=null,scaleInfo=null,hideSpeed=false;
     let caseFlux=null;
-    simTime += sec;
+    // The frames that settle into one picture show one moment.
+    if (!still.count) simTime += sec;
     stage.time = simTime;
+    // Elsewhere another star may stand on the stage, and the points of the film do not belong beside the Earth.
+    if (mode !== 'film') {
+      storyShown = '';
+      if (visitLine) visitLine.points.visible = false;
+    }
     camera.up.set(0, 1, 0);
     const portrait = clamp((1.05 - camera.aspect) / 0.58, 0, 1);
     let lights = null;
@@ -3312,13 +4022,12 @@ export async function createEngine(canvas, {
     // Hypotheses (ONLY after Act 2 finishes, or while idle on Start Gate > 12 s) so heavy builds
     // never pile up or steal frames during the Solar System / Earth flythrough.
     if (!atStartGate()) streamScenes(simTime);
-    if (hypRestWaiting && hypRestWarm && !hypRestBlockedByFilm() && activeSceneKey !== 'hypotheses') {
-      hypRestWaiting = false;
-      hypRestWarm();
-    }
+    resumeHypRest();
     if (!lcPreloaded && hypotheses && (prewarmer.state?.done || hypSerialWarmed) && mode === 'film' && time > 145) {
       lcPreloaded = true;
-      void ensureFullLightcurves?.();
+      // They are for the stars after the film. Reading them would hold a moving picture, so that waits for a black one.
+      void ensureFullLightcurves?.(null, docEdition === 'story'
+        ? () => stage.disposed || isPaused || mode !== 'film' ? null : new Promise(done => { lcMoment = done; }) : null);
       void ensureZtfLightcurves?.();
     }
 
@@ -3335,7 +4044,16 @@ export async function createEngine(canvas, {
     let actIndex = 0;
     let currentCue = null;
 
-    if (mode === 'film') {
+    if (mode === 'film' && docEdition === 'story') {
+      if (!isPaused && !advanceStory(sec)) return;
+      const { act, index } = findAct(time);
+      actIndex = index;
+      currentCue = findCue(time);
+      hasPrevGal = false;
+      addVeil(drawStory(sec), 'dark');
+      const vp = currentCue ? audio.getVoiceProgress?.('film', currentCue.id) : null;
+      hud.updateTimeline({ time, paused: isPaused, act, cue: currentCue, cueProgress: vp && !vp.ended ? vp.p : currentCue ? clamp((time - currentCue.start) / (currentCue.end - currentCue.start), 0, 1) : 0, infographic: null, stars: cosmic.starSets.drawn, edition: docEdition });
+    } else if (mode === 'film') {
       if (!isPaused) {
         const preCue = findCue(time);
         const prologue=preCue?.id==='s01_01';
@@ -3344,7 +4062,7 @@ export async function createEngine(canvas, {
         // Caption and music-only playback follow the same route as the narration.
         const instrumental = docEdition === 'story' && (!audio.enabled || !audio.voiceEnabled ||
           audio._playBlocked || (preCue && audio.missing?.has?.(preCue.audio)));
-        const vScale = instrumental?storyPace(preCue?.id):audio.getFilmTimeScale(preCue, time, sec);
+        const vScale = instrumental?1:audio.getFilmTimeScale(preCue, time, sec);
         // Smoothly damp pacing shifts (e.g. 1.0x -> 0.54x at c02_02 over Europe) so the camera never lurches;
         // still allow instant 0.0 hold at the very end of a cue slot so narration never overlaps.
         if (instrumental&&preCue) filmTimeScaleSmooth=vScale;
@@ -3388,7 +4106,7 @@ export async function createEngine(canvas, {
             if (!solarPromise) void ensureSolar();
           }
         }
-        // Never skip past the Solar System entry (28 s) or Europe/Gaia handoff (44 s) while a scene is still loading
+        // Never skip past the Solar System entry (28 s) or Europe/Gaia handoff (44 s) while a scene is still being built
         if (time < 28 && nextTime >= 28 && !solar && solarFails < MAX_SCENE_FAILS) { nextTime = 27.96; if (!solarPromise) void ensureSolar(); }
         if (time < 44 && nextTime >= 44 && !earthGaia && earthGaiaFails < MAX_SCENE_FAILS) { nextTime = 43.96; if (!earthGaiaPromise) void ensureEarthGaia(); }
         time = nextTime;
@@ -3483,8 +4201,9 @@ export async function createEngine(canvas, {
         const act1Neb = isStoryAct1
           ? smooth(19, 22, tCam) * (1 - smooth(23.4, 25.8, tCam)) * .34
           : smooth(19, 22, tCam) * (1 - smooth(25.2, 27.6, tCam)) * .55;
+        aimCamera();
         cosmic.update({ camX: cx, camY: cy, camZ: cz, time: simTime, camera, dimensions, deepFieldGain: deepGain, galaxyOp: galOp, localGroupOp: lgOp, nebulaeOp: act1Neb, beyondGain, beyondWave, opening, story:isStoryAct1 });
-        cosmic.setState({ reveal: 0, walkableOpacity: 0, swarmAlpha: 0, tileOpacity: 0, gridOpacity: 0, warpOpacity: act1Warp,
+        cosmic.setState({ reveal: 0, walkableOpacity: 0, tileOpacity: 0, gridOpacity: 0, warpOpacity: act1Warp,
           solarApproach: isStoryAct1 ? smooth(22.8, 25.6, tCam) : 0,
           solarDiameter: dimensions.y * lerp(.018, .075, smooth(25.3, 28, tCam)), time: simTime, viewH: dimensions.y, asteroidOpacity: 0, raysAlpha: 0, contextVisible: false, giantsVisible: false, nebulaeOpacity: act1Neb });
         // Smoothly tilt the 8K Milky Way backdrop toward the ecliptic plane so entering the Solar System is continuous.
@@ -3556,13 +4275,13 @@ export async function createEngine(canvas, {
         }
         if (!outward) addVeil(smooth(43.65, 44.0, time) * .30, 'atmo');
       } else if (time < 70) {
-        // ACT 2B: Cloudless sunlit Europe ESA Tribute -> Moon -> ESA Gaia at L2
+        // ACT 2B: Sunlit Europe with a clear sky for the ESA tribute -> Moon -> ESA Gaia at L2
         hasPrevGal = false;
         solarSyncOffset = 0;
         const u = (time - 44) / 26;
         if (earthGaia) {
           mountScene('earthGaia', earthGaia.scene, { veil: 0 });
-          const ctx = { camera, lens, glare, sky, portrait: 0, lights: null, free: false, renderer };
+          const ctx = { camera, lens, glare, sky, portrait: 0, lights: null, free: false };
           ctx.journey = docEdition === 'story' ? 'outward' : null;
           ctx.departureMars = solar?.departureMars;
           const info = earthGaia.update(u, simTime, ctx);
@@ -3607,7 +4326,11 @@ export async function createEngine(canvas, {
         const galOp = smooth(70.0, 73.5, time) * lerp(0.78, lerp(0.64, 0.72, inDeep), inSieve);
         const galVol = lerp(0.82, lerp(0.74, 0.82, inDeep), inSieve);
         const galStars = lerp(0.46, lerp(0.32, 0.36, inDeep), inSieve);
-        cosmic.update({ camX: cx, camY: cy, camZ: cz, time: simTime, camera, dimensions, deepFieldGain: 0, galaxyOp: galOp, galaxyVolume: galVol, galaxyStarGain: galStars, localGroupOp: 0, nebulaeOp: 0 });
+        // While the film tells of the search, the real Gaia stars are on screen, in the time of each narration.
+        const searchU = (time - 70) / 38, gaiaLight = time >= 108 ? 0 : isStory ? smooth(0.54, 0.60, searchU) * (1 - smooth(0.91, 0.98, searchU))
+          : smooth(0.22, 0.32, searchU) * (1 - smooth(0.68, 0.86, searchU));
+        aimCamera();
+        cosmic.update({ camX: cx, camY: cy, camZ: cz, time: simTime, camera, dimensions, deepFieldGain: 0, galaxyOp: galOp, galaxyVolume: galVol, galaxyStarGain: galStars, localGroupOp: 0, nebulaeOp: 0, gaiaLight });
         sky.set(0.62 * (1 - smooth(70.5, 76, time)) + 0.04);
 
         const camDistToSun = Math.hypot(cx - SOLAR_X, cy - SOLAR_Y, cz - SOLAR_Z);
@@ -3619,7 +4342,7 @@ export async function createEngine(canvas, {
         state.gridOpacity = smooth(74, 80, time) * lerp(0.75, 0.55, inSieve);
         state.walkableOpacity = 0; state.walkableSizeScale = 1.0;
         state.warpOpacity = 0; state.tileOpacity = 0; state.tileProgress = 0;
-        state.swarmAlpha = 0; state.reveal = 0; state.asteroidOpacity = 0;
+        state.reveal = 0; state.asteroidOpacity = 0;
         state.contextVisible = false; state.giantsVisible = false; state.nebulaeOpacity = 0;
         state.filterArtefacts = 0; state.filterKnown = 0; state.filterTierA = 0;
         state.filterTierAUnknown = 0; state.filterDeep = 0; state.filterExo = 0;
@@ -3629,19 +4352,18 @@ export async function createEngine(canvas, {
         state.scanWave = [-10, 0];
         if (time < 108) {
           // Act 3: The Machine (70..108) - edition-aware cues for Story vs Deep Dive voiceover
+          cosmic.starSets.prepare();
           const u = (time - 70) / 38;
           if (isStory) {
             // Aligned to measured ElevenLabs alignment timestamps: s03_01 (0.01..0.17), s03_02 (0.18..0.52), s03_03 (0.53..0.99)
             state.tileOpacity = smooth(0.29, 0.34, u) * (1 - smooth(0.88, 0.96, u)) * 0.52;
             state.tileProgress = clamp((u - 0.32) / 0.52, 0, 1);
-            state.swarmAlpha = smooth(0.54, 0.60, u) * (1 - smooth(0.91, 0.98, u));
             state.reveal = smooth(0.92, 0.98, u);
             starLabel = u < 0.09 ? '~2.0B' : u < 0.29 ? '~426 TB' : u < 0.33 ? '7.075 TB' : u < 0.54 ? '1,788 TILES' : u < 0.67 ? '20 SHARDS' : u < 0.95 ? '~67M' : '46,337';
           } else {
             // c03_01 (0..0.23) -> c03_02 (0.24..0.47) 20 shards + 1,788 -> c03_03 (0.48..0.70) 41,722 -> c03_04 (0.71..1.0) 46,337
             state.tileOpacity = smooth(0.14, 0.26, u) * (1 - smooth(0.72, 0.92, u)) * 0.52;
             state.tileProgress = clamp((u - 0.22) / 0.36, 0, 1);
-            state.swarmAlpha = smooth(0.22, 0.32, u) * (1 - smooth(0.68, 0.86, u));
             state.reveal = smooth(0.56, 0.92, u);
             starLabel = u < 0.24 ? 'GAIA DR4' : u < 0.48 ? '1,788' : u < 0.71 ? '41,722' : '46,337';
           }
@@ -3818,8 +4540,10 @@ export async function createEngine(canvas, {
           orbitHintTimer = Math.max(0, orbitHintTimer - sec);
           hypotheses.update(sm.stagePhase, simTime, {
             camera, dimensions, lens, sky,
+            still: reduced, approach: false,
             orbitYaw: caseOrbit.yaw, orbitPitch: caseOrbit.pitch, orbitZoom: caseOrbit.zoom,
             orbitHint: (orbitHintTimer > 0 || caseScrubbing) ? 1 : 0,
+            pictureScale: caseFromFilm ? hud.filmLayout?.()?.scale : 1,
             realFlux: sm.realFlux,
             precessOff: ev.precessOff,
             isArc: ev.isArc
@@ -3866,6 +4590,7 @@ export async function createEngine(canvas, {
         curCamX = cx; curCamY = cy; curCamZ = cz;
         const camLen = Math.hypot(cx, cy, cz);
         const camDistToSun = Math.hypot(cx - SOLAR_X, cy - SOLAR_Y, cz - SOLAR_Z);
+        aimCamera();
         cosmic.update({
           camX: cx, camY: cy, camZ: cz, time: simTime, camera, dimensions,
           deepFieldGain: pe * freeCosmicWebGain(camLen),
@@ -3883,7 +4608,6 @@ export async function createEngine(canvas, {
           mapMode: 0, reveal: 1, walkableOpacity: smooth(242.5, 245.5, time),
           time: simTime, viewH: dimensions.y,
           gridOpacity: lerp(0.85, 0.65, pe), warpOpacity: 0, tileOpacity: 0,
-          swarmAlpha: pe * 0.16 * smooth(3.6, 0.9, camDistToSun),
           asteroidOpacity: 0, contextVisible: false, giantsVisible: false,
           nebulaeOpacity: lerp(0.35, 0.78, pe),
           raysAlpha: 0,
@@ -3910,7 +4634,7 @@ export async function createEngine(canvas, {
       const cueProgress = (vp && !vp.ended)
         ? vp.p
         : (currentCue ? clamp((time - currentCue.start) / Math.max(0.25, currentCue.end - currentCue.start), 0, 1) : 0);
-      hud.updateTimeline({ time, paused: isPaused, act, cue: currentCue, cueProgress, infographic, edition: docEdition });
+      hud.updateTimeline({ time, paused: isPaused, act, cue: currentCue, cueProgress, infographic, stars: cosmic.starSets.drawn, edition: docEdition });
     } else if (mode === 'map') {
       // Interactive 3D Star Map + smooth exponential warp flight
       mountScene('cosmic', cosmic.scene);
@@ -3945,9 +4669,9 @@ export async function createEngine(canvas, {
         }
         prevGalX = curCamX; prevGalY = curCamY; prevGalZ = curCamZ; hasPrevGal = true;
         if (w >= 1) {
-          const targetCase=warp.caseObj,kind=warp.arrival;
+          const targetCase=warp.caseObj,kind=warp.arrival,initialModel=warp.model;
           warp=null;
-          void openCaseDirect(targetCase,{fromFilm:false,arrival:kind});
+          void openCaseDirect(targetCase,{fromFilm:false,arrival:kind,initialModel});
         }
       } else {
         const k = 9.0;
@@ -3976,7 +4700,7 @@ export async function createEngine(canvas, {
           if (isFocused) {
             const dAim = Math.hypot(zoomTargetEntry.x - mapOrbit.aimX, zoomTargetEntry.y - mapOrbit.aimY, zoomTargetEntry.z - mapOrbit.aimZ);
             const dCam = Math.hypot(zoomTargetEntry.x - curCamX, zoomTargetEntry.y - curCamY, zoomTargetEntry.z - curCamZ);
-            camera.updateMatrixWorld();
+            aimCamera();
             _projNdc.set(zoomTargetEntry.x, zoomTargetEntry.y, zoomTargetEntry.z).project(camera);
             const inView = _projNdc.z >= -1 && _projNdc.z <= 1 && Math.abs(_projNdc.x) <= 0.72 && Math.abs(_projNdc.y) <= 0.72;
             if (inView && dAim < 0.018 && dCam < 0.045) {
@@ -4009,6 +4733,7 @@ export async function createEngine(canvas, {
       warpLegendVisible = mapWarpOp > 0.30;
       hud.setWarpToggleState?.(mapWarpMode === 'on' || (mapWarpMode === 'auto' && mapWarpAuto > 0.35));
       const mapCamLen = Math.hypot(curCamX, curCamY, curCamZ);
+      aimCamera();
       cosmic.update({
         camX: curCamX, camY: curCamY, camZ: curCamZ, time: simTime, camera, dimensions,
         deepFieldGain: lerp(0.58, 1.25, smooth(6, 22, mapCamLen)) * smooth(0.42, 1.35, mapOrbit.dist),
@@ -4019,7 +4744,6 @@ export async function createEngine(canvas, {
       cosmic.setState({
         mapMode: 0, reveal: 1, walkableOpacity: 1.0,
         gridOpacity: 0.58, warpOpacity: mapWarpOp, tileOpacity: 0,
-        swarmAlpha: 0.20 * smooth(3.6, 0.9, mapCamDistToSun),
         asteroidOpacity: 0,
         raysAlpha: 0,
         contextVisible,
@@ -4032,8 +4756,7 @@ export async function createEngine(canvas, {
       });
       sky.set(0.05 * (1 - smooth(1.2, 3.0, mapOrbit.dist)));
       applyCosmicGrade(0.16, 0.94, 0.24);
-      const fObj = FILTER_BY_KEY.get(mapFilter);
-      starLabel = fObj ? fObj.short : String(cosmic.visibleWalkableCount || allStars.length);
+      starLabel = String(cosmic.visibleWalkableCount || allStars.length);
       pinsVisible = !warp;
     } else if (mode === 'case') {
       // Dedicated 3D Hypothesis Stage inspection
@@ -4061,18 +4784,27 @@ export async function createEngine(canvas, {
             }
           }
         }
-        // Keyboard flight in case mode: A/D orbit, S pulls back out, W dives in (hold past 0.58 to fly past star).
-        const keyIn = keys.f - keys.b;
+        // Keyboard flight in case mode: A/D orbit, S pulls back out, W dives in (hold at the closest point to fly past star).
+        // Around the black hole at the centre, the next step out leads to the stars that orbit it. One long
+        // scroll or a held key must not leave the scene while the view still moves between the two.
+        const centreView = activeCaseObj.id === 'SGR_A' && !caseFromFilm ? hypotheses.getStageFocus?.() : null;
+        const moving = !!centreView && (hypotheses.isStageMoving() || simTime - stageFocusAt < 1.2);
+        for (const key of ['f', 'b']) heldThrough[key] = !!keys[key] && (moving || heldThrough[key]);
+        const keyIn = (heldThrough.f ? 0 : keys.f) - (heldThrough.b ? 0 : keys.b);
         const keySide = keys.r - keys.l;
+        if (moving && !reduced && centreView === 'orbits' && !dragging && keySide === 0) {
+          // The orbits open on the line of sight from Earth, from wherever the visitor looked before.
+          const turn = 2 * Math.PI * Math.round(caseOrbit.tYaw / (2 * Math.PI));
+          caseOrbit.tYaw = damp(caseOrbit.tYaw, turn, 1.6, sec);
+          caseOrbit.tPitch = damp(caseOrbit.tPitch, 0, 1.6, sec);
+        }
         if (keySide !== 0) {
           caseAutoTrack = false;
           hud.setPhaseTrackState?.(false);
-          caseOrbit.tYaw += keySide * sec * 1.15;
+          caseOrbit.tYaw += keySide * sec * 1.15 * turnPace();
         }
         if (keyIn !== 0) {
-          caseAutoTrack = false;
-          hud.setPhaseTrackState?.(false);
-          caseOrbit.tZoom = clamp(caseOrbit.tZoom * Math.exp(-keyIn * sec * 1.45), 0.48, 3.6);
+          zoomCase(Math.exp(-keyIn * sec * 1.45), 3.6 * caseReach());
           if (keyIn < 0) lastWheelDir = 1;
         }
         orbitHintTimer = Math.max(0, orbitHintTimer - sec);
@@ -4094,9 +4826,9 @@ export async function createEngine(canvas, {
           caseEvMagSmooth = sm.snapped ? rawEvMag : damp(caseEvMagSmooth, rawEvMag, 3.2, sec);
           const evMag = caseEvMagSmooth;
           const isBurst = st === 'brightening' || st === 'brightening-outburst' || st === 'be-star-envelope' || st === 'known-emission-star' || st === 'flare-star';
-          const isOccult = OBSERVATIONAL_DIP_STAGES.has(st) || st === 'eclipsing-binary' || st === 'known-eclipsing-binary' || st === 'exoplanet-transit' || st === 'known-planet-candidate' || st === 'dust-disk' || st === 'dust-cloud' || st === 'plateau-eclipse' || st === 'white-dwarf-debris' || st === 'ringed-companion';
+          const isOccult = OBSERVATIONAL_DIP_STAGES.has(st) || st === 'eclipsing-binary' || st === 'known-eclipsing-binary' || WHOLE_SWEEP.has(st) || st === 'exoplanet-transit' || st === 'known-planet-candidate' || st === 'dust-disk' || st === 'dust-cloud' || st === 'plateau-eclipse' || st === 'white-dwarf-debris' || st === 'ringed-companion';
           // Decouple camera sway from stagePhase (52 s serene breath) and hold steady along Gaia's line of sight during a dip.
-          const goalYaw = isOccult
+          const goalYaw = reduced ? 0 : isOccult
             ? Math.sin(simTime * (Math.PI * 2 / 52.0)) * 0.065 * (1.0 - clamp(evMag, 0, 1) * 0.72)
             : isBurst ? Math.sin(simTime * (Math.PI * 2 / 48.0)) * 0.09 : 0;
           const goalPitch = isBurst ? 0.05 : 0;
@@ -4129,14 +4861,16 @@ export async function createEngine(canvas, {
             else hud.setCaseSubtitle(caseSubText, clamp(p, 0, 0.999));
           }
         }
+        const studyLayout = activeCaseObj?.isContext || caseFromFilm ? null : hud.studyLayout?.();
         hypotheses.update(sm.stagePhase, simTime, {
-          camera, dimensions, lens, sky,
-          studyLayout: activeCaseObj?.isContext || caseFromFilm ? null : hud.studyLayout?.(),
-          orbitYaw: caseOrbit.yaw, orbitPitch: caseOrbit.pitch, orbitZoom: caseOrbit.zoom,
+          camera, dimensions, lens, sky, studyLayout, pictureScale: studyLayout?.scale,
+          still: reduced, open: caseFromFilm ? null : hud.openArea?.(), approach: !caseFromFilm,
+          orbitYaw: caseOrbit.yaw, orbitPitch: caseOrbit.pitch, orbitLook: caseOrbit.look, orbitZoom: caseOrbit.zoom * hypotheses.getStageZoom(),
           orbitHint: (orbitHintTimer > 0 || caseScrubbing) ? 1 : 0,
           realFlux: sm.realFlux,
           precessOff: ev.precessOff,
-          isArc: ev.isArc
+          isArc: ev.isArc,
+          bare: caseBare && !caseFromFilm
         });
         const effSt = activeCaseModelOverride || activeCaseObj.stageType || '';
         const isArtCase = !!activeCaseObj.is_artefact || effSt === 'instrument-artefact' || effSt === 'artefact-epsl';
@@ -4163,27 +4897,36 @@ export async function createEngine(canvas, {
           hud.setCaseRateNote?.('');
         }
         hud.updateLightCurve(activeCaseObj, casePhase, hypotheses.getFluxAt);
+        hud.setNearStar?.(!caseFromFilm && hypotheses.isNearStar());
         distKm = activeCaseObj.distLabel;
         distLabel = 'DISTANCE';
         starLabel = activeCaseObj.shortId || activeCaseObj.id;
         speedKmS = 0;
 
         // Pulling back in Explore returns to this star's own neighbourhood.
-        if (!caseFromFilm && caseOrbit.tZoom > 1.85 && caseOrbit.zoom > 1.92) {
-          const outF = smooth(1.95, 2.75, caseOrbit.zoom);
+        if (moving) caseOrbit.tZoom = clamp(caseOrbit.tZoom, 0.62, 1.5);
+        if (centreView === 'close' && caseOrbit.tZoom > 1.85 && caseOrbit.zoom > 1.6) {
+          focusStage('orbits');
+        } else if (centreView === 'orbits' && caseOrbit.tZoom < 0.52 && caseOrbit.zoom < 0.6) {
+          focusStage('close');
+        } else if (!caseFromFilm && !moving && caseOrbit.tZoom > 1.85 * caseReach() && caseOrbit.zoom > 1.92 * caseReach()) {
+          const outF = smooth(1.95, 2.75, caseOrbit.zoom / caseReach());
           veil = Math.max(veil, outF * 0.88);
-          camera.fov = (camera.fov || 42) + outF * 12;
-          if (caseOrbit.zoom >= 2.68 && (lastWheelDir > 0 || keys.b)) {
+          // The bar states the height of the orbit view, so its field stays as it is.
+          if (centreView !== 'orbits') camera.fov = (camera.fov || 42) + outF * 12;
+          if (caseOrbit.zoom >= 2.68 * caseReach() && (lastWheelDir > 0 || keys.b && !heldThrough.b)) {
             exitCaseToMap(activeCaseObj);
           }
         }
         // Holding W straight past the star cleanly exits right back out into the Milky Way.
-        if (!caseFromFilm && keys.f && caseOrbit.zoom <= 0.58) {
+        // Where a surface lies below, the closest point is held for a moment first.
+        const nearest = caseNear(), dwell = nearest < 0.48 ? 1.4 : 0;
+        if (!caseFromFilm && !moving && centreView !== 'orbits' && keys.f && !heldThrough.f && caseOrbit.zoom <= (dwell ? nearest * 1.08 : 0.58)) {
           caseFlyPastTimer += sec;
-          const passF = smooth(0.10, 0.62, caseFlyPastTimer);
+          const passF = smooth(dwell + 0.10, dwell + 0.62, caseFlyPastTimer);
           veil = Math.max(veil, passF * 0.92);
           camera.fov = (camera.fov || 42) + passF * 16;
-          if (caseFlyPastTimer >= 0.62) {
+          if (caseFlyPastTimer >= dwell + 0.62) {
             exitCaseToMap(activeCaseObj, null, { flyPast: true });
           }
         } else {
@@ -4218,7 +4961,7 @@ export async function createEngine(canvas, {
         starLabel = 'SOLAR';
       } else if (freeDomain === 'earthGaia' && earthGaia) {
         mountScene('earthGaia', earthGaia.scene);
-        const ctx = { camera, lens, glare, sky, portrait, lights: null, free: true, renderer };
+        const ctx = { camera, lens, glare, sky, portrait, lights: null, free: true };
         const info = earthGaia.update(0.68, simTime, ctx);
         earthPinsFade = info?.europeFade ?? 0;
         bodies = earthGaia.bodies || [];
@@ -4236,6 +4979,9 @@ export async function createEngine(canvas, {
         starLabel = 'L2 / EARTH';
       } else {
         mountScene('cosmic', cosmic.scene);
+        // A flight and a chosen galaxy ask for the size of a body on this screen.
+        camera.fov = 52;
+        aimCamera();
         const radius = freePos.length();
         let dMin = radius;
         // Virgo and all local landmarks lie within 60 units. Beyond 112
@@ -4364,12 +5110,12 @@ export async function createEngine(canvas, {
         camera.quaternion.setFromEuler(freeEuler);
         if (u >= 1) {
           const arriveKey = freeGlide.focusOnArrive || null;
-          const inspect=freeGlide.inspect,kind=freeGlide.arrival,returnView=freeGlide.returnView;
+          const inspect=freeGlide.inspect,initialModel=freeGlide.model,kind=freeGlide.arrival,returnView=freeGlide.returnView;
           freeGlide=null;
           if(returnView)restoreView(returnView);
           else if(inspect){
             capturePreCaseReturn();
-            void openCaseDirect(inspect.caseObj,{arrival:kind});
+            void openCaseDirect(inspect.caseObj,{arrival:kind,initialModel});
           }else arrival=kind;
           if (arriveKey && freeDomain === 'solar') {
             enterSolarFocusFromPose(arriveKey);
@@ -4524,28 +5270,37 @@ export async function createEngine(canvas, {
           radius>10?'LOCAL GROUP':sightline?'DIRECTION':locatedStar?'GAIA':'MILKY WAY';
         // A selected satellite can sit in front of our Galactic disc.
         // Identify the destination independently of the camera's radius.
-        if (chart.current||chartAim.model) starLabel = 'MODEL';
-        else if (focusNebula) starLabel = focusNebula.shortId || focusNebula.publicId || 'NEBULA';
+        if (focusNebula) starLabel = focusNebula.shortId || focusNebula.publicId || 'NEBULA';
         else if (focusNeighbour) starLabel = focusNeighbour.id === 'SGR_D' ? 'Sgr Dwarf' :
           focusNeighbour.name.length <= 13 ? focusNeighbour.name : focusNeighbour.id;
         else if (freeStopKey === 'observable') starLabel = 'UNIVERSE';
-        const dg = freeCosmicWebGain(radius);
         const freeDistToSun = Math.hypot(curCamX - SOLAR_X, curCamY - SOLAR_Y, curCamZ - SOLAR_Z);
         distKm=scaleInfo.compressed||scaleInfo.blend?scaleInfo.text:freeDistToSun*kmPerUnit;
+        // First decide which stars are on screen, then work out the light of everything else from that. One time for the whole frame.
+        const starNow=performance.now()/1000;
+        cosmic.starSets.decide({x:curCamX,y:curCamY,z:curCamZ},starNow);
+        aimCamera();
         cosmic.update({
           camX: curCamX, camY: curCamY, camZ: curCamZ, time: simTime, camera, dimensions,
-          localView:!scaleInfo.compressed, explore: true, cssHeight:stage.height, deepFieldGain: dg, galaxyOp: 0.96, galaxyVolume: 1.0, galaxyStarGain: 1.0,
-          localGroupOp: smooth(0.95, 2.15, freePos.length()) * 0.98,
+          localView:!scaleInfo.compressed, explore: true, cssHeight:stage.height,
+          // Real stars and generated points are never on screen together. Behind real stars the model is a dimmed map.
+          galaxyOp: 0.96*cosmic.starSets.model(starBackdrop), galaxyVolume: 1.0, galaxyStarGain: cosmic.starSets.computed,
+          // The neighbours take over where the measured sky, which shows them too, ends.
+          localGroupOp: (1 - skyVeil(freeDistToSun)) * 0.98,
+          // The neighbour galaxies keep their light beside real stars, but not their generated points.
+          neighbourPoints: cosmic.starSets.points,starNow,
           nebulaeOp: .78
         });
         // A plot of the solar neighbourhood should not look like a second galactic nucleus.
         // Leave the full selection available on the Star Map and on approach.
         const neighbourhood = realGalaxiesVisible?0:1 - smooth(0.06, 0.33, freeDistToSun);
         const pointGain=realGalaxiesVisible?0:Math.max(locatedStar?.index>=0&&freePos.distanceToSquared(_tmp.set(locatedStar.x,locatedStar.y,locatedStar.z))<.2?1:0,1-smooth(2.8,4.1,freeDistToSun));
+        const showSets=!realGalaxiesVisible&&!focusNebula&&!locatedStar&&!sightline&&radius<3.9;
+        // Elsewhere real stars can still be behind a nebula, a star or a direction in the sky. Then one line with number and rule stays.
+        showStarSets(showSets?'full':!realGalaxiesVisible&&cosmic.starSets.shown?'short':'');
         cosmic.setState({
-          mapMode: 0, reveal: .12 * neighbourhood, walkableOpacity: pointGain,
+          mapMode: 0, reveal: .12 * neighbourhood * cosmic.starSets.computed, walkableOpacity: pointGain,
           selectedIdx:locatedStar?.index??-1,hoveredIdx:-1,walkableSizeScale: .32, gridOpacity: 0, warpOpacity: 0, tileOpacity: 0,
-          swarmAlpha: 0,
           asteroidOpacity: 0,
           raysAlpha: 0,
           contextVisible: false,
@@ -4555,7 +5310,7 @@ export async function createEngine(canvas, {
           camDistToSun: freeDistToSun
         });
         // Fade the inside-out Milky Way skybox smoothly to 0 once leaving our galaxy into the Cosmic Web
-        sky.set(realGalaxiesVisible?0:.64*(1-smooth(.012,.24,freeDistToSun)));
+        sky.set(realGalaxiesVisible?0:.64*skyVeil(freeDistToSun));
         applyCosmicGrade(0.18, 0.96);
         pinsVisible = hud.exploreLabels && !freeGlide && !sightline && !chart.current;
 
@@ -4590,6 +5345,7 @@ export async function createEngine(canvas, {
         }
       } else {
         sky.set(0.65);
+        showStarSets('');
       }
     }
 
@@ -4598,8 +5354,8 @@ export async function createEngine(canvas, {
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
     if (mode === 'film' && caseFromFilm && activeSceneKey === 'hypotheses')composeStar(hud.filmLayout?.());
-    else if(mode==='case'&&activeSceneKey==='hypotheses'&&activeCaseObj&&!activeCaseObj.isContext){
-      composeStar(hud.studyLayout?.());
+    else if(mode==='case'&&activeSceneKey==='hypotheses'&&activeCaseObj){
+      composeStar(activeCaseObj.isContext?hypotheses.getStageFrame():hud.studyLayout?.(),hypotheses.getComposePoint?.());
     }
     sky.update(camera);
 
@@ -4655,15 +5411,29 @@ export async function createEngine(canvas, {
               if(p.depth<reach && (camR>2.65||Math.hypot(lm.x-curCamX,lm.y-curCamY,lm.z-curCamZ)<lm.radius*8))ctxP.push(p);
             } else if (p.id==='SGR_A' ? camR<3.8 : contextVisible&&nearSun&&p.depth<.55)ctxP.push(p);
           }
-          if(nearSun&&!viewingNebula)ctxP.push(...cosmic.projectGiantLandmarks(camera,cw,ch,curCamX,curCamY,curCamZ,{maxDomain:'mw'}));
+        }
+        // The card speaks of a marker, so that marker stays while the card is open.
+        const stop=hud.solarCardKey;
+        const giant=!!stop?.startsWith('GIANT_POS_');
+        const nearGiants=nearSun&&!realGalaxiesVisible&&!studyOnly&&!viewingNebula;
+        if(nearGiants||giant){
+          for(const p of cosmic.projectGiantLandmarks(camera,cw,ch,curCamX,curCamY,curCamZ,{maxDomain:'mw',stop})){
+            if(p.id===stop)ctxP.push({...p,focus:true});
+            else if(nearGiants)ctxP.push(p);
+          }
         }
         if(camR>=3.8&&!realGalaxiesVisible){
-          const home=cosmic.projectHome(camera,cw,ch,curCamX,curCamY,curCamZ,ch<480?86:108);
+          const padding=ch<480?86:108,home=cosmic.projectHome(camera,cw,ch,curCamX,curCamY,curCamZ,padding);
           if(home)ctxP.push(home);
+          const oldest=cosmic.projectOldestLight(camera,cw,ch,padding);
+          if(oldest)ctxP.push(oldest);
         }
-        if(camR>=45&&camR<605){
-          const clusters=cosmic.projectCosmicLandmarks(camera,cw,ch,curCamX,curCamY,curCamZ);
+        const inWeb=camR>=45&&camR<605;
+        if(inWeb||stop?.startsWith('CL_')){
+          const clusters=cosmic.projectCosmicLandmarks(camera,cw,ch,curCamX,curCamY,curCamZ,stop);
           for(const p of clusters){
+            if(p.id===stop){ctxP.push({...p,focus:true});continue;}
+            if(!inWeb)continue;
             if(p.id==='CL_LOCAL_GRP' && (realGalaxiesVisible||camR<72))continue;
             if(camR<66&&p.depth>75)continue;
             if(realGalaxiesVisible&&!SURVEY_PINS.has(p.id))continue;
@@ -4697,6 +5467,9 @@ export async function createEngine(canvas, {
       hud.updateEarthPins?.([], 0);
     }
 
+    if (visitRequest && !awaitsVisit(visitRequest)) showVisit(null);
+    const cardKey = mode === 'free' && hud.solarCardKey;
+    if (cardKey && freeDomain !== 'cosmic') hud.updateSolarImage?.(cardKey, pictureState(cardKey));
     if (mode === 'free' && freeDomain === 'solar' && activeSceneKey === 'solar' && solar?.projectLabels) {
       const key=!freeGlide?solarFocus?.key:null;
       if(key!==moonLightKey||key&&simTime>=moonLightDue){
@@ -4706,14 +5479,20 @@ export async function createEngine(canvas, {
       }
       hud.updateSolarPins?.(solar.projectLabels(camera, cw, ch, { showAllMissions: !!hud.showAllMissions, focusKey: solarFocus?.key || freeGlide?.focusOnArrive || null }), { visible: true });
       hud.updateGiantsRuler?.(null);
-    } else if ((mode === 'case' || (mode === 'film' && caseFromFilm)) && (activeCaseObj?.isAlphaCen || activeCaseObj?.isScaleGiants) && hypotheses?.projectLabels) {
+    } else if ((mode === 'case' || (mode === 'film' && caseFromFilm)) && (activeCaseObj?.isAlphaCen || activeCaseObj?.isScaleGiants || activeCaseObj?.id === 'SGR_A') && hypotheses?.projectLabels) {
       hud.updateSolarPins?.(hypotheses.projectLabels(camera, cw, ch), { visible: true, force: true });
       hud.updateGiantsRuler?.(activeCaseObj?.isScaleGiants ? (hypotheses.getRulerState?.(camera, cw, ch) || null) : null);
     } else {
       hud.updateSolarPins?.([], { visible: false });
       hud.updateGiantsRuler?.(null);
     }
-    if (mode === 'film' && time < 26.5) {
+    hud.updateNebulaNote?.(cosmic.nebulaMissing);
+    // A line that names the Planck map holds only while there is one.
+    const sourced = label => cosmic.planckNote && (label?.planck || label?.note?.includes('Planck'))
+      ? { ...label, note: cosmic.planckNote } : label?.planck ? { ...label, changed: label.changed + label.planck } : label;
+    hud.syncCentreView?.(mode === 'case' && !caseFromFilm && activeCaseObj?.id === 'SGR_A' ? hypotheses?.getStageClock?.() : null);
+    let exploreLabel = null;
+    if (mode === 'film' && docEdition !== 'story' && time < 26.5) {
       const d = Math.hypot(curCamX, curCamY, curCamZ);
       const label = opening?.focus==='virgo' ? {scale:'VIRGO CLUSTER',note:'Approaching M87 · galaxy light reconstructed from observations'}
         : opening?.focus==='transition' ? {scale:'TOWARDS HOME',note:'From the compressed survey to the Local Group'}
@@ -4728,18 +5507,26 @@ export async function createEngine(canvas, {
         : d > 3.2 ? { scale: 'MAGELLANIC NEIGHBOURS', note: 'Large (~163 kly) & Small (~200 kly) Magellanic Clouds · Milky Way satellites' }
         : d > 1.2 ? { scale: 'MILKY WAY', note: 'Our warped spiral galaxy · ~100 kly across' }
         : { scale: 'ORION SPUR', note: 'Approaching our Solar System · 26.5 kly from centre' };
-      hud.setScaleRibbon?.(label);
+      hud.setScaleRibbon?.(sourced(label));
     } else if (mode === 'film' && lastSolarJourney && usesSolar(time)) {
-      hud.setScaleRibbon?.(journeyLabel(lastSolarJourney, lastSolarU));
+      const label = journeyLabel(lastSolarJourney, lastSolarU);
+      const part = label && solar?.missingPart(label.scale.replace('THE ', '').toLowerCase());
+      hud.setScaleRibbon?.(part ? { ...label, note: 'Illustration, its map could not be loaded' } : label);
     } else if(mode==='free'&&freeDomain==='cosmic'&&scaleInfo){
       const selected=(chart.current||chartAim.model)?.record;
+      const drawn=selected&&surveyClass(chart.shows(selected,camera,ch));
+      if(drawn)starLabel=drawn.short;
       const label=course?.target.passed&&!freeGlide?{
-        id:'passed',scale:'COSMIC WEB',note:'Source behind you · Previous view to return'
+        id:'passed',scale:'Cosmic Web',note:'Your galaxy is behind you. Previous view takes you back.',changed:mapLimits(scaleInfo)
       }:selected&&!freeGlide?{
-        id:selected.id,scale:surveyName(selected).toUpperCase()+' · '+selected.source,
-        note:'Model at a catalogue position · '+selected.id
+        id:selected.id,scale:surveyName(selected),
+        note:drawn.note,changed:mapLimits(scaleInfo)
       }:viewCaption(freeStopKey,scaleInfo,realGalaxiesVisible,cosmic.realGalaxiesInfo,!!freeGlide,sightline);
-      hud.setScaleRibbon?.(label);
+      exploreLabel=sourced(label);
+      hud.setScaleRibbon?.(exploreLabel,{visible:false});
+    } else if(mode==='free'&&freeDomain==='solar'){
+      exploreLabel={id:'solar',scale:'Solar System',note:'The Sun and everything that circles it.',changed:'The distances between the planets are squeezed. Planets and moons are drawn larger than they are.'};
+      hud.setScaleRibbon?.(exploreLabel,{visible:false});
     } else {
       hud.setScaleRibbon?.(null);
     }
@@ -4752,8 +5539,36 @@ export async function createEngine(canvas, {
       camera,cw,ch,simTime,movingCloser||keys.f&&!keys.b,refreshApproach);
     movingCloser=false;
     chartUI.update(freeSky,chooseHere,freeGlide,trail.length>0,camera,cw,ch,cosmic.realGalaxiesInfo.desi,webFlightOn);
+    if (mode !== 'film') {
+      const title = exploreLabel?.scale || (
+        mode === 'free' && freeDomain === 'cosmic'
+          ? (focusNeighbour ? focusNeighbour.name : focusNebula ? (focusNebula.publicId || focusNebula.shortId) : freeStopKey === 'sun_gal' ? 'Solar neighbourhood' : 'Milky Way')
+          : mode === 'free' && activeSceneKey === 'earthGaia' ? 'Earth and Gaia'
+          : mode === 'map' ? 'Star Map'
+          : activeCaseObj?.shortName || activeCaseObj?.publicId || 'Selected star'
+      );
+      const summary = exploreLabel?.note || (
+        mode === 'free' && freeDomain === 'cosmic'
+          ? (focusNeighbour ? 'A neighbour of the Milky Way.'
+            : focusNebula ? cosmic.nebulaReady?.(focusNebula.id) ? 'A cloud among the stars, photographed by a telescope.' : cosmic.nebulaMissing?.(focusNebula.id) ? 'Its photograph has not arrived, so its place is empty.' : 'Its photograph is on its way.'
+            : freeStopKey === 'sun_gal' ? 'The stars around the Sun.'
+            : 'The galaxy that is home to the Sun.')
+          : mode === 'free' && activeSceneKey === 'earthGaia' ? 'Earth, and the spacecraft that measured the stars.'
+          : mode === 'map' ? 'Every mark is a place you can visit.'
+          : 'See what was measured here, and what is only a model.'
+      );
+      const canReadMore = mode === 'free' && (chartUI.hasSelected || !!hud.hasScaleReading?.());
+      const hasPhotos = mode === 'free' && freeDomain === 'cosmic' && chartUI.photographs;
+      const changed = exploreLabel?.changed || (
+        mode !== 'free' ? ''
+          : activeSceneKey === 'earthGaia' ? 'The Moon is about 384,000 kilometres from Earth, and Gaia worked 1.5 million kilometres away. Here both stand much closer, and Gaia is drawn far larger.'
+          : focusNebula && cosmic.nebulaReady?.(focusNebula.id) ? 'The photograph is flat, while the cloud has depth. Telescopes also record light that eyes cannot see, and its colours are chosen.'
+          : ''
+      );
+      proof.setView({ title, summary, changed, canReadMore, hasPhotos });
+    }
     if (freeSky && !realGalaxiesVisible && !freeGlide && hud.exploreLabels && freePos.length() >= 3.8 &&
-        freePos.length() < 560 && cosmic.projectMilkyWayBeacon) {
+        cosmic.projectMilkyWayBeacon) {
       const padBottom = ch<480?86:108;
       const beacon = cosmic.projectMilkyWayBeacon(camera, cw, ch, curCamX, curCamY, curCamZ, padBottom);
       beacon.distText=scaleInfo?.compressed||scaleInfo?.blend?scaleInfo.text:localText(beacon.distUnits||0);
@@ -4774,12 +5589,13 @@ export async function createEngine(canvas, {
     hud.setWarpLegendVisible?.(warpLegendVisible);
 
     hud.setWarpVeil(veil, veilTint);
-    hud.updateTelemetry({ hideSpeed, speedKmS: (mode === 'film' && isPaused) ? 0 : speedKmS, distKm, distLabel, starLabel, snap: mode === 'film' && isPaused });
+    hud.updateTelemetry({ hidden: mode === 'film' && docEdition === 'story', hideSpeed, speedKmS: (mode === 'film' && isPaused) ? 0 : speedKmS, distKm, distLabel, starLabel, snap: mode === 'film' && isPaused });
     lastSpeedKmS = speedKmS;
     const speedNorm = clamp(Math.log10(1 + speedKmS) / 18, 0, 1);
     const nextCue = mode === 'film' ? findNextCue(time, currentCue) : null;
     const inStarPreview = mode === 'film' && caseFromFilm && !!activeCaseObj;
     cadenceKey = `${mode}|${activeSceneKey}|${mode === 'film' ? (currentCue?.id ?? '') : ''}`;
+    if (bootWarming && leftStart()) endBoot();
     const mixFrame={
       edition:docEdition,
       tail:Math.max(0,finalePullSec),
@@ -4805,20 +5621,48 @@ export async function createEngine(canvas, {
 
     // Stash per-frame lights for before-render pass
     frameLights = lights;
+    if (warp || freeGlide || enteringStar) unsettle(); // The arrival still links and uploads
     // At time zero the opening view is static. Stage still redraws on resize,
     // context restoration and explicit requests. Paused scenes later in the film
     // retain their motion, including clouds, star fields and instrument sweeps.
     const gate=atStartGate();
-    const resting=rest.update(mode==='free'&&freeDomain==='cosmic'&&activeSceneKey==='cosmic'&&
+    // The same holds for the star orbits around Sagittarius A* with reduced motion and a stopped clock.
+    const centreStill=mode==='case'&&activeSceneKey==='hypotheses'&&activeCaseObj?.id==='SGR_A'&&
+      hypotheses.isStageStill()&&!caseSubText&&!audio.isVoiceSpeaking('case');
+    const resting=rest.update((centreStill||mode==='free'&&freeDomain==='cosmic'&&activeSceneKey==='cosmic')&&
       !freeGlide&&!warp&&!enteringStar&&!dragging&&!bootWarming&&!hud.isRehearsing&&!filmPrepBusy&&
-      !cosmic.pendingVisuals&&veil<=.001&&reenterCooldown<=0&&freeVel.lengthSq()===0&&
-      !(keys.f||keys.b||keys.l||keys.r||keys.u||keys.d),mixFrame,exploreViewKey);
-    stage.continuous=!gate&&!resting;
+      !(activeSceneKey==='cosmic'&&cosmic.pendingVisuals)&&veil<=.001&&reenterCooldown<=0&&freeVel.lengthSq()===0&&
+      !(keys.f||keys.b||keys.l||keys.r||keys.u||keys.d),mixFrame,centreStill?undefined:exploreViewKey);
+    // The Milky Way at rest still gains samples for a fixed number of frames. Stop once it has them. No
+    // other scene draws it, so there it would never finish.
+    const quiet=resting&&!(activeSceneKey==='cosmic'&&cosmic.galaxyRefining);
+    // The Magellanic Clouds take fewer steps while the view moves. The last picture waits until they have all of
+    // them again. Another scene has a camera of its own.
+    const sharp=activeSceneKey!=='cosmic'||cosmic.sharpenNeighbours(camera);
+    // Nor is a view at rest while its parts step back for "How do we know?".
+    stage.continuous=!gate&&!(quiet&&sharp&&!proof.recede.moving);
+    still.update(!gate&&!stage.continuous);
     updateGate(gate);
+    // After the black frame is on screen. Anyone who leaves or pauses the film does not have to wait for one.
+    if (lcMoment && (veil > .98 || isPaused || mode !== 'film')) { setTimeout(lcMoment); lcMoment = null; }
+    proof.sync(veil);
   }
 
   let frameLights = null;
   const emptyLights = [];
+  // "How do we know?" belongs to Explore and the star map. A star page has its own words beside it, and in the film the captions hold its place.
+  // While "Judge for yourself" waits for the last answer, its words would name the cause.
+  const proof = stage.own(createProofMode({
+    app: document.getElementById('app'), stage, camera, glare, reduced: () => reduced, onTap: () => audio.playSfx?.('filter'),
+    starSets: { choose: chooseStars, fromSun: lookFromSun },
+    onReadMore: button => chartUI.openSelected(button) || hud.openScaleReading?.(button),
+    view: veil => bootWarming || hud.isRehearsing || hud.flightPractice || caseBare || !(mode === 'free' || mode === 'map') ? null : {
+      key: [mode, activeSceneKey, freeStopKey, activeCaseObj?.id, hypotheses?.getStageFocus?.(), activeCaseModelOverride, mapFilter, realGalaxiesVisible, getGlobalStarFilter(), solar?.venusView, solar?.jupiterView,
+        cosmic.starSets.shown, contextVisible, mapWarpMode, getShownProximaView(), proximaClimateState(getShownProximaView())].join('|'),
+      away: !!freeGlide || !!warp || enteringStar || veil > .001 }
+  }));
+  starSetsListeners.push(state => proof.setStarSets(state));
+  tellStarSets();
   // Cadence governor, level 2 of the smoothness governor (level 1 is the galaxy volume governor in
   // scene-cosmic.js). When the GPU cannot hold 60 fps even with the lighter galaxy target (Firefox on an
   // R9 200 class GPU during the galaxy flights: 25-40 fps), film frames alternate irregularly between
@@ -4922,58 +5766,58 @@ export async function createEngine(canvas, {
     });
     else if (activeSceneKey === 'earthGaia' && earthGaia) earthGaia.before?.(mode === 'free' ? 0.68 : clamp((time - 44) / 26, 0, 1), simTime, { camera, dimensions });
     glare.update(camera, frameLights || emptyLights, dt);
+    proof.before(dt);
     lens.final = glare.count ? withGlare : withoutGlare;
   });
 
   // Boot initial frame (preload Planck 2018 CMB & 8K Milky Way cubemap so zero mid-flight upload spike hits!)
   hud.setProgress(78, 'Preparing opening scene...');
-  // The main thread mostly waits here (CMB download and decode, the 8K sky up to 1.4 s): the place for
-  // the audio graph's synchronous output-device query (see prepareAudioEarly in main.js).
-  if (prepareAudioEarly) setTimeout(prepareAudioEarly, 0);
   await Promise.all([
-    Promise.resolve(cosmic.preloadCmb?.()).then(uploadViaBitmap).catch(() => false),
+    within(Promise.resolve(cosmic.preloadCmb?.()).then(uploadViaBitmap).catch(() => false), ARRIVAL_LIMIT),
     Promise.race([skyReady, new Promise(r => setTimeout(r, 1400))]),
-    usesSolar(time) || (docEdition === 'story' && time > 15.4 && time < 80) ? ensureSolar() : Promise.resolve(),
-    time >= 44 && time < 70 && !hasOuterFlight(time) ? ensureEarthGaia() : Promise.resolve(),
-    time >= 194 && time < 242 ? ensureHypotheses() : Promise.resolve()
+    docEdition === 'story' ? storyPlace(time) : usesSolar(time) ? ensureSolar() : Promise.resolve(),
+    docEdition !== 'story' && time >= 44 && time < 70 ? ensureEarthGaia() : Promise.resolve(),
+    docEdition !== 'story' && time >= 194 && time < 242 ? ensureHypotheses() : Promise.resolve()
   ]);
   stage.start(run);
-  // Precompile procedural HDR space PMREM and build shared 3D star convection volume once on the loading
-  // screen so Act 1 never pauses compiling PMREM shaders (~280 ms) or building Voronoi 3D (~80 ms).
-  try {
-    if (!earthGaia) sharedSpaceEnvRT = createSpaceEnv(renderer);
-    if (sharedSpaceEnvRT) stage.own({ target: sharedSpaceEnvRT, dispose() { sharedSpaceEnvRT?.dispose(); sharedSpaceEnvRT = null; } });
-  } catch { sharedSpaceEnvRT = null; }
+  // Build the shared 3D star convection volume once on the loading screen, so Act 1 never pauses for it (~80 ms).
+  await calm();
   try {
     const sharedStars = getSharedStarResources(lean);
     if (sharedStars?.field) renderer.initTexture(sharedStars.field);
     stage.own({ dispose() { sharedStars?.release?.(); } });
   } catch { /* ignore */ }
   // Pre-upload 8K cubemap & pre-allocate warped galaxy offscreen target on the loading screen (not at ft = 21.5!)
+  await calm();
   warmSkyCubemap();
   // The 10 deep-sky nebula images (~260 KB) used to load and upload as <img> in one frame at
   // ft ~19 s (~40 ms at 1080p). Fetch them now and upload one every ~2 frames via ImageBitmap.
   try { cosmic.prefetchNebulae?.(uploadViaBitmap); } catch { /* ignore */ }
+  await calm();
   try {
     cosmic.update({ camX: 0, camY: 2, camZ: 2, time: 0, camera, dimensions, deepFieldGain: 0, galaxyOp: 0.02, localGroupOp: 0, nebulaeOp: 0 });
     cosmic.before(0, { renderer, camera, dimensions });
   } catch { /* ignore */ }
+  // Behind the start screen the scenes of the film begin here. Their downloads and links overlap with the
+  // last steps of the opening scene and with the interface rehearsal, which mostly waits for drawn frames.
+  if (prepare) { void prepareFilm(); stage.request(); }
   // Precompile ALL cosmic layers (including hidden CMB, cluster swarms, HEALPix dome, warp) before hiding loader
   if (renderer?.compileAsync) {
+    await calm();
     try { await compileChunkForcedVisible(cosmic.scene, cosmic.scene, passTarget(stage)); } catch { /* ignore */ }
   }
-  drawRehearsal(cosmic.scene, cosmic.scene, passTarget(stage));
-  if (mode === 'film') {
-    try {
-      const firstSlot = getAct6Cases()[0];
-      await hud.rehearseUi?.(firstSlot ? getCaseById(firstSlot.id) : null, nextFrame);
-    } catch { /* ignore */ }
-  }
+  await calm();
+  await drawRehearsalSliced(cosmic.scene, cosmic.scene);
+  await interfaceReady;
+  // Links in the background where the browser can. The start does not wait for it. A restored context asks again.
+  warmStill = () => { for (const final of [withGlare, withoutGlare]) void still.prepare(final); };
+  warmStill();
   await nextFrame();
   await nextFrame();
   hud.setProgress(100, 'Ready');
   await nextFrame();
   hud.hideLoader();
+  opened = performance.now();
 
   // Pointer, 2-finger pinch-to-zoom & wheel interaction helpers
   const activePointers = new Map();
@@ -5025,6 +5869,8 @@ export async function createEngine(canvas, {
           const star=!realGalaxiesVisible&&hud.exploreLabels&&!freeGlide&&!chart.current&&
             hud.pointAtStar?.(ev.clientX,ev.clientY,true);
           if(!star&&!freeGlide)chartUI.hover(ev.clientX,ev.clientY,camera,true,ev.pointerType==='touch',ev.shiftKey);
+          // A mouse still rests here. The next key asks at this place, as it does after a move.
+          if(ev.pointerType!=='touch'){skyX=ev.clientX;skyY=ev.clientY}
         }else{
           const rect = canvas.getBoundingClientRect();
           const hit=cosmic.pickHighlight(ev.clientX-rect.left,ev.clientY-rect.top,camera,rect.width,rect.height,curCamX,curCamY,curCamZ,28,contextVisible);
@@ -5040,14 +5886,7 @@ export async function createEngine(canvas, {
       } else if (mode === 'case' && activeCaseObj?.isAlphaCen && hypotheses?.pickStageBody) {
         const rect = canvas.getBoundingClientRect();
         const picked = hypotheses.pickStageBody(ev.clientX - rect.left, ev.clientY - rect.top, camera, rect.width, rect.height);
-        if (picked) {
-          const res = hypotheses.setStageFocus?.(picked);
-          if (res) {
-            caseOrbit.tZoom = 1.0;
-            caseAutoTrack = false;
-            hud.setAlphaCenFocus?.(res);
-          }
-        }
+        if (picked) focusStage(picked);
       }
     }
   };
@@ -5073,10 +5912,9 @@ export async function createEngine(canvas, {
           warp = null;
           mapOrbit.tDist = clamp(mapOrbit.tDist * Math.pow(ratio, 1.35), 0.006, 130.0);
         } else if (mode === 'case' || (mode === 'film' && caseFromFilm)) {
-          const maxZ = (mode === 'case' && !caseFromFilm) ? 3.6 : 2.4;
+          const maxZ = (mode === 'case' && !caseFromFilm) ? 3.6 * caseReach() : 2.4;
           if(mode==='case')lastWheelDir=Math.sign(ratio-1)||lastWheelDir;
-          caseOrbit.tZoom = clamp(caseOrbit.tZoom * Math.pow(ratio, 1.25), 0.48, maxZ);
-          if (caseAutoTrack && Math.abs(ratio - 1) > 0.02) { caseAutoTrack = false; hud.setPhaseTrackState?.(false); }
+          zoomCase(Math.pow(ratio, 1.25), maxZ);
         } else if (mode === 'free') {
           const lesson = hud.flightPractice;
           if (lesson ? !lesson.acceptsPinch(rawRatio) : coursePinch(rawRatio,pinchX,pinchY)) return;
@@ -5119,8 +5957,10 @@ export async function createEngine(canvas, {
         mapOrbit.tAz -= dx * 0.0052;
         mapOrbit.tEl = clamp(mapOrbit.tEl + dy * 0.0046, -1.48, 1.52);
       } else if (mode === 'case' || (mode === 'film' && caseFromFilm)) {
-        caseOrbit.tYaw -= dx * 0.0055;
-        caseOrbit.tPitch = clamp(caseOrbit.tPitch + dy * 0.0045, -1.1, 1.1);
+        const pace = turnPace();
+        caseOrbit.tYaw -= dx * 0.0055 * pace;
+        caseOrbit.tPitch = clamp(caseOrbit.tPitch + dy * 0.0045 * pace, -1.1, 1.1);
+        caseOrbit.look += dy * 0.0045;
         if (dragDist > 3) {
           orbitHintTimer = 1.25;
           if (caseAutoTrack) { caseAutoTrack = false; hud.setPhaseTrackState?.(false); }
@@ -5161,11 +6001,12 @@ export async function createEngine(canvas, {
         filmLook.tYaw = clamp(filmLook.tYaw - dx * 0.0022, -0.55, 0.55);
         filmLook.tPitch = clamp(filmLook.tPitch - dy * 0.0018, -0.35, 0.35);
       }
-    } else if(mode==='free'&&freeDomain==='cosmic'&&!freeGlide&&ev.pointerType!=='touch'&&!hud.flightPractice){
+    } else if(mode==='free'&&freeDomain==='cosmic'&&ev.pointerType!=='touch'&&!hud.flightPractice){
+      // Also during a flight, so that a key after it asks at the place of the pointer.
       skyX=ev.clientX;skyY=ev.clientY;
       if(course&&!keys.f&&!keys.b&&performance.now()-lastZoom>240&&
          (!Number.isFinite(course.x)||Math.hypot(skyX-course.x,skyY-course.y)>12))releaseCourse();
-      const star=!chart.current&&!realGalaxiesVisible&&hud.exploreLabels&&hud.pointAtStar?.(ev.clientX,ev.clientY);
+      const star=!freeGlide&&!chart.current&&!realGalaxiesVisible&&hud.exploreLabels&&hud.pointAtStar?.(ev.clientX,ev.clientY);
       overStar=!!star;
       if(star)chartUI.hideHover();
       const hand=star||chartUI.hover(ev.clientX,ev.clientY,camera);
@@ -5202,7 +6043,9 @@ export async function createEngine(canvas, {
   canvas.addEventListener('wheel', ev => {
     ev.preventDefault();
     if (hud.flightPractice) return;
-    const factor = Math.exp(ev.deltaY * 0.0014);
+    // A mouse wheel may count in lines or pages instead of pixels.
+    const turned = ev.deltaY * (ev.deltaMode === 1 ? 33 : ev.deltaMode === 2 ? 300 : 1);
+    const factor = Math.exp(turned * 0.0014);
     lastWheelDir = ev.deltaY < 0 ? -1 : (ev.deltaY > 0 ? 1 : 0);
     if (mode === 'map') {
       cancelPassage();
@@ -5238,13 +6081,12 @@ export async function createEngine(canvas, {
         zoomTargetEntry = null;
         lastWheelInTime = -99;
       }
-      const zoomFactor = Math.exp(ev.deltaY * 0.0016);
+      const zoomFactor = Math.exp(turned * 0.0016);
       mapOrbit.tDist = clamp(mapOrbit.tDist * zoomFactor, 0.006, 130.0);
     } else if (mode === 'case' || (mode === 'film' && caseFromFilm)) {
       // Natural distance multiplier matching Star Map: scroll in -> closer, scroll out -> exit to Milky Way.
-      const maxZ = (mode === 'case' && !caseFromFilm) ? 3.6 : 2.4;
-      caseOrbit.tZoom = clamp(caseOrbit.tZoom * factor, 0.48, maxZ);
-      if (caseAutoTrack && Math.abs(ev.deltaY) > 12) { caseAutoTrack = false; hud.setPhaseTrackState?.(false); }
+      const maxZ = (mode === 'case' && !caseFromFilm) ? 3.6 * caseReach() : 2.4;
+      zoomCase(factor, maxZ);
     } else if (mode === 'free') {
       if(courseWheel(ev))return;
       if (freeDomain === 'solar' && solarFocus && !freeGlide) {
@@ -5273,6 +6115,25 @@ export async function createEngine(canvas, {
     }
   }, { passive: false });
 
+  // A picture to keep shows one view. At rest it is the finished image on the screen. In any other frame
+  // the galaxy holds light from earlier views, so all of it is drawn anew. The visitor may have moved a
+  // finished view since the last frame. Only the draw tells, and then a second one is needed.
+  function savedFrame() {
+    savedView();
+    still.take();
+  }
+  function savedView() {
+    // A galaxy whose measured map is just fading in shows that map alone.
+    cosmic.settleNeighbours();
+    const finished = cosmic.galaxySettled;
+    if (!finished) forgetPast();
+    stage.draw(0, 0);
+    if (!finished || cosmic.galaxySettled) return;
+    forgetPast();
+    stage.draw(0, 0);
+  }
+
+  built();
   return {
     get mode() { return mode; },
     get time() { return time; },
@@ -5281,10 +6142,15 @@ export async function createEngine(canvas, {
     get activeScene() { return stage.scene; },
     get activeSceneKey() { return activeSceneKey; },
     get camera() { return camera; },
+    get tone() { return tone; },
+    get glare() { return glare; },
     get renderer() { return renderer; },
     get speedKmS() { return lastSpeedKmS; },
     get dimensions() { return dimensions; },
     get galaxyGovernor() { return cosmic.galaxyGovernor; },
+    // Set this to false before exporting single frames.
+    get galaxyTemporal() { return cosmic.galaxyTemporal; },
+    set galaxyTemporal(value) { cosmic.galaxyTemporal = value; },
     get cadenceGovernor() { return cadence; },
     get keys() { return keys; },
     get mapOrbit() { return mapOrbit; },
@@ -5301,7 +6167,8 @@ export async function createEngine(canvas, {
         inFlight: !!(freeGlide || warp || enteringStar), sightline: !!sightline,
         viewingNebula: focusNebula && freePos.distanceTo(focusNebula) < focusNebula.widthUnits * 6,
         distanceToSun: Math.hypot(freePos.x-SOLAR_X,freePos.y-SOLAR_Y,freePos.z-SOLAR_Z),
-        entries: cosmic.walkableEntries, camera, position: freePos
+        // A copy, because the list is searched later and the filter can change until then.
+        entries: [...cosmic.visibleWalkableEntries], camera, position: freePos
       });
     },
     seek,
@@ -5319,7 +6186,7 @@ export async function createEngine(canvas, {
       const cs = getCaseById(id) || activeCaseObj;
       if (cs) void openCaseDirect(cs, { fromFilm: false });
     },
-    goFreeStop,stopHere,previousView,
+    goFreeStop,answerVisit,stopHere,previousView,
     releasePractice(cancel) {
       if (cancel) stopHere();
       releaseCourse();
@@ -5346,7 +6213,31 @@ export async function createEngine(canvas, {
     clearSolarFocus,
     get hasSolarFocus() { return !!solarFocus; },
     get solarFocusKey() { return solarFocus?.key || null; },
+    /** Distance to the chosen body in its own radii. Null without one, and 0 on the way to it. */
+    get solarFocusRadii() { return solarFocus ? freeGlide ? 0 : solarFocus.dist / solarFocus.worldR : null; },
     showDaylight,
+    // Whether this view of Earth is on screen without its clouds.
+    clearSky: key => (key === 'earth_solar' ? solar : key === 'earth' ? earthGaia : null)?.hasClouds === false,
+    // Whether the measured rings or heights of this body are on screen. Until then the card promises neither.
+    measured: key => !!solar?.measured?.(key),
+    // The picture of this body at this moment, for words that change between two frames.
+    pictureState,
+    // What this body still lacks, loading or failed: '', 'map' or 'model'.
+    // For a neighbour galaxy 'awaited' or 'painted' while a painted model stands in for its measured map.
+    missingPart: key => {
+      if (key !== 'earth') return cosmic?.neighbourPart?.(key) || solar?.missingPart(key, true) || '';
+      return (pictureState(key) ?? 'ready') === 'ready' ? '' : 'map';
+    },
+    async setVenusView(id) {
+      const shown = solar?.setVenusView ? await solar.setVenusView(id) : null;
+      refreshApproach();
+      return shown;
+    },
+    async setJupiterView(id) {
+      const shown = solar?.setJupiterView ? await solar.setJupiterView(id) : null;
+      refreshApproach();
+      return shown;
+    },
     toggleSolarOrbits() {
       moonLightDue=0;
       if (!solar?.setOrbitsPaused) return false;
@@ -5355,15 +6246,20 @@ export async function createEngine(canvas, {
       return p;
     },
     setStageFocus(mode) {
-      const res = hypotheses?.setStageFocus?.(mode) ?? null;
-      if (res) {
-        caseOrbit.tZoom = 1.0;
-        caseAutoTrack = false;
-        hud.setAlphaCenFocus?.(res);
-      }
-      return res;
+      return focusStage(mode);
     },
     getStageFocus() { return hypotheses?.getStageFocus?.() ?? null; },
+    getStageClock() { return hypotheses?.getStageClock?.() ?? null; },
+    setStageYear(year) { rest.wake(); hypotheses?.setStageYear?.(year); },
+    /** Draw again after a change that no input event announces, such as a new size of the card. */
+    wakeView() { rest.wake(); if (!stage.disposed) stage.request(2); },
+    /** The clock of the stars around Sagittarius A*. False for every other scene, which has a player of its own. */
+    toggleStageClock() {
+      if (activeCaseObj?.id !== 'SGR_A' || caseFromFilm) return false;
+      if (hypotheses?.getStageFocus?.() === 'orbits') hypotheses.setStagePaused(!hypotheses.isStagePaused());
+      return true;
+    },
+    get reducedMotion() { return reduced; },
     toggleStageOrbits() { return hypotheses?.setStagePaused?.(!hypotheses?.isStagePaused?.()) ?? false; },
     setMapCamera,
     setMapFilter(f) { applyMapFilter(f); },
@@ -5380,7 +6276,9 @@ export async function createEngine(canvas, {
         const [w0, w1] = hud.getLcWindow(activeCaseObj);
         const real = getRealLc(activeCaseObj);
         const landP = clamp((getLandingDay(activeCaseObj, real) - w0) / Math.max(1, w1 - w0), 0.002, 0.998);
-        if (Math.abs(casePhase - landP) > 0.06) casePhase = landP;
+        if (EVENTS.has(next)) casePhase = eventStart(landP);
+        else if (Math.abs(casePhase - landP) > 0.06) casePhase = landP;
+        if (casePhase === landP) caseFoldPhase = 0.5;
         casePauseHold = Math.min(casePauseHold, 0.35);
       }
       casePhaseSnap = true;
@@ -5400,6 +6298,7 @@ export async function createEngine(canvas, {
         const [w0, w1] = hud.getLcWindow(activeCaseObj);
         const landDay = getLandingDay(activeCaseObj, real);
         casePhase = clamp((landDay - w0) / Math.max(1, w1 - w0), 0.002, 0.998);
+        if (!caseFromFilm && EVENTS.has(activeCaseModelOverride)) casePhase = eventStart(casePhase);
         casePhaseSnap = true;
         caseLastEventIdx = -1;
         caseFoldPhase = 0.5;
@@ -5410,7 +6309,13 @@ export async function createEngine(canvas, {
     setContextVisible(v) { contextVisible = !!v; hud.setContextVisibleUi?.(contextVisible); stage.request(2); },
     get contextVisible() { return contextVisible; },
     setRealGalaxiesVisible: setSurveyMode,
+    chooseStars,lookFromSun,
+    onStarSets(f){starSetsListeners.push(f);tellStarSets();},
+    set starBackdrop(v){starBackdrop=clamp(v,0,1);stage.request(2);},
+    get starSets(){return cosmic.starSets;},
+    get cataloguePreview(){return !cosmic.catalog||cosmic.catalog.mode==='preview';},
     get resting(){return rest.idle},
+    get proof(){return proof},
     get freeStopKey() { return freeStopKey; },
     get inFlight() { return !!freeGlide||!!chart.waiting; },
     get realGalaxiesVisible() { return realGalaxiesVisible; },
@@ -5428,7 +6333,7 @@ export async function createEngine(canvas, {
         solarWarmed:solarWarmed && !repeatWarm.solar && !stage.lost,
         earthGaiaWarmed:earthGaiaWarmed && !repeatWarm.earth && !stage.lost };
     },
-    togglePlay() { isPaused = !isPaused; if (!isPaused && time >= duration) time = 0; stage.request(); return !isPaused; },
+    togglePlay() { isPaused = !isPaused; if (!isPaused && time >= duration) rewind(); stage.request(); return !isPaused; },
     setPaused(v) { isPaused = !!v; stage.request(); },
     setRate(r) { rate = r; },
     comparisonAt(u,a,b) {
@@ -5487,15 +6392,33 @@ export async function createEngine(canvas, {
       return caseAutoTrack;
     },
     closeCase() { activeCaseModelOverride = null; exitCaseToMap(activeCaseObj); },
+    /** Stop the narration of the open card, also one that is about to start or waits for the sound. */
+    hushCase() {
+      if (caseVoiceTimer) { clearTimeout(caseVoiceTimer); caseVoiceTimer = null; }
+      audio.stopVoice();
+      caseSubText = '';
+      caseSubCueId = null;
+      hud.setCaseSubtitle('');
+    },
+    /** Show the star of the open card with nothing in front of it, and put a chosen model back to the observation. */
+    bareCase(on) {
+      if (on) this.setCaseModelOverride(null);
+      if (caseBare === !!on) return;
+      caseBare = !!on;
+      if (activeCaseObj && !activeCaseObj.isContext && !OBSERVATIONAL_DIP_STAGES.has(activeCaseObj.stageType)) refreshExample(hypotheses, activeCaseObj);
+      stage.request(2);
+    },
     exitCaseToMap,
     get docEdition() { return docEdition; },
     prepareFilm,
-    get filmPrepPending() { return filmPrepBusy > 0; },
+    get filmPrepPending() { return filmPending(); },
     get filmPrepPct() { return filmPrepPct; },
-    whenFilmPrepared() { return filmPrepBusy > 0 ? filmPrep : null; },
+    whenFilmPrepared() { return filmPending() ? filmPrepared() : null; },
     setDocEdition(ed) {
       const next = ed === 'deep' && FEATURES.deepDive ? 'deep' : 'story';
       if (next === docEdition) return docEdition;
+      // The two editions show other views at the same time of the film.
+      if (mode === 'film') forgetPast();
       docEdition = next;
       activeAct6Id = null;
       activeAct6Morph = null;
@@ -5513,53 +6436,40 @@ export async function createEngine(canvas, {
     },
     get skyHiRes() { return !!sky.isHiRes; },
     async captureScreenshot({ withCaption = true } = {}) {
-      let slug = mode;
-      let subject = 'Gaia DR4';
-      if (activeCaseObj && (mode === 'case' || (mode === 'film' && caseFromFilm))) {
-        slug = String(activeCaseObj.id || 'star').slice(0, 24);
-        subject = activeCaseObj.shortName
-          ? `${activeCaseObj.shortName} (${activeCaseObj.publicId || activeCaseObj.id})`
-          : (activeCaseObj.publicId || activeCaseObj.id);
-        if (activeCaseModelOverride) subject += ` · Illustrative: ${activeCaseModelOverride}`;
-      } else if (mode === 'free' && freeDomain === 'cosmic') {
-        const d = freePos.length();
-        slug = d > 560 ? 'observable-universe' : d > 110 ? 'cosmic-web' : d > 12 ? 'local-group' : 'milky-way';
-        subject = d > 560 ? 'Observable Universe (~93 Gly · ESA/Planck Collaboration)'
-          : d > 110 ? 'Cosmic web (survey positions)'
-          : 'Milky Way · Gaia DR4';
-      } else if (mode === 'free' && freeDomain === 'solar') {
-        slug = 'solar-system'; subject = 'Solar System';
-      } else if (mode === 'free' && freeDomain === 'earthGaia') {
-        slug = 'earth-gaia-l2'; subject = 'Earth & ESA Gaia (L2)';
-      } else if (mode === 'map') {
-        slug = 'star-map'; subject = 'Milky Way Star Map · Gaia DR4';
-      } else {
-        const act = findAct(time)?.act;
-        slug = act?.id || 'documentary';
-        subject = act?.title || 'Gaia DR4';
-      }
+      // Draw first. The caption then describes exactly the frame that is saved.
+      savedFrame();
+      const { slug, subject, credit } = pictureCaption();
       const safeSlug = slug.toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-|-$/g, '') || 'view';
       const now = new Date();
       const stamp = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}-${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}${String(now.getSeconds()).padStart(2, '0')}`;
       const filename = `when-stars-grow-dark-${safeSlug}-${stamp}.png`;
       const res = await captureCanvasPng(canvas, {
         filename,
-        beforeDraw: () => stage.draw(0, 0),
         prefix: 'WHEN STARS GROW DARK',
         subject,
-        credit: 'ESA/Gaia/DPAC',
-        withCaption
+        credit,
+        // The pictures and data of others may only be shown with their credit.
+        withCaption: withCaption || !!credit
+      }).catch(error => {
+        // The caption carries the credit of the pictures. A window with no room
+        // for it at any size saves nothing and says so.
+        if (!(error instanceof RangeError)) throw error;
+        hud.flashScreenshot?.('', 'Enlarge the window to save a picture');
       });
+      if (!res) return null;
       if (res.blob) hud.flashScreenshot?.(filename);
       return { width: res.width, height: res.height, filename: res.filename, bytes: res.bytes };
     },
     async ensureAllScenes() {
-      await Promise.all([ensureSolar(), ensureEarthGaia(), ensureHypotheses()]);
+      // Only the automated checks ask for this. They compare finished pictures, so they alone wait for the images.
+      const scenes = await Promise.all([ensureSolar(), ensureEarthGaia(), ensureHypotheses()]);
+      await Promise.all(scenes.map(scene => scene?.pictures));
     },
     async waitFrames(n = 2) {
       for (let i = 0; i < n; i++) await nextFrame();
     },
     dispose() {
+      lcMoment?.(); lcMoment = null;
       clearGateTimer();
       dropPinFlight();
       chartUI.dispose();

@@ -88,6 +88,22 @@ These are angular differences between the catalogue directions and the quantised
 - **6dFGS** uses the [Final Release](https://heasarc.gsfc.nasa.gov/W3Browse/all/sixdfgs.html), [Jones et al. 2004](https://arxiv.org/abs/astro-ph/0403501) and [Jones et al. 2009](https://arxiv.org/abs/0903.5451). The 24,000 matching entries span 6,501 to 89,775 km/s. The test checks velocities between 6,500 and 90,000 km/s using z = v/c. Of 72,000 coordinate words, 71,999 agree exactly. For 6dFGS gJ194835.5-363100 the X value differs by one integer step. It falls within 0.00004 of a half-integer boundary. The original sampling and numerical precision are unknown.
 - **SDSS** is attributed to [DR18](https://sdss.org/dr18) in the existing metadata. The file contains flags for 21,000 galaxy and 8,000 quasar rows. The packed file lacks source identifiers, the original query and quality fields. Their individual sky positions, release assignment and reported `zWarning = 0` filter have not been independently verified.
 
+## Light on the way from the edge to the Sun
+
+Between the Observable Universe and the Sun the survey galaxies are never switched off. In Explore they follow one rule, written in [src/journey-light.js](src/journey-light.js):
+
+`light = E × flux^(1/5) × (r / d)^(2/5)`
+
+`r` is the distance of a galaxy from home on the map and `d` its distance from the camera. Light thins out with the square of the distance, and the fifth root brings faint and bright galaxies into one picture. `E` is the exposure, one number for a view: long in the open map, shorter between the galaxies of the Local Group and shortest near the Sun.
+
+- **Measured:** the flux of the 43,448 galaxies of 2MRS, from their [Ks magnitudes](2MRS-SHAPES.md#ks-aperture-photometry).
+- **Assumed:** the other files hold positions without a flux. Every row of a survey gets the light of the faintest galaxy which that survey set out to measure: Ks 12.65 for 6dFGS, r 17.77 for the SDSS galaxies, i 19.1 for the quasars. Cosmicflows-4 is a collection without such a limit and takes the limit of 2MRS, Ks 11.75.
+- **Display choice:** the fifth root, the exposure, and limits of 0.35 and 2.2 for `(r / d)^(2/5)`. `r` and `d` are lengths on the compressed map, so the light of a place away from home is not a prediction for an observer there. The DESI galaxies share one light, about 0.6 of what their limit r 19.5 would give. Closer to the camera than 155 units they grow to about three times that light, so that single ones stand out. From far outside, each point gives less light because many share a pixel, and the half of the DESI sphere in front of the others keeps down to 0.3 of its light, so that it does not cover them. Only the quasars, which stand apart, keep more of it.
+
+The map is compressed and the neighbourhood is linear. Two groups therefore wait while the models of the Milky Way and its neighbours stand: the members of the Local Group, which already stand there as models, and the few galaxies whose place on the map is nearer than the camera. On the map the measured galaxies are drawn enlarged, with their photographs. Between 81 and 52 units from home they shrink to points, because beside the Local Group only true sizes belong. On an upright screen the view of the Local Group starts 63 units from home. There they keep a third of their extra size, and the caption says so. The measured profiles in Virgo and the jet of M87 have their true size at every distance and keep their light. Near the Sun the measured sky outshines the DESI galaxies. Where the disc of the Milky Way is less than six pixels across, it starts to fade into one point of light, and below three pixels only that point is left.
+
+`node scripts/distance-table.mjs` prints 24 distances with the number of galaxies of each survey inside the picture and their light. `scripts/test-journey-light.mjs` checks that none of them ends on the way.
+
 ## Credits and reuse
 
 The tests use public data supplied by the High Energy Astrophysics Science Archive Research Center at NASA Goddard and by the CDS VizieR and SIMBAD services. [HEASARC's data policy](https://heasarc.gsfc.nasa.gov/docs/heasarc/data_policy.html) permits free use and requests acknowledgement. The original survey references apply separately. No new survey table or image is distributed. The app licence covers its code. An independent redistribution licence for each contributing catalogue has not been established by these checks.

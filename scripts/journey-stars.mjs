@@ -1,14 +1,13 @@
 // The caller owns the Playwright page, browser, timeouts and screenshots.
 // All travel starts with an actual pointer or keyboard event.
 import assert from 'node:assert/strict';
+import { inFlight, press } from './quiet-edges.mjs';
 
 export async function starJourney(page, shot) {
   const $ = selector => page.locator(selector);
   const touch = await page.evaluate(() => navigator.maxTouchPoints > 0);
-  const use = target => {
-    const node = typeof target === 'string' ? $(target) : target;
-    return touch ? node.tap() : node.click();
-  };
+  const hit = node => touch ? node.tap() : node.click();
+  const use = target => typeof target === 'string' ? press(page, target, css => hit($(css))) : hit(target);
   const key = name => page.keyboard.press(name);
   const wait = async (label, check, arg) => {
     try {
@@ -53,7 +52,7 @@ export async function starJourney(page, shot) {
   }
   await use('#btnStartExplore');
   await wait('Explore should open in the sky', () => window.__GAIA_DOKU__.engine.mode === 'free');
-  await use('#endFlight');
+  await inFlight(page);
   await wait('Discovery should settle before selecting a star', () => {
     const e = window.__GAIA_DOKU__.engine;
     return e.freeStopKey === 'discover' && e.activeSceneKey === 'cosmic' && !e.inFlight;
@@ -66,8 +65,8 @@ export async function starJourney(page, shot) {
   const first = await $('.sky-pin.is-star:visible').first().getAttribute('data-object');
   const pin = $('.sky-pin[data-object="' + first + '"]');
   assert.match(await pin.getAttribute('aria-label'), /Fly to star/i);
-  const cue = await page.evaluate(id => window.__GAIA_DOKU__.narration.caseCues[id], first);
-  assert(cue?.audio && cue.subtitle, 'Expected a narrated discovery star, got ' + first);
+  // A star with a report may have no recording yet. Then it has to stay silent instead of telling the text of an older catalogue.
+  const cue = await page.evaluate(id => window.__GAIA_DOKU__.narration.caseCues?.[id] ?? null, first);
   if (!touch) {
     await pin.hover();
     await $('#pinCurve svg').waitFor();
@@ -76,6 +75,7 @@ export async function starJourney(page, shot) {
   await shot?.('stars-discover');
   await use(pin);
   await arrived(first, 'Explore');
+  if (cue) {
   await wait('The selected star should play its recording with matching captions', expected => {
     const { audio } = window.__GAIA_DOKU__;
     const text = document.querySelector('#subtitleText').textContent.trim().replace(/\s+/g, ' ');
@@ -101,23 +101,30 @@ export async function starJourney(page, shot) {
         (audio.voiceEl !== previous.el || audio.voiceEl.currentTime < previous.time);
     }, {previous, id: cue.id});
   } finally { await previous.dispose(); }
+  } else {
+    await page.waitForTimeout(1500);
+    assert.equal(await page.evaluate(() => window.__GAIA_DOKU__.audio.isVoiceSpeaking('case')), false, 'A star without a recording must stay silent');
+    assert.ok((await $('#caseIntro').textContent()).trim().length > 20, 'Its report should stand in the panel');
+    await shot?.('stars-report');
+  }
   await back('free');
 
   await use('#btnExploreStars');
   await $('#starResults .index-recent').waitFor();
-  await use('#starIndex [data-stars="voice"]');
+  const choice = await $('#starIndex [data-stars="voice"]').isVisible() ? 'voice' : 'any';
+  await use('#starIndex [data-stars="' + choice + '"]');
   const ids = await $('#starResults .index-row').evaluateAll(rows => rows.map(row => row.dataset.id));
-  assert(ids.length >= 2, 'The narrated list needs at least two results');
+  assert(ids.length >= 2, 'The list needs at least two results');
   await use('#starIndexSearch');
   await key('ArrowDown');
   assert.equal(await $('.index-open:focus').count(), 1, 'Down should focus the first star');
   await key('Enter');
-  await arrived(ids[0], 'Narrated');
+  await arrived(ids[0], 'the list');
   await use('#btnNextCase');
   await arrived(ids[1], 'Next');
   await use('#caseCounter');
   await $('#starIndex').waitFor();
-  assert.equal(await $('#starIndex [data-stars="voice"]').getAttribute('aria-pressed'), 'true');
+  assert.equal(await $('#starIndex [data-stars="' + choice + '"]').getAttribute('aria-pressed'), 'true');
   assert.equal(await $('#starResults .index-open:focus').evaluate(n => n.closest('.index-row').dataset.id), ids[1]);
   await shot?.('stars-results');
 
@@ -140,21 +147,27 @@ export async function starJourney(page, shot) {
   }
   // With all sources visible a caption might obscure a measured point.
   // Check visible names on the sparse layer and raw picking on the full one.
-  await layer('showcase50', 50);
-  const named = await $('#starPins .map-target:not(.is-ctx):not([data-side="none"]):visible').first().getAttribute('data-pin-id');
-  const label = $('#starPins [data-pin-id="' + named + '"]');
-  assert.match(await label.getAttribute('aria-label'), /Fly to star/i);
-  const caption = label.locator('span');
-  if (!touch) {
-    await caption.hover();
-    await $('#starHoverTip').waitFor();
-    assert.match(await $('#starHoverTip small').textContent(), /Fly to star/i);
+  await layer('finds', 159);
+  // In portrait the finds can stand so close together that no name has room. Their rings still work, see below.
+  let named = null;
+  const names = $('#starPins .map-target:not(.is-ctx):not([data-side="none"]):visible');
+  if (touch) await page.waitForTimeout(1200);
+  if (!touch || await names.count()) {
+    named = await names.first().getAttribute('data-pin-id');
+    const label = $('#starPins [data-pin-id="' + named + '"]');
+    assert.match(await label.getAttribute('aria-label'), /Fly to star/i);
+    const caption = label.locator('span');
+    if (!touch) {
+      await caption.hover();
+      await $('#starHoverTip').waitFor();
+      assert.match(await $('#starHoverTip small').textContent(), /Fly to star/i);
+    }
+    await shot?.('stars-map-label');
+    await use(caption);
+    await arrived(named, 'map');
+    await back('map', true);
+    await settled(159);
   }
-  await shot?.('stars-map-label');
-  await use(caption);
-  await arrived(named, 'map');
-  await back('map', true);
-  await settled(50);
 
   // The actual ring must also take the visitor to its star in one action.
   const ring = $('#starPins .map-target:not(.is-ctx):not(.is-crowded):visible').first();
@@ -163,8 +176,8 @@ export async function starJourney(page, shot) {
   await use(ring);
   await arrived(ringId, 'map');
   await back('map');
-  await settled(50);
-  await layer('all1915', 1915);
+  await settled(159);
+  await layer('all', 2648);
 
   // Project catalogue positions independently of the application's picker.
   const point = await page.evaluate(() => {
@@ -204,9 +217,7 @@ export async function starJourney(page, shot) {
 
   await use('#btnExpandDock');
   const search = $('#caseSearch');
-  await search.fill('3931569975647176448');
   const row = $('#caseList .case-row');
-  assert.match(await row.getAttribute('aria-label'), /Visit source/, 'Possible galaxy nuclei have no resolved stellar model');
   await search.fill('Gaia DR4 ' + first);
   await key('ArrowDown');
   assert.equal(await row.getAttribute('data-id'), first);

@@ -5,7 +5,6 @@ import { readFile } from 'node:fs/promises';
 import { registerHooks } from 'node:module';
 import { test } from 'node:test';
 import * as T from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { ImageBank, mipBytes } from '../../salt-engine/engine/image-bank.js';
 
 const hooks = registerHooks({
@@ -32,9 +31,6 @@ const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 const source = path => readFile(new URL('../vendor-media/' + path, import.meta.url));
 
 test('only the lean Earth shader uses RG8 on an available WebGL 2 context', async t => {
-  t.mock.method(GLTFLoader.prototype, 'loadAsync', async () => ({
-    scene: new T.Group().add(new T.Mesh(new T.BoxGeometry(), new T.MeshStandardMaterial()))
-  }));
   t.mock.method(globalThis, 'fetch', async path => hashes.has(path)
     ? { ok: true, blob: async () => new Blob([path]) } : { ok: false });
   for (const [lean, mode, missing, expected] of [
@@ -63,6 +59,7 @@ test('only the lean Earth shader uses RG8 on an available WebGL 2 context', asyn
     };
     const gaia = await createEarthGaiaScene({ lean, renderer, load });
     try {
+      await gaia.pictures;
       assert.deepEqual(requests, missing ? [compact, original] : [lean ? compact : original]);
       const { material } = gaia.scene.getObjectByName('Globe');
       assert.equal(!!material.defines.GLOBE_LEAN, lean);
