@@ -1,5 +1,5 @@
 // Cosmic Web, Warped Volumetric Milky Way, Visual Sky-Tile Sweep (20-shard parallel VM beams),
-// 46,337-Star Double-Single (RTE) 64-bit Precision GPU Filter Cascade, and Interactive 3D Star Map.
+// 46,337-Star Double-Single (RTE) 64-bit Precision GPU Filter Cascade, and the stars to visit.
 
 import * as T from 'three';
 import { LAST_SCATTER_RADIUS as R_CMB, HORIZON_RADIUS, OLDEST_LIGHT_FROM } from './cosmic-scale.js';
@@ -28,6 +28,7 @@ import { attempt } from './optional-asset.js';
 import { buildNebulaeGroup } from './scene-nebulae.js';
 import { GIANT_WORLD_LANDMARKS } from './stage-scale-giants.js';
 import { clamp, lerp, smooth, random } from '/saltkit/engine/math.js';
+import { createStoryStars } from './story-stars.js';
 import {
   SITE, GALAXY_RADIUS_LY, SOLAR_X, SOLAR_Y, SOLAR_Z, STATS, DEG2RAD,
   galToGalaxyUnits, bpRpToRgb
@@ -707,13 +708,11 @@ function buildWarpOverlay(discRadius = 1.04) {
   const geos = [];
   const mats = [];
 
+  // The two colours of the key under the picture (#52ccff and #ff8542) as linear light. The measured bend reaches 0.057 at the rim.
+  const FULL = 0.045, UP = [0.084, 0.604, 1], DOWN = [1, 0.235, 0.055], FLAT = [0.70, 0.72, 0.76];
   const warpColor = (y) => {
-    const t = clamp(y / 0.115, -1, 1);
-    if (t >= 0) {
-      return [lerp(0.88, 0.34, t), lerp(0.90, 0.80, t), lerp(0.92, 1.00, t)];
-    }
-    const u = -t;
-    return [lerp(0.88, 1.00, u), lerp(0.86, 0.54, u), lerp(0.82, 0.28, u)];
+    const t = clamp(Math.abs(y) / FULL, 0, 1), to = y >= 0 ? UP : DOWN;
+    return FLAT.map((c, i) => lerp(c, to[i], t));
   };
 
   // 1. Flat y=0 reference midplane rings + outer crosshair
@@ -798,16 +797,16 @@ function buildWarpOverlay(discRadius = 1.04) {
       varying float vElev;
       varying float vRad;
       void main() {
-        float mag = clamp(abs(vElev) / 0.11, 0.0, 1.0);
+        float mag = clamp(abs(vElev) / ${FULL}, 0.0, 1.0);
         if (mag < 0.015 || uOpacity <= 0.002) discard;
-        vec3 colUp = vec3(0.32, 0.80, 1.00);
-        vec3 colDn = vec3(1.00, 0.52, 0.26);
+        vec3 colUp = vec3(${UP.map(c => c.toFixed(3))});
+        vec3 colDn = vec3(${DOWN.map(c => c.toFixed(3))});
         vec3 col = vElev >= 0.0 ? colUp : colDn;
         float wave = 0.75 + 0.25 * sin(vRad * 26.0 - uTime * 1.4);
         float contourOffset = fract(abs(vElev) * 42.0) - 0.5;
         float contour = exp(-contourOffset * contourOffset * 60.0) * 0.35;
         float rimFade = smoothstep(0.24, 0.38, vRad) * smoothstep(-1.06, -0.94, -vRad);
-        float a = (pow(mag, 0.85) * 0.22 * wave + contour * mag) * rimFade * uOpacity;
+        float a = (pow(mag, 0.85) * 0.18 * wave + contour * mag) * rimFade * uOpacity;
         gl_FragColor = vec4(col * a, clamp(a, 0.0, 0.44));
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -1415,7 +1414,7 @@ export async function createCosmicScene({ lean = false, cases = [], deferCatalog
   // Volumetric Milky Way (radius 1.0 = 50,000 ly; Sun at +0.53, +0.0013, 0)
   const galaxy = buildGalaxy({ scene, lean, temporal: true });
   const starSets = createStarSets(scene, { sun: { x: SOLAR_X, y: SOLAR_Y, z: SOLAR_Z }, root: SITE.assetRoot.replace(/assets\/$/, ''), changed: () => { invalidate?.(); onStarSets?.(); }, lean, reducedMotion, closing: closing.signal,
-    // The same stars for the film and the Star Map, with the entries of the stars to visit for the names and the picking.
+    // The same stars for the film and Explore, with the entries of the stars to visit for the names and the picking.
     onStudy: s => applyCatalog(studyCatalogue(s, [SOLAR_X, SOLAR_Y, SOLAR_Z], walkableEntries)) });
   let onStarSets = null;
 
@@ -1645,6 +1644,7 @@ ${MARK_SIZE}
         float baseSize = sizeMul;
         vec3 baseCol = col;
         vec3 drift = vec3(0.0);
+        float inWave = 0.0;
 
         if (isDoc) {
           // Documentary animated 3D filter cascade (high-contrast against dimmed Milky Way)
@@ -1773,13 +1773,16 @@ ${MARK_SIZE}
             alpha = max(alpha, ring * 0.92);
             sizeMul *= 1.0 + ring * 0.95;
             vBeacon = max(vBeacon, ring * 0.38);
+            inWave = ring;
           }
 
           // Smooth crossfade out into the 1,914 walkable stars without snapping out of documentary mode
+          // Only the wave of the search keeps its light.
           if (uDocDim > 0.001) {
-            alpha *= mix(1.0, 0.06, uDocDim);
-            sizeMul *= mix(1.0, 0.62, uDocDim);
-            vBeacon *= (1.0 - uDocDim);
+            float quiet = uDocDim * (1.0 - inWave);
+            alpha *= 1.0 - quiet * mix(0.94, 1.0, smoothstep(0.6, 1.0, quiet));
+            sizeMul *= mix(1.0, 0.62, quiet);
+            vBeacon *= (1.0 - quiet);
           }
         } else {
           // Interactive 3D Star Map filter modes
@@ -1848,7 +1851,7 @@ ${MARK_SIZE}
         // A tall screen has a wider field of view, so the same stars stand closer together on it. In the film their points shrink with the
         // picture, or the cloud burns out to a white ball. 2.3 is the scale of the film's lens on a wide screen.
         float basePx = isDoc ? (0.0036 * uH * min(1.0, projectionMatrix[1][1] / 2.3) / pow(d, 0.66)) : (0.0024 * uH / pow(d, 0.72));
-        // Keep Star Map background 46k dots crisp & delicate while documentary sieve cascade pops vividly.
+        // Keep the background 46k dots crisp & delicate while documentary sieve cascade pops vividly.
         float minPx = vBeacon > 0.7 ? (isDoc ? 11.5 : 9.0) : (vBeacon > 0.3 ? (isDoc ? 6.0 : 4.8) : (isDoc ? (alpha > 0.28 ? 1.3 : 0.9) : 1.0));
         float maxPx = vBeacon > 0.7 ? (isDoc ? 38.0 : 32.0) : (vBeacon > 0.3 ? (isDoc ? 17.5 : 13.0) : (isDoc ? 14.0 : (uMapMode < 0.5 ? 2.8 : 8.5)));
         float ps = clamp(basePx * sizeMul, minPx, maxPx);
@@ -1940,6 +1943,8 @@ ${MARK_LIGHT}
       uExplore: { value: 0 },
       uStudy: { value: 0 },
       uAlone: { value: 0 },
+      uQuiet: { value: 0 }, // 1: the gold stars lead over the map in the film, and all others step back
+      uKind: { value: 0 }, // 1: one kind of star stands alone in Explore, and all of its stars are easy to see
       uSelectedIdx: { value: -1 },
       uHoveredIdx: { value: -1 },
       uSettling: settling
@@ -1953,6 +1958,8 @@ ${MARK_LIGHT}
       uniform float uExplore;
       uniform float uStudy;
       uniform float uAlone;
+      uniform float uQuiet;
+      uniform float uKind;
       attribute float aSize;
       attribute float aVis;
       uniform vec3 uCamHi;
@@ -2009,6 +2016,7 @@ ${MARK_SIZE}
             float wide=projectionMatrix[1][1]/2.05,room=clamp(.8*wide*wide/d2,.12,1.6);
             gl_PointSize=mix(gl_PointSize,clamp(sqrt(uH/720.),.88,1.8)*(isShow||anchor?mix(10.,13.,uAlone):mix(4.8,7.6,uAlone)),uStudy);
             vAlpha=mix(vAlpha,uOpacity*(isShow||anchor?mix(2.2,3.,uAlone):mix(.8,1.7,uAlone)*room),uStudy);
+            if(uKind>.5){gl_PointSize=max(gl_PointSize,clamp(sqrt(uH/720.),.88,1.8)*9.);vAlpha=max(vAlpha,uOpacity*1.9);}
           }
           vRing=-1.;vUnc=0.;
           gl_Position=projectionMatrix*vec4(mv,1.);
@@ -2022,6 +2030,11 @@ ${MARK_SIZE}
           col = vec3(1.0, 0.97, 0.88);
           sz = max(sz, isSel ? 19.0 : 16.5);
           ring = 1.15;
+        } else {
+          col = mix(col, vec3(.74, .77, .84), uQuiet * .8);
+          sz = mix(sz, 4.6, uQuiet);
+          ring *= 1.0 - uQuiet;
+          isShow = isShow && uQuiet < .5;
         }
         vec3 rel = (aPosHi - uCamHi) + (aPosLo - uCamLo);
         vec4 mv = vec4(mat3(viewMatrix) * rel, 1.0);
@@ -2030,7 +2043,7 @@ ${MARK_SIZE}
         float szScale = (isSel || isHov) ? 1.0 : uSizeScale;
         gl_PointSize = clamp(sz * szScale * distScale * (uH / 760.0), isShow ? (6.0 * szScale) : 3.2, isSel ? 34.0 : (28.0 * szScale));
         vColor = col;
-        vAlpha = uOpacity * (isShow || isSel || isHov ? 1.0 : 0.88);
+        vAlpha = uOpacity * (isShow || isSel || isHov ? 1.0 : mix(0.88, 0.4, uQuiet));
         vRing = ring * uRings;
         vUnc = aMeta.y;
         vMark = smallMark(vRing > 0.35 || vUnc > 0.5, gl_PointSize, 0.171);
@@ -2133,6 +2146,7 @@ ${MARK_LIGHT}
     }
   }
 
+  const storyStars = createStoryStars(scene, splitDS);
   function setWalkableStars(stars,film=[]) {
     const featured=new Map(film.map((s,i)=>[String(s.source_id),i+1]));
     highlights.length=shownHighlights.length=0;
@@ -2222,6 +2236,7 @@ ${MARK_LIGHT}
       return { still: true, light: past(uOpacity), data: GAIA, proof: statement };
     };
     scene.add(walkablePoints);
+    storyStars.fill(walkableEntries);
     rebuildUncertaintyRaysFromList(walkableEntries);
   }
 
@@ -2452,6 +2467,8 @@ ${MARK_LIGHT}
     }
     return roomy;
   }
+  // The share of its lines that the dust takes now, see dustShare in calm.js. A view at rest has all of them, see before().
+  let dustEase = 1;
   let galaxyOpacity = 0;
   let galaxyVol = 1;
   let galaxyStars = 1;
@@ -2493,6 +2510,7 @@ ${MARK_LIGHT}
     get visibleWalkableCount() { return visibleWalkableEntries.length; },
     setWalkableStars,
     setWalkableFilter,
+    storyStars,
     starSets,
     /** Are measured galaxies of the sky surveys in the picture? The same rule that lets a pointer choose one. */
     get galaxiesDrawn() { return survey.catalogueVisible || survey.desiVisible; },
@@ -2584,6 +2602,11 @@ ${MARK_LIGHT}
       walkableMat.uniforms.uExplore.value = soon ? 1 : 0;
       walkableMat.uniforms.uStudy.value = soon ? starSets.marked : 0;
       walkableMat.uniforms.uAlone.value = starSets.alone;
+      // A filter of the map asks for its own kind of star, so all of them keep their light then.
+      walkableMat.uniforms.uKind.value = explore && walkableTest ? 1 : 0;
+      walkableMat.uniforms.uQuiet.value = storyStars.count && !walkableTest ? 1 : 0;
+      const { uCamHi, uCamLo, uOpacity } = walkableMat.uniforms;
+      storyStars.camera(uCamHi.value, uCamLo.value, dimensions.y / (cssHeight || dimensions.y), uOpacity.value);
       showPlacesOnly(explore && starSets.away);
       const camDistGC = Math.hypot(camX, camY, camZ);
       giantMat.uniforms.uTime.value = time;
@@ -2592,7 +2615,7 @@ ${MARK_LIGHT}
       giantMat.uniforms.uGain.value = (giantsVisible && (galaxyOp > 0.05 || deepFieldGain > 0.05)) ? 1.0 : 0.0;
       giantPts.visible = giantMat.uniforms.uGain.value > 0.01;
       // Only observational catalogue glyphs remain in Survey Only. This is
-      // an Explore choice, never a global filter on the film or Star Map.
+      // an Explore choice, never a global filter on the film.
       const pure=explore&&realGalVisible;
       if(!explore)survey.leave();
       const charted=explore&&!!(chart.current||chart.aim.model||chart.aim.current?.aligned)&&!pure;
@@ -2667,7 +2690,7 @@ ${MARK_LIGHT}
       home.material.uniforms.uGain.value = journey ? journey.exposure * lerp(journey.home, JOURNEY.crowd * (1 - journey.disc), overview) * (1 - resolved) : 0;
       home.material.uniforms.uSize.value = 2.6 * clamp(Math.sqrt(dimensions.y / 720), .74, 1.58);
       home.visible = home.material.uniforms.uGain.value > 1e-4;
-      const govF = galaxyGov.factor;
+      const govF = galaxyGov.fixed > 0 ? galaxyGov.factor : galaxyGov.factor * dustEase;
       galaxyScale = clamp((lean ? 460 : 720) * govF / dimensions.y, Math.max(0.25, 0.44 * govF), 0.86);
       // Hide distracting neighbour galaxies whenever the camera is focused on the Milky Way (unless overridden).
       const autoLgOp = smooth(2.6, 4.8, camDistGC) * clamp(galaxyOp * 1.05, 0, 1);
@@ -2715,6 +2738,7 @@ ${MARK_LIGHT}
     // A return to this scene: the GPU readings of the next frames describe the scene before it.
     resetGalaxyReadings() { galaxyMarchRun = 0; galaxyReadingsStale = galaxy.root.visible && galaxy.volume.visible; },
     get galaxyGovernor() { return galaxyGov; },
+    easeDust(share) { dustEase = share; },
     // True while GPU readings may still describe frames that reused the galaxy march (cheaper than playback).
     get galaxyReadingsStale() { return galaxyReadingsStale; },
     // A seek or another scene in between: nothing of the earlier shot may stay in the galaxy.
@@ -2974,7 +2998,8 @@ ${MARK_LIGHT}
         if (_proj.z < -1 || _proj.z > 1) continue;
         const sx = (_proj.x * 0.5 + 0.5) * width;
         const sy = (-_proj.y * 0.5 + 0.5) * height;
-        const d2 = (sx-clientX)**2 + (sy-clientY)**2;
+        // Among several stars under the pointer the gold one is meant.
+        const d2 = ((sx-clientX)**2 + (sy-clientY)**2) * (storyStars.isGold(h.caseObj.id) ? .25 : 1);
         if (d2 < bestScore) {
           bestScore = d2;
           best = { id: h.caseObj.id, x: sx, y: sy, caseObj: h.caseObj, index: h.index };
@@ -3065,7 +3090,10 @@ ${MARK_LIGHT}
     settleNeighbours: () => localGroup.settle(),
     // See sharpen() in local-group.js.
     sharpenNeighbours: camera => localGroup.sharpen(camera),
+    /** Load the galaxies of the survey now, not with the first picture that shows them. Settles even if a file is missing. */
+    async loadSurvey() { await survey.ensure(); return surveyFrame; },
     get realGalaxiesInfo() { return survey.status; },
+    get surveySorting() { return survey.sorting; },
     // The start waits for the map, but not for a stalled one. Its request goes on in the background.
     preloadCmb: () => attempt(ensureCmbTexture, { ms: 8000 }).catch(() => null),
     // What the scene says in place of the map while the sphere of the oldest light is not drawn.
@@ -3092,6 +3120,7 @@ ${MARK_LIGHT}
       esaContext.dispose();
       nebulae.dispose();
       starSets.dispose();
+      storyStars.dispose();
       if (starGeo) starGeo.dispose();
       starMat.dispose();
       if (walkableGeo) walkableGeo.dispose();

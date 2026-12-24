@@ -21,7 +21,7 @@ globalThis.window ??= {};
 const { STATS, GALAXY_RADIUS_LY: unitLy, SOLAR_X, SOLAR_Y, SOLAR_Z, galToGalaxyUnits } = await import('../src/config.js');
 const { MARK, hasPlace, sureModel, readGaiaStars, readStudyStars, studyCatalogue } = await import('../src/gaia-stars.js');
 const { FILES, GAIN, NEAR_SUN, createStarSets, exposure } = await import('../src/star-sets.js');
-const { MILKY_WAY, STAR_SETS, createStarSetSwitch, partOf } = await import('../src/star-set-switch.js');
+const { MILKY_WAY, STAR_SETS, createStarSetSwitch, partOf, shortLine } = await import('../src/star-set-switch.js');
 const { starSetView } = await import('../src/star-set-view.js');
 const { createInfographics } = await import('../src/infographics.js');
 const { starTint } = await import('../src/star-colours.js');
@@ -300,13 +300,19 @@ test('The switch lives in the view info panel, takes clicks and taps, and gives 
   // 44 pixels for a finger, for the choices, the heading that opens and the buttons in the line.
   const touch = section(css, '@media (pointer: coarse) {', '\n}');
   for (const part of ['.ss-row label', '.ss-act', '.star-sets summary']) assert.match(rules(touch, part), /min-height: 44px/, part);
-  assert.match(rules(touch, '.ss-act'), /display: block/, 'a tall button inside a line of text would tear the lines apart');
+  assert.match(rules(css, '.ss-act'), /display: block/, 'a tall button inside a line of text would tear the lines apart');
 
-  const heard = {}, node = () => ({ classList: { toggle(name, on) { this[name] = on; } }, addEventListener(type, f) { heard[type] = f; }, querySelector: () => node(), querySelectorAll: () => [], append() {}, insertAdjacentHTML() {} });
+  const heard = {}, parts = {}, node = () => ({ classList: { toggle(name, on) { this[name] = on; } }, addEventListener(type, f) { heard[type] = f; }, querySelector: q => parts[q] ??= node(), querySelectorAll: () => [], append() {}, insertAdjacentHTML() {} });
   const before = globalThis.document, chosen = [];
   globalThis.document = { createElement: node };
   const host = node(), panel = createStarSetSwitch(host, id => chosen.push(id));
   globalThis.document = before;
+  // One kind of star alone: the words speak of that kind, and nothing claims the other stars.
+  const kind = { label: 'Dust', count: 115, note: 'Most likely dust.' }, words = shortLine({ kind, closer: 2648, choice: 'closer', galaxies: true });
+  assert.equal(words, 'Only the kind “Dust”: 115 of the 2,648 stars that were looked at closely. Faint points far behind: galaxies.');
+  // From outside, a star without a sure distance is not in the picture. The line says so.
+  panel.show({ visible: true, choice: 'closer', status: 'ready', count: 46337, placed: 41275, closer: 2648, near: false, galaxies: false, kind: { ...kind, unplaced: 1 } });
+  assert.match(parts['.ss-line'].textContent, /^Only the kind “Dust”: 115 of the 2,648 stars that were looked at closely\. Most likely dust\. One of them has no sure distance and appears only in the view from the Sun\.$/);
   // detail counts the clicks of a mouse or a finger. The arrow keys of a radio group send a click without any.
   const click = (detail, kind) => { let left = 0; const target = { blur() { left++; }, closest: q => q.split(', ').includes(kind) ? target : null }; heard.click({ detail, target }); return left; };
   assert.deepEqual(['input', 'summary', 'button'].map(kind => [click(1, kind), click(0, kind)]), [[1, 0], [1, 0], [1, 0]]);
@@ -314,8 +320,8 @@ test('The switch lives in the view info panel, takes clicks and taps, and gives 
   assert.deepEqual([host.hidden, host.classList['is-short']], [false, true]);
 
   const main = read('src/main.js'), flown = [];
-  const key = Function('window', 'document', 'hud', 'engine', 'pressFlightKey', 'helpPop', 'heard', section(main, "  window.addEventListener('keydown', ev => {", "\n  window.addEventListener('keyup'"));
-  key({ addEventListener(type, f) { heard[type] = f; } }, { body: { matches: () => false, classList: { contains: () => false } }, querySelector: () => null }, {}, { mode: 'free' }, () => flown.push(1), null);
+  const key = Function('window', 'document', 'hud', 'engine', 'pressFlightKey', 'flightKey', 'helpPop', 'heard', section(main, "  window.addEventListener('keydown', ev => {", "\n  window.addEventListener('keyup'"));
+  key({ addEventListener(type, f) { heard[type] = f; } }, { body: { matches: () => false, classList: { contains: () => false } }, querySelector: () => null }, {}, { mode: 'free' }, () => flown.push(1), event => event.key, null);
   const press = tagName => { flown.length = 0; heard.keydown({ key: ' ', target: { tagName } }); return flown.length; };
   assert.deepEqual([press('SUMMARY'), press('BUTTON'), press('BODY')], [0, 0, 1]);
 
@@ -437,8 +443,9 @@ test('A choice of stars never moves the camera, so both can be compared from one
 
 test('One frame knows one time, so computed points and real stars never share it', () => {
   const engine = read('src/engine.js'), scene = read('src/scene-cosmic.js');
-  assert.match(engine, /const starNow=performance\.now\(\)\/1000;\s+cosmic\.starSets\.decide\(\{[^}]*\},starNow\);/);
-  assert.match(section(engine, 'cosmic.starSets.decide(', 'nebulaeOp: .78'), /neighbourPoints: cosmic\.starSets\.points,starNow,/);
+  // In Explore, and in the film during the search, on the flights from star to star and on the way home.
+  assert.equal([...engine.matchAll(/const starNow=performance\.now\(\)\/1000;\s+cosmic\.starSets\.decide\(\{[^}]*\},starNow(?:,(?:true|false),storyJump)?\);/g)].length, 4);
+  assert.equal([...engine.matchAll(/neighbourPoints: cosmic\.starSets\.points,starNow,\s*nebulaeOp: \.78/g)].length, 2);
   assert.match(scene, /starSets\.update\(\{[^}]*\}, dimensions\.y, starNow, /);
 });
 
@@ -452,7 +459,7 @@ test('A star of the study without a colour is white in the film and on the map t
 
 test('The line follows the galaxies as they come and go', () => {
   const engine = read('src/engine.js'), told = [], cosmic = { galaxiesDrawn: false, catalog: { mode: 'real' }, starSets: { away: true, choice: 'study', status: 'ready' } };
-  const show = Function('cosmic', 'told', `const hud = {}, starSetsListeners = [s => told.push([s.short, s.galaxies])]; const closeStars = 3; let starSetsShown = '', starSetsAway = null, starSetsBehind = false;
+  const show = Function('cosmic', 'told', `const hud = {}, starSetsListeners = [s => told.push([s.short, s.galaxies])]; const closeStars = 3, shownKind = null; let starSetsShown = '', starSetsAway = null, starSetsBehind = false;
     ${section(engine, '  function tellStarSets(){', '\n  function chooseStars')}; return showStarSets;`)(cosmic, told);
   show('full'); show('full');
   cosmic.galaxiesDrawn = true; show('full'); show('full'); show('short');

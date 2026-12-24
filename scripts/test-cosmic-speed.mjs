@@ -35,7 +35,7 @@ function flightModule(source) {
       const chart = {current:null, aim:{current:null}};
       const course=null, courseKeys=()=>{}, steerCourse=()=>{};
       const hud = {flightPractice: null};
-      const cosmic = {}, mountScene = () => {}, aimCamera = () => {}, focusNebula = null, locatedStar = null;
+      const cosmic = {}, mountScene = () => {}, aimCamera = () => {}, focusNebula = null, locatedStar = null, leaving = null, hop = null, dawn = -1, drawDawn = () => {};
       const solar = {update(){}, bodies:[{c:new T.Vector3(), r:1}]}, earthGaia = solar;
       const lens = {}, glare = {}, sky = {}, dimensions = {}, renderer = {}, GAL_TO_ECLIPTIC_QUAT = {};
       let simTime = 0, lights, distLabel, distKm, starLabel, earthPinsFade, portrait;

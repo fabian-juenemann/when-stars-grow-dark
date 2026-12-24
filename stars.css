@@ -110,7 +110,7 @@
 #starIndex :is(.index-next,.index-previous) { width: 100%; }
 #starIndex .index-empty { padding-block: 20px; text-align: center; }
 #starIndex .index-footer { flex: none; border-top: 1px solid var(--star-border); color: var(--star-sub); }
-#openStarMap { color: var(--star-gold); margin-left: auto; }
+#openStarList { color: var(--star-gold); margin-left: auto; }
 
 @media (max-width: 795px), (max-height: 620px) {
   #starIndex {
@@ -165,7 +165,7 @@
   #starIndex .index-pattern { font-size: 12px; min-width: 102px; padding-inline: 4px; }
   #starIndex .index-footer { grid-area: 2/3/3/5; justify-content: flex-end; gap: 5px; border-top: 0; }
   #starIndex .index-scale { font-size: 11.5px; line-height: 1.25; text-wrap: balance; }
-  #starIndex #openStarMap { flex: none; padding-inline: 3px; font-size: 12px; }
+  #starIndex #openStarList { flex: none; padding-inline: 3px; font-size: 12px; }
   #starResults { grid-area: 3/1/4/5; }
 }
 #starIndex[data-keyboard] {

@@ -268,12 +268,12 @@ test('The scene sees the place and the lens of the frame it is about to draw', (
     assert.equal(camera.fov, 52, 'The end of the frame fits the lens once');
     near(camera.matrixWorldInverse.elements[14], -700 * aspect, 1e-9);
   }
-  // Every scene of the universe follows it, in the film, on the Star Map and in Explore.
+  // Every scene of the universe follows it, in the film and in Explore.
   const frame = engine.slice(0, engine.indexOf('    settleLens(sec);\n')), calls = frame.split(/^ +cosmic\.update\(\{/m).slice(0, -1);
   assert.equal(calls.length, 8);
   for (const before of calls) assert.match(before.trimEnd().split('\n').at(-1), /^\s*aimCamera\(\);$/);
-  const free = frame.slice(frame.indexOf("    } else if (mode === 'free') {\n      // Scale-aware")), cosmic = free.slice(free.indexOf("mountScene('cosmic', cosmic.scene);"));
-  assert.match(cosmic, /^mountScene\('cosmic', cosmic\.scene\);\n(?: +\/\/.*\n)* +camera\.fov = 52;\n +aimCamera\(\);\n/, 'Before a flight or a chosen galaxy asks for the size of a body');
+  const free = frame.slice(frame.indexOf("    } else if (mode === 'free') {\n      // Scale-aware")), cosmic = free.slice(free.indexOf("mountScene('cosmic', cosmic.scene, {"));
+  assert.match(cosmic, /^mountScene\('cosmic', cosmic\.scene, \{ veil: leaving \|\| hop \|\| freeGlide\?\.hop \? 0 : 1 \}\);\n(?: +\/\/.*\n)* +camera\.fov = 52;\n +aimCamera\(\);\n/, 'Before a flight or a chosen galaxy asks for the size of a body');
 });
 
 test('The measured profiles in Virgo and the jet of M87 keep their light on a free approach', () => {

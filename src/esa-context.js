@@ -1,5 +1,5 @@
 // Separate ESA Milky Way reference landmarks (NOT part of the Zenodo dip-candidate dataset).
-// Shown by default in the 3D Star Map (toggleable off via "Landmarks").
+// Their names and places serve Explore, the search and the cards.
 // Gaia DR4 supplies 26 high-confidence systems in gaiadr4.bh_two_body_orbit.
 // The selection is confidence_level = 1. Distances use the raw catalogue parallax.
 // See Gaia Collaboration et al. (2026), arXiv:2612.04279, and BLACK-HOLES.md.

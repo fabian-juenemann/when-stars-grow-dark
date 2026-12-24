@@ -46,9 +46,9 @@ export async function galaxyJourney(page, shot) {
       result = await page.waitForFunction(({stop, expectedEye}) => {
         const e = window.__GAIA_DOKU__.engine;
         if (e.mode !== 'free' || e.activeSceneKey !== 'cosmic') return false;
-        const old = document.querySelectorAll('#starPins > *, #solarPins > *, #starHoverTip, .map-target');
+        const old = document.querySelectorAll('#solarPins > *, #mapDock');
         for (const n of old) if (n.getClientRects().length && getComputedStyle(n).visibility !== 'hidden')
-          return 'Unexpected Star Map overlay ' + (n.id || n.className);
+          return 'Unexpected overlay ' + (n.id || n.className);
         if (e.inFlight || e.freeStopKey !== stop) return false;
         if (expectedEye && e.camera.position.toArray().some((x,i) => Math.abs(x-expectedEye[i]) > 1e-9)) return false;
         return true;
@@ -103,8 +103,9 @@ export async function galaxyJourney(page, shot) {
   assert(results.horizonFraction > .25 && results.horizonFraction <= 1.001, 'The entire observable sphere should fit');
   await shot?.('galaxies-observable');
 
-  const around = await choose('Sagittarius Dwarf', 'view:SGR_D');
-  assert(around.includes('SGR_D'), 'Sagittarius Dwarf needs its own label, separate from Sagittarius A*');
+  await choose('Sagittarius Dwarf', 'view:SGR_D');
+  // On a phone the names of the levels stand there for a moment after the arrival, and the label follows them. It is separate from Sagittarius A*.
+  await $('#explorePins .sky-pin[data-object="SGR_D"]:visible').waitFor({ timeout: 8000 });
   const focus = await aimed(dwarf, 'Sagittarius Dwarf');
   assert(focus.distance > .17 && focus.distance < 4, 'Expected a nearby view of Sagittarius Dwarf');
   const milkyWay = await project(centre);

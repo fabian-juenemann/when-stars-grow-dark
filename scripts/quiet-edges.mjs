@@ -1,7 +1,7 @@
 // The browser checks press what a visitor sees. In the free flight the buttons of the full bar stand behind three words, one symbol and one list
 // (src/free-flight.js), so a check that asks for one of them takes the same way.
-const PLACES = { '#chooseStop': '#qFind', '#btnHideHud': '#qShoot', '#btnShowHud': '#qDone', '#btnFull': '#qFull' };
-const LISTED = ['#btnCc', '#btnExploreStars', '#btnFreeLabels', '#btnFreeSurvey', '#modeFilm', '#modeMap', '#btnMethods'];
+const PLACES = { '#chooseStop': '#qFind', '#btnHideHud': '#qShoot', '#btnFull': '#qFull' };
+const LISTED = ['#btnCc', '#btnExploreStars', '#btnFreeLabels', '#btnFreeSurvey', '#modeFilm', '#btnMethods'];
 
 /** Waits until the free flight shows its quiet edges. */
 export const inFlight = page => page.waitForFunction(() => document.body.classList.contains('q-free'), null, { timeout: 20000 });

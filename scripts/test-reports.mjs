@@ -9,7 +9,7 @@ import { describeStellarSurface } from '../src/stellar-surface.js';
 
 // The data adapter reads optional media roots from window through config.js.
 globalThis.window ??= {};
-const { normalizeWalkableStars, tourStops, GUIDED_TOUR_10 } = await import('../src/pk1895-data.js');
+const { normalizeWalkableStars } = await import('../src/pk1895-data.js');
 
 // A star with a report of its own speaks only through that report. These stars are made up. They borrow the identifiers of
 // stars with an older text, because that is where an older text could slip in.
@@ -56,13 +56,6 @@ test('Dust reddens a hot star, but neither cools it nor adds light', () => {
     assert.ok(tint.every(v => v > 0 && v <= 1), `${redden} ${g}: ${tint}`);
     assert.ok(tint[0] >= tint[1] && tint[1] >= tint[2], 'blue goes first');
   }
-});
-
-test('The tour visits the first ten finds, and the ten stars of the first catalogue without reports', () => {
-  assert.ok(hasReports(stars) && !hasReports(first.stars));
-  assert.deepEqual(tourStops(stars).map(s => s.hint), Array.from({ length: 10 }, (_, i) => 'Title ' + (i + 1)));
-  assert.ok(tourStops(stars).every(stop => stars.some(s => s.id === stop.sid)));
-  assert.equal(tourStops(first.stars), GUIDED_TOUR_10);
 });
 
 test('Titles, rhythm and film scenes follow the report', () => {

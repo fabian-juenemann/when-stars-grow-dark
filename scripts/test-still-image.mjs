@@ -48,11 +48,15 @@ proves('only a view that has stopped drawing settles', source => {
   ['still.update(!gate&&!stage.continuous);', 'if(!stage.continuous)still.update(!gate);']);
 
 proves('all frames of one still image show the same moment', source => {
-  const line = new Function('still', 'sec', 'let simTime=1;' + section(source, '    if (!still.count) simTime', '    stage.time = simTime;') + 'return simTime');
-  assert.equal(line({ count: 0 }, .5), 1.5);
-  assert.equal(line({ count: 1 }, .5), 1);
-  assert.equal(line({ count: 12 }, .5), 1);
-}, ['if (!still.count) simTime += sec;', 'if (!still.count||1) simTime += sec;']);
+  const line = new Function('still', 'sec', 'flow', 'let simTime=1;' + section(source, '    if (!still.count) simTime', '    stage.time = simTime;') + 'return simTime');
+  assert.equal(line({ count: 0 }, .5, 1), 1.5);
+  assert.equal(line({ count: 1 }, .5, 1), 1);
+  assert.equal(line({ count: 12 }, .5, 1), 1);
+  // A view that nobody touches runs out softly before it stands still.
+  assert.equal(line({ count: 0 }, .5, .5), 1.25);
+  assert.equal(line({ count: 0 }, .5, 0), 1);
+}, ['if (!still.count) simTime += sec * flow;', 'if (!still.count||1) simTime += sec * flow;'],
+  ['if (!still.count) simTime += sec * flow;', 'if (!still.count) simTime += sec;']);
 
 proves('a saved picture settles after its last live frame', source => {
   for (const settled of [false, true]) {

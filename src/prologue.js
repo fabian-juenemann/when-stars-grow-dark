@@ -1,5 +1,5 @@
 import { OPENING_LEVEL, menuMusic, allowOpeningAudio, openingMuted, rememberOpeningSound } from './opening-music.js';
-import { CUTS, END, TITLE, SCORE_RATE, markPrologueSeen, openingPoint, openingIntensity,
+import { CUTS, END, TITLE, SCORE_RATE, openingPoint, openingIntensity,
   openingScale, openingHalo, offerPrologue, openingAccents } from './opening-sky.js';
 
 const byId = id => document.getElementById(id);
@@ -183,7 +183,7 @@ export function prepareOpening(params, showGate) {
   try { storage = window.localStorage; } catch {}
   const supported = typeof Element.prototype.animate === 'function';
   const reduce = matchMedia('(prefers-reduced-motion: reduce)');
-  const auto = showGate && supported && offerPrologue(params, storage, reduce.matches);
+  const auto = showGate && supported && offerPrologue(params, reduce.matches);
   if (auto) document.body.classList.add('opening-pending');
 
   return function attach({ audio, url, catalogue, menu, display = null }) {
@@ -363,7 +363,6 @@ export function prepareOpening(params, showGate) {
         root.classList.remove('is-playing', 'choosing-sound');
         words.replaceChildren();
         document.body.classList.remove('opening-active');
-        markPrologueSeen(storage);
         enterMenu(preference, audible && event?.type !== 'pagehide', event?.type === 'finish');
       }
       function key(event) {

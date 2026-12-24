@@ -1,4 +1,5 @@
 import { createFlightTutorial } from './flight-tutorial.js';
+import { flightKey, keyLetters } from './flight-keys.js';
 
 // A guide describes the controls that are available in the current view.
 // No camera moves, network requests or timers are needed to read a lesson.
@@ -7,7 +8,7 @@ const known = id => id === 'practice' || Object.hasOwn(lessons, id);
 const LEGACY = 'gaia_doku_explore_intro_v1';
 
 const move = [
-  'Drag to look around. Hold W to fly forwards or S to go back.',
+  'Drag to look around. Hold {w} to fly forwards or {s} to go back.',
   'Drag to look around. Spread two fingers to fly forwards or pinch to go back.'
 ];
 const zoom = [
@@ -19,7 +20,7 @@ const saturn = ['saturn', 'Visit Saturn'];
 const galaxies = ['web', 'Find galaxies'];
 const places = ['places', 'More places'];
 const stars = ['star_index', 'Browse stars'];
-const map = ['map', 'Star Map'];
+const list = ['list', 'Stars by cause'];
 const andromeda = ['view:M31', 'Andromeda'];
 const quasars = ['catalogue:quasars', 'Quasars'];
 const oldest = ['cmb', 'Oldest light'];
@@ -28,7 +29,7 @@ const webb = ['jwst', 'Webb telescope'];
 const alpha = ['alpha_cen', 'Alpha Centauri'];
 const system = ['solar', 'Solar System'];
 const galaxy = ['discover', 'Milky Way'];
-const tour = ['tour', 'Tour 10 stars'];
+const tour = ['stories', 'Star stories'];
 
 const lessons = {
   story: {
@@ -54,7 +55,7 @@ const lessons = {
   },
   web: {
     title: 'Cosmic Web',
-    task: ['Click a point of light to fly in. Point at it and hold W to approach or S to back away.',
+    task: ['Click a point of light to fly in. Point at it and hold {w} to approach or {s} to back away.',
       'Tap a point of light to fly in. Spread two fingers over it to approach or pinch to back away.'],
     more: 'Use Find a galaxy to browse by shape. Choose a quasar to visit a bright galactic core.',
     routes: [andromeda, quasars, oldest]
@@ -93,12 +94,6 @@ const lessons = {
       'Drag to orbit. Pinch to zoom. Tap Release to fly.'],
     routes: [system, places]
   },
-  map: {
-    title: 'Star Map',
-    task: 'Drag to turn the map. Choose a star to see its light curve, or follow a guided tour.',
-    more: 'Search by name, or pick a star from the list.',
-    routes: [['list', 'Search stars'], tour]
-  },
   star: {
     title: 'Read the light curve',
     task: 'Lower white dots mean Gaia saw less light. Drag across the chart to follow the model.',
@@ -117,12 +112,12 @@ const lessons = {
   object: {
     title: 'Look around',
     task: 'Drag to change the viewing angle. Use the back button to return to the view you left.',
-    routes: [alpha, map]
+    routes: [alpha, list]
   }
 };
 
 export const destinations = [
-  ['Study stars', [stars, map, ['film_stars', 'Film stars']]],
+  ['Study stars', [stars, list, ['film_stars', 'Film stars']]],
   ['Milky Way', [galaxy, alpha, ['sgr_a', 'Black hole']]],
   ['Cosmic Web', [galaxies, andromeda, quasars]],
   ['Solar System', [system, saturn, webb]]
@@ -135,7 +130,7 @@ function words(text, touch) {
 export function guideLesson(level, { touch = false, markers = true, canReturn = true } = {}) {
   const entry = lessons[level] || lessons.discover;
   const home = level === 'story' || level === 'discover';
-  let task = words(entry.task, touch);
+  let task = keyLetters().fill(words(entry.task, touch));
   let routes = entry.routes;
   if (!markers && (home || level === 'solar')) {
     task = home ? 'Open Dimming stars below. Under More, turn on Names in the picture to see the gold rings.'
@@ -148,8 +143,8 @@ export function guideLesson(level, { touch = false, markers = true, canReturn = 
     task = 'Drag to look around. The i at the right edge tells what was measured.';
     routes = [routes[0], galaxies];
   }
-  const orbit = ['orbit', 'map', 'star', 'alpha', 'giants', 'object'].includes(level);
-  const controls = words(orbit ? zoom : move, touch);
+  const orbit = ['orbit', 'star', 'alpha', 'giants', 'object'].includes(level);
+  const controls = keyLetters().fill(words(orbit ? zoom : move, touch));
   return { title: entry.title, task, more: entry.more, routes, controls, home, orbit };
 }
 
@@ -198,7 +193,7 @@ export function flightLesson(stop, domain, focus, selected, survey, picking) {
 }
 
 /** tips: whether a new place may explain itself without being asked. The guide opens either way. */
-export function createExploreGuide({ navigate, openGuide, markersVisible, mode, rehearsing, release, quiet, tips = true }) {
+export function createExploreGuide({ navigate, openGuide, markersVisible, mode, rehearsing, release, quiet, tells, voice, talking, tips = true, stars = 0 }) {
   const byId = id => document.getElementById(id);
   const tip = byId('exploreHint');
   const dialog = byId('exploreIntro');
@@ -222,31 +217,38 @@ export function createExploreGuide({ navigate, openGuide, markersVisible, mode, 
   const progress = guideProgress(storage);
   let current = null, enabled = false, afterStory = false, teachFlight = false;
   const practice = createFlightTutorial({
-    input, quiet, release,
+    input, quiet, release, stars, tells, voice, talking,
     finish(cancelled) {
       // An interrupted flight must not immediately replace the tutorial
       // with another invitation. A new navigation enables tips again.
       if (cancelled) enabled = false;
     }
   });
-  function practise() {
+  /** hello: whoever comes from the film is asked first whether to fly along. */
+  function practise(hello = false) {
     hide();
-    enabled = true;
+    enabled = asked = true;
     progress.mark('practice');
     const returnHome = current !== 'discover';
-    practice.start(returnHome);
+    practice.start(returnHome, hello);
     if (returnHome) navigate('discover');
   }
-  // Whoever has just seen the film has not flown yet: one short lesson, once, as soon as the free flight stands still at the Milky Way.
-  let lessonDue = false;
+  // Whoever comes from the film or from the start screen is asked whether to fly along, once with every load of the page, as soon as the
+  // free flight stands still at the Milky Way. Nothing from an earlier visit holds it back. asking: the card is on its way.
+  let lessonDue = false, asking = false, asked = false;
   function firstFlight() {
     if (!lessonDue || current !== 'discover' || mode() !== 'free') return;
     lessonDue = false;
-    if (!progress.offer('practice')) return;
-    // Whoever has opened something by then is on the way already.
-    setTimeout(() => {
-      if (current === 'discover' && mode() === 'free' && !rehearsing() && !practice.active && !blocked() && byId('qMenu')?.hidden !== false) practise();
-    }, 250);
+    if (asked) return;
+    asking = true;
+    // Whoever has opened something by then is on the way already. The question waits until the list of stars is closed.
+    setTimeout(function ask() {
+      if (current === 'discover' && document.body.classList.contains('stars-open')) { setTimeout(ask, 1000); return; }
+      // The last sentence of the film is spoken first, and the question follows at once.
+      if (current === 'discover' && mode() === 'free' && (document.body.classList.contains('film-ends') || talking())) { setTimeout(ask, 150); return; }
+      asking = false;
+      if (current === 'discover' && mode() === 'free' && !rehearsing() && !practice.active && !blocked() && byId('qMenu')?.hidden !== false) practise(true);
+    }, 1000);
   }
   let events, pending, frame, waiting, modeKey;
   function lesson(level = current) {
@@ -296,7 +298,6 @@ export function createExploreGuide({ navigate, openGuide, markersVisible, mode, 
     status.textContent = '';
   }
   function focusTarget() {
-    if (mode() === 'map') return byId('mapDock').hidden ? byId('btnExpandDock') : byId('btnCollapseDock');
     if (mode() === 'case') return byId('btnCloseCase');
     return byId('qMore') || byId('btnFreeGuide');
   }
@@ -352,7 +353,7 @@ export function createExploreGuide({ navigate, openGuide, markersVisible, mode, 
     }
     document.addEventListener('keydown', event => {
       if (!event.altKey && !event.ctrlKey && !event.metaKey &&
-          /^(?:[wasdqegh?]|Arrow(?:Left|Right|Up|Down))$/i.test(event.key) &&
+          /^(?:[wasdq]|arrow(?:left|right|up|down))$|^[egh?]$/i.test(flightKey(event)) &&
           !event.target?.matches?.('input, textarea, select, [contenteditable=true]')) hide();
     }, { signal });
     input.addEventListener('change', () => renderTip(level), { signal });
@@ -362,9 +363,9 @@ export function createExploreGuide({ navigate, openGuide, markersVisible, mode, 
     hide();
     current = level;
     modeKey = mode();
-    helpButton.hidden = !['free', 'map', 'case'].includes(modeKey);
+    helpButton.hidden = !['free', 'case'].includes(modeKey);
     if (practice.active) {
-      if (modeKey === 'free') { practice.arrive(level); return; }
+      if (practice.arrive(level, modeKey)) return;
       practice.stop(false, false);
     }
     firstFlight();
@@ -408,7 +409,7 @@ export function createExploreGuide({ navigate, openGuide, markersVisible, mode, 
   }
   // A shared link should show the requested view untouched. A subsequent
   // navigation by the visitor is a fresh invitation to explain a new area.
-  for (const id of ['modeMap', 'modeFree', 'freeBar', 'destinations', 'starIndex']) {
+  for (const id of ['modeFree', 'freeBar', 'destinations', 'starIndex']) {
     byId(id).addEventListener('click', () => { enabled = true; }, { capture: true });
   }
   // A fresh selection in the sky after End tutorial is also a navigation.
@@ -423,15 +424,18 @@ export function createExploreGuide({ navigate, openGuide, markersVisible, mode, 
     openGuide(false);
   });
   return {
-    activate(story = false, flight = true) {
+    /** from: 'film', 'start' or nothing. The first two ask whether to fly along. */
+    activate(from = '', flight = true) {
       enabled = true;
-      afterStory = story;
+      afterStory = from === 'film';
       teachFlight = flight;
-      lessonDue = story;
+      lessonDue = from === 'film' || from === 'start';
       firstFlight();
     },
     practice, practise,
     arrive, dismiss, hide, focusTarget, lesson, fullPage,
+    /** The first flight is about to ask, so nothing else explains the same. */
+    get asking() { return (lessonDue && !asked) || asking; },
     get open() { return practice.active || !tip.hidden; },
     get skipped() { return progress.skipped; },
     get level() { return current; },

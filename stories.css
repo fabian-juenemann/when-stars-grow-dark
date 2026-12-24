@@ -1,0 +1,95 @@
+/* The gold stars that tell their story: a few names in the sky (src/story-names.js) and the walk through all of them (src/story-walk.js). */
+#storyNames { position: absolute; inset: 0; z-index: 9; overflow: hidden; pointer-events: none; transition: opacity .4s; }
+body:is(.hud-hidden, .cinema-view, .has-gate) :is(#storyNames, #storyBar) { display: none !important; }
+.story-name {
+  position: absolute; top: 0; left: 0; width: 44px; height: 44px; padding: 0; margin: 0; border: 0; border-radius: 50%; background: none;
+  visibility: hidden; opacity: 0; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; font-family: var(--font-sans);
+}
+/* A name fades in once and then stands still. */
+.story-name.on { visibility: visible; opacity: 1; pointer-events: auto; transition: opacity .25s; }
+.story-name i { position: absolute; left: 10px; top: 10px; box-sizing: border-box; width: 24px; height: 24px; border: 2px solid #ffd98a; border-radius: 50%; box-shadow: 0 0 0 1.5px #030a15cc, inset 0 0 0 1.5px #030a1588; }
+.story-name span {
+  position: absolute; top: calc(50% + var(--lift, 0px)); left: 42px; box-sizing: border-box; width: max-content; max-width: 176px; transform: translateY(-50%);
+  padding: 5px 9px 6px; border-radius: 7px; background: #060b13c7; color: #fff; font-size: 14px; line-height: 1.25; text-align: left; text-shadow: none;
+}
+.story-name[data-side="left"] span { left: auto; right: 42px; }
+.story-name span::before { content: ''; display: inline-block; margin-right: 6px; border-left: 8px solid #ffd98a; border-block: 5px solid transparent; }
+.story-name em { display: block; font-style: normal; font-size: 12.5px; color: #ffd98a; }
+.story-name:is(:hover, :focus-visible) { z-index: 2; }
+.story-name:is(:hover, :focus-visible) i { background: #0a101c8c; box-shadow: 0 0 0 4px #ffd98a4d; }
+.story-name:is(:hover, :focus-visible) span { color: #ffd98a; background: #0a101cf5; }
+.story-name:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -6px; }
+.is-small .story-name span { max-width: 132px; padding: 4px 8px 5px; font-size: 13px; }
+
+/* The walk and the list of all stars, at the top left of the free flight. */
+#storyBar { position: fixed; z-index: 41; left: calc(18px + env(safe-area-inset-left, 0px)); top: max(14px, env(safe-area-inset-top)); display: none; gap: 8px; align-items: stretch; transition: opacity .5s; }
+body.q-free:not(.in-case, .loading, .opening-active) #storyBar { display: flex; }
+/* On a phone the tools fill the rest of the first row, so the stars have a row of their own. */
+@media (max-width: 480px) {
+  body.q-free:not(.in-case, .loading, .opening-active) #storyBar { display: grid; grid-template-columns: auto auto; justify-content: start; }
+  #storyWalk { grid-column: 1 / -1; justify-self: start; }
+}
+@media (min-width: 480.02px) and (max-width: 700px) { #storyBar { max-width: calc(100vw - 206px); } }
+/* Between the tools of a small window the longest kinds have no room beside the number of stories. */
+@media (min-width: 700.02px) and (max-width: 1040px) {
+  #storyBar { flex-wrap: wrap; max-width: calc(100vw - 420px); }
+  #storyBar:has(#btnAllStars:not([hidden])) #storyNote { display: none; }
+  #starsLabel { max-width: clamp(60px, 100vw - 740px, 240px); overflow: hidden; text-overflow: ellipsis; }
+}
+#storyBar.no-stories #storyWalk { display: none; }
+#storyBar button { display: flex; align-items: center; gap: 9px; box-sizing: border-box; min-height: 44px; padding: 0 16px; border: 1px solid #ffffff38; border-radius: 22px; background: #080e18e8; color: #eef0f4; font: 500 14.5px/1.2 var(--font-sans); white-space: nowrap; cursor: pointer; }
+#storyBar button[hidden] { display: none; }
+#storyWalk { border-color: #ffd98a !important; color: #ffd98a !important; }
+#storyWalk::before { content: ''; border-left: 11px solid #ffd98a; border-block: 7px solid transparent; }
+#storyWalk small { font-size: 13px; font-weight: 400; color: #cfd6e0; font-variant-numeric: tabular-nums; }
+#storyBar button:hover { border-color: #fff; }
+#storyBar button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+#btnStars svg { width: 18px; height: 18px; flex: none; color: var(--ui-gold); }
+#btnStars[aria-expanded=true], #storyBar:has(#btnAllStars:not([hidden])) #btnStars { border-color: #ffffff8c; background: #1c2534f2; }
+body.q-free.q-idle:not(.q-told) #storyBar:not(:focus-within), body.q-free.q-idle #storyNames:not(:focus-within) { opacity: 0; }
+body.q-free.q-idle #storyNames:not(:focus-within) .story-name { pointer-events: none; }
+/* Close to a planet the picture belongs to it. */
+body.q-free.q-in #storyBar { display: none; }
+
+/* At a star of the walk: on by itself, and the title of the next one on its button. */
+#btnPlayAll[aria-pressed=true] { border-color: #ffd98a; color: #ffd98a; }
+#btnPlayAll[aria-pressed=true]::before { content: '✓ '; }
+/* The way on is the one button here that nobody may overlook. On the walk it is filled with gold and names the star. */
+body.in-case:not(.from-film) .drawer-foot #btnNextCase { border-color: #ffd98a; color: #ffd98a; }
+body.in-case:not(.from-film) .drawer-foot #btnNextCase.has-title {
+  display: grid; grid-template-columns: 1fr auto; column-gap: 10px; flex: 0 1 auto; min-width: 0; max-width: 72%; min-height: 48px; padding: 6px 12px 7px; text-align: left;
+  line-height: 1.25; white-space: normal; background: #ffd98a; color: #1a1204; font-weight: 600; font-size: 13px; box-shadow: 0 0 14px #ffc85a59;
+}
+#btnNextCase.has-title::after { content: ''; grid-column: 2; grid-row: 1 / 3; align-self: center; border-left: 11px solid #1a1204; border-block: 7px solid transparent; }
+body.in-case:not(.from-film) .drawer-foot #btnNextCase.has-title:hover { background: #ffe6b0; }
+/* What the present line at a star is about. */
+body.in-case:not(.from-film) :is(#morphDock, .drawer-foot #btnNextCase).is-meant { animation: is-meant 1.4s ease-in-out infinite alternate; }
+@keyframes is-meant { from { box-shadow: 0 0 0 2px #ffd98a66, 0 0 12px #ffc85a40; } to { box-shadow: 0 0 0 4px #ffd98acc, 0 0 30px #ffc85a99; } }
+/* On a narrow window the causes have no frame of their own, and their line cuts off whatever shines beyond it. */
+@media (max-width: 960px) { body.in-case:not(.from-film) #morphDock.is-meant .md-btn { animation: is-meant-inside 1.4s ease-in-out infinite alternate; } }
+@keyframes is-meant-inside { from { box-shadow: inset 0 0 0 1px #ffd98a88; } to { box-shadow: inset 0 0 0 2px #ffd98a, inset 0 0 14px #ffc85aaa; } }
+@media (prefers-reduced-motion: reduce) { body.in-case:not(.from-film) :is(#morphDock, .drawer-foot #btnNextCase).is-meant, body.in-case:not(.from-film) #morphDock.is-meant .md-btn { animation: none; box-shadow: inset 0 0 0 2px #ffd98a; } }
+/* Folded, the panel still shows the way on. */
+.case-drawer.is-compact .drawer-foot:has(.has-title) { display: flex; }
+#btnNextCase small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; color: #2b1f08; font: 400 13px/1.3 var(--font-sans); letter-spacing: 0; text-transform: none; }
+.drawer-foot:has(.has-title) .case-counter { flex: 1; white-space: nowrap; }
+
+@media (max-width: 700px) {
+  #storyBar { left: calc(8px + env(safe-area-inset-left, 0px)); top: max(8px, env(safe-area-inset-top)); flex-wrap: wrap; }
+  #storyBar button { padding: 0 13px; font-size: 14px; }
+  #storyBar #storyWalk { flex-wrap: wrap; align-content: center; column-gap: 8px; row-gap: 0; max-width: 158px; text-align: left; }
+  #storyWalk::before { border-left-width: 9px; border-block-width: 6px; }
+  #storyWalk small { flex-basis: 100%; padding-left: 17px; font-size: 12.5px; line-height: 1.2; }
+}
+
+/* The first flight points at one gold star and leaves the others in the background. */
+#app.practising #storyBar button:not(.flight-target) { opacity: .45; }
+#app.practising .story-name:not(.flight-target) { opacity: .4; }
+#app.practising :is(#storyNames, #storyBar) .flight-target { pointer-events: auto !important; }
+#app.practising .story-name.flight-target::before { content: ''; position: absolute; inset: -10px; border-radius: 50%; pointer-events: auto; }
+#app.practising .story-name.flight-target i { transform: scale(1.3); }
+
+@media (prefers-reduced-motion: reduce) { .story-name.on, #storyNames, #storyBar { transition: none; } }
+@media (forced-colors: active) { .story-name i { border-color: ButtonText; } .story-name span { color: ButtonText; background: Canvas; border: 1px solid ButtonText; } }
+/* On the way from one star to the next only the stars are there. */
+body.hopping :is(#storyBar, #qRow, #qDepth, #qHint, #chartStop, #starMoves, #starGesture) { visibility: hidden !important; opacity: 0 !important; transition: none !important; }

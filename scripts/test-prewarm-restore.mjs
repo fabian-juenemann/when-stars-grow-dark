@@ -23,7 +23,7 @@ const build = new Function('stage', 'state', 'createStagePrewarmer',
   section('  function warmEarth(', '  function ensureEarthGaia(') +
   "const mode='film',isPaused=true,time=0,setFilmPrepPct=pct=>state.progress.push(pct);\n" +
   'let filmPrep=state.mobile?null:Promise.resolve(),filmPrepBusy=0,bootWarming=false,hypSerialWarmed=state.film;\n' +
-  "let cancelHypWarm=null,hypRestWaiting=false,hypRestWarm=state.mobile?()=>state.calls.push('idle'):state.rest?()=>{if(hypRestBlockedByFilm())hypRestWaiting=true;else state.calls.push('rest');}:null;\n" +
+  "let galaxiesReady=null,galaxiesThere=false,cancelHypWarm=null,hypRestWaiting=false,hypRestWarm=state.mobile?()=>state.calls.push('idle'):state.rest?()=>{if(hypRestBlockedByFilm())hypRestWaiting=true;else state.calls.push('rest');}:null;\n" +
   section('  const hypRestBlockedByFilm', '  let earthGaiaFails') +
   "const hypotheses={scene:{},getPrewarmItems:()=>[{key:'a',object:{visible:false}}]},hypTexList=[],hypFilmKeys=()=>new Set(['a']);\n" +
   "const compileChunkForcedVisible=()=>{state.calls.push('link');return state.link;},passTarget=()=>null;\n" +

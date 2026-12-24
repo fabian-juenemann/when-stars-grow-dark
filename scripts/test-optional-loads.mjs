@@ -7,6 +7,7 @@ import { registerHooks } from 'node:module';
 import { test } from 'node:test';
 import * as T from 'three';
 import { attempt } from '../src/optional-asset.js';
+import { packetFile, packetOf } from '../src/curve-packets.js';
 
 const hooks = registerHooks({
   resolve(name, context, next) {
@@ -59,44 +60,43 @@ test('A table without an answer gives its stand-in after a while', async t => {
   asked[1].resolve(json({ here: 1 }));
   asked[2].resolve({ ok: false });
   assert.deepEqual(await Promise.all([good, bad]), [{ here: 1 }, 'none']);
-  // A large table that arrives during the film is read at a moment when nothing moves, however late that is.
-  let black; const curves = loadJson('d.json', 'none', 30000, () => new Promise(done => { black = done; })).then(value => got.push(value));
-  await later(t, 20000);
-  assert.equal(black, undefined, 'a black frame during the download is not the moment');
-  asked[3].resolve({ ok: true, arrayBuffer: async () => new TextEncoder().encode('{"stars":{}}').buffer });
-  await later(t, 1);
-  await later(t, 60000);
-  assert.equal(got.length, 1, 'it waits');
-  black();
-  await curves;
-  assert.deepEqual(got[1], { stars: {} });
-  assert.equal(main.match(/, null, BIG[,)]/g).length, 2, 'the large tables get more time');
+  assert.equal(main.match(/, null, BIG[,)]/g).length, 1, 'the large table gets more time');
 });
 
 test('The curves of the study say why the chart is empty, and each visit asks again', async t => {
-  const main = read('main.js'), hud = read('hud.js'), asked = [], drawn = [];
+  const main = read('main.js'), hud = read('hud.js'), asked = [], drawn = [], kept = [];
   const loadJson = path => { const reply = Promise.withResolvers(); asked.push({ path, ...reply }); return reply.promise; };
-  const study = Function('loadJson', 'hud', 'engine', 'formatZtfOverlay', 'hydrateStarLc', `const manifest = { ztfLightcurvesFile: 'ztf_showcase_lc.json' }, BIG = 1, ztfOverlays = {};
-    ${section(main, '  let fullLcRaw = null;', '  if (showcaseLc')}
-    ${section(main, '  function ensureFullLightcurves(', '  const resumeVoice')}
-    return { ensureFullLightcurves, ensureZtfLightcurves, ztfOverlays, failed: () => fullLcFailed };`)(
-    loadJson, { refreshActiveCaseLc: () => drawn.push(study.failed()) }, null, v => v, () => {});
+  const study = Function('loadJson', 'hud', 'engine', 'formatZtfOverlay', 'hydrateStarLc', 'packetOf', 'packetFile', `const manifest = { ztfLightcurvesFile: 'ztf_showcase_lc.json' }, ztfOverlays = {}, lightcurves = {};
+    ${section(main, '  const curveLoads = new Map();', '  if (showcaseLc')}
+    ${section(main, '  function ensureLightcurve(', '  const resumeVoice')}
+    return { ensureLightcurve, ensureZtfLightcurves, ztfOverlays, failed: () => curveFailed };`)(
+    loadJson, { refreshActiveCaseLc: () => drawn.push(study.failed()) }, null, v => v, (id, curve) => kept.push([id, curve]), packetOf, packetFile);
   const el = { lcCaption: {} }, star = { source_id: 7, hasZtfOverlay: true };
   const caption = Function('el', 'curvesFailed', 'ztfOverlays', `let caseRateNote = '', ztfOverlayOn = true, lcZoomed = false;
     ${section(hud, '  function updateLcCaption(', "  el.btnLcZtf?.addEventListener('click'")} return updateLcCaption;`)(el, study.failed, study.ztfOverlays);
   const text = real => { caption(star, real); return el.lcCaption.textContent; };
 
-  const first = study.ensureFullLightcurves();
+  const near = '1000000000000000001', same = '1000000000000000062', other = '1000000000000000002';
+  const first = study.ensureLightcurve(near);
+  assert.equal(asked[0].path, packetFile(packetOf(near)));
   assert.match(text(null), /^Sketch only\. .* still loading\.$/);
   asked[0].resolve(null);
   assert.equal(await first, false);
-  assert.deepEqual(drawn, [true], 'the card hears of it');
+  assert.equal(drawn[0], true, 'the card hears of it');
   assert.match(text(null), /could not be loaded\. Each visit to a star asks for them again\.$/);
-  const second = study.ensureFullLightcurves();
-  assert.deepEqual([asked.length, drawn], [2, [true, false]]);
+  const second = study.ensureLightcurve(near);
+  assert.equal(asked.length, 2);
   assert.match(text(null), /^Sketch only\. .* still loading\.$/);
-  asked[1].resolve({ stars: {} });
-  assert.deepEqual([await second, study.failed(), await study.ensureFullLightcurves(), asked.length], [true, false, true, 2]);
+  asked[1].resolve({ stars: { [near]: 'curve' } });
+  assert.deepEqual([await second, study.failed(), kept.at(-1)], [true, false, [near, 'curve']]);
+  // A neighbour in the same packet needs no request, a place without a Gaia number neither.
+  assert.deepEqual([await study.ensureLightcurve(same), await study.ensureLightcurve('SGR_A'), await study.ensureLightcurve(null), asked.length], [true, true, true, 2]);
+  // The late failure of a star that was left says nothing about the open one.
+  const left = study.ensureLightcurve(other);
+  await study.ensureLightcurve(near);
+  asked[2].resolve(null);
+  assert.deepEqual([await left, study.failed()], [false, false]);
+  asked.length = 2;
 
   // Without the ground measurements the caption does not explain their colours.
   const real = { t_day: [1] }, ground = study.ensureZtfLightcurves();
@@ -323,11 +323,11 @@ test('The size comparison borrows Jupiter from the image bank and gives it back'
   const material = kept.find(o => o.uniforms?.uMap && o.fragmentShader?.includes('uHasMap')).uniforms;
   const visit = async () => { stage.setFocus('rigel'); stage.setFocus('jupiter'); await turn(); };
   await visit();
-  // The same path, size and colour space as in the Solar System. Otherwise the bank would hold a second copy.
+  // The same path, size and colour space as for a visit in the Solar System. Otherwise the bank would hold a second copy.
   const [first] = jupiter(), solar = read('scene-solar.js');
   assert.deepEqual([first.path, first.srgb, first.width, first.view.globe], ['./assets/planets/jupiter-4k.webp', true, 4096, true]);
   assert.match(solar, /const grid = \(path, srgb, width, options\) => signal =>\s+load\(path, srgb, width, \{ globe: true/);
-  assert.match(solar, /grid\(small \? JUPITER_2K : pRoot \+ 'jupiter-4k\.webp', true, lean \? 1024 : small \? 2048 : 4096\)/);
+  assert.match(solar, /grid\(`\$\{pRoot\}\$\{id\}-4k\.webp`, true, 4096, /);
   // A request that says nothing for a while makes room for the next one.
   await pass(20000);
   await visit();
@@ -364,7 +364,7 @@ test('A scene that failed three times opens again with a deliberate visit', asyn
   t.mock.method(console, 'error', () => {});
   const engine = read('engine.js'), tries = [];
   for (const [name, first, after, args] of [
-    ['ensureSolar', '  function ensureSolar(', '  let lcPreloaded', 'solar'],
+    ['ensureSolar', '  function ensureSolar(', '  let ztfPreloaded', 'solar'],
     ['ensureHypotheses', '  function ensureHypotheses(', '  // State machine', 'hypotheses']]) {
     tries.length = 0;
     const scene = Function('get', 'tries', `let solar, hypotheses, solarPromise, hypPromise, solarFails = 0, solarRetryAt = 0, hypFails = 0, hypRetryAt = 0;
@@ -380,5 +380,5 @@ test('A scene that failed three times opens again with a deliberate visit', asyn
     assert.equal(tries.length, 5, 'the film keeps its distance in time');
   }
   for (const call of [/await \(near \? ensureEarthGaia : ensureSolar\)\(true\);\s+if \(!wanted\(\)\) return false;\s+if \(!scene\) \{ showVisit\(which, 'failed'\); return false; \}/,
-    /await ensureHypotheses\(!fromFilm\);/, /cs\.isHome \? ensureSolar\(true\) : ensureHypotheses\(true\)/, /if \(visit\) earthGaiaFails = earthGaiaRetryAt = 0;/]) assert.match(engine, call);
+    /await ensureHypotheses\(!fromFilm\);/, /const approachStage=ensureHypotheses\(true\);/, /if \(visit\) earthGaiaFails = earthGaiaRetryAt = 0;/]) assert.match(engine, call);
 });

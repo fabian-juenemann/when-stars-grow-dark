@@ -224,6 +224,7 @@ body:is(.hud-hidden, .cinema-view) #proofLine,
   border: 1px solid var(--ui-edge, #d5e6ff2b);
   background: rgba(4, 8, 15, .72);
 }
+.vi-panel .ss-row[hidden] { display: none; }
 .vi-panel .ss-row label {
   position: relative;
   flex: 1 1 auto;
@@ -248,7 +249,10 @@ body:is(.hud-hidden, .cinema-view) #proofLine,
   text-underline-offset: 3px;
 }
 .vi-panel .star-sets details p { margin: 5px 0; color: #dbe3ee; }
+/* Each on a line of its own: a tall button inside a line of text would tear the lines apart. */
 .vi-panel .ss-act {
+  display: block;
+  margin-top: 4px;
   font: inherit;
   color: var(--ui-gold, #ffdb96);
   background: none;
@@ -256,7 +260,7 @@ body:is(.hud-hidden, .cinema-view) #proofLine,
   padding: 0;
   text-decoration: underline;
   cursor: pointer;
-  min-height: 32px;
+  min-height: 28px;
 }
 
 /* Only for screen readers, which hear the class answer from here. */
@@ -271,8 +275,8 @@ body:is(.hud-hidden, .cinema-view) #proofLine,
 }
 
 /* Names and markers step back with the picture while a class row is open. */
-:is(#explorePins, #starPins, #solarPins, #earthPins) { transition: opacity .45s ease; }
-body.is-proving :is(#explorePins, #starPins, #solarPins, #earthPins) { opacity: .3; }
+:is(#explorePins, #storyNames, #solarPins, #earthPins) { transition: opacity .45s ease; }
+body.is-proving :is(#explorePins, #storyNames, #solarPins, #earthPins) { opacity: .3; }
 
 /* A low screen has no room for the badge below the star while Judge for yourself is open. */
 @media (max-height: 510px) {
@@ -283,7 +287,6 @@ body.is-proving :is(#explorePins, #starPins, #solarPins, #earthPins) { opacity: 
   .vi-close { width: 44px; height: 44px; }
   .vi-row-btn { min-height: 44px; }
   .vi-panel .ss-row label, .vi-panel .ss-act, .vi-panel .star-sets summary { min-height: 44px; }
-  .vi-panel .ss-act { display: block; margin-top: 4px; }
   .vi-panel .star-sets summary { display: flex; align-items: center; }
 }
 
@@ -322,7 +325,7 @@ body.is-proving :is(#explorePins, #starPins, #solarPins, #earthPins) { opacity: 
 
 /* Reduced motion: no sliding or transitions. */
 @media (prefers-reduced-motion: reduce) {
-  #proofLine, #proofLine *, body :is(#explorePins, #starPins, #solarPins, #earthPins) {
+  #proofLine, #proofLine *, body :is(#explorePins, #storyNames, #solarPins, #earthPins) {
     transition: none;
     animation: none;
   }

@@ -115,8 +115,8 @@ body.has-gate:not(.ui-rehearsal) .hud { opacity: 0; pointer-events: none; }
   text-wrap: balance; color: rgba(242, 240, 234, 0.76);
 }
 /* Quieter telemetry during Story playback so the sky stays front and centre */
-body:not(.in-map):not(.in-free):not(.in-case):not(.has-gate) .telemetry { opacity: 0.58; transition: opacity 0.3s ease; }
-body:not(.in-map):not(.in-free):not(.in-case):not(.has-gate) .telemetry:hover { opacity: 0.96; }
+body:not(.in-free):not(.in-case):not(.has-gate) .telemetry { opacity: 0.58; transition: opacity 0.3s ease; }
+body:not(.in-free):not(.in-case):not(.has-gate) .telemetry:hover { opacity: 0.96; }
 body.in-film .topbar-right .cc-pill { padding: 0 9px; font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.06em; }
 .cc-pill { padding: 0 9px; font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.06em; }
 
@@ -222,9 +222,8 @@ body:not(.loading) .loader-inner { opacity: 0; transition: opacity 0.12s ease; }
 }
 
 /* HUD visibility & cinema mode (H) */
-.hud, #starPins, #solarPins, #earthPins, #freeBar, #warpLegend, #mapDock, #caseDrawer, #hrPanel, #btnExpandDock { transition: opacity 0.35s ease, transform 0.35s ease; }
+.hud, #solarPins, #earthPins, #freeBar, #warpLegend, #mapDock, #caseDrawer, #hrPanel { transition: opacity 0.35s ease, transform 0.35s ease; }
 body.hud-hidden .hud,
-body.hud-hidden #starPins,
 body.hud-hidden #solarPins,
 body.hud-hidden #earthPins,
 body.hud-hidden #freeBar,
@@ -232,22 +231,11 @@ body.hud-hidden #warpLegend,
 body.hud-hidden #mapDock,
 body.hud-hidden #caseDrawer,
 body.hud-hidden #hrPanel,
-body.hud-hidden #btnExpandDock,
 body.hud-hidden #chapterCard,
 body.hud-hidden #subtitleWrap,
-body.hud-hidden #starHoverTip,
 body.hud-hidden .scale-ref-badge { opacity: 0 !important; pointer-events: none !important; }
-.hud-restore-btn {
-  position: absolute; right: max(16px, env(safe-area-inset-right)); bottom: max(16px, env(safe-area-inset-bottom));
-  z-index: 45; height: 28px; padding: 0 12px; border-radius: 999px;
-  font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase;
-  color: var(--ivory-70); background: rgba(6, 10, 18, 0.72); border: 1px solid var(--ivory-14);
-  backdrop-filter: blur(12px); opacity: 0; pointer-events: none; transition: opacity 0.25s ease, border-color 0.2s, color 0.2s;
-}
-body:not(.hud-hidden) .hud-restore-btn { visibility: hidden; }
-body.hud-hidden .hud-restore-btn { opacity: 0.42; pointer-events: auto; }
-body.hud-hidden .hud-restore-btn:hover,
-body.hud-hidden .hud-restore-btn:focus-visible { opacity: 1; border-color: var(--gold); color: var(--gold); }
+/* The switch behind "Show controls" of the photo mode (src/free-flight.js). */
+#btnShowHud { display: none; }
 #btnSmallFull, .cinema-restore[hidden], body.has-gate .cinema-restore { display: none; }
 .cinema-restore {
   position: absolute; z-index: 47; right: max(10px, env(safe-area-inset-right));
@@ -257,7 +245,7 @@ body.hud-hidden .hud-restore-btn:focus-visible { opacity: 1; border-color: var(-
   border: 1px solid rgba(242, 240, 234, 0.3); font: 12px var(--font-sans); cursor: pointer;
 }
 .cinema-restore svg { width: 16px; height: 16px; }
-body.cinema-view :is(.topbar, .transport, .free-bar, #btnShowHud) { visibility: hidden; }
+body.cinema-view :is(.topbar, .transport, .free-bar) { visibility: hidden; }
 body.cinema-view:not(.in-case) .subtitle-wrap { bottom: max(20px, env(safe-area-inset-bottom)); }
 body.in-free.free-idle .topbar,
 body.in-free.free-idle .free-keys { opacity: 0.58; }
@@ -409,7 +397,6 @@ button, .pill-btn {
   padding: 4px 12px; border-radius: 999px;
   background: rgba(6, 10, 18, 0.82); border: 1px solid var(--ivory-08);
 }
-body.in-map .telemetry,
 body.in-case:not(.from-film) .telemetry { display: none; }
 .tel-item { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.12; min-width: 62px; }
 .tel-lbl { font-family: var(--font-mono); font-size: 9.5px; letter-spacing: 0.14em; color: var(--ivory-45); white-space: nowrap; max-width: 112px; overflow: hidden; text-overflow: ellipsis; }
@@ -449,7 +436,7 @@ body.in-case:not(.from-film) .telemetry { display: none; }
   margin: 0; font-size: 14px; font-weight: 300; line-height: 1.5;
   color: var(--ivory-70); text-shadow: 0 1px 16px rgba(0, 0, 0, 0.7);
 }
-body.in-map .chapter-card, body.in-case .chapter-card { opacity: 0 !important; }
+body.in-case .chapter-card { opacity: 0 !important; }
 
 /* Animated Infographic Stage (right side, Acts 2-5) */
 .info-stage {
@@ -461,8 +448,8 @@ body.in-map .chapter-card, body.in-case .chapter-card { opacity: 0 !important; }
 }
 .info-stage.is-visible { opacity: 1; transform: translate3d(0, 0, 0); }
 .info-stage:not(.is-visible) .ig-panel,
-body.in-map .ig-panel, body.in-case .ig-panel, body.hud-hidden .ig-panel { pointer-events: none !important; }
-body.in-map .info-stage, body.in-case .info-stage, body.hud-hidden .info-stage { opacity: 0 !important; }
+body.in-case .ig-panel, body.hud-hidden .ig-panel { pointer-events: none !important; }
+body.in-case .info-stage, body.hud-hidden .info-stage { opacity: 0 !important; }
 
 .ig-panel {
   pointer-events: auto;
@@ -748,7 +735,7 @@ body.hud-hidden #earthPins { display: none !important; }
 .earth-pin.is-new { border-color: rgba(126, 196, 168, 0.72); }
 
 /* Projected 3D Star Callout Pins */
-#starPins, #solarPins { position: absolute; inset: 0; z-index: 8; pointer-events: none; overflow: hidden; }
+#solarPins { position: absolute; inset: 0; z-index: 8; pointer-events: none; overflow: hidden; }
 .star-pin {
   position: absolute; transform: translate(10px, -50%);
   display: inline-flex; align-items: center; gap: 6px;
@@ -801,13 +788,7 @@ body.hud-hidden #earthPins { display: none !important; }
   background: rgba(78, 56, 16, 0.62) !important;
 }
 
-/* Interactive Star Map Dock */
-.dock-expand {
-  position: absolute; left: 20px; top: 68px; z-index: 15;
-  height: 34px; padding: 0 13px; font-size: 12px;
-  border-color: rgba(232, 196, 122, 0.35); color: var(--ivory);
-}
-.dock-expand[hidden] { display: none !important; }
+/* The list of stars in Explore. Its look is in star-list.css. */
 .map-dock {
   position: absolute; left: 20px; top: 68px; bottom: 24px; z-index: 15;
   width: 288px; display: flex; flex-direction: column;
@@ -816,8 +797,6 @@ body.hud-hidden #earthPins { display: none !important; }
   border-radius: 10px; padding: 13px;
 }
 .map-dock[hidden] { display: none !important; }
-.map-dock-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 9px; }
-.map-dock-head > div { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
 .dock-collapse { width: 26px; height: 26px; font-size: 14px; line-height: 1; flex-shrink: 0; }
 .dock-kicker { font-family: var(--font-mono); font-size: 10.5px; letter-spacing: 0.18em; color: var(--gold); text-transform: uppercase; }
 .dock-count { font-family: var(--font-mono); font-size: 10.5px; color: var(--ivory-45); font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -826,12 +805,6 @@ body.hud-hidden #earthPins { display: none !important; }
   font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.12em;
   text-transform: uppercase; color: var(--ivory-45); margin: 2px 0 5px;
 }
-.dock-quick { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 6px; }
-.dock-quick .ctx-btn { flex: 1 1 auto; text-align: center; padding: 3px 6px; font-size: 9.2px; }
-.ctx-btn.is-gold {
-  color: #ffe8a8; border-color: rgba(232, 196, 122, 0.48); background: rgba(232, 196, 122, 0.14);
-}
-.ctx-btn.is-gold:hover { border-color: #ffe28a; background: rgba(232, 196, 122, 0.28); }
 .star-pin.is-ac { opacity: 0.94; border-color: rgba(232, 196, 122, 0.50); }
 .dock-toggles { display: flex; gap: 5px; margin-bottom: 8px; }
 .dock-sub-btn.is-warp.is-active { border-color: rgba(82, 204, 255, 0.58); color: #8ad8ff; background: rgba(62, 184, 242, 0.14); }
@@ -870,25 +843,9 @@ body.hud-hidden #earthPins { display: none !important; }
 .f-pill:hover { border-color: rgba(232, 196, 122, 0.5); color: var(--ivory); }
 .f-pill.is-active { border-color: var(--gold); background: rgba(232, 196, 122, 0.16); color: var(--gold); }
 .f-pill.is-active b { opacity: 1; }
-.f-pill.is-ctx { border-color: rgba(204, 134, 232, 0.28); color: rgba(226, 186, 244, 0.78); }
-.f-pill.is-ctx.is-active { border-color: rgba(218, 152, 244, 0.7); color: #e8c2fa; background: rgba(196, 120, 230, 0.16); }
 .map-dock-foot .ghost-btn { padding: 4px 8px; font-size: 10.5px; }
 .ghost-btn.is-active { border-color: var(--ice); color: var(--ice); background: rgba(142, 200, 246, 0.12); }
 
-/* Floating Star Hover Tooltip */
-.star-hover-tip {
-  position: fixed; z-index: 30; pointer-events: none;
-  padding: 5px 9px; border-radius: 5px; max-width: 280px;
-  background: rgba(6, 9, 15, 0.92); border: 1px solid var(--ivory-14);
-  backdrop-filter: blur(10px); font-family: var(--font-mono); font-size: 10px;
-  color: var(--ivory); line-height: 1.35; box-shadow: 0 6px 22px rgba(0,0,0,0.55);
-}
-.star-hover-tip[hidden] { display: none; }
-.star-hover-tip b { color: var(--gold); font-weight: 500; }
-.star-hover-tip.is-ctx { border-color: rgba(212, 146, 238, 0.55); }
-.star-hover-tip.is-ctx b { color: #e6bcf8; }
-.star-hover-tip span { display: block; font-family: var(--font-sans, system-ui); font-size: 10.5px; color: var(--ivory-70); }
-.star-hover-tip .tip-hint { display: block; margin-top: 2px; font-style: normal; font-size: 9px; letter-spacing: 0.06em; color: var(--ivory-45); }
 
 /* Optional ESA Context 3D pins */
 .star-pin.is-ctx {
@@ -949,7 +906,7 @@ body.hud-hidden #earthPins { display: none !important; }
   backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
   font-size: 10px; color: var(--ivory-70); white-space: nowrap;
 }
-body.in-map .warp-legend { bottom: 20px; }
+body.in-free .warp-legend { right: 50%; transform: translateX(50%); }
 .warp-legend[hidden] { display: none; }
 .warp-legend .wl-title { font-family: var(--font-mono); font-size: 9px; letter-spacing: 0.14em; color: var(--ivory); }
 .warp-legend i { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 4px; vertical-align: -0.5px; }
@@ -965,7 +922,6 @@ body.in-map .warp-legend { bottom: 20px; }
   backdrop-filter: blur(22px) saturate(1.15);
   transition: left 0.22s ease;
 }
-body.dock-collapsed .hr-panel { left: 20px; }
 .hr-panel[hidden] { display: none !important; }
 body.in-case .hr-panel { display: none !important; }
 .hr-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; margin-bottom: 6px; }
@@ -1201,42 +1157,6 @@ body.in-case .hr-panel { display: none !important; }
   margin-bottom: 12px; padding-bottom: 10px; border-bottom: 1px solid var(--ivory-08);
 }
 .tests-strip[hidden], .lc-box[hidden], .copy-block[hidden] { display: none !important; }
-.ctx-strip {
-  display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 7px; padding: 6px;
-  border-radius: 6px; border: 1px solid rgba(204, 134, 232, 0.30);
-  background: rgba(196, 120, 230, 0.08);
-}
-.ctx-strip[hidden] { display: none; }
-.ctx-strip-lbl {
-  width: 100%; font-family: var(--font-mono); font-size: 8.5px; letter-spacing: 0.1em;
-  text-transform: uppercase; color: rgba(226, 186, 244, 0.85); margin-bottom: 1px;
-}
-.ctx-btn {
-  padding: 2px 6px; border-radius: 4px; font-family: var(--font-mono); font-size: 9.5px;
-  color: #f0d6fc; border: 1px solid rgba(212, 146, 238, 0.38); background: rgba(34, 16, 44, 0.65);
-}
-.ctx-btn:hover { border-color: #e8c2fa; background: rgba(196, 120, 230, 0.22); }
-.ctx-strip-sub { margin-top: 3px; color: rgba(158, 224, 244, 0.84); }
-.ctx-btn.is-neb {
-  color: #d6f6ff; border-color: rgba(120, 218, 242, 0.42); background: rgba(12, 34, 46, 0.68);
-}
-.ctx-btn.is-neb:hover { border-color: #a8ecff; background: rgba(102, 206, 236, 0.22); }
-.ctx-more { display: inline-flex; flex-direction: column; width: 100%; margin-top: 2px; }
-.ctx-more summary {
-  cursor: pointer; list-style: none; display: inline-flex; align-items: center; gap: 4px;
-  align-self: flex-start; padding: 2px 7px; border-radius: 4px;
-  font-family: var(--font-mono); font-size: 9px; letter-spacing: 0.06em; text-transform: uppercase;
-  color: #e8c6f8; border: 1px dashed rgba(212, 146, 238, 0.45); background: rgba(34, 16, 44, 0.55);
-}
-.ctx-more summary::-webkit-details-marker { display: none; }
-.ctx-more summary::after { content: '▾'; font-size: 8.5px; opacity: 0.85; }
-.ctx-more[open] summary::after { content: '▴'; }
-.ctx-more.is-neb summary { color: #b8eeff; border-color: rgba(120, 218, 242, 0.45); background: rgba(10, 30, 42, 0.55); }
-.ctx-more-grid {
-  display: flex; flex-wrap: wrap; gap: 3px; margin-top: 4px; padding: 4px;
-  border-radius: 4px; background: rgba(6, 10, 18, 0.55);
-  max-height: 112px; overflow-y: auto;
-}
 .tst-pill {
   display: flex; flex-direction: column; align-items: center; gap: 1px;
   padding: 3px 2px; border-radius: 4px; font-family: var(--font-mono); font-size: 8.5px;
@@ -1295,6 +1215,13 @@ body.from-film .drawer-hint { display: none; }
 }
 .case-counter { font-family: var(--font-mono); font-size: 11px; color: var(--ivory-45); font-variant-numeric: tabular-nums; }
 
+/* The words beside a part of the film picture. The engine gives them their place in every frame. */
+.film-words {
+  position: absolute; left: 0; top: 0; margin: 0; z-index: 9; max-width: min(320px, 62vw); pointer-events: none;
+  color: var(--ivory); font-size: clamp(15px, 1.35vw, 20px); line-height: 1.35; text-shadow: 0 1px 10px #000, 0 0 3px #000;
+}
+.film-words[hidden], body:is(.hud-hidden, .has-gate, .in-case) .film-words { display: none; }
+
 /* Subtitle Bar (slim cinema-style 1-2 line captions, tucked low right above transport / dock) */
 .subtitle-wrap {
   position: absolute; left: 50%; bottom: 82px; transform: translateX(-50%);
@@ -1302,7 +1229,7 @@ body.from-film .drawer-hint { display: none; }
   opacity: 0; transition: opacity 0.25s ease, left 0.4s ease, bottom 0.22s ease;
 }
 .subtitle-wrap.is-visible { opacity: 1; }
-body.cc-off .subtitle-wrap, body.in-map .subtitle-wrap, body.has-gate:not(.ui-rehearsal) .subtitle-wrap, body.has-gate:not(.ui-rehearsal) .scale-ribbon { opacity: 0 !important; pointer-events: none !important; }
+body.cc-off .subtitle-wrap, body.has-gate:not(.ui-rehearsal) .subtitle-wrap, body.has-gate:not(.ui-rehearsal) .scale-ribbon { opacity: 0 !important; pointer-events: none !important; }
 body.in-case:not(.from-film) .subtitle-wrap { left: calc(50% - 190px); bottom: 18px; max-width: min(560px, 54vw); }
 body.in-case:not(.from-film).has-morph-dock .subtitle-wrap { bottom: 92px; }
 body.in-case.from-film .subtitle-wrap { left: calc(50% - 178px); bottom: 82px; max-width: min(560px, 56vw); }
@@ -1699,7 +1626,6 @@ body.in-case.from-film .inspect-full-btn:not([hidden]) { display: inline-flex; }
 /* Responsive */
 @media (max-height: 820px) {
   .map-dock { top: 62px; bottom: 16px; padding: 11px; }
-  .map-dock-head { margin-bottom: 7px; }
   .f-pill { padding: 3px 7px; font-size: 10.5px; }
   .hr-panel { bottom: 16px; width: min(348px, 31vw); padding: 10px 12px; }
   #hrCanvas { height: 185px; }
@@ -1728,8 +1654,8 @@ body.in-case.from-film .inspect-full-btn:not([hidden]) { display: inline-flex; }
 }
 @media (max-width: 900px) {
   #btnFull { display: none; }
-  /* The film rail is absent in Explore, on the map and on individual star pages. */
-  body:is(.in-free, .in-map, .in-case:not(.from-film)) #btnFull { display: inline-flex; align-items: center; justify-content: center; }
+  /* The film rail is absent in Explore and on individual star pages. */
+  body:is(.in-free, .in-case:not(.from-film)) #btnFull { display: inline-flex; align-items: center; justify-content: center; }
   #btnSmallFull { display: inline-flex; align-items: center; justify-content: center; }
   .topbar {
     padding: max(10px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) 10px max(10px, env(safe-area-inset-left));
@@ -1751,7 +1677,7 @@ body.in-case.from-film .inspect-full-btn:not([hidden]) { display: inline-flex; }
   .transport { padding: 20px max(14px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left)); }
 }
 @media (max-width: 640px) {
-  .brand-lockup, #btnFull, #btnHideHud { display: none; }
+  .brand-lockup, #btnFull { display: none; }
   .topbar { grid-template-columns: 1fr auto; gap: 6px; padding: max(8px, env(safe-area-inset-top)) 8px 8px 8px; }
   .topbar-left { display: none; }
   .topbar-center { justify-self: start; }
@@ -2008,7 +1934,7 @@ body.in-case.from-film .morph-dock { display: none !important; }
 @media (max-width: 960px) {
   /* One line to swipe through, beside the panel. On a phone it stands on the sheet, right under the picture that it changes. */
   .morph-dock {
-    left: 16px; right: calc(min(360px, 46vw) + 28px); transform: none; max-width: none;
+    left: max(16px, env(safe-area-inset-left, 0px)); right: calc(min(360px, 46vw) + 28px); transform: none; max-width: none;
     display: flex; flex-flow: column; align-items: flex-start; gap: 5px;
     padding: 0; border: 0; border-radius: 0; background: none; backdrop-filter: none; box-shadow: none; animation: none !important;
   }
@@ -2038,7 +1964,7 @@ body.in-case.from-film .morph-dock { display: none !important; }
 .lc-head { overflow-x: auto; scrollbar-width: none; }
 .lc-head::-webkit-scrollbar { display: none; }
 @media (max-width: 640px) {
-  body.in-map .telemetry, body.in-case .telemetry { display: none !important; }
+  body.in-case .telemetry { display: none !important; }
   body.in-case:not(.from-film) .scale-ref-badge,
   body.in-case:not(.from-film) .occulter-badge,
   body.in-case:not(.from-film) .hyp-override-banner { display: none !important; }
@@ -2050,7 +1976,7 @@ body.in-case.from-film .morph-dock { display: none !important; }
     left: 10px; right: 10px; top: auto; bottom: 84px; width: auto; max-height: 39dvh;
   }
   body.in-case:not(.from-film) .subtitle-wrap { display: none !important; }
-  .morph-dock { left: 0; right: 0; bottom: calc(var(--case-sheet, 55dvh) + 8px); }
+  .morph-dock { left: env(safe-area-inset-left, 0px); right: env(safe-area-inset-right, 0px); bottom: calc(var(--case-sheet, 55dvh) + 8px); }
   .md-label { margin-left: 10px; }
   .md-btns { padding-left: 12px; box-sizing: border-box; }
   .md-btns::after { content: ''; flex: 0 0 7px; }
@@ -2084,7 +2010,6 @@ body.hud-hidden .scale-ribbon,
 body.hud-hidden .nebula-card,
 body.hud-hidden .solar-card,
 body.hud-hidden .map-guide-toast { opacity: 0 !important; pointer-events: none !important; }
-.map-dock-head > div { flex-direction: column; align-items: flex-start !important; gap: 1px !important; }
 .dock-kicker { white-space: nowrap; }
 .tour-cta-btn {
   width: 100%; margin: 6px 0 7px; padding: 7px 10px; border-radius: 7px;
@@ -2095,20 +2020,7 @@ body.hud-hidden .map-guide-toast { opacity: 0 !important; pointer-events: none !
 }
 .tour-cta-btn:hover { background: rgba(232,196,122,0.26); border-color: var(--gold); }
 .tour-cta-btn small { font-family: var(--font-mono); font-size: 9px; opacity: 0.78; text-transform: uppercase; letter-spacing: 0.08em; }
-.ctx-strip-top { width: 100%; display: flex; justify-content: space-between; align-items: center; margin-bottom: 2px; }
-.ctx-3d-chk { display: inline-flex; align-items: center; gap: 4px; font-family: var(--font-mono); font-size: 9px; color: var(--ivory-70); cursor: pointer; }
-.ctx-3d-chk input { accent-color: #c692ff; margin: 0; }
 .drawer-top { position: sticky; top: 0; z-index: 5; background: rgba(7,11,19,0.92); backdrop-filter: blur(10px); padding: 4px 0 7px; margin: -4px 0 8px !important; }
-.tour-bar {
-  display: flex; align-items: center; justify-content: space-between; gap: 8px;
-  padding: 6px 9px; margin-bottom: 8px; border-radius: 7px;
-  background: rgba(232,196,122,0.10); border: 1px solid rgba(232,196,122,0.38);
-}
-.tour-bar[hidden] { display: none; }
-.tour-bar-txt { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
-.tour-bar-txt b { font-family: var(--font-mono); font-size: 9px; letter-spacing: 0.12em; color: var(--gold); }
-.tour-bar-txt span { font-size: 10.2px; color: var(--ivory-70); line-height: 1.25; }
-.tour-bar-act { display: flex; gap: 4px; flex-shrink: 0; }
 .hyp-inline {
   margin: 0 0 11px; padding: 9px 10px; border-radius: 8px;
   background: linear-gradient(180deg, rgba(232,196,122,0.13), rgba(232,196,122,0.05));
@@ -2158,9 +2070,6 @@ body.in-case.from-film .hyp-inline { display: none !important; }
   position: absolute; top: 6px; right: 6px; width: 22px; height: 22px; font-size: 14px;
 }
 .map-guide-toast .mgt-btns { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 5px; }
-@media (min-width: 1120px) {
-  body.in-map:not(.dock-collapsed) .map-guide-toast { left: calc(50% + 148px); max-width: calc(100vw - 332px); }
-}
 .cc-pill { display: inline-flex; align-items: center; gap: 6px; padding: 0 10px; }
 .cc-pill.is-on { border-color: rgba(232, 196, 122, 0.58); color: #ffe7aa; background: rgba(232, 196, 122, 0.16); }
 .cc-dot {
@@ -2823,7 +2732,7 @@ body.has-mission-tray .solar-card {
   #btnFull, #btnScreenshot {
     position: absolute; top: calc(max(6px, env(safe-area-inset-top)) + 34px); right: 6px;
   }
-  body:is(.in-free, .in-map, .in-case:not(.from-film)) #btnScreenshot { right: 38px; }
+  body:is(.in-free, .in-case:not(.from-film)) #btnScreenshot { right: 38px; }
 }
 /* 12. Touch-target floor (WCAG 2.5.8) and horizontal scroll fade hint on compact Free-Flight dock rows. */
 @media (pointer: coarse) {
@@ -3308,12 +3217,11 @@ body.in-free.free-idle .free-bar .free-keys { opacity: .85; }
 }
 .topbar .tel-lbl { color: var(--ui-muted); font: 500 9px var(--font-sans); letter-spacing: .12em; }
 .topbar .tel-val { font-size: 11px; }
-body:not(.in-map):not(.in-free):not(.in-case):not(.has-gate) .topbar .telemetry { opacity: .84; }
+body:not(.in-free):not(.in-case):not(.has-gate) .topbar .telemetry { opacity: .84; }
 body.in-free.free-idle .topbar:not(:hover, :focus-within) { opacity: .82; }
 body.in-free.free-idle .topbar:focus-within,
 body.in-free.free-idle .free-bar:focus-within .free-keys { opacity: 1; }
 body.hud-hidden :is(.topbar, .transport, .free-bar, .explore-intro) { visibility: hidden; }
-body.hud-hidden #btnShowHud { height: 38px; opacity: .84; }
 #btnFull[aria-pressed="true"] path, #btnSmallFull[aria-pressed="true"] path {
   d: path("M4 9h5V4m6 0v5h5m0 6h-5v5m-6 0v-5H4");
 }
@@ -3364,7 +3272,7 @@ body.hud-hidden #btnShowHud { height: 38px; opacity: .84; }
   .topbar #btnCc .cc-dot { width: 4px; height: 4px; }
   .topbar-right { flex: none; }
   /* The 3D pin layout reads the bar's bounding box. Include the second row. */
-  body:not(.in-map):not(.in-case) .topbar { padding-bottom: 33px; }
+  body:not(.in-case) .topbar { padding-bottom: 33px; }
   .topbar .telemetry {
     left: var(--head-side);
     top: calc(var(--head-top) + 40px);
@@ -3375,6 +3283,11 @@ body.hud-hidden #btnShowHud { height: 38px; opacity: .84; }
   .topbar .tel-item { flex-direction: row; align-items: baseline; gap: 5px; }
   .topbar .tel-lbl { letter-spacing: .06em; }
   .topbar #btnFull { position: static; }
+  /* The bar is full here, so the photo mode has a round button of its own below it. */
+  .topbar #btnHideHud {
+    position: absolute; right: var(--head-side); top: calc(var(--head-top) + var(--head-hit) + 11px);
+    width: 40px !important; height: 40px !important; border: 1px solid #ffffff38; border-radius: 50%; background: #080e18c9;
+  }
 }
 
 /* Align flyouts to the safe edge of the header, even when the audio button is
@@ -3401,7 +3314,7 @@ body.hud-hidden #btnShowHud { height: 38px; opacity: .84; }
 .topbar .hp-dl dt { font: 500 11.5px var(--font-sans); color: var(--ui-gold); }
 .topbar .hp-dl dd { color: #d0d8e2; }
 .topbar .hp-tools:not(:empty) { display: flex; gap: 6px; margin-bottom: 14px; }
-.topbar .hp-tools :is(#btnHideHud, #btnScreenshot) {
+.topbar .hp-tools #btnScreenshot {
   position: static;
   display: flex;
   align-items: center;
@@ -3763,17 +3676,8 @@ body.hud-hidden #btnShowHud { height: 38px; opacity: .84; }
   white-space: nowrap;
 }
 #freeGuideSlot { display: contents; }
-#mapGuideSlot {
-  position: absolute;
-  z-index: 18;
-  bottom: max(18px, var(--ui-bottom));
-  right: max(18px, var(--ui-side));
-  width: min(390px, calc(100% - 2 * var(--ui-side)));
-  pointer-events: none;
-}
-#mapGuideSlot:not(:has(#exploreHint:not([hidden]))),
 #caseGuideSlot:not(:has(#exploreHint:not([hidden]))),
-body:is(.cinema-view, .hud-hidden) :is(#mapGuideSlot, #caseGuideSlot, #exploreIntro),
+body:is(.cinema-view, .hud-hidden) :is(#caseGuideSlot, #exploreIntro),
 #caseDrawer.is-compact #caseGuideSlot,
 #btnHelpGuide[hidden], #exploreHint[hidden] { display: none; }
 #exploreHint {
@@ -3845,6 +3749,9 @@ body:is(.cinema-view, .hud-hidden) :is(#mapGuideSlot, #caseGuideSlot, #exploreIn
 }
 #exploreHint #btnDismissExploreHint { width: 36px; flex: none; padding: 0; font-size: 20px; }
 #btnHelpGuide { color: var(--ui-gold); margin-left: 8px; }
+#btnEnergy { margin-left: 8px; min-width: 52px; min-height: 28px; padding: 3px 10px; border: 1px solid var(--ui-gold); border-radius: 6px; background: none; color: var(--ui-gold); font: inherit; cursor: pointer; }
+#btnEnergy[aria-pressed="true"] { background: var(--ui-gold); color: #0a0e16; }
+@media (pointer: coarse) { #btnEnergy { min-height: 44px; } }
 .guide-routes { display: flex; flex-wrap: wrap; gap: 6px; }
 #exploreHint .guide-routes button { flex: 1 1 auto; }
 #exploreHint .guide-routes button:first-child, #exploreIntro [data-guide-action="star"] {
@@ -3886,7 +3793,6 @@ body:is(.cinema-view, .hud-hidden) :is(#mapGuideSlot, #caseGuideSlot, #exploreIn
     min-height: 44px;
     flex: 1 1 0;
   }
-  #mapGuideSlot { right: var(--ui-side); bottom: var(--ui-bottom); }
 }
 @media (max-height: 510px) and (orientation: landscape) {
   #freeGuideSlot #exploreHint {
@@ -3899,7 +3805,6 @@ body:is(.cinema-view, .hud-hidden) :is(#mapGuideSlot, #caseGuideSlot, #exploreIn
     overscroll-behavior: contain;
     font-size: 12px;
   }
-  #mapGuideSlot { max-width: 48vw; }
 }
 /* One instruction in orbit. The dock already offers Release and the other
    destinations. On small screens the planet needs the centre of the frame. */
@@ -3967,8 +3872,8 @@ body.in-free:has(#exploreHint:not([hidden])) .sol-hint { display: none; }
    full light. Neither the card nor the ring intercepts a drag. Pointer input
    reaches the real canvas or the real highlighted button. The padding tells
    the script how far the card stays from the screen edge and the dock. */
-#flightTutorial[hidden], #eiPractice[hidden],
-#flightCard button[hidden] { display: none; }
+#flightTutorial[hidden], #eiPractice[hidden], #flightMoves[hidden], #flightProgress[hidden],
+#flightCard :is(button, .flight-choice)[hidden] { display: none !important; }
 #flightTutorial {
   position: fixed;
   inset: 0;
@@ -3985,34 +3890,32 @@ body.in-free:has(#exploreHint:not([hidden])) .sol-hint { display: none; }
 }
 /* The camera lesson must leave the two accessibility toggles in reach. */
 #app.practising .topbar { z-index: 66; background: none; }
+/* The whole screen and the photo mode belong to every view. The lesson waits behind the picture. */
+#app.practising #qTools :is(#qFull, #qShoot), #app.practising #qPhoto button, #app.practising #btnLeaveCinema { pointer-events: auto !important; opacity: 1 !important; }
+body:is(.hud-hidden, .cinema-view) #flightTutorial { visibility: hidden; }
 /* Controls that do not answer during this step recede. The sky does not. */
 #app.practising .topbar :is(.brand-lockup, .mode-switch),
 #app.practising .topbar .icon-group button:not(#btnCc, #btnSound),
 #app.practising :is(#qRow, #qTools, #qDepth, #solarCard, #nebulaCard) button:not(.flight-target) { opacity: .45; }
-#app.practise-star .sky-pin:not(.flight-target) { opacity: .4; }
+#app.practise-star .sky-pin { opacity: .4; }
 /* These prompts and searches wait until the lesson is over. */
-#app.practising :is(#chartSpot, #chartActions, #qHint, .sol-hint) { display: none !important; }
+#app.practising :is(#chartSpot, #chartActions, #qHint, .sol-hint), #app:has(#flightTutorial:not([hidden])) #qAsk { display: none !important; }
 #app.practising .topbar :is(#btnCc, #btnSound),
-#app.practising.practise-sky > #view, #app.practising :is(#qRow, #explorePins) .flight-target {
+#app.practising.practise-sky > #view, body:is(.hud-hidden, .cinema-view) #app.practising > #view, #app.practising :is(#qRow, #qDepth) .flight-target {
   pointer-events: auto !important;
 }
 #app.practising .pin-reader { visibility: hidden; }
-#app.practising #qRow .flight-target {
-  background: #ffe1a0;
-  color: #171208;
-  border-color: transparent;
-  text-shadow: none;
-}
-/* The visible rim is part of the button too, even on a touch screen. */
-#app.practising .sky-pin.flight-target::before {
-  content: '';
-  position: absolute;
-  inset: -10px;
-  border-radius: 50%;
-  pointer-events: auto;
-}
-#app.practising .sky-pin.flight-target i { transform: scale(1.3); color: #ffe6a6; }
+#qRow .flight-target b { color: #ffd98a; }
+#qRow .flight-target img { box-shadow: 0 0 0 2px #ffd98a; }
+/* The lesson about the line shows every name, as the mouse does. The one to click is gold. */
+#app.practise-line #qDepth span { opacity: 1; }
+#app.practise-line #qDepth button:not(.flight-target) { opacity: .75; }
+#app.practising #qDepth .flight-target span { opacity: 1; color: #ffd98a; pointer-events: auto !important; }
+#app.practising #qDepth .flight-target::before { background: #ffd98a; }
 #flightTutorial.sky :is(#flightSpot, #flightLead) { display: none; }
+/* At a star the picture comes first. The card follows when the visitor has seen it. */
+#flightTutorial { transition: opacity .5s; }
+#flightTutorial.hushed { opacity: 0; visibility: hidden; }
 /* The eye travels from the card along this line to the control. */
 #flightLead {
   position: absolute;
@@ -4025,7 +3928,7 @@ body.in-free:has(#exploreHint:not([hidden])) .sol-hint { display: none; }
 }
 #flightLead:not([style]) { display: none; }
 /* A moving fingertip shows the gesture in the sky, clear of the object. */
-#flightGesture {
+:is(#flightGesture, #starGesture) {
   position: absolute;
   left: 50%;
   top: 62%;
@@ -4033,7 +3936,7 @@ body.in-free:has(#exploreHint:not([hidden])) .sol-hint { display: none; }
   transition: opacity .3s;
 }
 #flightTutorial:not(.begun) #flightGesture[class]:not([class=""]) { opacity: 1; }
-#flightGesture i {
+:is(#flightGesture, #starGesture) i {
   --from: -92px;
   --to: 92px;
   position: absolute;
@@ -4045,8 +3948,8 @@ body.in-free:has(#exploreHint:not([hidden])) .sol-hint { display: none; }
   background: #ffdb9640;
   box-shadow: 0 0 0 1px #04070db3, 0 0 18px #ffdb9647;
 }
-#flightGesture.swipe i:last-child { display: none; }
-#flightGesture::before {
+:is(#flightGesture, #starGesture).swipe i:last-child { display: none; }
+:is(#flightGesture, #starGesture)::before {
   content: "";
   position: absolute;
   width: 184px;
@@ -4054,10 +3957,86 @@ body.in-free:has(#exploreHint:not([hidden])) .sol-hint { display: none; }
   margin: -1px 0 0 -92px;
   background: linear-gradient(90deg, #ffdb9600, #ffdb9680 30% 70%, #ffdb9600);
 }
-#flightGesture:is(.spread, .pinch) { rotate: -45deg; }
-#flightGesture.spread i { --from: 24px; --to: 88px; }
-#flightGesture.pinch i { --from: 88px; --to: 24px; }
-#flightGesture:is(.spread, .pinch) i:last-child { --side: -1; }
+:is(#flightGesture, #starGesture):is(.spread, .pinch) { rotate: -45deg; }
+:is(#flightGesture, #starGesture).spread i { --from: 24px; --to: 88px; }
+:is(#flightGesture, #starGesture).pinch i { --from: 88px; --to: 24px; }
+:is(#flightGesture, #starGesture):is(.spread, .pinch) i:last-child { --side: -1; }
+/* The drawing of the keys and of the mouse, large enough to be understood at a glance. */
+:is(#flightMoves, #starMoves) {
+  position: absolute;
+  left: 50%;
+  top: 60%;
+  display: flex;
+  align-items: center;
+  gap: 30px;
+  padding: 16px 30px 12px;
+  transform: translateX(-50%);
+  border-radius: 28px;
+  background: #04070da8;
+  transition: opacity .3s;
+}
+#flightTutorial.begun #flightMoves { opacity: 0; }
+:is(#flightMoves, #starMoves) :is(.move-keys, .move-wheel) { display: grid; justify-items: center; gap: 9px; min-width: 140px; }
+:is(#flightMoves, #starMoves) b { font: 500 15px/1.2 var(--font-sans); color: #fffcf3; }
+:is(#flightMoves, #starMoves) .move-or { color: #bdc9dc; font-size: 15px; }
+:is(#flightMoves, #starMoves) .move-keys > div { display: grid; grid-template: ". w ." "a s d" / 40px 40px 40px; gap: 6px; }
+:is(#flightMoves, #starMoves) kbd {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  font: 500 17px var(--font-sans);
+  color: #aeb9ca;
+  background: #0b111c;
+  border: 1px solid #8b98ad8c;
+  border-bottom-width: 3px;
+  border-radius: 10px;
+}
+:is(#flightMoves, #starMoves) kbd:nth-child(1) { grid-area: w; }
+:is(#flightMoves, #starMoves) kbd:nth-child(2) { grid-area: a; }
+:is(#flightMoves, #starMoves) kbd:nth-child(3) { grid-area: s; }
+:is(#flightMoves, #starMoves) kbd:nth-child(4) { grid-area: d; }
+#flightTutorial[data-step="in"] #flightMoves kbd:nth-child(1),
+#flightTutorial[data-step="back"] #flightMoves kbd:nth-child(3) { color: #171208; background: var(--ui-gold); border-color: #ffe9bd; }
+:is(#flightMoves, #starMoves) svg { width: 56px; height: 86px; overflow: visible; fill: none; stroke: #d5dbe6; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+:is(#flightMoves, #starMoves) .m-press { fill: var(--ui-gold); stroke: none; }
+:is(#flightMoves, #starMoves) .m-well { stroke: var(--ui-gold); }
+:is(#flightMoves, #starMoves) .m-turn { stroke: var(--ui-gold); }
+:is(#flightMoves, #starMoves) .m-way { stroke: var(--ui-gold); stroke-width: 2.5; }
+#flightTutorial[data-step="back"] #flightMoves .m-way { transform: rotate(180deg); transform-origin: 32px 73px; }
+#flightTutorial:not([data-step="look"]) .move-drag,
+#flightTutorial[data-step="look"] #flightMoves > :not(.move-drag) { display: none; }
+:is(#flightMoves, #starMoves) .move-drag { position: relative; padding: 0 92px; }
+:is(#flightMoves, #starMoves) .move-drag::before {
+  content: '';
+  position: absolute;
+  left: 22px;
+  right: 22px;
+  top: 50%;
+  height: 2px;
+  background: linear-gradient(90deg, #ffdb9600, #ffdb9680 25% 75%, #ffdb9600);
+}
+:is(#flightMoves, #starMoves) .move-drag svg { position: relative; background: #04070d; border-radius: 28px; }
+/* At the first star the same drawing stands for a moment, together with the line about the keys. It asks for nothing. */
+#starMoves, #starGesture { position: fixed; z-index: 41; top: auto; left: calc((100vw - min(400px, 46vw) - 20px) / 2); bottom: calc(var(--ui-bottom, 14px) + 132px); pointer-events: none; opacity: 0; visibility: hidden; transition: opacity .45s, visibility .45s; }
+#starMoves.on, #starGesture.on { opacity: 1; visibility: visible; }
+#starMoves[data-way="depth"] :is(.move-drag, .move-wheel b), #starMoves[data-way="side"] .move-wheel { display: none; }
+#starMoves .move-drag { order: 3; }
+#starMoves[data-way="depth"] kbd:is(:nth-child(1), :nth-child(3)),
+#starMoves[data-way="side"] kbd:is(:nth-child(2), :nth-child(4)) { color: #171208; background: var(--ui-gold); border-color: #ffe9bd; }
+#starMoves .move-keys { min-width: 190px; }
+#starMoves .move-wheel { min-width: 90px; }
+body:is(:not(.in-case), .from-film, .hud-hidden, .cinema-view, .star-first) :is(#starMoves, #starGesture) { display: none; }
+/* Meanwhile the foot of the card does not say the same a second time. */
+.drawer-hint > span { transition: opacity .45s; }
+body:has(#starMoves.on, #starGesture.on, #qHint.star:not(.gone)) .drawer-hint > span { opacity: 0; }
+@media (max-width: 640px) { #starMoves, #starGesture { left: 50%; bottom: auto; top: 34vh; } }
+@media (max-height: 510px) { #starMoves { scale: .78; transform-origin: 0 100%; bottom: calc(var(--ui-bottom, 14px) + 78px); } }
+.flight-choice { display: flex; gap: 10px; padding: 4px 0 12px; }
+#flightCard .flight-choice button { flex: 1; justify-content: center; min-height: 44px; margin: 0; border: 1px solid #d3e2ff40; font-size: 14px; }
+#flightCard .flight-choice #flightGo { background: var(--ui-gold); border-color: transparent; color: #171208; }
+#flightCard .flight-choice #flightGo:is(:hover, :focus-visible) { background: #ffe9bd; color: #171208; }
 #flightSpot {
   position: absolute;
   border: 2px solid var(--ui-gold);
@@ -4113,6 +4092,9 @@ body.in-free:has(#exploreHint:not([hidden])) .sol-hint { display: none; }
   border-radius: 12px;
 }
 #flightCard .flight-foot { min-height: 30px; }
+/* The question at the start and the last card have two buttons and no steps. */
+#flightCard:has(.flight-choice:not([hidden])) .flight-foot { display: none; }
+#flightCard:has(.flight-choice:not([hidden])) .flight-head { min-height: 38px; }
 #flightProgress { flex: 1; display: flex; gap: 6px; }
 #flightProgress i {
   flex: 1;
@@ -4154,13 +4136,14 @@ body.in-free:has(#exploreHint:not([hidden])) .sol-hint { display: none; }
   #flightCard {
     display: grid;
     grid-template: "count count" "task task" "bar bar" "skip end" / 1fr auto;
-    width: min(228px, 42vw);
+    width: min(290px, 42vw);
     padding: 9px 13px 0;
   }
   #flightCard :is(.flight-head, .flight-foot) { display: contents; }
   #flightCard .flight-count { grid-area: count; justify-content: space-between; }
-  #flightCard .flight-task { grid-area: task; gap: 10px; min-height: 72px; padding: 5px 0 7px; }
+  #flightCard .flight-task { grid-area: task; gap: 10px; min-height: 62px; padding: 5px 0 7px; }
   #flightProgress { grid-area: bar; }
+  #flightCard .flight-choice { grid-column: 1 / -1; padding-bottom: 9px; }
   #skipFlightStep { grid-area: skip; justify-self: start; margin-left: -8px; }
   #endFlight { grid-area: end; justify-self: end; }
   #flightIcon { flex-basis: 34px; }
@@ -4174,14 +4157,22 @@ body.in-free:has(#exploreHint:not([hidden])) .sol-hint { display: none; }
   #flightCard { animation: flight-new-a 1.1s ease-out; }
   #flightTutorial:is([data-step="in"], [data-step="star"]) #flightCard { animation-name: flight-new-b; }
   #flightSpot { animation: flight-ring 1.7s ease-in-out 9; }
-  #flightGesture i { opacity: 0; animation: flight-drag 2.6s cubic-bezier(.45, 0, .3, 1) 9; }
+  :is(#flightGesture, #starGesture) i { opacity: 0; animation: flight-drag 2.6s cubic-bezier(.45, 0, .3, 1) 9; }
+  :is(#flightMoves, #starMoves) .move-drag svg { animation: flight-slide 3.2s ease-in-out 9; }
+  :is(#flightMoves, #starMoves) .m-turn path { animation: flight-wheel 1.4s linear 20; }
+  #flightTutorial[data-step="back"] #flightMoves .m-turn path { animation-direction: reverse; }
+  #flightTutorial[data-step="in"] #flightMoves kbd:nth-child(1),
+  #flightTutorial[data-step="back"] #flightMoves kbd:nth-child(3) { animation: flight-press 2.4s ease-in-out 12; }
   #flightIcon kbd { animation: flight-key 1.7s ease-in-out 9; }
   #flightTutorial.begun #flightIcon kbd { animation: none; background: #ffdc9340; }
 }
 @media (prefers-reduced-motion: reduce) {
-  #flightGesture i { transform: translateX(calc(var(--to) * var(--side, 1))); }
-  #flightGesture { transition: none; }
+  :is(#flightGesture, #starGesture) i { transform: translateX(calc(var(--to) * var(--side, 1))); }
+  :is(#flightGesture, #starGesture), :is(#flightMoves, #starMoves), #flightTutorial { transition: none; }
 }
+@keyframes flight-slide { 0%, 100% { transform: translateX(-62px); } 50% { transform: translateX(62px); } }
+@keyframes flight-wheel { from { transform: translateY(0); } to { transform: translateY(-7px); } }
+@keyframes flight-press { 0%, 12%, 88%, 100% { transform: none; border-bottom-width: 3px; } 24%, 76% { transform: translateY(2px); border-bottom-width: 1px; box-shadow: 0 0 0 5px #ffdb9638; } }
 @keyframes flight-new-a { from { border-color: var(--ui-gold); box-shadow: 0 0 0 0 #ffdb96b3; } to { box-shadow: 0 0 0 18px #ffdb9600; } }
 @keyframes flight-new-b { from { border-color: var(--ui-gold); box-shadow: 0 0 0 0 #ffdb96b3; } to { box-shadow: 0 0 0 18px #ffdb9600; } }
 @keyframes flight-ring { 50% { box-shadow: 0 0 0 1px #04070dcc, 0 0 0 10px #ffdb9638; } }
@@ -4559,7 +4550,7 @@ body:not(.in-case):not(.cinema-view) #subtitleWrap {
 #starIndex :is(.index-next,.index-previous) { width: 100%; }
 #starIndex .index-empty { padding-block: 20px; text-align: center; }
 #starIndex .index-footer { flex: none; border-top: 1px solid var(--star-border); color: var(--star-sub); }
-#openStarMap { color: var(--star-gold); margin-left: auto; }
+#openStarList { color: var(--star-gold); margin-left: auto; }
 
 @media (max-width: 795px), (max-height: 620px) {
   #starIndex {
@@ -4614,7 +4605,7 @@ body:not(.in-case):not(.cinema-view) #subtitleWrap {
   #starIndex .index-pattern { font-size: 12px; min-width: 102px; padding-inline: 4px; }
   #starIndex .index-footer { grid-area: 2/3/3/5; justify-content: flex-end; gap: 5px; border-top: 0; }
   #starIndex .index-scale { font-size: 11.5px; line-height: 1.25; text-wrap: balance; }
-  #starIndex #openStarMap { flex: none; padding-inline: 3px; font-size: 12px; }
+  #starIndex #openStarList { flex: none; padding-inline: 3px; font-size: 12px; }
   #starResults { grid-area: 3/1/4/5; }
 }
 #starIndex[data-keyboard] {
@@ -4706,14 +4697,14 @@ body:not(.in-case):not(.cinema-view) #subtitleWrap {
 #pinReader.is-study .pin-fly .stellar-preview { width: 21px; height: 21px; box-shadow: 0 0 0 1px #20160a54,0 1px 5px #1c120843; }
 @media (forced-colors:active) { .stellar-preview { outline: 1px solid CanvasText; } }
 
-/* One working area for the map list, its filters or flight destinations. */
+/* The list of stars in Explore, its kinds of star and the chart beside it. */
 #app {
   --map-left: max(14px, env(safe-area-inset-left));
   --map-top: calc(60px + max(12px, env(safe-area-inset-top)));
   --map-bottom: max(14px, env(safe-area-inset-bottom));
   --map-width: clamp(264px, 22vw, 288px);
 }
-#mapDock, #btnExpandDock, #hrPanel {
+#mapDock, #hrPanel {
   border: 1px solid var(--ui-edge);
   border-radius: 17px;
   color: var(--ivory);
@@ -4721,20 +4712,16 @@ body:not(.in-case):not(.cinema-view) #subtitleWrap {
   backdrop-filter: none;
   box-shadow: 0 8px 26px #0003;
 }
-body.hud-hidden :is(#mapDock, #btnExpandDock, #hrPanel) { visibility: hidden; }
-#btnExpandDock, #mapDock {
+body:is(.hud-hidden, .cinema-view) :is(#mapDock, #hrPanel) { visibility: hidden; }
+#mapDock {
+  position: fixed;
+  z-index: 41;
   left: var(--map-left);
   top: var(--map-top);
   right: auto;
   bottom: auto;
 }
-#btnExpandDock {
-  display: inline-flex; align-items: center; gap: 8px;
-  height: 40px; padding: 0 14px; border-radius: 22px;
-  font: 500 13px/1.2 var(--font-sans); font-variant-numeric: tabular-nums;
-}
-#btnExpandDock svg, #mapDock svg { width: 18px; height: 18px; flex: none; }
-#btnExpandDock svg { color: var(--ui-gold); }
+#mapDock svg { width: 18px; height: 18px; flex: none; }
 #mapDock {
   --map-hit: 38px;
   width: var(--map-width);
@@ -4749,8 +4736,8 @@ body.hud-hidden :is(#mapDock, #btnExpandDock, #hrPanel) { visibility: hidden; }
   gap: 5px;
   font: 400 13px/1.4 var(--font-sans);
 }
-#mapDock [hidden], #btnExpandDock[hidden] { display: none !important; }
-#mapDock :is(button, summary), #hrPanel #btnCloseHr {
+#mapDock [hidden] { display: none !important; }
+#mapDock button, #hrPanel #btnCloseHr {
   min-width: 0;
   min-height: var(--map-hit, 38px);
   height: auto;
@@ -4764,7 +4751,7 @@ body.hud-hidden :is(#mapDock, #btnExpandDock, #hrPanel) { visibility: hidden; }
   text-transform: none;
   touch-action: manipulation;
 }
-#mapDock :is(button, summary, input):focus-visible, #btnExpandDock:focus-visible, #hrPanel button:focus-visible {
+#mapDock :is(button, input):focus-visible, #hrPanel button:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: -2px;
 }
@@ -4795,8 +4782,6 @@ body.hud-hidden :is(#mapDock, #btnExpandDock, #hrPanel) { visibility: hidden; }
 #mapDock #caseSearch::placeholder { color: var(--ui-muted); opacity: 1; }
 #mapDock .map-actions {
   grid-area: actions; display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
-  gap: 4px;
 }
 #mapDock .map-actions button {
   display: inline-flex; justify-content: center; align-items: center;
@@ -4808,12 +4793,12 @@ body.hud-hidden :is(#mapDock, #btnExpandDock, #hrPanel) { visibility: hidden; }
   transform: rotate(45deg);
 }
 #mapDock .map-actions [aria-expanded="true"]::after { transform: rotate(225deg); margin-top: 3px; }
-#mapDock #btnStartTour, #mapDock #btnDockFilters.is-filtered { color: var(--ui-gold); }
+#mapDock #btnDockFilters.is-filtered { color: var(--ui-gold); }
 /* The longest names of a kind take two lines. */
 #mapDock #btnDockFilters.is-filtered { white-space: normal; line-height: 1.2; text-align: left; }
+#mapDock #btnDockFilters { border-color: var(--ui-edge); }
 #mapDock #btnDockFilters::after { flex: none; }
-#mapDock #btnStartTour svg { width: 10px; height: 12px; }
-#mapDock :is(#caseList, #ctxStrip, #dockMore) {
+#mapDock :is(#caseList, #dockMore) {
   grid-area: items; min-width: 0; min-height: 0;
   padding: 3px 0;
   overflow-x: hidden; overflow-y: auto;
@@ -4862,38 +4847,26 @@ body.hud-hidden :is(#mapDock, #btnExpandDock, #hrPanel) { visibility: hidden; }
 #mapDock .dock-cam-group { display: contents; }
 #mapDock .map-dock-foot button { padding: 3px; font-size: 12px; white-space: nowrap; }
 
-/* The longer lists use a single scroll surface, including the two disclosures. */
-#mapDock #dockMore, #mapDock #ctxStrip { display: block; padding-block: 8px; }
+#mapDock #dockMore { display: block; padding-block: 8px; }
 #mapDock h3 {
   font: 500 14px/1.35 var(--font-sans); color: var(--ivory);
   margin: 15px 3px 6px;
 }
 #mapDock h3:first-child { margin-top: 0; }
-#mapDock :is(#dockMore, #ctxStrip) p {
+#mapDock #dockMore p {
   margin: 8px 3px; color: var(--ui-muted); font: 400 12.5px/1.45 var(--font-sans);
 }
-#mapDock :is(.filter-pills, #dockQuick, .ctx-more-grid) {
+#mapDock :is(.filter-pills, .map-switches) {
   display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
   margin: 0; padding: 0; border: 0; gap: 5px;
   max-height: none; overflow: visible; background: none;
 }
-#mapDock :is(.f-pill, .ctx-btn, summary, #btnWarpToggle) {
+#mapDock :is(.f-pill, .map-switches button) {
   border-color: #d5e6ff1f; background: #d5e6ff06;
   font-size: 12.5px; overflow-wrap: anywhere;
 }
 #mapDock .f-pill b { font-size: 11px; margin-left: 2px; color: inherit; }
-#mapDock #ctxStrip > .ctx-btn { margin: 0 1px 5px 0; min-width: 28%; }
-#mapDock .ctx-3d-chk {
-  color: #d7e1ef; min-height: var(--map-hit); gap: 9px;
-  font: 400 13px/1.3 var(--font-sans);
-}
-#mapDock #chkCtx3d { accent-color: var(--ui-gold); width: 17px; height: 17px; }
-#mapDock details { margin: 0; }
-#mapDock summary { width: 100%; justify-content: space-between; padding-inline: 12px; }
-#mapDock .ctx-more-grid { margin-top: 6px; }
-#mapDock #ctxBhAll { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-#mapDock #btnWarpToggle { width: 100%; }
-#mapDock :is(button, summary):is(:hover, :focus-visible), #hrPanel #btnCloseHr:hover {
+#mapDock button:is(:hover, :focus-visible), #hrPanel #btnCloseHr:hover {
   color: var(--ivory); background: var(--ui-hover);
 }
 #mapDock :is(button[aria-pressed="true"], button[aria-expanded="true"], .case-row.is-active) {
@@ -4906,7 +4879,6 @@ body.hud-hidden :is(#mapDock, #btnExpandDock, #hrPanel) { visibility: hidden; }
   max-height: calc(100dvh - var(--map-top) - var(--map-bottom));
   overflow: auto; overscroll-behavior: contain;
 }
-body.dock-collapsed #hrPanel { left: var(--map-left); }
 #hrPanel #btnCloseHr { font-size: 19px; }
 
 @media (pointer: coarse) {
@@ -4930,8 +4902,6 @@ body.dock-collapsed #hrPanel { left: var(--map-left); }
   }
 }
 @media (max-width: 760px) and (orientation: portrait) {
-  /* The open list fills this corner. The button comes back when the list closes. */
-  body.in-map:not(.dock-collapsed) #viewInfoBtn { display: none; }
   #mapDock {
     top: auto; bottom: var(--map-bottom);
     width: min(440px, calc(100vw - 2 * var(--map-left)));
@@ -4942,7 +4912,7 @@ body.dock-collapsed #hrPanel { left: var(--map-left); }
 }
 @media (max-height: 460px), (max-width: 760px) and (orientation: landscape) {
   #app {
-    --map-top: calc(48px + max(8px, env(safe-area-inset-top)));
+    --map-top: calc(50px + max(14px, env(safe-area-inset-top)));
     --map-width: clamp(246px, 46vw, 308px);
   }
   #mapDock {
@@ -4964,115 +4934,39 @@ body.dock-collapsed #hrPanel { left: var(--map-left); }
   #hrPanel { padding: 7px 10px; }
 }
 
-/* Map labels share the stars' actual projections. Keep the centre clear so
-   the photometric point or the reference image remains visible underneath. */
-#starPins .map-target {
-  --marker: #ffda91;
-  position: absolute;
-  width: 26px;
-  height: 26px;
-  margin: -13px;
-  padding: 0;
-  background: none;
-  border: 0;
-  border-radius: 50%;
-  color: var(--marker);
-  pointer-events: auto;
-  cursor: pointer;
-  touch-action: manipulation;
-  -webkit-tap-highlight-color: transparent;
+/* While the list is open it has the left side. The levels and the row of places make room, and on a small screen they wait. */
+@media (min-width: 760.02px) and (min-height: 460.02px) {
+  body.stars-open #qDepth { left: calc(var(--map-left) + var(--map-width) + 6px); }
+  body.stars-open #qRow { left: calc(var(--map-left) + var(--map-width) + 6px); }
+  body.stars-open #qHint, body:not(.in-case):has(#btnAllStars:not([hidden])) #qHint { top: calc(max(14px, env(safe-area-inset-top, 0px)) + 54px); max-width: calc(100vw - var(--map-width) - 60px); width: max-content; }
+  body.stars-open #qHint { left: calc((100vw + var(--map-left) + var(--map-width)) / 2); }
 }
-@media (pointer: coarse) {
-  #starPins .map-target { width: 44px; height: 44px; margin: -22px; }
+@media (max-width: 760px), (max-height: 460px) {
+  body.stars-open :is(#qDepth, #qRow) { display: none !important; }
 }
-/* In a dense field let the canvas pick the nearest centre, even through
-   the edge of a neighbouring button. Captions keep their own click action. */
-#starPins .map-target.is-crowded { pointer-events: none; }
-#starPins .map-target.is-crowded span { pointer-events: auto; }
-#starPins .map-target.is-ctx { --marker: #d3e2ec; }
-#starPins .map-target.is-sun { --marker: #ffdf97; }
-#starPins .map-target.is-art { --marker: #f3b4a1; }
-#starPins .map-target::before,
-#starPins .map-target::after {
-  content: '';
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  transform: translate(-50%, -50%);
-  border-radius: 50%;
-  pointer-events: none;
+/* Eight places need this much room beside the list. Where they have none beside the panel, it ends above their row. */
+@media (max-width: 940px) { body.stars-open #qRow { display: none !important; } }
+@media (min-width: 1200px) { body.stars-open .vi-panel { max-height: min(70dvh, calc(100dvh - 256px)); } }
+@media (min-width: 700.02px) and (max-width: 1000px) and (min-height: 480.02px) { body.q-free .vi-panel { max-height: min(70dvh, calc(100dvh - 256px)); } }
+@media (max-height: 460px), (max-width: 760px) and (orientation: landscape) {
+  body.stars-open #qHint { left: calc((100vw + var(--map-left) + var(--map-width)) / 2); max-width: calc(100vw - var(--map-left) - var(--map-width) - 24px); width: max-content; }
 }
-#starPins .map-target::before {
-  box-sizing: border-box;
-  width: 13px;
-  height: 13px;
-  border: 1px solid currentColor;
-  opacity: .73;
-  box-shadow: 0 0 2px #000b, inset 0 0 2px #000b;
+/* What the lines of the disc mean stands beside the list, or above it on an upright phone. */
+body.stars-open .warp-legend { right: auto; left: calc(var(--map-left) + var(--map-width) + 26px); transform: none; }
+/* On a low window the line of levels reaches down to it, so it stands behind the name "Earth". */
+@media (min-width: 760.02px) and (min-height: 460.02px) and (max-height: 690px) { body.stars-open .warp-legend { left: calc(var(--map-left) + var(--map-width) + 116px); } }
+@media (max-width: 760px), (max-height: 460px) { body.stars-open .warp-legend { bottom: max(14px, env(safe-area-inset-bottom)); } }
+@media (max-width: 760px) and (orientation: portrait) {
+  /* The round button of the panel stands at the right in the same row. */
+  body.stars-open .warp-legend { left: var(--map-left); bottom: calc(min(500px, 56dvh) + var(--map-bottom) + 8px); gap: 8px; }
+  body.stars-open .warp-legend .wl-title { display: none; }
 }
-#starPins .map-target::after {
-  width: 3px;
-  height: 3px;
-  background: #fff9e8;
-  box-shadow: 0 0 6px 1px #ffcb7499;
-}
-#starPins .map-target.is-ctx:not(.is-sun)::after { display: none; }
-#starPins .map-target.is-ctx:not(.is-sun)::before { width: 10px; height: 10px; opacity: .62; }
-#starPins .map-target.is-art::before { border-style: dashed; }
-#starPins .map-target span {
-  position: absolute;
-  display: block;
-  top: 50%;
-  left: calc(50% + 12px);
-  transform: translateY(-50%);
-  width: max-content;
-  padding: 3px 0;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  overflow: hidden;
-  font: 500 12px/1.3 var(--font-sans);
-  letter-spacing: .01em;
-  color: #fff4dc;
-  text-shadow: 0 1px 3px #000, 0 0 6px #000, 0 0 12px #020508;
-}
-#starPins .map-target.is-ctx span, #starPins .map-target.is-art span { color: currentColor; }
-#starPins .map-target[data-side="left"] span { left: auto; right: calc(50% + 12px); }
-#starPins .map-target[data-side="none"] span { display: none; }
-#starPins .map-target:is(:focus-visible,.is-reading,.is-active):not([hidden])::before {
-  opacity: 1;
-  width: 17px;
-  height: 17px;
-  box-shadow: 0 0 0 3px #ffe4ab27, 0 0 5px #000c;
-}
-#starPins .map-target:focus-visible { outline: 2px solid #fff4d0; outline-offset: 1px; }
-#starPins.has-tip .map-target span { opacity: .52; }
-#starPins.has-tip .map-target.is-reading span { opacity: 1; color: #ffdf97; }
-#starHoverTip {
-  position: fixed;
-  inset: 0 auto auto 0;
-  pointer-events: none;
-  box-sizing: border-box;
-  width: max-content;
-  max-width: min(268px, calc(100vw - 24px));
-  padding: 11px 14px;
-  font: 400 13px/1.4 var(--font-sans);
-  color: #fff4dc;
-  overflow-wrap: anywhere;
-  border-radius: 10px;
-  border: 1px solid rgba(255,230,178,.26);
-  background: rgba(8,13,22,.97);
-  box-shadow: 0 4px 20px #0006;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-}
-#starHoverTip strong { display: block; font-size: 13px; font-weight: 600; }
-#starHoverTip span { display: block; margin-top: 3px; font: inherit; color: #d8dfe8; }
-#starHoverTip span:empty { display: none; }
-#starHoverTip small { display: block; margin-top: 6px; font-size: 12px; color: #ffda91; }
-@media (forced-colors: active) {
-  #starPins .map-target::before { border-color: ButtonText; opacity: 1; }
-  #starPins .map-target span { color: ButtonText; background: Canvas; text-shadow: none; }
-}
+body.stars-open:has(#hrPanel:not([hidden])) :is(#qRow, #qDepth, .warp-legend) { display: none !important; }
+#hrPanel { z-index: 41; position: fixed; }
+#mapDock #storyKey { display: flex; align-items: center; margin: 0 3px 9px; }
+#app:has(#storyBar.no-stories) #storyKey { display: none; }
+#storyKey i { flex: none; width: 8px; height: 8px; margin-right: 7px; border-radius: 50%; background: #ffd98a; box-shadow: 0 0 6px #ffb43c; }
+#storyKey i.is-plain { width: 6px; height: 6px; margin-left: 16px; background: #a9b2c2; box-shadow: none; }
 
 /* The library borrows the star index's modal shell and keyboard focus colours. */
 #fieldNotes {
@@ -6066,6 +5960,16 @@ body.in-free #nebulaCard {
   .mw-beacon.is-edge small { display:none; }
 }
 
+/* A star that was just opened stands alone for a second. Then everything said about it fades in. */
+body.in-case.star-first:not(.from-film) :is(#caseDrawer, #morphDock, #centreView, #occulterBadge, #qHint, #subtitleWrap) {
+  opacity: 0 !important;
+  pointer-events: none !important;
+  transition: none !important;
+}
+body.in-case.star-told:not(.from-film) :is(#caseDrawer, #morphDock, #centreView, #occulterBadge, #qHint, #subtitleWrap) { animation: star-told .45s ease; }
+@keyframes star-told { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { body.in-case.star-told :is(#caseDrawer, #morphDock, #centreView, #occulterBadge, #qHint, #subtitleWrap) { animation: none !important; } }
+
 /* Study inspector. The documentary uses a separate card and caption layout. */
 body.in-case:not(.from-film) #caseDrawer {
   --study-hit: 30px;
@@ -6203,7 +6107,8 @@ body.in-case:not(.from-film) #caseDrawer :is(button, select, input, summary):foc
     bottom: auto;
     left: 50%;
     transform: translateX(-50%);
-    max-width: calc(100vw - 2 * max(12px, var(--ui-side)));
+    /* The round button of the photo mode stands at the right of these lines. */
+    max-width: calc(100vw - 2 * (max(12px, var(--ui-side)) + 46px));
     width: max-content;
     text-align: center;
     line-height: 0;
@@ -6228,6 +6133,8 @@ body.in-case:not(.from-film) #caseDrawer :is(button, select, input, summary):foc
     max-height: none !important;
     border-radius: 12px;
   }
+  /* The panel stands at the right, so the possible causes stand beside it and not above it. */
+  body.in-case:not(.from-film) .morph-dock { left: env(safe-area-inset-left, 0px); right: calc(49vw + var(--ui-side) + 8px); bottom: var(--ui-bottom); }
   body.in-case:not(.from-film) .drawer-foot { padding-bottom: 5px; }
   body.in-case:not(.from-film,.cc-off,.hud-hidden) #subtitleWrap {
     top: auto;
@@ -6235,6 +6142,8 @@ body.in-case:not(.from-film) #caseDrawer :is(button, select, input, summary):foc
     left: calc((51vw - var(--ui-side)) / 2);
     max-width: calc(51vw - 3 * var(--ui-side));
   }
+  /* The possible causes stand at the bottom there, the spoken words above them. */
+  body.in-case.has-morph-dock:not(.from-film,.cc-off,.hud-hidden) #subtitleWrap { bottom: calc(var(--ui-bottom) + 78px); }
 }
 
 /* Keep all three tools on one row, including narrow landscape drawers. */
@@ -6398,7 +6307,7 @@ body.cinema-view #chartActions,body.cinema-view #chartSpot{display:none!importan
 }
 body:is(.hud-hidden,.cinema-view) #photoCredit{top:auto;left:auto;bottom:max(10px,env(safe-area-inset-bottom));right:max(12px,env(safe-area-inset-right))}
 /* Above "Show UI", which keeps the corner: 38px high, 16px from the edge. */
-body.hud-hidden #photoCredit{bottom:calc(max(16px,env(safe-area-inset-bottom)) + 46px)}
+body.hud-hidden #photoCredit{bottom:calc(max(22px,env(safe-area-inset-bottom)) + 52px)}
 #chartDialog p a{color:#f0d7a5;text-underline-offset:2px}
 #chartDialog{
   box-sizing:border-box;
@@ -7097,8 +7006,7 @@ body.opening-active:not(.ui-rehearsal) #app { visibility: hidden; }
 }
 #startGate .gate-actions svg { margin:0; width:19px; height:19px; flex-shrink:0 }
 #startGate .gate-actions .is-secondary svg { width:18px; height:18px; color:var(--menu-gold) }
-#startGate #btnStartMap { justify-self:end }
-#startGate #btnStartExplore { justify-self:start }
+#startGate #btnStartExplore { grid-column:1 / -1; justify-self:center }
 #startGate .gate-actions .is-secondary {
   font-size:15px; font-weight:450; color:#e8eaf2;
   text-shadow:0 1px 6px #000;
@@ -7209,7 +7117,7 @@ body.opening-active:not(.ui-rehearsal) #app { visibility: hidden; }
   #startGate #gateViewHint { top:48px; line-height:1.1 }
 }
 @media (prefers-reduced-motion:no-preference) {#startGate .gate-actions button:not(:focus-visible):active { transform:scale(.987) }}
-#startGate.is-preparing #btnStartMap,#startGate.is-preparing #btnStartExplore { opacity:.42 }
+#startGate.is-preparing #btnStartExplore { opacity:.42 }
 @media (max-width:720px) {#openingField::after { content:""; position:absolute; inset:0; pointer-events:none; background:radial-gradient(ellipse 52% 32% at 50% 45%,#0007 0%,transparent 100%) }}
 @media (max-height:525px) and (max-width:480px) {
   #startGate .gate-extras { bottom:auto; top:max(2px,env(safe-area-inset-top)); left:0; right:0 }
@@ -7549,6 +7457,7 @@ body:is(.hud-hidden, .cinema-view) #proofLine,
   border: 1px solid var(--ui-edge, #d5e6ff2b);
   background: rgba(4, 8, 15, .72);
 }
+.vi-panel .ss-row[hidden] { display: none; }
 .vi-panel .ss-row label {
   position: relative;
   flex: 1 1 auto;
@@ -7573,7 +7482,10 @@ body:is(.hud-hidden, .cinema-view) #proofLine,
   text-underline-offset: 3px;
 }
 .vi-panel .star-sets details p { margin: 5px 0; color: #dbe3ee; }
+/* Each on a line of its own: a tall button inside a line of text would tear the lines apart. */
 .vi-panel .ss-act {
+  display: block;
+  margin-top: 4px;
   font: inherit;
   color: var(--ui-gold, #ffdb96);
   background: none;
@@ -7581,7 +7493,7 @@ body:is(.hud-hidden, .cinema-view) #proofLine,
   padding: 0;
   text-decoration: underline;
   cursor: pointer;
-  min-height: 32px;
+  min-height: 28px;
 }
 
 /* Only for screen readers, which hear the class answer from here. */
@@ -7596,8 +7508,8 @@ body:is(.hud-hidden, .cinema-view) #proofLine,
 }
 
 /* Names and markers step back with the picture while a class row is open. */
-:is(#explorePins, #starPins, #solarPins, #earthPins) { transition: opacity .45s ease; }
-body.is-proving :is(#explorePins, #starPins, #solarPins, #earthPins) { opacity: .3; }
+:is(#explorePins, #storyNames, #solarPins, #earthPins) { transition: opacity .45s ease; }
+body.is-proving :is(#explorePins, #storyNames, #solarPins, #earthPins) { opacity: .3; }
 
 /* A low screen has no room for the badge below the star while Judge for yourself is open. */
 @media (max-height: 510px) {
@@ -7608,7 +7520,6 @@ body.is-proving :is(#explorePins, #starPins, #solarPins, #earthPins) { opacity: 
   .vi-close { width: 44px; height: 44px; }
   .vi-row-btn { min-height: 44px; }
   .vi-panel .ss-row label, .vi-panel .ss-act, .vi-panel .star-sets summary { min-height: 44px; }
-  .vi-panel .ss-act { display: block; margin-top: 4px; }
   .vi-panel .star-sets summary { display: flex; align-items: center; }
 }
 
@@ -7647,7 +7558,7 @@ body.is-proving :is(#explorePins, #starPins, #solarPins, #earthPins) { opacity: 
 
 /* Reduced motion: no sliding or transitions. */
 @media (prefers-reduced-motion: reduce) {
-  #proofLine, #proofLine *, body :is(#explorePins, #starPins, #solarPins, #earthPins) {
+  #proofLine, #proofLine *, body :is(#explorePins, #storyNames, #solarPins, #earthPins) {
     transition: none;
     animation: none;
   }
@@ -7783,11 +7694,12 @@ html body.in-case.is-judging-open :is(#subtitleWrap, #morphDock, #occulterBadge,
 /* The free flight with quiet edges (src/free-flight.js, src/free-places.js). q-free: free flight, or a star opened from it.
    q-idle: nothing has moved for a while. q-told: the names stay after an arrival. q-in: close to a place. q-card: panels may be open. */
 
-/* The full bar stays in the page for its buttons, its tools stand behind three words. Story and Star Map keep their controls. */
+/* The full bar stays in the page for its buttons, its tools stand behind three words. The story keeps its controls. */
 body.q-free :is(.topbar, .transport, #freeBar, #exploreHint, #scaleRibbon, #btnShowHud, #viewInfoBtn, #chapterCard, #infoStage) { display: none !important; }
-body.q-free:not(.in-case) #subtitleWrap { display: none !important; }
-body.q-free :is(#starPins, #solarPins, #earthPins) { transition: opacity .4s; }
-body.q-free.q-idle :is(#starPins, #solarPins, #earthPins, #qDepth) { opacity: 0; }
+body.q-free:not(.in-case, .film-ends) #subtitleWrap { display: none !important; }
+body.q-free.film-ends:not(.in-case) #subtitleWrap { bottom: calc(150px + env(safe-area-inset-bottom, 0px)); }
+body.q-free :is(#solarPins, #earthPins) { transition: opacity .4s; }
+body.q-free.q-idle :is(#solarPins, #earthPins, #qDepth) { opacity: 0; }
 body.q-free.q-idle #view { cursor: none; }
 /* The panels fold away as one. A failed journey may always speak up. */
 body.q-free:not(.q-card) :is(#solarCard, #nebulaCard),
@@ -7796,7 +7708,7 @@ body.q-free :is(#caseDrawer, #solarCard, #nebulaCard) { z-index: 45 !important; 
 
 #qDepth, #qHint, #qRow, #qAsk, #qTools, #qMenu, #qPhoto { display: none; font-family: var(--font-sans); }
 body.q-free:not(.hud-hidden, .cinema-view) :is(#qDepth, #qHint, #qAsk:not([hidden]), #qMenu:not([hidden])) { display: block; }
-body.q-free:not(.hud-hidden, .cinema-view) :is(#qRow, #qTools), body.q-free.hud-hidden #qPhoto { display: flex; }
+body.q-free:not(.hud-hidden, .cinema-view) :is(#qRow, #qTools), body.hud-hidden #qPhoto { display: flex; }
 /* At a star the star is the subject: its panel and its possible causes always show, the places step back. */
 body.q-free.in-case :is(#qRow, #qAsk, #qDepth) { display: none !important; }
 body.in-case:not(.from-film, .hud-hidden, .cinema-view) #qHint.star { display: block; }
@@ -7809,17 +7721,51 @@ body.in-case #qHint:not(.star) { display: none !important; }
 
 /* The line of levels at the left. */
 #qDepth { position: fixed; z-index: 40; left: calc(18px + env(safe-area-inset-left, 0px)); top: 50%; width: 48px; height: min(300px, 46vh); transform: translateY(-50%); transition: opacity .5s; font-size: 16px; line-height: 1.4; }
+@media (max-height: 480px) and (orientation: landscape) { #qDepth { top: 43.5%; height: 43vh; } #qDepth span { --step: calc(43vh / 5) !important; } }
 #qDepth::before { content: ''; position: absolute; left: 23.5px; top: 0; bottom: 0; width: 1px; background: #ffffff66; }
-#qDepth button { position: absolute; left: 2px; width: 44px; height: 44px; margin-top: -22px; padding: 0; border-radius: 50%; }
+#qDepth button { z-index: 0; position: absolute; left: 2px; width: 44px; height: 44px; margin-top: -22px; padding: 0; border-radius: 50%; }
 #qDepth button::before { content: ''; position: absolute; left: 18px; top: 18px; width: 8px; height: 8px; border-radius: 50%; background: #d5dbe6; }
 #qDepth button[aria-current=true]::before { left: 13px; top: 13px; width: 16px; height: 16px; box-sizing: content-box; background: #0008; border: 1.5px solid #ffd98a; }
-#qDepth span { position: absolute; left: 44px; top: 10px; white-space: nowrap; opacity: 0; transition: opacity .25s; pointer-events: none; text-shadow: 0 0 3px #000, 0 1px 10px #000; }
-#qDepth:is(:hover, :focus-within, .told) span { opacity: 1; }
+/* A name in sight belongs to its point: a click on it flies there too. The six names meet, so the mouse can walk from one to the next. */
+#qDepth span { --step: calc(min(300px, 46vh) / 5); position: absolute; left: 44px; top: calc(22px - var(--step) / 2); height: var(--step); display: grid; align-items: center; padding: 0 16px 0 2px; white-space: nowrap; opacity: 0; transition: opacity .25s; pointer-events: none; text-shadow: 0 0 3px #000, 0 1px 10px #000; }
+#qDepth:is(:hover, :focus-within, .told) span { opacity: 1; pointer-events: auto; }
 
 /* One lesson at the top. */
 #qHint { position: fixed; margin: 0; z-index: 41; left: 50%; top: 26px; max-width: 92vw; transform: translateX(-50%); text-align: center; color: #fff; font-size: 16px; line-height: 1.4; text-shadow: 0 0 4px #000, 0 1px 14px #000; transition: opacity .7s; pointer-events: none; }
+/* The tools reach into the middle of a narrow window. The line stands in the free space between them and "Star stories", or below both. */
+@media (min-width: 1040.02px) and (max-width: 1440px) {
+  body:not(.in-case) #qHint {
+    --tools: calc(430px + env(safe-area-inset-right, 0px)); --walk: var(--bar-end, 340px);
+    left: calc((100vw - var(--tools) + var(--walk)) / 2); width: max-content; max-width: calc(100vw - var(--tools) - var(--walk) - 20px);
+  }
+}
+@media (min-width: 700.02px) and (max-width: 1040px) { body:not(.in-case) #qHint { top: calc(max(14px, env(safe-area-inset-top, 0px)) + 54px); width: max-content; font-size: 15px; } }
+/* Here the tools are signs only, and the list and the cards can begin right below them. */
+@media (min-width: 640.02px) and (max-width: 700px) {
+  body:not(.in-case) #qHint {
+    --tools: calc(200px + env(safe-area-inset-right, 0px)); --walk: var(--bar-end, 250px);
+    top: max(8px, env(safe-area-inset-top, 0px)); left: calc((100vw - var(--tools) + var(--walk)) / 2); width: max-content; max-width: calc(100vw - var(--tools) - var(--walk) - 15px); font-size: 14px;
+  }
+}
+/* The buttons at the left can take a second row, and with a chosen kind of star they reach as far as the tools. */
+@media (max-width: 640px) { body:not(.in-case) #qHint { top: calc(var(--bar-bottom, 52px) + 12px); } }
+@media (min-width: 640.02px) and (max-width: 700px) { body:not(.in-case):has(#btnAllStars:not([hidden])) #qHint { top: calc(var(--bar-bottom, 52px) + 12px); left: 50%; max-width: 60vw; } }
+/* A switch at the centre of the Milky Way stands where a phone shows the line. */
+@media (max-width: 640px) { body.in-case:has(#centreView:not([hidden], .is-beside)) #qHint { display: none !important; } }
+/* At a star the line stands in the free space beside the panel, below the badges about size and scale. */
+@media (min-width: 641px) {
+  body.in-case #qHint { top: 138px; left: calc((100vw - min(400px, 46vw) - 20px) / 2); width: max-content; max-width: calc(100vw - min(400px, 46vw) - 40px); }
+  body.in-case:has(#occulterBadge.is-below-scale:not([hidden])) #qHint { top: 200px; }
+}
+@media (min-width: 641px) and (max-width: 760px) { body.in-case #qHint { top: 160px; } }
+/* In a low window the badge about the companion stands at the bottom, and from 681 px the one about size has two lines. */
+@media (max-height: 510px) and (orientation: landscape) and (min-width: 641px) and (max-width: 960px) { body.in-case #qHint#qHint#qHint { top: 160px; } }
+@media (max-height: 510px) and (orientation: landscape) and (min-width: 681px) and (max-width: 960px) { body.in-case #qHint#qHint#qHint { top: 124px; } }
+@media (min-width: 500px) and (max-width: 640px) and (max-height: 430px) { body.in-case #qHint { left: 25vw; width: 46vw; } }
+/* On a phone the spoken words stand at the top, up to three lines of them. The line about the star waits below. */
+@media (max-width: 640px) and (min-height: 430.02px), (max-width: 499.98px) { body.in-case:has(#subtitleWrap.is-visible) #qHint { top: calc(max(6px, env(safe-area-inset-top, 0px)) + 122px); } }
+#qHint { text-wrap: balance; }
 #qHint.gone { opacity: 0; }
-#qHint kbd { display: inline-block; min-width: 1.1em; margin: 0 3px; padding: 2px 7px; border: 1px solid #ffffff8c; border-radius: 6px; background: #05070cb0; font: 600 14px/1.4 var(--font-sans); }
 #qHint span { margin: 0 14px 0 5px; }
 #qHint span:last-child { margin-right: 0; }
 
@@ -7847,10 +7793,6 @@ body.q-free.q-in #qRow { opacity: 0 !important; visibility: hidden; }
 #qRow .q-back i { font: 300 30px/46px var(--font-sans); color: #d5dbe6; }
 #qRow .q-back b { color: #b4bdcb; }
 #qRow .q-back:hover i { box-shadow: 0 0 0 1px #ffd98a; color: #ffd98a; }
-/* The headlines of the stars need up to three lines. */
-#qRow[data-row^="kind:"] button:not(.q-back) { width: max(112px, var(--q-w, 112px)); }
-#qRow[data-row^="kind:"] button:not(.q-back) b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; font-size: 12px; line-height: 1.25; text-wrap: balance; }
-
 /* Folds the panel away, or brings it back. */
 #qAsk { position: fixed; z-index: 42; right: calc(20px + env(safe-area-inset-right, 0px)); top: 50%; width: 44px; height: 44px; margin-top: -22px; padding: 0; border: 1px solid #ffffff70; border-radius: 50%; background: #05070c80; font: italic 22px/1 Georgia, serif; cursor: pointer; transition: opacity .5s; }
 #qAsk:hover { border-color: #ffd98a; color: #ffd98a; }
@@ -7872,9 +7814,12 @@ body.q-idle:not(.q-told, .q-menu) #qTools:not(:focus-within) { opacity: 0; }
 /* Photo mode: nothing but the picture. Two words come back when the pointer moves. */
 #qPhoto { position: fixed; z-index: 60; left: 0; right: 0; bottom: max(22px, env(safe-area-inset-bottom)); justify-content: center; gap: 10px; transition: opacity .4s; pointer-events: none; }
 #qPhoto button { pointer-events: auto; background: #05070cb8; }
-body.q-idle #qPhoto:not(:focus-within) { opacity: 0; }
+body.q-idle #qPhoto:not(:has(:focus-visible)) { opacity: 0; }
+body.q-idle #qPhoto:not(:has(:focus-visible)) button { pointer-events: none; }
+/* The licence of a photograph stays in the picture (#photoCredit), except in the free flight, where the saved picture carries it. */
+body.hud-hidden :is(#chartActions, #surveyLegend, #morphDock, #centreView, #occulterBadge, #visitCard, #viewInfoPanel, #proofLine, #scaleRibbon, #mwBeacon, #hypOverrideBanner, .narration-notice, #telemetry),
 body.q-free:is(.hud-hidden, .cinema-view) :is(#morphDock, #centreView, #occulterBadge, #scaleRefBadge, #solarCard, #nebulaCard, #visitCard, #caseDrawer, #viewInfoPanel, #proofLine, #photoCredit,
-  #surveyLegend, #chartActions, #starPins, #solarPins, #earthPins, #mwBeacon) { display: none !important; }
+  #surveyLegend, #chartActions, #solarPins, #earthPins, #mwBeacon) { display: none !important; }
 
 /* The way back from a galaxy, the search for one and the legend of the surveys stand above the row. Close to a place the row is away. */
 body:not(.q-free) :is(#chartActions, #surveyLegend) { display: none !important; }
@@ -7890,16 +7835,112 @@ body.has-morph-dock #hypOverrideBanner { display: none !important; }
 @media (max-width: 700px) {
   #qRow { justify-content: flex-start; padding-inline: calc(8px + env(safe-area-inset-left, 0px)) calc(8px + env(safe-area-inset-right, 0px)); }
   #qDepth { top: 40%; }
-  #qAsk { top: 40%; right: 10px; }
-  #qTools { top: max(8px, env(safe-area-inset-top)); right: 8px; }
+  #qAsk { top: 40%; right: calc(10px + env(safe-area-inset-right, 0px)); }
+  #qTools { top: max(8px, env(safe-area-inset-top)); right: calc(8px + env(safe-area-inset-right, 0px)); }
   #qTools button { padding: 0 12px; }
   #qTools span { display: none; }
-  #qHint { top: 64px; width: 92vw; }
+  #qHint { top: calc(max(8px, env(safe-area-inset-top, 0px)) + 56px); width: 92vw; }
   body.q-wide :is(#qRow, #qDepth, #chartActions) { display: none !important; }
 }
 @media (prefers-reduced-motion: reduce) {
   #qDepth, #qDepth span, #qHint, #qRow, #qRow *, #qTools, #qPhoto, #qAsk, #chartActions { transition: none !important; }
 }
+
+/* The gold stars that tell their story: a few names in the sky (src/story-names.js) and the walk through all of them (src/story-walk.js). */
+#storyNames { position: absolute; inset: 0; z-index: 9; overflow: hidden; pointer-events: none; transition: opacity .4s; }
+body:is(.hud-hidden, .cinema-view, .has-gate) :is(#storyNames, #storyBar) { display: none !important; }
+.story-name {
+  position: absolute; top: 0; left: 0; width: 44px; height: 44px; padding: 0; margin: 0; border: 0; border-radius: 50%; background: none;
+  visibility: hidden; opacity: 0; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; font-family: var(--font-sans);
+}
+/* A name fades in once and then stands still. */
+.story-name.on { visibility: visible; opacity: 1; pointer-events: auto; transition: opacity .25s; }
+.story-name i { position: absolute; left: 10px; top: 10px; box-sizing: border-box; width: 24px; height: 24px; border: 2px solid #ffd98a; border-radius: 50%; box-shadow: 0 0 0 1.5px #030a15cc, inset 0 0 0 1.5px #030a1588; }
+.story-name span {
+  position: absolute; top: calc(50% + var(--lift, 0px)); left: 42px; box-sizing: border-box; width: max-content; max-width: 176px; transform: translateY(-50%);
+  padding: 5px 9px 6px; border-radius: 7px; background: #060b13c7; color: #fff; font-size: 14px; line-height: 1.25; text-align: left; text-shadow: none;
+}
+.story-name[data-side="left"] span { left: auto; right: 42px; }
+.story-name span::before { content: ''; display: inline-block; margin-right: 6px; border-left: 8px solid #ffd98a; border-block: 5px solid transparent; }
+.story-name em { display: block; font-style: normal; font-size: 12.5px; color: #ffd98a; }
+.story-name:is(:hover, :focus-visible) { z-index: 2; }
+.story-name:is(:hover, :focus-visible) i { background: #0a101c8c; box-shadow: 0 0 0 4px #ffd98a4d; }
+.story-name:is(:hover, :focus-visible) span { color: #ffd98a; background: #0a101cf5; }
+.story-name:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -6px; }
+.is-small .story-name span { max-width: 132px; padding: 4px 8px 5px; font-size: 13px; }
+
+/* The walk and the list of all stars, at the top left of the free flight. */
+#storyBar { position: fixed; z-index: 41; left: calc(18px + env(safe-area-inset-left, 0px)); top: max(14px, env(safe-area-inset-top)); display: none; gap: 8px; align-items: stretch; transition: opacity .5s; }
+body.q-free:not(.in-case, .loading, .opening-active) #storyBar { display: flex; }
+/* On a phone the tools fill the rest of the first row, so the stars have a row of their own. */
+@media (max-width: 480px) {
+  body.q-free:not(.in-case, .loading, .opening-active) #storyBar { display: grid; grid-template-columns: auto auto; justify-content: start; }
+  #storyWalk { grid-column: 1 / -1; justify-self: start; }
+}
+@media (min-width: 480.02px) and (max-width: 700px) { #storyBar { max-width: calc(100vw - 206px); } }
+/* Between the tools of a small window the longest kinds have no room beside the number of stories. */
+@media (min-width: 700.02px) and (max-width: 1040px) {
+  #storyBar { flex-wrap: wrap; max-width: calc(100vw - 420px); }
+  #storyBar:has(#btnAllStars:not([hidden])) #storyNote { display: none; }
+  #starsLabel { max-width: clamp(60px, 100vw - 740px, 240px); overflow: hidden; text-overflow: ellipsis; }
+}
+#storyBar.no-stories #storyWalk { display: none; }
+#storyBar button { display: flex; align-items: center; gap: 9px; box-sizing: border-box; min-height: 44px; padding: 0 16px; border: 1px solid #ffffff38; border-radius: 22px; background: #080e18e8; color: #eef0f4; font: 500 14.5px/1.2 var(--font-sans); white-space: nowrap; cursor: pointer; }
+#storyBar button[hidden] { display: none; }
+#storyWalk { border-color: #ffd98a !important; color: #ffd98a !important; }
+#storyWalk::before { content: ''; border-left: 11px solid #ffd98a; border-block: 7px solid transparent; }
+#storyWalk small { font-size: 13px; font-weight: 400; color: #cfd6e0; font-variant-numeric: tabular-nums; }
+#storyBar button:hover { border-color: #fff; }
+#storyBar button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+#btnStars svg { width: 18px; height: 18px; flex: none; color: var(--ui-gold); }
+#btnStars[aria-expanded=true], #storyBar:has(#btnAllStars:not([hidden])) #btnStars { border-color: #ffffff8c; background: #1c2534f2; }
+body.q-free.q-idle:not(.q-told) #storyBar:not(:focus-within), body.q-free.q-idle #storyNames:not(:focus-within) { opacity: 0; }
+body.q-free.q-idle #storyNames:not(:focus-within) .story-name { pointer-events: none; }
+/* Close to a planet the picture belongs to it. */
+body.q-free.q-in #storyBar { display: none; }
+
+/* At a star of the walk: on by itself, and the title of the next one on its button. */
+#btnPlayAll[aria-pressed=true] { border-color: #ffd98a; color: #ffd98a; }
+#btnPlayAll[aria-pressed=true]::before { content: '✓ '; }
+/* The way on is the one button here that nobody may overlook. On the walk it is filled with gold and names the star. */
+body.in-case:not(.from-film) .drawer-foot #btnNextCase { border-color: #ffd98a; color: #ffd98a; }
+body.in-case:not(.from-film) .drawer-foot #btnNextCase.has-title {
+  display: grid; grid-template-columns: 1fr auto; column-gap: 10px; flex: 0 1 auto; min-width: 0; max-width: 72%; min-height: 48px; padding: 6px 12px 7px; text-align: left;
+  line-height: 1.25; white-space: normal; background: #ffd98a; color: #1a1204; font-weight: 600; font-size: 13px; box-shadow: 0 0 14px #ffc85a59;
+}
+#btnNextCase.has-title::after { content: ''; grid-column: 2; grid-row: 1 / 3; align-self: center; border-left: 11px solid #1a1204; border-block: 7px solid transparent; }
+body.in-case:not(.from-film) .drawer-foot #btnNextCase.has-title:hover { background: #ffe6b0; }
+/* What the present line at a star is about. */
+body.in-case:not(.from-film) :is(#morphDock, .drawer-foot #btnNextCase).is-meant { animation: is-meant 1.4s ease-in-out infinite alternate; }
+@keyframes is-meant { from { box-shadow: 0 0 0 2px #ffd98a66, 0 0 12px #ffc85a40; } to { box-shadow: 0 0 0 4px #ffd98acc, 0 0 30px #ffc85a99; } }
+/* On a narrow window the causes have no frame of their own, and their line cuts off whatever shines beyond it. */
+@media (max-width: 960px) { body.in-case:not(.from-film) #morphDock.is-meant .md-btn { animation: is-meant-inside 1.4s ease-in-out infinite alternate; } }
+@keyframes is-meant-inside { from { box-shadow: inset 0 0 0 1px #ffd98a88; } to { box-shadow: inset 0 0 0 2px #ffd98a, inset 0 0 14px #ffc85aaa; } }
+@media (prefers-reduced-motion: reduce) { body.in-case:not(.from-film) :is(#morphDock, .drawer-foot #btnNextCase).is-meant, body.in-case:not(.from-film) #morphDock.is-meant .md-btn { animation: none; box-shadow: inset 0 0 0 2px #ffd98a; } }
+/* Folded, the panel still shows the way on. */
+.case-drawer.is-compact .drawer-foot:has(.has-title) { display: flex; }
+#btnNextCase small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; color: #2b1f08; font: 400 13px/1.3 var(--font-sans); letter-spacing: 0; text-transform: none; }
+.drawer-foot:has(.has-title) .case-counter { flex: 1; white-space: nowrap; }
+
+@media (max-width: 700px) {
+  #storyBar { left: calc(8px + env(safe-area-inset-left, 0px)); top: max(8px, env(safe-area-inset-top)); flex-wrap: wrap; }
+  #storyBar button { padding: 0 13px; font-size: 14px; }
+  #storyBar #storyWalk { flex-wrap: wrap; align-content: center; column-gap: 8px; row-gap: 0; max-width: 158px; text-align: left; }
+  #storyWalk::before { border-left-width: 9px; border-block-width: 6px; }
+  #storyWalk small { flex-basis: 100%; padding-left: 17px; font-size: 12.5px; line-height: 1.2; }
+}
+
+/* The first flight points at one gold star and leaves the others in the background. */
+#app.practising #storyBar button:not(.flight-target) { opacity: .45; }
+#app.practising .story-name:not(.flight-target) { opacity: .4; }
+#app.practising :is(#storyNames, #storyBar) .flight-target { pointer-events: auto !important; }
+#app.practising .story-name.flight-target::before { content: ''; position: absolute; inset: -10px; border-radius: 50%; pointer-events: auto; }
+#app.practising .story-name.flight-target i { transform: scale(1.3); }
+
+@media (prefers-reduced-motion: reduce) { .story-name.on, #storyNames, #storyBar { transition: none; } }
+@media (forced-colors: active) { .story-name i { border-color: ButtonText; } .story-name span { color: ButtonText; background: Canvas; border: 1px solid ButtonText; } }
+/* On the way from one star to the next only the stars are there. */
+body.hopping :is(#storyBar, #qRow, #qDepth, #qHint, #chartStop, #starMoves, #starGesture) { visibility: hidden !important; opacity: 0 !important; transition: none !important; }
 
 /* The info panels: the case drawer, the card beside a planet or galaxy and
    the card of a telescope image. All three read in the same order: the name,
@@ -8230,7 +8271,6 @@ body.in-case:not(.from-film) #caseDrawer :is(.ext-link, .data-actions .mini-btn,
 body.in-case:not(.from-film) #caseDrawer .tab-btn { min-height: 32px; font: 500 12.5px/1.3 var(--font-sans); letter-spacing: 0; text-transform: none; }
 body.in-case:not(.from-film) #caseDrawer .hyp-btn { min-height: 30px; font-size: 12px; }
 body.in-case:not(.from-film) #caseDrawer .hyp-inline { box-shadow: none; }
-body.in-case:not(.from-film) #caseDrawer .tour-bar-txt :is(b, span) { font: 400 12px/1.4 var(--font-sans); letter-spacing: 0; }
 
 /* Folded, a panel keeps its name, its main fact and its class of evidence.
    A second class keeps its sentence, which says what it belongs to. */
@@ -8313,9 +8353,9 @@ body:not(.from-film) .is-tight .gr-legend { display: none; }
   body.in-case:not(.from-film) #caseDrawer { --study-hit: 44px; }
   :is(.case-drawer, .nebula-card) .drawer-acc > summary,
   :is(.case-action, .case-crumb, .ac-fbtn, .sol-chip, .sf-btn, .sol-parent-btn, .g-select, .g-step, .learn-button),
-  body.in-case:not(.from-film) #caseDrawer :is(.tab-btn, .hyp-btn, .ext-link, .data-actions .mini-btn, .case-id-row .mini-btn, .tour-bar .mini-btn),
+  body.in-case:not(.from-film) #caseDrawer :is(.tab-btn, .hyp-btn, .ext-link, .data-actions .mini-btn, .case-id-row .mini-btn),
   .neb-credit summary { min-height: 44px; }
-  .g-step, #btnTourExit { min-width: 44px; }
+  .g-step { min-width: 44px; }
   /* The credit links of a telescope image stand apart, so that no two share a touch. */
   .neb-credit { padding-block: 0; }
   .credit-line { display: flex; flex-wrap: wrap; column-gap: 16px; }
@@ -8387,8 +8427,9 @@ body:not(.from-film) .is-tight .gr-legend { display: none; }
   .occulter-badge.is-below-scale { top: max(116px, calc(env(safe-area-inset-top) + 104px)); }
 }
 @media (max-height: 510px) and (orientation: landscape) and (max-width: 960px) {
-  /* Below the star and above the spoken line, so that nothing covers the star. Wider screens keep the models there. */
-  body.in-case:not(.from-film) .occulter-badge.is-below-scale { top: auto; bottom: 84px; }
+  /* Below the star and above the possible causes, so that nothing covers the star. The spoken words need this place while they last. Wider screens keep the models there. */
+  body.in-case:not(.from-film) .occulter-badge.is-below-scale { top: auto; bottom: calc(max(18px, env(safe-area-inset-bottom, 0px)) + 74px); }
+  body.in-case:not(.from-film, .cc-off):has(#subtitleWrap.is-visible) .occulter-badge.is-below-scale { display: none; }
 }
 @media (max-height: 510px) and (orientation: landscape) and (min-width: 780px) {
   /* Beside Replay the same hint takes two short lines. */
@@ -8410,6 +8451,10 @@ body:not(.from-film) .is-tight .gr-legend { display: none; }
   }
   body.in-case:not(.from-film) #caseDrawer:has(#btnReplayCase:not([hidden])) .hint-touch > i { display: none; }
   body.in-case:not(.from-film) #caseDrawer:has(#btnReplayCase:not([hidden])) .hint-touch > span { display: block; }
+}
+@media (max-height: 510px) and (orientation: landscape) {
+  /* Beside "Play all" there is no room left for it. */
+  body.in-case:not(.from-film) #caseDrawer:has(#btnPlayAll:not([hidden])) .drawer-hint { display: none !important; }
 }
 @media (prefers-reduced-motion: reduce) {
   .drawer-acc summary::after, .g-bar i, .g-dot, .pb-btn { transition: none; }

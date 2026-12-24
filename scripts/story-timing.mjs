@@ -226,7 +226,7 @@ function picture(clock) {
     [11.8,28,'Milky Way and Sun'], [28,44,'Solar System'],
     [44,55.44,'Europe'], [55.44,59.6,'Moon'], [59.6,OUTWARD_START,'Gaia at L2'], [OUTWARD_START,70,'Outer planets'],
     [70,108,'Survey orbit'], [108,158,'The Sieve'], [158,194,'Reopening the survey'],
-    ...films.map(s => [s.filmStart,s.filmEnd,s.title]), [242,270,'Return to the star map']
+    ...films.map(s => [s.filmStart,s.filmEnd,s.title]), [242,270,'Return to the stars of the study']
   ].map(([a,b,label]) => ({ label, ...span(a,b) }));
   scenes.push({label:'Pull back into Explore',filmStart:270,filmEnd:270,
     start:round(clock.filmEndSeconds),end:round(clock.playbackSeconds)});
@@ -260,8 +260,8 @@ function picture(clock) {
     ['asteroids',108+50*.42,'Asteroid pass'], ['gold',108+50*.84,'Gold beacons'],
     ['reopen',158+36*.058,'Reopen the field'], ['scan',158+36*.23,'Scan waves'],
     ['pixel',158+36*.555,'Pixel checks'], ['selection',158+36*.605,'Featured stars'],
-    ['lastScan',158+36*.76,'Last scan'], ['return',242,'Back to the map'],
-    ['map',245.5,'Map fully visible'], ['pull',270,'Final camera move']
+    ['lastScan',158+36*.76,'Last scan'], ['return',242,'Back to the stars'],
+    ['map',245.5,'Stars fully visible'], ['pull',270,'Final camera move']
   ]) mark(id,film,label);
   for (const s of films) {
     mark(s.key,s.filmStart,s.title);

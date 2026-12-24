@@ -150,7 +150,7 @@ function buildReading(onFieldNotes) {
     // Never take focus from a different modal or a newly selected control.
     if (document.activeElement === document.body && !document.querySelector('dialog[open]')) {
       const fallback = document.querySelector(
-        'body.cinema-view #btnLeaveCinema, body.hud-hidden:not(.cinema-view) #btnShowHud, ' +
+        'body.cinema-view #btnLeaveCinema, body.hud-hidden:not(.cinema-view) #qDone, ' +
         'body.q-free:not(.cinema-view,.hud-hidden) #qMore, body:not(.q-free,.cinema-view,.hud-hidden) .mode-btn[aria-pressed="true"]');
       (fallback || document.getElementById('view'))?.focus({ preventScroll: true });
     }

@@ -17,7 +17,7 @@ export const GAIA = 'ESA/Gaia/DPAC, CC BY-NC 3.0 IGO';
 export const CHANGED = 'Changed for this view. CC BY 4.0: https://creativecommons.org/licenses/by/4.0/';
 export const CHANGED_3 = 'Changed for this view. CC BY 3.0: https://creativecommons.org/licenses/by/3.0/';
 export const CHANGED_NC = 'Changed for this view. CC BY-NC 3.0 IGO: https://creativecommons.org/licenses/by-nc/3.0/igo/';
-// The Star Map shows many telescope images at once. Their list is longer than the caption
+// A view of the Milky Way can show many telescope images at once. Their list is longer than the caption
 // of a small picture may be. The caption then names the telescopes in it and points to the list.
 const RECORDS = 'https://fabian-juenemann.github.io/when-stars-grow-dark/THIRD_PARTY_LICENSES.md';
 function albumLine(images) {

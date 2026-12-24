@@ -2,7 +2,7 @@
 
 The ten images in [the nebula layer](src/scene-nebulae.js) provide context for exploring the Milky Way. They are separate from the study stars. Each marker locates the centre of the square image in the app. A nebula can extend well beyond that square.
 
-Explore uses the estimated width of the field at its adopted distance. Star Map and Story keep their enlarged views, artistic rotations and faint extra layer. The card reports the width of the field before the edges fade. A photograph cannot reveal the depth of a cloud, the view from behind it or the distances of stars within it.
+Explore uses the estimated width of the field at its adopted distance. The story keeps its enlarged views, artistic rotations and faint extra layer. The card reports the width of the field before the edges fade. A photograph cannot reveal the depth of a cloud, the view from behind it or the distances of stars within it.
 
 ## Image centres and scale
 
@@ -88,7 +88,7 @@ Orion needs a separate reference. The local image matches the central square of 
 
 ## Image credits and reuse
 
-The local files are square adaptations with softened edges, reduced resolution and WebP compression. The scene adjusts brightness and rotates the images. Story and Star Map add a faint second layer. The source pages preserve the original views. Keep the archive credits with the images.
+The local files are square adaptations with softened edges, reduced resolution and WebP compression. The scene adjusts brightness and rotates the images. The story adds a faint second layer. The source pages preserve the original views. Keep the archive credits with the images.
 
 | Local file and NASA record | Reference and credit |
 | --- | --- |
@@ -119,6 +119,6 @@ The faint galaxies added by the [Solar System scene](src/scene-solar.js) are ill
 
 ## Local checks
 
-Run `node --test scripts/test-nebulae.mjs scripts/test-sky-axes.mjs` from the app directory. The checks cover the ten media files, source identifiers, distances, direction from the Sun, angular sizes, original framing in Story and Star Map, upload queue, failure handling and disposal. They also project each field into portrait, tablet and landscape views using the engine’s field of view. The axis checks compare a centred view and a panned view against independent equatorial vectors. They check the shape during an orbit and the number of visible layers. A different image crop needs a fresh registration.
+Run `node --test scripts/test-nebulae.mjs scripts/test-sky-axes.mjs` from the app directory. The checks cover the ten media files, source identifiers, distances, direction from the Sun, angular sizes, original framing in the story, upload queue, failure handling and disposal. They also project each field into portrait, tablet and landscape views using the engine’s field of view. The axis checks compare a centred view and a panned view against independent equatorial vectors. They check the shape during an orbit and the number of visible layers. A different image crop needs a fresh registration.
 
 The checks need no network, browser or graphics context. With `sharp` available, a separate check measures the positions of 31 bright stars in the two sky textures. It skips pixel measurements if the decoder is unavailable. The tests do not measure the final appearance or GPU timing.

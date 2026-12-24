@@ -508,11 +508,11 @@ function visitRig(t) {
     const loadSceneImage = null, prepareSceneModel = null;
     let solar = null, solarPromise = null, solarFails = 0, solarRetryAt = 0, mode = 'free', freeStopReqId = 0, freeDomain = 'cosmic';
     let earthGaia = null, earthGaiaPromise = null, earthGaiaFails = 0, earthGaiaRetryAt = 0;
-    let isPaused = false, time = 40, warp = null;
+    let isPaused = false, time = 40;
     const warmSolar = () => seen.warmed.push('solar'), warmEarth = () => seen.warmed.push('earth'), warmAtRest = () => {}, stopHere = () => seen.visits.push('stop');
-    const cancelPassage = () => {};
+    const cancelPassage = () => {}, landed = () => {};
     const setMode = next => { seen.modes.push(next); mode = next; };
-    ${cut('  function ensureSolar(', '  let lcPreloaded')}
+    ${cut('  function ensureSolar(', '  let ztfPreloaded')}
     ${cut('  function ensureEarthGaia(', '\n  }\n')} }
     ${cut('  let visitRequest = 0', '  async function goFreeStop(')}
     async function goFreeStop(which) {
@@ -524,8 +524,8 @@ function visitRig(t) {
       seen.arrived.push(which);
     }
     return { goFreeStop, answerVisit, ensureSolar, ensureEarthGaia,
-      from(place) { ({ mode, isPaused = false, time = 40, warp = null, freeDomain = 'cosmic' } = place); seen.modes.length = 0; },
-      now: () => ({ mode, warp }), change: next => { mode = next; }, frame() { ${cut('    if (visitRequest && ', '\n')} } };`.replace(/import\('\.\/scene-(solar|earth-gaia)\.js'\)/g, "importScene('$1')"))(
+      from(place) { ({ mode, isPaused = false, time = 40, freeDomain = 'cosmic' } = place); seen.modes.length = 0; },
+      now: () => ({ mode }), change: next => { mode = next; }, frame() { ${cut('    if (visitRequest && ', '\n')} } };`.replace(/import\('\.\/scene-(solar|earth-gaia)\.js'\)/g, "importScene('$1')"))(
     seen, async name => name === 'solar' ? { createSolarScene: scene('solar') } : { createEarthGaiaScene: scene('earth') });
   return { ...rig, seen, answers };
 }
@@ -590,7 +590,7 @@ test('silent images hold up neither a destination nor the film', async t => {
 
 test('a visitor who stays keeps the view, the panel and the mode the visit began in', async t => {
   const { goFreeStop, answerVisit, from, now, change, frame, seen, answers } = visitRig(t);
-  const places = [{ mode: 'case' }, { mode: 'map', warp: { star: 1 } }, { mode: 'film' }, { mode: 'free', freeDomain: 'solar' }];
+  const places = [{ mode: 'case' }, { mode: 'film' }, { mode: 'free', freeDomain: 'solar' }];
   for (const place of places) {
     from(place);
     void goFreeStop('mars');
@@ -598,8 +598,6 @@ test('a visitor who stays keeps the view, the panel and the mode the visit began
     frame();
     // Nothing changes while the scene is built or its images are on their way.
     assert.deepEqual([now().mode, seen.modes, seen.visits.at(-1)], [place.mode, [], 'mars loading']);
-    // A flight to a star would open that star later, so it ends.
-    assert.equal(now().warp, null);
     answerVisit(null);
     assert.deepEqual([now().mode, seen.modes, seen.visits.at(-1)], [place.mode, [], 'stay']);
   }
@@ -616,7 +614,7 @@ test('a visitor who stays keeps the view, the panel and the mode the visit began
   assert.deepEqual(seen.modes, ['free']);
   await opening;
   // A film that ends opens Explore by itself. Any other change of mode is the visitor's.
-  for (const [before, after, arrives] of [['film', 'free', true], ['case', 'free', false], ['map', 'case', false]]) {
+  for (const [before, after, arrives] of [['film', 'free', true], ['case', 'free', false], ['free', 'case', false]]) {
     from({ mode: before });
     seen.arrived.length = 0;
     const visit = goFreeStop('earth');
@@ -1055,7 +1053,7 @@ test('close to a star the line says that Gaia sees one point and the surface is 
   assert.equal(secondEvidence(nucleus, { near, measured }), null);
   for (const other of [{ isAlphaCen: true }, { isHome: true }, { isScaleGiants: true }]) assert.equal(secondEvidence(other, { near, alpha: 'a' }), null);
   assert.match(read('src/hud.js'), /function showCase\([^\n]*\n    hideNebulaCard\(\);\n    nearStar = false;/);
-  assert.match(read('src/hud.js'), /function hideCase\(\) \{\n    keepFocus\(\);\n    nearStar = false;/);
+  assert.match(read('src/hud.js'), /function hideCase\(\) \{\n    keepFocus\(\);\n    storyWalk\.show\(null\);\n    nearStar = false;/);
   assert.match(read('src/engine.js'), /hud\.setNearStar\?\.\(!caseFromFilm && hypotheses\.isNearStar\(\)\)/);
 });
 

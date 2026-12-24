@@ -203,7 +203,7 @@ export function guardStarTap(root){
   return e=>(!e.detail&&!e.pointerType)||(!holding&&!blocked);
 }
 
-export function createStarIndex(stars,narration,{inspect,locate,map,lightcurves,getLightcurve,getStarView}){
+export function createStarIndex(stars,narration,{inspect,locate,byCause,lightcurves,getLightcurve,getStarView}){
   const $=id=>document.getElementById(id);
   const dialog=$('starIndex'), input=$('starIndexSearch'),list=$('starResults'),status=$('starCount');
   const allowTap=guardStarTap(list);
@@ -593,7 +593,7 @@ export function createStarIndex(stars,narration,{inspect,locate,map,lightcurves,
 
   $('btnExploreStars').setAttribute('aria-label','Explore stars, '+format(rows.length)+' sources');
   $('btnExploreStars').addEventListener('click',()=>open({resume:true}));
-  $('openStarMap').addEventListener('click',()=>{dialog.close();map()});
+  $('openStarList').addEventListener('click',()=>{dialog.close();byCause()});
   $('closeStarIndex').addEventListener('click',()=>dialog.close());
   dialog.addEventListener('click',e=>{
     if(e.target!==dialog)return;

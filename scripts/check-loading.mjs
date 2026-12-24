@@ -115,6 +115,8 @@ async function check(browser, name) {
     phase = 'gate';
     await page.goto(new URL('index.html?intro=0', base).href, { waitUntil: 'commit' });
     await page.waitForFunction(() => window.__GAIA_DOKU__ && !document.body.classList.contains('loading'), null, { timeout: 85000 });
+    // Behind the start page the engine warms the sky and the stage of a star in turn. The maps belong to the sky, so wait for its turn.
+    await page.waitForFunction(() => window.__GAIA_DOKU__.engine.activeScene?.getObjectByName('Local Group'), null, { timeout: 20000 });
     phase = 'atlases';
     const { report: r, sums } = await page.evaluate(gate);
     Object.assign(result, r);

@@ -380,8 +380,8 @@ test('The picture is drawn before its caption is made, and no other text stands 
   const file = (mode, scene, camera = 0) => Function('mode', 'activeSceneKey', 'curCamX', 'findAct', 'captionOf',
     `const HORIZON_RADIUS = 560, time = 0, curCamY = 0, curCamZ = 0, camera = null, stage = {}, solarFocus = null; ${words} return pictureCaption();`)(
     mode, scene, camera, () => ({ act: { id: 'act-1', title: 'Act' } }), (_, __, more) => [more.slug, more.title]);
-  assert.deepEqual([file('film', 'solar'), file('map', 'cosmic', 600), file('free', 'solar'), file('free', 'hypotheses'), file('free', 'cosmic', 200)],
-    [['act-1', 'Act'], ['star-map', undefined], ['solar-system', undefined], ['star', undefined], ['cosmic-web', undefined]]);
+  assert.deepEqual([file('film', 'solar'), file('free', 'solar'), file('free', 'hypotheses'), file('free', 'cosmic', 200)],
+    [['act-1', 'Act'], ['solar-system', undefined], ['star', undefined], ['cosmic-web', undefined]]);
   assert.doesNotMatch(words, /freeDomain|freeStopKey|freeGlide|focusNeighbour|focusNebula/, 'a destination is no subject');
   // The line above the scene drops the Planck map with it.
   const sourced = engine.match(/const sourced = (label => [\s\S]*?);\n/)[1];

@@ -33,8 +33,14 @@ export const STAR_SETS = {
   }
 };
 
+const only = ({ label, count }, closer) => `Only the kind “${label}”: ${number(count)} of the ${number(closer)} stars that were looked at closely.`;const unplaced = ({ unplaced: n }) => !n ? '' : n === 1 ? ' One of them has no sure distance and appears only in the view from the Sun.' : ` ${number(n)} of them have no sure distance and appear only in the view from the Sun.`;
+
+/** The one line beside real stars where the switch itself would be in the way. */
+export const shortLine = state => state.kind ? only(state.kind, state.closer) + behind(state.galaxies) : STAR_SETS[state.choice]?.short(state) ?? '';
+
 /** choose(id) asks for a set. fromSun() flies to the view from the Sun.
- * show({ visible, short, choice, status, count, placed, closer, near, galaxies }) follows the scene. short: only one line with number and rule.
+ * show({ visible, short, choice, status, count, placed, closer, near, galaxies, kind }) follows the scene. short: only one line with number and rule.
+ * kind: { label, count, note, unplaced } while the visitor sees one kind of star alone. The words then speak of that kind, and the way back takes the place of the two choices.
  * galaxies: galaxies of the sky surveys are in the picture. */
 export function createStarSetSwitch(host, choose, { fromSun } = {}) {
   const box = document.createElement('fieldset');
@@ -47,7 +53,7 @@ export function createStarSetSwitch(host, choose, { fromSun } = {}) {
   host.append(box, short);
   const line = box.querySelector('.ss-line'), more = box.querySelector('details p'), source = box.querySelector('small');
   box.addEventListener('change', e => { if (e.target.name === 'starSet') choose(e.target.value); });
-  box.addEventListener('click', e => { const act = e.target.closest('.ss-act')?.dataset.act; if (act === 'again') choose(box.querySelector('input:checked').value); if (act === 'sun') fromSun?.();
+  box.addEventListener('click', e => { const act = e.target.closest('.ss-act')?.dataset.act; if (act === 'again') choose(box.querySelector('input:checked').value); if (act === 'all') choose('study'); if (act === 'sun') fromSun?.();
     // After a click or a tap the keys fly the camera again. A choice made with the keyboard keeps the focus, and the arrow keys with it.
     if (e.detail) e.target.closest('input, summary, button')?.blur(); });
   let shown = '';
@@ -58,23 +64,25 @@ export function createStarSetSwitch(host, choose, { fromSun } = {}) {
     open.open = false;
     return true;
   }
-  function show({ visible, short: brief, choice, status, count, placed, closer, near, galaxies }) {
+  function show({ visible, short: brief, choice, status, count, placed, closer, near, galaxies, kind = null }) {
     host.hidden = !visible;
     host.classList.toggle('is-short', !!brief);
-    const key = [choice, status, count, placed, closer, near, galaxies].join();
+    const key = [choice, status, count, placed, closer, near, galaxies, kind?.label].join();
     if (key === shown) return;
     shown = key;
     const set = STAR_SETS[choice];
+    box.querySelector('.ss-row').hidden = !!kind;
     for (const input of box.querySelectorAll('input')) input.checked = input.value === choice;
     const facts = { count, placed, closer, near, galaxies };
-    short.textContent = status === 'ready' ? set.short(facts) : '';
+    short.textContent = status === 'ready' ? shortLine({ choice, ...facts, kind }) : '';
     more.textContent = status === 'ready' ? set.more(facts) : ''; source.textContent = set.source;
     line.textContent = status === 'failed' ? 'The stars of this study could not be loaded. The Milky Way behind them is a model. '
-      : status === 'ready' ? set.line(facts) : 'Loading real stars.';
+      : status === 'ready' ? kind ? `${only(kind, closer)} ${kind.note}` + (near ? '' : unplaced(kind)) + behind(galaxies) : set.line(facts) : 'Loading real stars.';
     const act = (id, text) => line.insertAdjacentHTML('beforeend', ` <button type="button" class="ss-act" data-act="${id}">${text}</button>`);
     if (status === 'failed') act('again', 'Try again');
     // The number that the click really shows: the choice stays as it is.
-    else if (status === 'ready' && !near && fromSun) act('sun', `See all ${number(choice === 'closer' ? closer : count)} from the Sun`);
+    if (status === 'ready' && kind) act('all', 'Show all stars');
+    if (status === 'ready' && !near && fromSun) act('sun', `See all ${number(kind ? kind.count : choice === 'closer' ? closer : count)} from the Sun`);
   }
   return { show, close };
 }

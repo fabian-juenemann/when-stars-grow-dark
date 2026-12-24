@@ -3,27 +3,19 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { MENU_LEVEL, OPENING_LEVEL, menuMusic, allowOpeningAudio, rememberOpeningSound, openingMuted } from '../src/opening-music.js';
 import { CUTS, TITLE, END, SCORE_RATE, openingAccents, openingPoint, offerPrologue,
-  openingScale, openingIntensity, markPrologueSeen } from '../src/opening-sky.js';
+  openingScale, openingIntensity } from '../src/opening-sky.js';
 
 const load = name => JSON.parse(readFileSync(new URL('../data/' + name + '.json', import.meta.url), 'utf8'));
 const catalogue = load('walkable_1914_public').stars;
 
-test('The opening can be skipped, revisited and bypassed on a shared link', () => {
-  const values = new Map();
-  const storage = { getItem: k => values.get(k), setItem: (k, v) => values.set(k, v) };
-  const offer = (query, reduced = false) => offerPrologue(new URLSearchParams(query), storage, reduced);
+test('The opening plays at every load and is bypassed on a shared link', () => {
+  const offer = (query, reduced = false) => offerPrologue(new URLSearchParams(query), reduced);
   assert.equal(offer(''), true);
   assert.equal(offer('intro=0'), false);
   assert.equal(offer('cut=story'), false);
   assert.equal(offer('edition=deep'), false);
   assert.equal(offer('', true), false);
-  markPrologueSeen(storage);
-  assert.equal(offer(''), false);
-  assert.equal(offer('intro=1'), true);
-  assert.equal(values.size, 1);
-  const denied = new Proxy({}, { get() { throw new Error('Access denied'); } });
-  assert.equal(offerPrologue(new URLSearchParams(), denied, false), false);
-  assert.doesNotThrow(() => markPrologueSeen(denied));
+  assert.equal(offer('intro=1', true), true);
 });
 
 test('The introduction has time to read before the title chord and fades before the menu', () => {

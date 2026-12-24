@@ -27,7 +27,7 @@
   <title>When Stars Grow Dark · Gaia DR4</title>
   <link rel="icon" type="image/png" sizes="192x192" href="./assets/app-icon.png">
   <link rel="apple-touch-icon" href="./assets/app-icon.png">
-  <link rel="stylesheet" href="./style.css?v=67bf80a5">
+  <link rel="stylesheet" href="./style.css?v=8f007909">
 
 
 
@@ -47,7 +47,7 @@
 
 
 
-    <meta name="cosmos-build" content="When Stars Grow Dark 2.0.0, Salt 2.3.0">
+    <meta name="cosmos-build" content="When Stars Grow Dark 2.1.0, Salt 2.3.0">
 </head>
 <body data-standalone="1" class="loading">
   <!-- Mandatory themed loading overlay -->
@@ -97,11 +97,7 @@
         <button id="btnStartStory" class="gate-btn is-primary" type="button">
           <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg>
           <span>Play story</span>
-          <small>6 min</small>
-        </button>
-        <button id="btnStartMap" class="gate-btn is-secondary" type="button">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 16 9 6l6 9 6-7"/><g fill="currentColor" stroke="none"><circle cx="3" cy="16" r="2"/><circle cx="9" cy="6" r="2.3"/><circle cx="15" cy="15" r="1.9"/><circle cx="21" cy="8" r="1.8"/></g></svg>
-          <span>Star Map</span>
+          <small>7 min</small>
         </button>
         <button id="btnStartExplore" class="gate-btn is-secondary" type="button">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="9"/><polygon points="15.5,8.5 13.6,13.6 8.5,15.5 10.4,10.4" fill="currentColor" stroke="none"/></svg>
@@ -148,16 +144,15 @@
 
     <!-- Projected razor-sharp 3D star, Earth/ESA & Solar System callout pins -->
     <div id="explorePins" role="group" aria-label="Objects in view" hidden></div>
-    <div id="starPins" aria-hidden="true"></div>
+    <div id="storyNames" role="group" aria-label="Stars that tell their story"></div>
     <div id="earthPins" aria-hidden="true"></div>
     <div id="solarPins" aria-hidden="true"></div>
     <div id="giantsRuler" class="giants-ruler" hidden aria-hidden="true"></div>
-    <div id="starHoverTip" class="star-hover-tip" hidden aria-hidden="true"></div>
     <div id="warpLegend" class="warp-legend" hidden aria-hidden="true">
-      <span class="wl-title">MILKY WAY WARP</span>
-      <span><i class="wl-up"></i>Above plane (+Z)</span>
-      <span><i class="wl-dn"></i>Below plane (-Z)</span>
-      <span><i class="wl-flat"></i>Flat midplane</span>
+      <span class="wl-title">BENT DISC</span>
+      <span><i class="wl-up"></i>Bends up</span>
+      <span><i class="wl-dn"></i>Bends down</span>
+      <span><i class="wl-flat"></i>Flat</span>
     </div>
     <div id="occulterBadge" class="occulter-badge" hidden aria-live="polite"></div>
     <div id="hypOverrideBanner" class="hyp-override-banner" hidden aria-live="polite">ILLUSTRATIVE HYPOTHESIS · NOT ESTABLISHED</div>
@@ -195,7 +190,7 @@
           <div class="drawer-acc-body">
             <p id="nebMeta"></p>
             <p id="nebLookback"></p>
-            <p>The Star Map enlarges the field for visibility. This image is not part of the Gaia DR4 dip data.</p>
+            <p>The view enlarges the field for visibility. This image is not part of the Gaia DR4 dip data.</p>
           </div>
         </details>
         <div class="neb-foot">
@@ -274,7 +269,7 @@
           <button id="btnSolOrbit" class="mini-btn sol-orbit-btn" type="button" title="Moons and spacecraft">Pause orbits</button>
           <button id="btnSolNext" class="mini-btn" type="button">Next →</button>
         </div>
-        <div class="sol-hint"><span class="fk-foc">Drag orbit · Scroll zoom · WASD fly free · Esc release</span><span class="fk-free">Drag look · Scroll or WASD fly</span></div>
+        <div class="sol-hint"><span class="fk-foc">Drag orbit · Scroll zoom · <span data-keys="wasd">WASD</span> fly free · Esc release</span><span class="fk-free">Drag look · Scroll or <span data-keys="wasd">WASD</span> fly</span></div>
       </div>
     </aside>
 
@@ -297,8 +292,7 @@
         <nav class="mode-switch" aria-label="Experience mode">
           <button id="modeFilm" class="mode-btn is-active" aria-pressed="true" title="Watch the narrated story">Story</button>
           <button id="modeDeep" class="mode-btn" aria-pressed="false" hidden title="Technical deep dive: exact rules, counts and 4 Act VI stars">Deep Dive</button>
-          <button id="modeMap" class="mode-btn" aria-pressed="false">Star Map</button>
-          <button id="modeFree" class="mode-btn" aria-pressed="false" title="Explore freely (E or WASD)">Explore</button>
+          <button id="modeFree" class="mode-btn" aria-pressed="false" title="Explore freely (E)">Explore</button>
         </nav>
       </div>
 
@@ -361,8 +355,12 @@
             <div id="helpPopover" class="help-popover" hidden role="dialog" aria-label="Controls and quick glossary">
               <div class="hp-sec">
                 <div class="hp-title">How to explore <button id="btnHelpGuide" type="button" aria-controls="exploreIntro" aria-haspopup="dialog" aria-keyshortcuts="G" hidden>Open guide</button></div>
-                <p><span class="hint-ptr"><b>Drag</b> to look around. In Explore, hold <b>WASD</b> or the <b>arrow keys</b> to fly, <b>Shift</b> to boost and <b>Space / Q</b> to rise or descend. In the Cosmic Web, <b>click a galaxy</b> to fly inside or point at it and hold <b>W</b>. Go back with <b>S</b>. You can also scroll with two fingers. <b>Shift and click</b> for details. <b>T</b> centres the target.</span><span class="hint-touch"><b>Drag</b> to look around. In Explore, <b>spread</b> two fingers to fly forwards or <b>pinch</b> to go back. <b>Tap a galaxy</b> in the Cosmic Web to fly there. Tap its name for details or choose <b>Previous view</b> to return.</span></p>
+                <p><span class="hint-ptr"><b>Drag</b> to look around. In Explore, hold <b data-keys="wasd">WASD</b> or the <b>arrow keys</b> to fly, <b>Shift</b> to boost and <b>Space / <span data-keys="q">Q</span></b> to rise or descend. In the Cosmic Web, <b>click a galaxy</b> to fly inside or point at it and hold <b data-keys="w">W</b>. Go back with <b data-keys="s">S</b>. You can also scroll with two fingers. <b>Shift and click</b> for details. <b>T</b> centres the target.</span><span class="hint-touch"><b>Drag</b> to look around. In Explore, <b>spread</b> two fingers to fly forwards or <b>pinch</b> to go back. <b>Tap a galaxy</b> in the Cosmic Web to fly there. Tap its name for details or choose <b>Previous view</b> to return.</span></p>
                 <p>Tip: Open <b>Explore → Solar System</b> for all 8 planets, Pluto, moons &amp; 9 NASA, ESA and international spacecraft (3D models from NASA 3D Resources, plus asteroid Bennu).<span class="hint-ptr"> Press <b>P</b> for a PNG screenshot or <b>H</b> to hide the UI.</span></p>
+              </div>
+              <div class="hp-sec">
+                <div class="hp-title">Save energy <button id="btnEnergy" type="button" aria-pressed="false" aria-label="Save energy" aria-describedby="energyNote"><b>Off</b></button></div>
+                <p id="energyNote">On by itself, unless your computer has a strong graphics card of its own. It draws 30 pictures a second, 60 during a flight if your device can, a slightly softer picture in motion, and a still picture soon after the last touch.</p>
               </div>
               <div class="hp-sec">
                 <div class="hp-title">Quick glossary</div>
@@ -377,11 +375,11 @@
               </div>
             </div>
           </div>
-          <button id="btnScreenshot" class="icon-btn" title="Save PNG screenshot (P)" aria-label="Save screenshot">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 8.5A2.5 2.5 0 0 1 6.5 6H8l1.4-2h5.2L16 6h1.5A2.5 2.5 0 0 1 20 8.5v9A2.5 2.5 0 0 1 17.5 20h-11A2.5 2.5 0 0 1 4 17.5z"/><circle cx="12" cy="13" r="3.4"/></svg>
+          <button id="btnScreenshot" class="icon-btn" title="Save picture (P)" aria-label="Save picture">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m-4.5-4.5L12 15l4.5-4.5M5 19.5h14"/></svg>
           </button>
-          <button id="btnHideHud" class="icon-btn" title="Hide interface (H)" aria-pressed="false" aria-label="Hide interface">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 12s3.8-6.5 10-6.5S22 12 22 12s-3.8 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="2.8"/></svg>
+          <button id="btnHideHud" class="icon-btn" title="Photo mode, only the picture (H)" aria-pressed="false" aria-label="Photo mode">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 8.5A2.5 2.5 0 0 1 6.5 6H8l1.4-2h5.2L16 6h1.5A2.5 2.5 0 0 1 20 8.5v9A2.5 2.5 0 0 1 17.5 20h-11A2.5 2.5 0 0 1 4 17.5z"/><circle cx="12" cy="13" r="3.4"/></svg>
           </button>
           <button id="btnFull" class="icon-btn" title="Fullscreen (F)" aria-label="Fullscreen" aria-pressed="false">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M9 4H4v5m11-5h5v5M9 20H4v-5m11 5h5v-5"/></svg>
@@ -400,13 +398,17 @@
     <!-- Animated ESA-style Infographic Stage (right side during Acts 2-5 & 7) -->
     <aside id="infoStage" class="info-stage" aria-live="polite" aria-label="Data visualization"></aside>
 
-    <button id="btnExpandDock" class="pill-btn dock-expand" type="button" hidden aria-controls="mapDock" aria-expanded="false" aria-keyshortcuts="B" title="Show star list (B)">
-      <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="8" cy="8" r="5.6"/><path d="m12 12 5 5"/></svg>
-      <span id="dockExpandLabel">Stars</span>
-    </button>
+    <!-- The gold stars tell their story. This button leads through all of them, one after the other. Beside it the list of all stars opens, and with a chosen kind of star the way back to all of them. -->
+    <div id="storyBar">
+      <button id="storyWalk" type="button"><span>Star stories</span> <small id="storyNote"></small></button>
+      <button id="btnStars" type="button" aria-controls="mapDock" aria-expanded="false" aria-keyshortcuts="B" title="Search the stars, or show one kind (B)">
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="m10 2.4 2.3 4.9 5.3.7-3.9 3.7 1 5.3-4.7-2.6L5.3 17l1-5.3L2.4 8l5.3-.7z"/></svg>
+        <span id="starsLabel">Stars</span>
+      </button>
+      <button id="btnAllStars" type="button" hidden>Show all</button>
+    </div>
 
-    <div id="mapGuideSlot"></div>
-    <aside id="mapDock" class="map-dock" hidden aria-label="Star map">
+    <aside id="mapDock" class="map-dock" hidden aria-label="Stars">
       <div class="map-summary" role="status" aria-atomic="true">
         <h2>Stars</h2>
         <span id="mapCount"></span>
@@ -420,73 +422,29 @@
       </label>
       <div class="map-actions">
         <button id="btnDockFilters" type="button" aria-expanded="false" aria-controls="dockMore">By cause</button>
-        <button id="btnContextToggle" type="button" aria-expanded="false" aria-controls="ctxStrip">Fly to</button>
-        <button id="btnStartTour" type="button" aria-label="Guided tour of ten stars" title="Guided tour of ten stars">
-          <svg viewBox="0 0 12 14" fill="currentColor" aria-hidden="true"><path d="M1 1L11 7 1 13Z"/></svg> Tour · 10
-        </button>
       </div>
 
-      <section id="dockMore" hidden aria-label="Map filters">
+      <section id="dockMore" hidden aria-label="Kinds of stars">
         <h3>What most likely happened</h3>
         <div class="filter-pills" id="filterPills" role="group" aria-label="Show stars by their most likely cause"></div>
         <p id="mapFilterNote"></p>
-        <h3>Map display</h3>
-        <button id="btnWarpToggle" type="button" aria-pressed="false" title="The warp also appears automatically when the disc is edge on">Disc warp</button>
-        <p>Rings mark 5, 10 and 20 thousand light years. The background shows 41,275 checked stars at measured Gaia DR4 positions.</p>
-      </section>
-
-      <section id="ctxStrip" hidden aria-label="Places to visit">
-        <div id="dockQuick" role="group" aria-label="Nearby systems and cosmic scales">
-          <button type="button" class="ctx-btn" data-ctx="SUN" title="Visit the Sun">Sun</button>
-          <button type="button" class="ctx-btn" data-map-stop="solar">Solar System</button>
-          <button type="button" class="ctx-btn" data-ctx="ALPHA_CEN" title="Alpha Centauri A and B, and Proxima Centauri">Alpha Centauri</button>
-          <button type="button" class="ctx-btn" data-ctx="SCALE_GIANTS" title="Compare 20 examples of cosmic scale">Giants</button>
-          <button type="button" class="ctx-btn" data-map-stop="observable">Universe</button>
-          <button type="button" class="ctx-btn" data-ctx="SGR_A" title="Sagittarius A* at the Galactic Centre">Sgr A*</button>
-          <button type="button" class="ctx-btn" id="btnMapDeep" hidden>Deep Dive</button>
+        <h3>In the picture</h3>
+        <p id="storyKey"><i></i>Tells its story <i class="is-plain"></i>Studied closely</p>
+        <div class="map-switches">
+          <button id="btnRings" type="button" aria-pressed="true" title="Rings around the Sun">Distance rings</button>
+          <button id="btnWarpToggle" type="button" aria-pressed="false" title="Lines that show how the disc is bent">Disc warp</button>
         </div>
-        <label class="ctx-3d-chk"><input id="chkCtx3d" type="checkbox" checked> Show landmark markers</label>
-        <h3>Black holes</h3>
-        <button class="ctx-btn is-bh" data-ctx="GAIA_BH21" title="Gaia BH21 (~10.2 M☉, ~657 ly, closest + white dwarf)">BH21</button>
-        <button class="ctx-btn is-bh" data-ctx="GAIA_BH15" title="Gaia BH15 (~37.4 M☉, heaviest known Gaia BH)">BH15</button>
-        <button class="ctx-btn is-bh" data-ctx="GAIA_BH3" title="Gaia BH3 (~31.1 M☉, ~1,955 ly)">BH3</button>
-        <button class="ctx-btn is-bh" data-ctx="GAIA_BH4" title="Gaia BH4 (~8.3 M☉, P = 1.88 d shortest orbit)">BH4</button>
-        <button class="ctx-btn is-bh" data-ctx="GAIA_BH1" title="Gaia BH1 (~8.7 M☉, ~1,584 ly)">BH1</button>
-        <button class="ctx-btn is-bh" data-ctx="GAIA_BH26" title="Gaia BH26 (~8.1 M☉, ~979 ly)">BH26</button>
-        <details class="ctx-more">
-          <summary id="btnQuickBhs">All 26 black holes</summary>
-          <div class="ctx-more-grid" id="ctxBhAll"></div>
-        </details>
-        <h3>Galaxies and nebulae</h3>
-        <button class="ctx-btn" data-ctx="LMC">LMC</button>
-        <button class="ctx-btn" data-ctx="SMC">SMC</button>
-        <button class="ctx-btn" data-ctx="M33">M33</button>
-        <details class="ctx-more is-neb">
-          <summary>10 nebulae</summary>
-          <div class="ctx-more-grid">
-            <button class="ctx-btn is-neb" data-ctx="M1_CRAB">M1 Crab</button>
-            <button class="ctx-btn is-neb" data-ctx="M42_ORION">M42 Orion</button>
-            <button class="ctx-btn is-neb" data-ctx="M57_RING">M57 Ring</button>
-            <button class="ctx-btn is-neb" data-ctx="NGC7293_HELIX">Helix</button>
-            <button class="ctx-btn is-neb" data-ctx="M2_9_TWINJET">Twin Jet</button>
-            <button class="ctx-btn is-neb" data-ctx="NGC3324_CARINA">Carina</button>
-            <button class="ctx-btn is-neb" data-ctx="NGC6543_CATEYE">Cat's Eye</button>
-            <button class="ctx-btn is-neb" data-ctx="MYCN18_HOURGLASS">Hourglass</button>
-            <button class="ctx-btn is-neb" data-ctx="NGC7635_BUBBLE">Bubble</button>
-            <button class="ctx-btn is-neb" data-ctx="M16_PILLARS">M16 Pillars</button>
-          </div>
-        </details>
-        <p>These reference objects are separate from the star sample.</p>
+        <p>Where stars crowd together, more of them turn gold as you come closer. The rings around the Sun mark 5, 10 and 20 thousand light years. With all stars the background shows 41,275 checked stars at measured Gaia DR4 positions.</p>
       </section>
 
-      <div id="caseList" class="case-list" role="toolbar" aria-orientation="vertical" aria-label="Star map results"></div>
+      <div id="caseList" class="case-list" role="toolbar" aria-orientation="vertical" aria-label="Stars found"></div>
       <button type="button" id="btnMapResults" aria-controls="caseList" hidden><span id="mapListHint">Show 426 stars</span></button>
-      <div class="map-dock-foot" id="mapFooter" role="group" aria-label="Map views">
+      <div class="map-dock-foot" id="mapFooter" role="group" aria-label="Views of the Milky Way">
         <div class="dock-cam-group">
-          <button id="btnResetMap" class="ghost-btn">Overview</button>
-          <button id="btnTopMap" class="ghost-btn" title="Top-down view of the Milky Way disc">Top</button>
-          <button id="btnEdgeMap" class="ghost-btn" title="Near edge-on view of the warped Milky Way disc">Edge-on</button>
-          <button id="btnFocusSun" class="ghost-btn">Sun</button>
+          <button id="btnResetMap" class="ghost-btn" data-stop="discover">Overview</button>
+          <button id="btnTopMap" class="ghost-btn" data-stop="galaxy_face" title="The Milky Way from above">Top</button>
+          <button id="btnEdgeMap" class="ghost-btn" data-stop="galaxy_edge" title="The Milky Way from the side">Edge-on</button>
+          <button id="btnFocusSun" class="ghost-btn" data-stop="sun_gal" title="The stars around the Sun">Sun</button>
         </div>
         <button id="btnHrToggle" class="ghost-btn is-hr" aria-pressed="false" aria-controls="hrPanel" title="Colour and brightness of the stars">HR chart</button>
       </div>
@@ -503,12 +461,12 @@
       </div>
       <canvas id="hrCanvas" width="360" height="220"></canvas>
       <div class="hr-leg">
-        <span><i style="background:#ffe28a"></i>Finds</span>
+        <span><i style="background:#ffe28a"></i>With a story</span>
         <span><i style="background:#e8c47a"></i>Other stars</span>
         <span><i style="background:#7cc8ff"></i>Got brighter</span>
         <span><i style="background:#e06a6a"></i>Not the star itself</span>
       </div>
-      <p class="hr-tip" id="hrTip">Hover to inspect · Click any star to warp</p>
+      <p class="hr-tip" id="hrTip">Point at a star to read it, click to fly there</p>
       <p class="hr-note">Both values come from a Gaia model that corrects for dust and takes every point of light for one star, so pairs of stars can stand too high. Blue is left, bright is up. Dashed line: where ordinary dwarf stars stand (Pecaut &amp; Mamajek 2013). Sun: Casagrande &amp; VandenBerg 2018.</p>
     </aside>
 
@@ -518,23 +476,13 @@
         <div class="drawer-top">
           <button id="btnCloseCase" class="ghost-btn back-btn">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M19 12H5m6-6-6 6 6 6"/></svg>
-            <span id="btnCloseCaseLabel">Back to Star Map</span>
+            <span id="btnCloseCaseLabel">Free Flight</span>
           </button>
           <div class="drawer-top-right">
-            <button id="btnReplayCase" class="mini-btn" hidden title="Replay narration for this star" aria-label="Replay narration">↻ Replay</button>
+            <button id="btnReplayCase" class="mini-btn" hidden title="Hear the story of this star, from the start" aria-label="Listen to the story of this star">▶ Listen</button>
+            <button id="btnPlayAll" class="mini-btn" type="button" hidden aria-pressed="false" title="After each story fly on to the next star">Play all</button>
             <span class="case-status-pill" id="caseStatusPill">HYPOTHESIS</span>
             <button id="btnToggleDrawer" class="mini-btn" title="Fold or unfold this panel" aria-expanded="true" aria-label="Panel details">−</button>
-          </div>
-        </div>
-
-        <div class="tour-bar" id="tourBar" hidden>
-          <div class="tour-bar-txt">
-            <b id="tourBarStep">GUIDED TOUR · 1 / 10</b>
-            <span id="tourBarHint"></span>
-          </div>
-          <div class="tour-bar-act">
-            <button id="btnTourNext" class="mini-btn is-gold" type="button">Next stop →</button>
-            <button id="btnTourExit" class="mini-btn" type="button" title="Exit guided tour">×</button>
           </div>
         </div>
 
@@ -810,6 +758,9 @@
       </div>
     </aside>
 
+    <!-- A few words beside a part of the film picture, for as long as the picture needs them. -->
+    <p id="filmWords" class="film-words" aria-hidden="true" hidden></p>
+
     <!-- Subtitle Bar (fixed centered axis during film mode) -->
     <div id="subtitleWrap" class="subtitle-wrap" aria-live="polite">
       <p id="subtitleText" class="subtitle-text"></p>
@@ -818,6 +769,21 @@
     <!-- The lit opening follows an actual button or star in the scene. -->
     <section id="flightTutorial" hidden role="dialog" aria-modal="false" aria-labelledby="flightTitle" aria-describedby="flightInstruction" tabindex="-1">
       <div id="flightGesture" aria-hidden="true"><i></i><i></i></div>
+      <!-- The movement as a drawing. Not everybody has a wheel, so the keys and the wheel stand side by side. -->
+      <div id="flightMoves" aria-hidden="true" hidden>
+        <div class="move-drag">
+          <svg viewBox="0 0 64 100"><rect x="3" y="3" width="58" height="94" rx="29"/><path class="m-press" d="M32 3v37H3v-8A29 29 0 0 1 32 3z"/><path d="M3 40h58M32 3v37"/></svg>
+        </div>
+        <div class="move-keys">
+          <div><kbd data-keys="w">W</kbd><kbd data-keys="a">A</kbd><kbd data-keys="s">S</kbd><kbd data-keys="d">D</kbd></div>
+          <b id="flightKeyWord"></b>
+        </div>
+        <span class="move-or">or</span>
+        <div class="move-wheel">
+          <svg viewBox="0 0 64 100"><rect x="3" y="3" width="58" height="94" rx="29"/><clipPath id="flightWell"><rect x="26" y="13" width="12" height="26" rx="6"/></clipPath><rect class="m-well" x="25" y="12" width="14" height="28" rx="7"/><g class="m-turn" clip-path="url(#flightWell)"><path d="M27 6h10M27 13h10M27 20h10M27 27h10M27 34h10M27 41h10M27 48h10"/></g><path class="m-way" d="M32 86V60m-7 7 7-7 7 7"/></svg>
+          <b id="flightWheelWord"></b>
+        </div>
+      </div>
       <div id="flightLead" aria-hidden="true"></div>
       <div id="flightSpot" aria-hidden="true"></div>
       <div id="flightCard">
@@ -831,6 +797,10 @@
             <h3 id="flightTitle"></h3>
             <p id="flightInstruction"></p>
           </div>
+        </div>
+        <div class="flight-choice" hidden>
+          <button type="button" id="flightGo">Show me how</button>
+          <button type="button" id="flightAlone">Fly on my own</button>
         </div>
         <div class="flight-foot">
           <div id="flightProgress" aria-hidden="true"></div>
@@ -862,7 +832,7 @@
     </div>
 
     <!-- Compact Free-Flight hint bar -->
-    <button id="btnShowHud" class="hud-restore-btn" type="button" title="Restore interface (H)" aria-label="Restore interface">Show UI · H</button>
+    <button id="btnShowHud" type="button" aria-label="Show controls"></button>
     <button id="btnLeaveCinema" class="cinema-restore" type="button" hidden aria-label="Show controls and leave cinema view">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 9h5V4m6 0v5h5m0 6h-5v5m-6 0v-5H4"/></svg>
       Controls
@@ -884,7 +854,7 @@
       </div>
       <div class="index-results" id="starResults"></div>
       <div class="index-footer"><span role="status" id="starCount"></span>
-        <button type="button" id="openStarMap">Open Star Map ↗</button>
+        <button type="button" id="openStarList">Stars by cause ↗</button>
       </div>
     </dialog>
     <dialog id="destinations" class="destinations" aria-labelledby="destTitle">
@@ -1015,6 +985,6 @@
   </dialog>
 
   <script>window.__GAIA_MEDIA_ROOT__="./media/";window.__GAIA_MAT_ROOT__="./media/materials/";window.__GAIA_STANDALONE__=true;</script>
-  <script type="module" src="./app.js?v=54a2eb12"></script>
+  <script type="module" src="./app.js?v=70488c05"></script>
 </body>
 </html>

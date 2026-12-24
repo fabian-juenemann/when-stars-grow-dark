@@ -1,10 +1,10 @@
 // The projection is the anchor. Only the name can change sides to make room.
-// Keep the Star Map's catalogue filters, badges and click behaviour independent.
 import { discoveryPick } from './discovery.js';
 import { starThumbnail } from './stellar-preview.js';
 import { isActiveNucleus } from './stellar-surface.js';
 import { SOLAR_INFO } from './solar-info.js';
 import { guardStarTap, measuredPreview } from './star-index.js';
+import { shortTitle } from './star-title.js';
 
 const places = {
   HOME: ['Milky Way', 'Our galaxy', 'The Sun lies in a minor arm of this barred spiral. Look for its thin, dark dust layer as you turn the disc on its side.', 'galaxy'],
@@ -26,6 +26,8 @@ const word=s=>s[0].toUpperCase()+s.slice(1).toLowerCase();
 const fromLeft=['left','right','dot'],fromRight=['right','left','dot'];
 const targetSize=44;
 const radius=targetSize/2;
+// Half of what can be seen of a mark, in CSS pixels.
+const MARK=12;
 const discoveryRanks=[-1,.1,.76,1.8];
 const isStudy=item=>!!item?.source_id&&!item.isContext;
 
@@ -72,7 +74,7 @@ function describe(id,p,solar) {
     summary=item.shortName+' · '+item.headlineMetric;
   } else {
     const artefact=item.is_artefact||item.showcase_group==='artefact_lesson';
-    title=item.isShowcase&&item.shortName?item.shortName.replace(/^The\s+/i,''):item.shortId||id;
+    title=item.isShowcase&&item.shortName?shortTitle(item.shortName):item.shortId||id;
     meta=artefact?'Instrumental artefact':('Gaia · '+(item.distShort||item.distLabel||'Light curve'));
     const change=item.headlineMetric?.includes('%')?item.headlineMetric+(item.event_sign==='brightening'?' rise':' dip'):'';
     summary=[item.publicId,change].filter(Boolean).join(' · ');
@@ -100,28 +102,46 @@ export function createExplorePins(layer,callbacks) {
   const ribbon=document.getElementById('scaleRibbon'), head=document.querySelector('.topbar');
   const obstacles=[bar,solarCard,document.getElementById('visitCard'),ribbon,head,document.getElementById('nebulaCard'),document.getElementById('mwBeacon'),document.getElementById('exploreIntro'),document.getElementById('exploreHint'),document.getElementById('qRow'),document.getElementById('qTools')];
   const avoid=[];
+  let levels=null;
   let dirty=true,domain='',reader=null,locked=false,timer,quiet=false,stamp=0;
   const allowTap=guardStarTap(layer);
-  let points=[],pointed=null,pendingPin=false,filmOnly=false;
+  // chosen: the visitor picked one kind of star. keep: its gold stars, while there are only a few of them.
+  let points=[],pointed=null,pendingPin=false,filmOnly=false,chosen=false,keep=[];
   let panelWidth=0,panelHeight=0,top=0,bottom=0,width=0,height=0;
-  const invalidate=()=>{dirty=true};
-  obstacles.push(document.getElementById('proofLine'));
-  const observer=new ResizeObserver(invalidate);
-  for(const node of obstacles)if(node)observer.observe(node);
+  const invalidate=()=>{
+    // A view at rest draws no picture of its own accord, and only a picture can use the new room.
+    if(!dirty&&domain==='cosmic'&&!layer.hidden)callbacks.onRoom?.();
+    dirty=true;
+  };
+  obstacles.push(...['proofLine','storyBar','qDepth','qHint','viewInfoPanel','qAsk','flightCard','mapDock','hrPanel'].map(id=>document.getElementById(id)));
+  const observer=new ResizeObserver(invalidate), moved=new MutationObserver(invalidate);
+  for(const node of obstacles)if(node){observer.observe(node);moved.observe(node,{attributes:true,attributeFilter:['class','style','hidden']})}
+  const app=document.getElementById('app');
+  if(app)moved.observe(app,{attributes:true,attributeFilter:['class']});
+  // A change of the view can push a bar aside without a new size or class of its own, and some bars still slide when they are measured.
+  if(document.body)moved.observe(document.body,{attributes:true,attributeFilter:['class']});
+  const slid=e=>{if(!/color|shadow|opacity|visibility|filter/.test(e.propertyName||'')&&obstacles.some(node=>node&&e.target?.contains?.(node)))invalidate()};
+  for(const type of ['transitionend','animationend'])document.addEventListener?.(type,slid);
   observer.observe(panel);
   window.addEventListener('resize',invalidate,{passive:true});
   layer.append(panel);
   function measure(){
     dirty=false;
     width=window.innerWidth;height=window.innerHeight;
-    top=8;bottom=height-8;avoid.length=0;
+    top=8;bottom=height-8;avoid.length=0;levels=null;
     for(const node of obstacles){
-      if(!node||node.hidden)continue;
+      if(!node||node.hidden||node.classList?.contains('gone'))continue;
       const r=node.getBoundingClientRect();
       if(!r.width||!r.height)continue;
       if(node===bar)bottom=r.top-6;
       else if(node===head)top=r.bottom+4;
       else avoid.push(r);
+      // The names of the levels reach far into the picture. While they stand there, nothing else is written over them.
+      if(node.id==='qDepth'){
+        const words=[...node.querySelectorAll('span')].map(n=>n.getBoundingClientRect());
+        levels=words.length?{left:r.left,right:Math.max(...words.map(b=>b.right)),top:Math.min(...words.map(b=>b.top)),bottom:Math.max(...words.map(b=>b.bottom))}:null;
+        if(levels&&(node.classList.contains('told')||app?.classList.contains('practise-line')))avoid.push(levels);
+      }
     }
     if(!panel.hidden){
       if(reader?.study)panel.style.setProperty('--pin-space',Math.max(80,bottom-top)+'px');
@@ -330,7 +350,7 @@ export function createExplorePins(layer,callbacks) {
     if(which&&which!==domain)return;
     if(!layer.hidden){dismiss();layer.hidden=true}
     domain='';
-    points=[];pointed=null;pendingPin=false;
+    points=[];keep=[];pointed=null;pendingPin=false;
   }
   function candidate(id,data,priority,depth=0){
     if(!Number.isFinite(data.x)||!Number.isFinite(data.y))return;
@@ -345,7 +365,7 @@ export function createExplorePins(layer,callbacks) {
     if(q.chosen===!!on)return;
     q.chosen=!!on;q.button.classList.toggle('is-located',!!on);
   }
-  function blocked(l,r,y){
+  function blocked(l,r,y,id){
     for(let i=0;i<avoid.length;i++){
       const b=avoid[i];
       if(r>b.left-5&&l<b.right+5&&y+radius>b.top-4&&y-radius<b.bottom+4)return true;
@@ -354,10 +374,12 @@ export function createExplorePins(layer,callbacks) {
       const b=used[i];
       if(r>b.l-6&&l<b.r+6&&Math.abs(y-b.y)<targetSize+4)return true;
     }
+    // A kept star does not stand in its own way.
+    for(const p of keep)if(p.id!==id&&r>p.x-radius-6&&l<p.x+radius+6&&Math.abs(y-p.y)<targetSize+4)return true;
     return false;
   }
-  function roomForTarget(x,y){
-    return x>=radius+3&&x<=width-radius-3&&y>=top+radius&&y<=bottom-radius&&!blocked(x-radius,x+radius,y);
+  function roomForTarget(x,y,id){
+    return x>=radius+3&&x<=width-radius-3&&y>=top+radius&&y<=bottom-radius&&!blocked(x-radius,x+radius,y,id);
   }
   function render(next,studyOnly=false,discovering=false){
     if(domain!==next){dismiss();domain=next;dirty=true}
@@ -377,7 +399,7 @@ export function createExplorePins(layer,callbacks) {
           for(let j=0;j<nearby.length;j++){
             const item=nearby[j];
             const x=Math.round(item.data.x*2)*.5,y=Math.round(item.data.y*2)*.5;
-            if(roomForTarget(x,y))nearby[count++]=item;
+            if(roomForTarget(x,y,item.id))nearby[count++]=item;
           }
           nearby.length=count;
           if(!count)break;
@@ -388,7 +410,7 @@ export function createExplorePins(layer,callbacks) {
       const x=Math.round(c.data.x*2)*.5,y=Math.round(c.data.y*2)*.5;
       // Every placement includes the same 44 px hit target. An overlap
       // here rules out both labels and the dot before creating a button.
-      if(!roomForTarget(x,y))continue;
+      if(!roomForTarget(x,y,c.id))continue;
       const key=next+'/'+c.id;
       let q=nodes.get(key);
       if(!q){q=make(c,solar);nodes.set(key,q)}
@@ -403,7 +425,7 @@ export function createExplorePins(layer,callbacks) {
         }
         l=x-radius-(option==='left'?text+4:0);r=x+radius+(option==='right'?text+4:0);
         if(l<3||r>width-3)continue;
-        if(option!=='dot'&&blocked(l,r,y))continue;
+        if(option!=='dot'&&blocked(l,r,y,c.id))continue;
         side=option;break;
       }
       if(!side||active.has(q))continue;
@@ -442,6 +464,18 @@ export function createExplorePins(layer,callbacks) {
       }
       return false;
     },
+    /** What the names of the gold stars have to leave free: the rows at the top and bottom, the panels and the other names. A star that
+     *  the visitor looked up already has its name, and the gold one would lie on top of it. Of a mark only what can be seen counts, not its
+     *  whole click area: many gold stars stand close to the Sun. */
+    room(){
+      if(dirty)measure();
+      // On a wide screen they also keep clear of the place where the names of the levels come back under the pointer. Beside the open list of
+      // stars that would be the middle of the picture, so there they make room only while the levels are named.
+      const keep=levels&&width>=620&&height>=480&&!document.body?.classList.contains('stars-open')&&!avoid.includes(levels)?[...avoid,levels]:avoid;
+      return {top,bottom,taken:[...keep.map(b=>[b.left,b.top,b.right,b.bottom]),...layer.hidden?[]:used.filter(q=>!q.study||q.chosen).flatMap(q=>[[q.x-MARK,q.y-MARK,q.x+MARK,q.y+MARK],[q.side==='left'?q.l:q.x-MARK,q.y-13,q.side==='right'?q.r:q.x+MARK,q.y+13]])]};
+    },
+    /** A panel or a line came or went, so there may be room for another name. */
+    get moved(){return dirty&&!layer.hidden&&domain==='cosmic'},
     pointAtStar(x,y,activate=false){
       if(domain!=='cosmic'||layer.hidden||!points.length||locked)return false;
       let target=null,score=activate?14*14:8*8;
@@ -451,9 +485,10 @@ export function createExplorePins(layer,callbacks) {
         const s=points[i];
         const dx2=(s.x-x)**2;
         if(!s.visible||dx2>=score||(filmOnly&&!s.isFilm))continue;
-        const d=dx2+(s.y-y)**2;
+        // Among several stars under the pointer the gold one is meant. It can be chosen from any distance.
+        const d=(dx2+(s.y-y)**2)*(s.gold?.25:1);
         if(!(d<score))continue;
-        if(s.depth>(s.isFilm||discoveryPick(s.caseObj)?3.6:s.caseObj.isShowcase?1.95:1.04))continue;
+        if(!s.gold&&!chosen&&s.depth>(s.isFilm||discoveryPick(s.caseObj)?3.6:s.caseObj.isShowcase?1.95:1.04))continue;
         score=d;target=s;
       }
       if(activate&&isStudy(target?.caseObj)){
@@ -465,8 +500,12 @@ export function createExplorePins(layer,callbacks) {
       if(!target&&reader&&!locked)leave();
       return !!target;
     },
-    cosmos(projected,sun,context,radius,nearSun,studyOnly=false,discovering=false){
-      points=projected;filmOnly=studyOnly;
+    /** kind.chosen: only one kind of star is on screen. kind.told: the gold stars in the view. */
+    cosmos(projected,sun,context,radius,nearSun,studyOnly=false,discovering=false,kind={}){
+      points=projected;filmOnly=studyOnly;chosen=!!kind.chosen;
+      const told=kind.told??[];
+      // A mark of the Sun or of a galaxy may hide a gold star among many, but not the only one of its kind.
+      keep=chosen&&told.length<4?told:[];
       ordered.length=nearby.length=0;
       let selected='';
       if(sun?.visible)candidate('SUN',sun,discovering?.4:0);
@@ -489,11 +528,15 @@ export function createExplorePins(layer,callbacks) {
       const readerId=reader?.id;
       for(const p of projected){
         if(!p.visible||p.id===selected)continue;
+        // The gold stars have names of their own (story-names.js). Here only the star under the pointer opens its card, once and not twice.
+        if(callbacks.goldNames&&!(chosen&&!told.length)){if(p.id===readerId||p.id===pointed&&!callbacks.named?.(p.id))candidate(p.id,p,-1.5,p.depth);continue}
         if(p.isFilm&&p.depth<3.6&&!discovering){
           candidate(p.id,p,studyOnly?-1:1.55,p.depth);
           continue;
         }
         if(studyOnly)continue;
+        // A kind without a gold star keeps the plain names of its own.
+        if(callbacks.goldNames){candidate(p.id,p,p.id===pointed||p.id===readerId?-1.5:1.5,p.depth);continue}
         // Keep the discovery rank while the card is open. A lower pointer
         // priority would let a nearby Sun take its slot and dismiss the card.
         const pick=p.isShowcase&&discoveryPick(p.caseObj);
@@ -510,7 +553,7 @@ export function createExplorePins(layer,callbacks) {
       }
     },
     solar(labels){
-      ordered.length=nearby.length=0;
+      ordered.length=nearby.length=0;keep=[];
       for(const p of labels){
         if(p.stopKey)candidate(p.id,p,p.kind==='sun'?0:p.kind==='planet'?1:p.kind==='moon'?3:2,p.dist);
       }

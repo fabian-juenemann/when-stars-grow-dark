@@ -26,6 +26,8 @@ const DWARF_LOCUS = [
   [3.350, -2.52], // M5V
 ].map(([colour, logL]) => [colour, SUN_MG - 2.5 * logL]);
 
+const TIP = 'Point at a star to read it, click to fly there';
+
 export function createHrDiagram({ canvas, tipEl, countEl, stars, onSelect }) {
   const ctx = canvas?.getContext('2d');
   if (!canvas || !ctx) return { draw() {}, setActive() {}, resize() {} };
@@ -220,14 +222,14 @@ export function createHrDiagram({ canvas, tipEl, countEl, stars, onSelect }) {
         tipEl.textContent = `${label}${metric}${grp} · BP-RP ${hit.bp_rp.toFixed(2)} · light output ${hit.abs_g.toFixed(1)} mag`;
         canvas.style.cursor = 'pointer';
       } else {
-        tipEl.textContent = 'Hover to inspect · Click any star to warp';
+        tipEl.textContent = TIP;
         canvas.style.cursor = 'crosshair';
       }
     }
   });
   canvas.addEventListener('pointerleave', () => {
     if (hovered) { hovered = null; draw(); }
-    if (tipEl) tipEl.textContent = 'Hover to inspect · Click any star to warp';
+    if (tipEl) tipEl.textContent = TIP;
   });
   canvas.addEventListener('click', ev => {
     const hit = pick(ev);

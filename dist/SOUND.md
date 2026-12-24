@@ -6,7 +6,7 @@ The score, the sound of flight and the ambience around stars are artistic choice
 
 Story, the extended edition and Explore use the [three original piano and string recordings](SCORE.md). Two recordings crossfade over nine seconds. A seek shortens the fade to 2.8 seconds.
 
-In Explore, the music gradually widens above 330 Hz as the view opens. The added signal cancels when summed to mono. A change of scale must last 2.5 seconds before the music switches pieces. In the Star Map a quieter passage begins after 190 seconds, recovers over the following minute and repeats every 250 seconds without restarting the recording.
+In Explore, the music gradually widens above 330 Hz as the view opens. The added signal cancels when summed to mono. A change of scale must last 2.5 seconds before the music switches pieces.
 
 The flight effect follows local speed and the direction of a turn in free flight. Its low register stays central. Movement, arrival sounds, stellar ambience and optional sonification share the effects control.
 

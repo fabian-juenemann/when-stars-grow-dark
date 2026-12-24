@@ -1,9 +1,10 @@
-// HUD, Interactive Retina Light-Curve Canvas, Star Map Dock, Case Inspector Drawer,
+// HUD, Interactive Retina Light-Curve Canvas, List of Stars, Case Inspector Drawer,
 // Projected 3D Star Pins, Methods Dialog, and Transport Controls.
 
 import { REPORT_NOTE, filmRows, hasReports, passesInFront, reportWords, starFacts } from './star-facts.js';
 import { pictureWords } from './study-reading.js';
 import { createExploreGuide } from './explore-guide.js';
+import { flightKey, keyLetters } from './flight-keys.js';
 import { SOLAR_LINE, OUTWARD_LINE, OUTWARD_START, OUTWARD_RATE, solarElapsed, solarCaption, outwardCaption } from './solar-clock.js';
 import { placeHomePointer } from './home-pointer.js';
 import { SITE, FEATURES, KM_PER_SEC_C, formatClock, formatDistance, formatSpeed, formatGaiaDate, fmtInt } from './config.js';
@@ -16,7 +17,8 @@ import { openGalaxyCatalogue } from './chart-controls.js';
 import { createEvidence } from './evidence.js';
 import { createCentreView } from './centre-view.js';
 import { createExplorePins } from './explore-pins.js';
-import { createMapLabels } from './map-labels.js';
+import { createStoryNames } from './story-names.js';
+import { createStoryWalk } from './story-walk.js';
 import { createInfographics } from './infographics.js';
 import { bindDisplayMode } from './display-mode.js';
 import { createHrDiagram } from './hr-diagram.js';
@@ -32,7 +34,7 @@ import { bindJupiterView, bindVenusView, missingNote } from './planet-views.js';
 import { SCALE_GIANTS_LIST, SCALE_GIANTS_LANDMARK } from './stage-scale-giants.js';
 import {
   FILTER_BY_KEY, MAP_FILTERS, OBSERVATIONAL_DIP_STAGES, STAGE_LABELS, MODEL_LABELS, causeName,
-  COLOUR_BADGE_META, ARTEFACT_MECH_LABELS, ZTF_STATUS_LABELS, gaiaDayToUtc, tourStops
+  COLOUR_BADGE_META, ARTEFACT_MECH_LABELS, ZTF_STATUS_LABELS, gaiaDayToUtc
 } from './pk1895-data.js';
 import { IMAGE_LIMIT, caseEvidence, nebulaEvidence, secondEvidence, solarEvidence } from './evidence-class.js';
 import { estimateStarPhysics, setGlobalStarFilter, getGlobalStarFilter } from './star-assets.js';
@@ -227,10 +229,14 @@ function buildCredits(credits) {
   return section;
 }
 
+/** The memory of the browser, or null where a page may not use it. */
+function safeStorage() { try { return window.localStorage; } catch { return null; } }
+
 export function createHud({
   narration,
   cases,
   shortlist = [],
+  stories = [],
   methods,
   manifest,
   lightcurves = null,
@@ -257,7 +263,7 @@ export function createHud({
     look:row=>callbacks.onSkyDirection?.(row),
     painted:id=>!!callbacks.missingPart?.(id)
   });
-  const markers = createExplorePins($('explorePins'), {...callbacks,resolveLc,onReadPin:evidence.pin,starIntro:evidence.starIntro,onDetails:id=>{
+  const markers = createExplorePins($('explorePins'), {...callbacks,resolveLc,goldNames:stories.length>0,named:id=>storyNames.has(id),onReadPin:evidence.pin,starIntro:evidence.starIntro,onDetails:id=>{
     const neb=DEEP_SKY_NEBULAE.find(n=>n.id===id);
     if(neb)showNebulaCard(neb);
     else showSolarCard(id,{isOrbit:false});
@@ -268,13 +274,10 @@ export function createHud({
     loaderMsg: $('loaderMsg'),
     loaderPct: $('loaderPct'),
     warpVeil: $('warpVeil'),
-    starPins: $('starPins'),
     earthPins: $('earthPins'),
-    starHoverTip: $('starHoverTip'),
     dataBadge: $('dataBadge'),
     modeFilm: $('modeFilm'),
     modeDeep: $('modeDeep'),
-    modeMap: $('modeMap'),
     modeFree: $('modeFree'),
     telSpeed: $('telSpeed'),
     telDistLbl: $('telDistLbl'),
@@ -291,25 +294,20 @@ export function createHud({
     mapDock: $('mapDock'),
     mapCount: $('mapCount'),
     btnCollapseDock: $('btnCollapseDock'),
-    btnExpandDock: $('btnExpandDock'),
-    dockExpandLabel: $('dockExpandLabel'),
+    btnStars: $('btnStars'),
+    btnAllStars: $('btnAllStars'),
+    starsLabel: $('starsLabel'),
     btnDockFilters: $('btnDockFilters'),
     dockMore: $('dockMore'),
     filterPills: $('filterPills'),
     mapFilterNote: $('mapFilterNote'),
     caseSearch: $('caseSearch'),
     caseList: $('caseList'),
-    btnResetMap: $('btnResetMap'),
-    btnTopMap: $('btnTopMap'),
-    btnEdgeMap: $('btnEdgeMap'),
-    btnFocusSun: $('btnFocusSun'),
     btnHrToggle: $('btnHrToggle'),
-    btnContextToggle: $('btnContextToggle'),
+    btnRings: $('btnRings'),
     btnWarpToggle: $('btnWarpToggle'),
     warpLegend: $('warpLegend'),
     solarPins: $('solarPins'),
-    ctxStrip: $('ctxStrip'),
-    ctxBhAll: $('ctxBhAll'),
     mapListHint: $('mapListHint'),
     btnMapResults: $('btnMapResults'),
     mapFooter: $('mapFooter'),
@@ -421,13 +419,6 @@ export function createHud({
     shotFlash: $('shotFlash'),
     shotToast: $('shotToast'),
 
-    btnStartTour: $('btnStartTour'),
-    chkCtx3d: $('chkCtx3d'),
-    tourBar: $('tourBar'),
-    tourBarStep: $('tourBarStep'),
-    tourBarHint: $('tourBarHint'),
-    btnTourNext: $('btnTourNext'),
-    btnTourExit: $('btnTourExit'),
     btnLcHelp: $('btnLcHelp'),
     lcHelpBox: $('lcHelpBox'),
     lcLegZtf: $('lcLegZtf'),
@@ -520,15 +511,14 @@ export function createHud({
   let earthLeaderLines = new Map();
   let earthLeaderDots = new Map();
   let lastSpeed = 0;
-  let activeLayerFilter = 'all', rareKind = false;
+  let activeLayerFilter = 'all';
   let listRenderLimit = 120;
   let lcZoomed = false;
   let caseRateNote = '';
   let ztfOverlayOn = false;
   let activeDrawerTab = 'story';
   let activeModelOverride = null;
-  const reports = hasReports(allStars), tour = tourStops(allStars);
-  let activeTourIdx = -1; // -1 = not in guided tour; 0..tour.length-1
+  const reports = hasReports(allStars);
 
   let activeNebula = null;
   let lastLcPlotGeom = null;
@@ -691,7 +681,7 @@ export function createHud({
   syncDestination();
   syncMissionTray();
 
-  // Populate Case List in Star Map dock (all stars of the study with fast batched DOM)
+  // The list of all stars of the study, in batches
   const SEARCH_LANDMARKS = [
     { c: ALPHA_CEN_LANDMARK, tag: 'TRIPLE', col: '#ffd980', hay: 'alpha centauri proxima centauri a b c rigil kentaurus toliman triple star nearest exoplanet s1 c1 jwst 4.34 ly 4.246 ly proxima 4.246 ly' },
     { c: SUN_LANDMARK, tag: 'HOME', col: '#ffe28a', hay: 'sun sol solar system sonne sonnensystem earth erde planets monde moons ceres comet halley 67p rosetta gaia l2' },
@@ -749,9 +739,8 @@ export function createHud({
     const label = q ? (totalShown === 1 ? 'match' : 'matches') : (totalShown === 1 ? 'star' : 'stars');
     el.mapCount.textContent = q || totalShown === allStars.length ? countTxt + ' ' + label : countTxt + ' of ' + allStars.length.toLocaleString('en-GB');
     el.mapListHint.textContent = 'Show ' + countTxt + ' ' + label;
-    // A chosen kind stands on its button and, with the list folded away, on the button that opens the list.
+    // A chosen kind stands on its button.
     const kind = activeLayerFilter === 'all' ? '' : FILTER_BY_KEY.get(activeLayerFilter).label;
-    el.dockExpandLabel.textContent = q ? countTxt + ' ' + label : (kind || 'Stars') + ' · ' + countTxt;
     el.btnDockFilters.textContent = kind || 'By cause';
     el.btnDockFilters.classList.toggle('is-filtered', !!kind);
     if (!keepLimit) el.caseList.scrollTop = 0;
@@ -846,7 +835,12 @@ export function createHud({
     }
     el.caseList.appendChild(frag);
   }
+  /** The chosen kind also stands on the button that opens the list, with the way back to all stars beside it. */
   function markMapFilters() {
+    const chosen = FILTER_BY_KEY.get(activeLayerFilter), all = activeLayerFilter === 'all';
+    el.starsLabel.textContent = all ? 'Stars' : chosen.label + ' ' + allStars.filter(chosen.pred).length.toLocaleString('en-GB');
+    el.btnAllStars.hidden = all;
+    el.mapFilterNote.textContent = chosen.note;
     for (const pill of el.mapDock.querySelectorAll('[data-filter]')) {
       const active = pill.dataset.filter === activeLayerFilter;
       pill.classList.toggle('is-active', active);
@@ -861,7 +855,6 @@ export function createHud({
     pill.append(label + ' ', number);
     return pill;
   }));
-  if (el.mapFilterNote) el.mapFilterNote.textContent = FILTER_BY_KEY.get(activeLayerFilter).note;
   markMapFilters();
   renderCaseList();
 
@@ -2023,6 +2016,20 @@ export function createHud({
   let visitDelay = 0, visitKey = null, visitFrom = null, visitName = '';
   // Without a key the message ends: the visitor stays ('stay'), the view opens
   // ('open'), or the visitor has already gone somewhere else.
+  // A few words beside a part of the film picture. x and y are shares of the picture. Without words they go.
+  const noteEl = $('filmWords');
+  let noteText = '', noteWide = 0, noteHigh = 0, noteFor = 0;
+  function setFilmWords(text, x = 0, y = 0, light = 1, side = 'middle') {
+    if (!noteEl || (!text && !noteText)) return;
+    if (text !== noteText) { noteText = text; noteEl.textContent = text; noteEl.hidden = !text; noteWide = 0; }
+    if (!text) return;
+    // Behind the photo mode the words have no size. It is read again as soon as they are there, and when the window changes.
+    if (!noteWide || noteFor !== window.innerWidth) { noteFor = window.innerWidth; noteWide = noteEl.offsetWidth; noteHigh = noteEl.offsetHeight; }
+    // The words stay whole inside the picture, also on a narrow phone.
+    const w = window.innerWidth, h = window.innerHeight, left = x * w - (side === 'left' ? 0 : noteWide / 2);
+    noteEl.style.transform = `translate(${Math.max(12, Math.min(w - noteWide - 12, left)).toFixed(1)}px, ${Math.max(12, Math.min(h - noteHigh - 12, y * h)).toFixed(1)}px)`;
+    noteEl.style.opacity = light.toFixed(3);
+  }
   function showVisit(key, state) {
     clearTimeout(visitDelay);
     if (!key) { endVisit(state); return; }
@@ -2681,45 +2688,6 @@ export function createHud({
     else callbacks.onFreeStop?.(key);
   });
 
-  // Guided 10-Stop Highlights Tour
-  function updateTourBar() {
-    if (!el.tourBar) return;
-    if (activeTourIdx < 0 || activeTourIdx >= tour.length) {
-      el.tourBar.hidden = true;
-      return;
-    }
-    const stop = tour[activeTourIdx], name = stop.tag.replace(/^Stop \d+ · /, '').toUpperCase();
-    if (el.tourBarStep) el.tourBarStep.textContent = `GUIDED TOUR · ${activeTourIdx + 1} / ${tour.length}${name && ' · ' + name}`;
-    if (el.tourBarHint) el.tourBarHint.textContent = stop.hint;
-    if (el.btnTourNext) el.btnTourNext.textContent = activeTourIdx === tour.length - 1 ? 'Finish tour' : 'Next stop →';
-    el.tourBar.hidden = false;
-  }
-  function startGuidedTour(idx = 0) {
-    activeTourIdx = Math.max(0, Math.min(tour.length - 1, idx));
-    hideNebulaCard();
-    updateTourBar();
-    callbacks.onWarpToCase(tour[activeTourIdx].sid);
-  }
-  function exitGuidedTour() {
-    activeTourIdx = -1;
-    updateTourBar();
-  }
-  el.btnStartTour?.addEventListener('click', () => { callbacks.onUiSfx?.('filter'); startGuidedTour(0); });
-  $('btnMapDeep').addEventListener('click', () => {
-    callbacks.onUiSfx?.('filter');
-    callbacks.onPlayDeepDive?.();
-  });
-  el.btnTourNext?.addEventListener('click', () => {
-    callbacks.onUiSfx?.('filter');
-    if (activeTourIdx >= tour.length - 1) {
-      exitGuidedTour();
-      callbacks.onCloseCase();
-    } else {
-      startGuidedTour(activeTourIdx + 1);
-    }
-  });
-  el.btnTourExit?.addEventListener('click', exitGuidedTour);
-
   function setDrawerTab(tab) {
     activeDrawerTab = tab === 'data' ? 'data' : 'story';
     if (el.btnTabStory) {
@@ -2876,7 +2844,7 @@ export function createHud({
     const models = Array.isArray(caseObj.competing_models) ? caseObj.competing_models : [];
     // The pictures come from the causes that the table of the study names. Each is explained in plain words; the report's own stand under Data.
     const told = !!caseObj.plain_en;
-    const hide = !caseObj.hasCauses || ['undecided', 'other'].includes(caseObj.cause_kind) || isActiveNucleus(caseObj) || String(caseObj.stageType || '').startsWith('known-') || caseObj.isContext || !models.length;
+    const hide = !caseObj.hasCauses || caseObj.cause_kind === 'undecided' || isActiveNucleus(caseObj) || String(caseObj.stageType || '').startsWith('known-') || caseObj.isContext || !models.length;
     el.caseHypAcc.hidden = hide;
     el.caseHypAcc.open = false;
     el.caseHypCard.hidden = true;
@@ -3227,7 +3195,7 @@ export function createHud({
     el.caseStats.replaceChildren(...rows.filter(([, v]) => v).map(([k, v]) =>
       made('div', 'sg-item', made('span', 'sg-lbl', k), made('span', 'sg-val', v))));
   }
-  function showCase(caseObj, { fromFilm = false, returnLabel = 'Star Map' } = {}) {
+  function showCase(caseObj, { fromFilm = false } = {}) {
     hideNebulaCard();
     nearStar = false; // a new star opens from afar
     if(!uiRehearsal){
@@ -3239,11 +3207,6 @@ export function createHud({
     setOddity(fromFilm && currentEdition === 'story' ? makeOddity(caseObj, resolveLc(caseObj)) : null);
     invalidateFilm();
     activeModelOverride = null;
-    // Sync guided tour step if user navigated directly into another star
-    if (activeTourIdx >= 0 && tour[activeTourIdx]?.sid !== String(caseObj.source_id || caseObj.id)) {
-      activeTourIdx = tour.findIndex(s => s.sid === String(caseObj.source_id || caseObj.id));
-    }
-    updateTourBar();
     // Auto-enable ZTF overlay on stars with ground-based ZTF DR24 follow-up (e.g. ZTF-solved EBs show repeating dips immediately!)
     const autoZtf = !!caseObj.hasZtfOverlay && !caseObj.isContext && !fromFilm;
     ztfOverlayOn = autoZtf;
@@ -3273,11 +3236,10 @@ export function createHud({
       el.btnLcZoom.textContent = lcZoomed ? 'Full' : 'Zoom';
     }
     el.caseDrawer.hidden = false;
-    el.btnCloseCaseLabel.textContent = fromFilm ? 'Explore' : returnLabel;
-    el.btnCloseCase.title = fromFilm ? 'Explore around this star' : `Back to ${returnLabel} (Esc)`;
+    el.btnCloseCaseLabel.textContent = fromFilm ? 'Explore' : 'Free Flight';
+    el.btnCloseCase.title = fromFilm ? 'Explore around this star' : 'Back to Free Flight (Esc)';
     if (!fromFilm) {
-      const fromFree = returnLabel === 'Free Flight';
-      lastModeState = { mode: 'case', inCase: true, fromFilm: false, fromFree };
+      lastModeState = { mode: 'case', inCase: true, fromFilm: false };
       syncModeButtons();
     }
     el.btnFlySolar.hidden = el.btnVisitAlphaCen.hidden = !caseObj.isHome || fromFilm;
@@ -3354,6 +3316,7 @@ export function createHud({
       if (el.caseTests) { el.caseTests.innerHTML = ''; el.caseTests.hidden = true; }
       if (el.caseTestsWrap) el.caseTestsWrap.hidden = true;
       if (el.btnReplayCase) el.btnReplayCase.hidden = true;
+      storyWalk.show(null);
       if (el.caseModelsBlock) el.caseModelsBlock.hidden = true;
       el.caseIntro.textContent = caseObj.lead || caseObj.shortName;
       el.caseCaveat.textContent = caseObj.isScaleGiants ? `${caseObj.hypothesis} ${caseObj.caveat}` : caseObj.caveat;
@@ -3416,9 +3379,10 @@ export function createHud({
     renderDataPane(caseObj, real);
 
     const isAllFallback = navList === allStars && visibleList.length > 0 && visibleList.length < allStars.length;
-    el.caseCounter.textContent = currentCaseIdx >= 0
+    const onWalk = storyWalk.show(fromFilm || caseObj.isContext ? null : caseObj, ownList());
+    el.caseCounter.textContent = onWalk ?? (currentCaseIdx >= 0
       ? `${studySequence?'Results · ':''}${(currentCaseIdx + 1).toLocaleString('en-GB')} / ${navList.length.toLocaleString('en-US')}${isAllFallback ? ' (all)' : ''}`
-      : 'Outside filter';
+      : 'Outside filter');
     el.caseDrawer.querySelector('.drawer-scroll').scrollTop = 0;
 
     for (const r of el.caseList.querySelectorAll('.case-row')) {
@@ -3426,8 +3390,12 @@ export function createHud({
     }
   }
 
+  /** A search or a filter of the visitor decides what Prev and Next lead to. Without one they follow the star stories. */
+  const ownList = () => !!studySequence || visibleList.length < allStars.length && visibleList.some(c => c.id === currentCase?.id);
+
   function hideCase() {
     keepFocus();
+    storyWalk.show(null);
     nearStar = false;
     tellCause = null;
     if (oddity) setOddity(null);
@@ -3459,31 +3427,33 @@ export function createHud({
       if(!freeLabelsVisible)el.btnFreeLabels.click();
       callbacks.onFreeStop('find:'+id);
     },
-    map:()=>callbacks.onSetMode('map')
+    byCause:()=>openStars()
   });
   const _activeSolarSet = new Set();
   const _placedSolar = [];
   const _activeEarthSet = new Set();
   syncMissionTray();
-  let dockCollapsed = false;
+  let starsOpen = false;
 
-  const mapLabels = createMapLabels({
-    host: el.starPins, tip: el.starHoverTip, canvas: $('view'), sun: SUN_LANDMARK,
-    blockers: [el.mapDock, el.btnExpandDock, el.hrPanel, document.querySelector('.topbar'),
-      el.nebulaCard, el.solarCard, $('visitCard'), el.scaleRibbon, $('mapGuideSlot'), $('exploreIntro')],
-    visit: id => callbacks.onWarpToCase(id),
-    isNucleus: isActiveNucleus
-  });
+  // The gold stars tell their story. A few carry their title in the free flight, and one walk leads through all of them.
+  const storyNames = createStoryNames($('storyNames'), { away: () => $('view').focus({ preventScroll: true }), visit: id => { callbacks.onUiSfx?.('filter'); callbacks.onWarpToCase(id); } });
+  const storyWalk = createStoryWalk({ stories, storage: safeStorage(), visit: (id, near) => { if (!freeLabelsVisible) el.btnFreeLabels.click(); callbacks.onWarpToCase(id, near); },
+    listen: id => callbacks.onReplayCaseVoice?.(id), speaking: () => !!callbacks.starTells?.(), sfx: () => callbacks.onUiSfx?.('filter') });
+  function nameStories(told, { room }) {
+    // While the picture stands alone nobody sees a name, and a title that is not drawn has no size.
+    if (!told.length || document.body.matches('.hud-hidden, .cinema-view, .has-gate')) { storyNames.hide(); return; }
+    const { top, bottom, taken } = room(), width = window.innerWidth;
+    storyNames.update(told, { area: [8, top, width - 8, bottom], taken, compact: width < 620 || window.innerHeight < 480 }, performance.now() / 1000);
+  }
 
-  function updatePins(projected, sunProj, { visible = false, activeId = null, mode = 'map', contextPins = [], mapDist = 1.8, nearSun = false, studyOnly = false, discovering=false } = {}) {
-    const show = visible && mode === 'map' && !document.body.classList.contains('hud-hidden');
-    if (!show) mapLabels.hide();
-    if (mode === 'free' && visible && freeLabelsVisible) {
-      markers.cosmos(projected, sunProj, contextPins, mapDist, nearSun, studyOnly, discovering);
+  function updatePins(projected, sunProj, { visible = false, contextPins = [], mapDist = 1.8, nearSun = false, studyOnly = false, discovering = false, told = [] } = {}) {
+    if (visible && freeLabelsVisible) {
+      markers.cosmos(projected, sunProj, contextPins, mapDist, nearSun, studyOnly, discovering, { chosen: activeLayerFilter !== 'all', told });
+      nameStories(told, markers);
       return;
     }
     markers.hide('cosmic');
-    if (show) mapLabels.update(projected, sunProj, contextPins, activeId, activeLayerFilter === 'all', mapDist, rareKind);
+    storyNames.hide();
   }
 
   // Projected 3D Solar System planet & moon callout pins (clickable smooth glide in Free Flight)
@@ -3724,28 +3694,22 @@ export function createHud({
   });
 
   let currentEdition = 'story';
-  let lastModeState = { mode: 'film', inCase: false, fromFilm: false, fromFree: false };
+  let lastModeState = { mode: 'film', inCase: false, fromFilm: false };
   const syncModeButtons = () => {
-    const { mode, inCase, fromFilm, fromFree } = lastModeState;
+    const { mode, inCase, fromFilm } = lastModeState;
     const isFilmActive = mode === 'film' || (inCase && fromFilm);
     const onStory = isFilmActive && currentEdition === 'story';
     const onDeep = isFilmActive && currentEdition === 'deep';
-    const onMap = mode === 'map' || (inCase && !fromFilm && !fromFree);
-    const onFree = mode === 'free' || (inCase && !fromFilm && fromFree);
+    const onFree = mode === 'free' || (inCase && !fromFilm);
     el.modeFilm?.classList.toggle('is-active', onStory);
     el.modeFilm?.setAttribute('aria-pressed', String(onStory));
     el.modeDeep?.classList.toggle('is-active', onDeep);
     el.modeDeep?.setAttribute('aria-pressed', String(onDeep));
-    el.modeMap?.classList.toggle('is-active', onMap);
-    el.modeMap?.setAttribute('aria-pressed', String(onMap));
     el.modeFree?.classList.toggle('is-active', onFree);
     el.modeFree?.setAttribute('aria-pressed', String(onFree));
   };
   // Deep Dive entry points ship hidden in index.html and only appear when the feature is on.
-  if (FEATURES.deepDive) {
-    if (el.modeDeep) el.modeDeep.hidden = false;
-    $('btnMapDeep').hidden = false;
-  }
+  if (FEATURES.deepDive && el.modeDeep) el.modeDeep.hidden = false;
   const selectFilmEdition = (ed) => {
     const next = ed === 'deep' && FEATURES.deepDive ? 'deep' : 'story';
     callbacks.onUiSfx?.('filter');
@@ -3761,7 +3725,6 @@ export function createHud({
   };
   el.modeFilm.addEventListener('click', () => selectFilmEdition('story'));
   el.modeDeep?.addEventListener('click', () => selectFilmEdition('deep'));
-  el.modeMap.addEventListener('click', () => { callbacks.onUiSfx?.('filter'); callbacks.onSetMode('map'); });
   el.modeFree.addEventListener('click', () => { callbacks.onUiSfx?.('filter'); callbacks.onSetMode('free'); });
 
   const btnGateCc = $('btnGateCc');
@@ -3844,6 +3807,8 @@ export function createHud({
     return entry;
   }
   let lastRenderedSub = '';
+  let lastWordsTimer;
+  const endLastWords = () => { clearTimeout(lastWordsTimer); document.body.classList.remove('film-ends'); };
   function showCaptionSlice(fullText, progress = 0) {
     if (!fullText) {
       if (lastRenderedSub) { lastRenderedSub = ''; el.subtitleText.textContent = ''; }
@@ -3876,6 +3841,7 @@ export function createHud({
   const syncAudioUi = (mix) => {
     if (!mix) return;
     const on = !!mix.enabled;
+    if (!on || mix.voiceEnabled === false) storyWalk.mute();
     el.btnSound.setAttribute('aria-pressed', String(on));
     el.btnSound.classList.toggle('is-on', on);
     if (apMaster) apMaster.checked = on;
@@ -3942,7 +3908,7 @@ export function createHud({
   const app = $('app');
   const closeStartGate = () => {
     gatePresented = true;
-    guide.activate(false, false);
+    guide.activate('', false);
     if (startGate) { startGate.classList.remove('is-visible'); startGate.hidden = true; }
     callbacks.onGateClosed?.();
     app.removeAttribute('inert');
@@ -4015,12 +3981,12 @@ export function createHud({
     closeStartGate();
     syncAudioUi(callbacks.onGetAudioMix?.());
   };
-  const startExploreFromGate = async (target = 'discover') => {
+  const startExploreFromGate = async () => {
     if (!gateIdle()) return;
-    if (callbacks.isEnginePending?.() && !await holdGate(true, target === 'map' ? 'btnStartMap' : 'btnStartExplore',
+    if (callbacks.isEnginePending?.() && !await holdGate(true, 'btnStartExplore',
       () => callbacks.onWaitForEngine?.(gateSoundOn))) return;
     closeStartGate();
-    await callbacks.onStartExplore?.(target, gateSoundOn);
+    await callbacks.onStartExplore?.('discover', gateSoundOn);
     syncAudioUi(callbacks.onGetAudioMix?.());
   };
   // The sound first, then the whole screen. Both must be asked for inside the click itself.
@@ -4030,38 +3996,61 @@ export function createHud({
     void displayMode.start();
   };
   $('btnStartStory')?.addEventListener('click', startWith(startStoryFromGate));
-  $('btnStartMap')?.addEventListener('click', startWith(() => startExploreFromGate('map')));
-  $('btnStartExplore')?.addEventListener('click', startWith(() => startExploreFromGate()));
+  $('btnStartExplore')?.addEventListener('click', startWith(startExploreFromGate));
 
-  // The list, filters and destinations share one scroll area. Only one
-  // occupies the map at a time, including on short landscape screens.
+  // The list and the kinds of star share one scroll area.
   function showMapPane(pane = el.caseList) {
-    for (const [view, control] of [[el.dockMore, el.btnDockFilters], [el.ctxStrip, el.btnContextToggle]]) {
-      view.hidden = view !== pane;
-      control.setAttribute('aria-expanded', String(view === pane));
-    }
+    el.dockMore.hidden = pane !== el.dockMore;
+    el.btnDockFilters.setAttribute('aria-expanded', String(!el.dockMore.hidden));
     el.caseList.hidden = pane !== el.caseList;
     el.btnMapResults.hidden = !el.caseList.hidden;
     el.mapFooter.hidden = el.caseList.hidden;
   }
   const compactChart = matchMedia('(max-width: 760px), (max-height: 460px)');
-  const setDockCollapsed = flag => {
-    dockCollapsed = !!flag;
-    document.body.classList.toggle('dock-collapsed', dockCollapsed);
-    if (!document.body.classList.contains('in-map')) return;
-    if (!el.hrPanel.hidden && compactChart.matches) hideMapChart(false);
-    el.mapDock.hidden = dockCollapsed;
-    el.btnExpandDock.hidden = !dockCollapsed;
-    (dockCollapsed ? el.btnExpandDock : el.btnCollapseDock).focus({preventScroll: true});
-  };
-  el.btnCollapseDock.addEventListener('click', () => { callbacks.onUiSfx?.('filter'); setDockCollapsed(true); });
-  el.btnExpandDock.addEventListener('click', () => { callbacks.onUiSfx?.('filter'); setDockCollapsed(false); });
-  for (const [control, pane] of [[el.btnDockFilters, el.dockMore], [el.btnContextToggle, el.ctxStrip]]) {
-    control.addEventListener('click', () => {
-      callbacks.onUiSfx?.('filter');
-      showMapPane(pane.hidden ? pane : el.caseList);
-    });
+  // The list belongs to the free flight. At a star it waits, and it is open again on the way back.
+  let ringsWanted = true, warpWanted = false, starsReached = false;
+  function placeStars() {
+    const shown = starsOpen && lastModeState.mode === 'free';
+    el.mapDock.hidden = !shown;
+    el.btnStars.setAttribute('aria-expanded', String(shown));
+    document.body.classList.toggle('stars-open', shown);
+    if (!shown) hideMapChart(false);
+    callbacks.onRings?.(shown && ringsWanted);
+    callbacks.onDiscWarp?.(shown && warpWanted);
+    callbacks.onRoom?.();
   }
+  function setStarsOpen(on, focus = true) {
+    if (starsOpen === on) return;
+    starsOpen = on;
+    starsReached = false;
+    placeStars();
+    if (focus) (on ? el.btnCollapseDock : el.btnStars).focus({ preventScroll: true });
+  }
+  /** Opens the list. Its stars belong to the Milky Way, so from elsewhere the flight goes there first. */
+  function openStars() {
+    if (lastModeState.mode !== 'free') callbacks.onSetMode('free');
+    setStarsOpen(true);
+    if (!starsNear) callbacks.onFreeStop?.('discover');
+  }
+  /** The middle of the picture beside the open list, in parts of the window, or nothing where the list leaves the middle free. */
+  function freeCentre() {
+    if (!starsOpen || el.mapDock.hidden || !(compactChart.matches || innerWidth < 1200)) return null;
+    const list = el.mapDock.getBoundingClientRect(), bar = $('storyBar').getBoundingClientRect().bottom;
+    return list.width > innerWidth * .7 ? { x: .5, y: (bar + list.top) / 2 / innerHeight } : { x: (list.right + innerWidth) / 2 / innerWidth, y: .5 };
+  }
+  let starsNear = true;
+  /** The free flight tells where it is. near: among the stars of the Milky Way. The list closes when a journey has led away from them. */
+  function starsAt(near, moving) {
+    starsNear = near;
+    if (near) starsReached = true;
+    else if (starsOpen && starsReached && !moving) setStarsOpen(false, el.mapDock.contains(document.activeElement));
+  }
+  el.btnCollapseDock.addEventListener('click', () => { callbacks.onUiSfx?.('filter'); setStarsOpen(false); });
+  el.btnStars.addEventListener('click', () => { callbacks.onUiSfx?.('filter'); if (starsOpen) setStarsOpen(false); else openStars(); });
+  el.btnDockFilters.addEventListener('click', () => {
+    callbacks.onUiSfx?.('filter');
+    showMapPane(el.dockMore.hidden ? el.dockMore : el.caseList);
+  });
   el.btnMapResults.addEventListener('click', () => {
     showMapPane();
     (el.caseList.querySelector('button[tabindex="0"]') || el.caseSearch).focus();
@@ -4081,11 +4070,11 @@ export function createHud({
     if (!row) return;
     const target = { ArrowDown: row.nextElementSibling, ArrowUp: row.previousElementSibling,
       Home: el.caseList.firstElementChild, End: el.caseList.lastElementChild }[ev.key];
-    if (target) { ev.preventDefault(); target.focus(); }
+    // The arrows belong to the list here and not to the flight.
+    if (target || ev.key.startsWith('Arrow')) { ev.preventDefault(); ev.stopPropagation(); target?.focus(); }
   });
   el.mapDock.addEventListener('keydown', ev => {
     if (ev.isComposing || ev.ctrlKey || ev.metaKey || ev.altKey) return;
-    if (ev.key === ' ' && ev.target.tagName === 'SUMMARY') ev.stopPropagation();
     if (ev.target === el.caseSearch && (ev.key === 'ArrowDown' || ev.key === 'Enter')) {
       ev.preventDefault();
       showMapPane();
@@ -4094,18 +4083,13 @@ export function createHud({
     if (ev.key !== 'Escape') return;
     ev.preventDefault();
     ev.stopPropagation();
-    const disclosure = ev.target.closest('details[open]');
-    if (disclosure) {
-      disclosure.open = false;
-      disclosure.querySelector('summary').focus();
-    } else if (el.caseList.hidden) {
-      const opener = el.dockMore.hidden ? el.btnContextToggle : el.btnDockFilters;
+    if (el.caseList.hidden) {
       showMapPane();
-      opener.focus();
+      el.btnDockFilters.focus();
     } else if (ev.target === el.caseSearch && el.caseSearch.value) {
       el.caseSearch.value = '';
       renderCaseList();
-    } else setDockCollapsed(true);
+    } else setStarsOpen(false);
   });
 
   const openMethodsDialog = (sectionId = null) => {
@@ -4146,49 +4130,43 @@ export function createHud({
   const onLayerPillClick = ev => {
     const btn = ev.target.closest('.f-pill[data-filter]');
     if (!btn) return;
-    const key = btn.dataset.filter;
-    const fObj = FILTER_BY_KEY.get(key);
-    if (!fObj) return;
-    activeLayerFilter = key;
-    rareKind = allStars.filter(fObj.pred).length <= 24;
-    markMapFilters();
-    el.caseSearch.value = '';
-    if (el.mapFilterNote) el.mapFilterNote.textContent = fObj.note;
-    renderCaseList(el.caseSearch.value);
+    if (!FILTER_BY_KEY.has(btn.dataset.filter)) return;
     callbacks.onUiSfx?.('filter');
-    callbacks.onMapFilter(key);
+    chooseKind(btn.dataset.filter);
   };
-  el.filterPills.addEventListener('click', onLayerPillClick);
-
-  el.chkCtx3d.addEventListener('change', () => {
-    const on = el.chkCtx3d.checked;
-    callbacks.onUiSfx?.('filter');
-    callbacks.onToggleContext?.(on);
-  });
-  el.btnWarpToggle?.addEventListener('click', () => {
-    callbacks.onUiSfx?.('filter');
-    const on = !!callbacks.onToggleWarp?.();
-    el.btnWarpToggle.classList.toggle('is-active', on);
-    el.btnWarpToggle.setAttribute('aria-pressed', String(on));
-  });
-  if (el.ctxBhAll) {
-    const bhs = ESA_CONTEXT.filter(x => x.kind === 'black-hole' && x.bhNum != null).sort((a, b) => a.bhNum - b.bhNum);
-    el.ctxBhAll.innerHTML = bhs.map(b =>
-      `<button class="ctx-btn is-bh" data-ctx="${b.id}" title="${b.publicId} · ${b.headlineMetric} · ${b.distLabel} · ${b.shortName}">BH${b.bhNum}</button>`
-    ).join('');
+  function chooseKind(key) {
+    el.caseSearch.value = '';
+    showStarKind(key);
+    callbacks.onMapFilter(key);
   }
-  el.ctxStrip.addEventListener('click', ev => {
-    const btn = ev.target.closest('[data-ctx], [data-map-stop]');
-    if (!btn) return;
+  /** Shows a kind that is chosen already, in the list and on the buttons. A search stays: a visit to a star outside the kind ends the kind. */
+  function showStarKind(key) {
+    activeLayerFilter = key;
+    markMapFilters();
+    renderCaseList(el.caseSearch.value);
+  }
+  el.filterPills.addEventListener('click', onLayerPillClick);
+  el.btnAllStars.addEventListener('click', () => {
     callbacks.onUiSfx?.('filter');
-    if (btn.dataset.mapStop) callbacks.onFreeStop?.(btn.dataset.mapStop);
-    else callbacks.onWarpToCase(btn.dataset.ctx);
+    chooseKind('all');
+    el.btnStars.focus({ preventScroll: true });
+  });
+  const pressed = (button, on) => { button.classList.toggle('is-active', on); button.setAttribute('aria-pressed', String(on)); };
+  el.btnRings.addEventListener('click', () => {
+    callbacks.onUiSfx?.('filter');
+    pressed(el.btnRings, ringsWanted = !ringsWanted);
+    callbacks.onRings?.(ringsWanted);
+  });
+  el.btnWarpToggle.addEventListener('click', () => {
+    callbacks.onUiSfx?.('filter');
+    pressed(el.btnWarpToggle, warpWanted = !warpWanted);
+    callbacks.onDiscWarp?.(warpWanted);
   });
   function hideMapChart(restoreFocus = true) {
     el.hrPanel.hidden = true;
     el.btnHrToggle.classList.remove('is-active');
     el.btnHrToggle.setAttribute('aria-pressed', 'false');
-    if (restoreFocus) (dockCollapsed ? el.btnExpandDock : el.btnHrToggle).focus({preventScroll: true});
+    if (restoreFocus) el.btnHrToggle.focus({preventScroll: true});
   }
   el.btnHrToggle.addEventListener('click', () => {
     if (!el.hrPanel.hidden) return hideMapChart();
@@ -4229,10 +4207,10 @@ export function createHud({
     showMapPane();
     renderCaseList(el.caseSearch.value);
   });
-  el.btnResetMap.addEventListener('click', () => callbacks.onMapCamera('overview'));
-  el.btnTopMap?.addEventListener('click', () => callbacks.onMapCamera('top'));
-  el.btnEdgeMap?.addEventListener('click', () => callbacks.onMapCamera('edge'));
-  el.btnFocusSun.addEventListener('click', () => callbacks.onMapCamera('sun'));
+  el.mapFooter.addEventListener('click', ev => {
+    const stop = ev.target.closest('[data-stop]')?.dataset.stop;
+    if (stop) callbacks.onFreeStop?.(stop);
+  });
 
   el.btnCloseCase.addEventListener('click', () => callbacks.onCloseCase());
   const filmCurve=$('btnFilmCurve');
@@ -4382,6 +4360,7 @@ export function createHud({
   const getStepList = () => studySequence||(visibleList.some(c => c.id === currentCase?.id) ? visibleList : allStars);
   el.btnPrevCase.addEventListener('click', () => {
     if (currentCase?.isAlphaCen) { stepAlphaBody(-1); return; }
+    if (!ownList() && storyWalk.step(-1)) return;
     const list = getStepList();
     const cur = list.findIndex(c => c.id === currentCase?.id);
     const next = (cur >= 0 ? cur - 1 + list.length : list.length - 1) % list.length;
@@ -4390,6 +4369,7 @@ export function createHud({
   });
   el.btnNextCase.addEventListener('click', () => {
     if (currentCase?.isAlphaCen) { stepAlphaBody(1); return; }
+    if (!ownList() && storyWalk.step(1)) return;
     const list = getStepList();
     const cur = list.findIndex(c => c.id === currentCase?.id);
     const next = (cur >= 0 ? cur + 1 : 0) % list.length;
@@ -4441,8 +4421,7 @@ export function createHud({
     }
   });
 
-  let dockAutoCollapsedOnce = false;
-  let freeIdleTimer = null;
+  let freeIdleTimer = null, starToldTimer = null;
   const freeTutDone = new Set();
   // Context tips share the same actions as the dock, catalogue and inspector.
   const eiEl = $('exploreIntro');
@@ -4467,18 +4446,15 @@ export function createHud({
     if (action === 'star') {
       // Prefer a ring visible right now. A compact view or a hidden Markers
       // layer must still provide a one-action route into the study.
-      const id = document.querySelector('#explorePins:not([hidden]) .sky-pin.is-star[aria-controls="caseDrawer"]:not([hidden])')?.dataset.object;
+      const id = document.querySelector('#storyNames .story-name.on')?.dataset.object;
       const star = allStars.find(s => s.id === id && !s.isContext && !isActiveNucleus(s)) ||
         allStars.find(s => s.isShowcase && !s.isContext && !isActiveNucleus(s));
       if (star) callbacks.onWarpToCase(star.id);
       else starIndex.open();
-    } else if (action === 'map') {
-      el.modeMap.click();
-    } else if (action === 'tour') {
-      el.btnStartTour.click();
     } else if (action === 'list') {
-      if (dockCollapsed) setDockCollapsed(false);
-      jump(el.caseSearch);
+      openStars();
+    } else if (action === 'stories') {
+      storyWalk.start();
     } else if (action === 'curve' || action === 'evidence') {
       if (el.caseDrawer.classList.contains('is-compact')) el.btnToggleDrawer.click();
       if (action === 'evidence') $('readCase').click();
@@ -4524,13 +4500,18 @@ export function createHud({
   const guide = createExploreGuide({
     navigate: guideNavigate,
     release: cancel => callbacks.onPracticeRelease(cancel),
-    quiet: () => { markers.dismiss(); setAudioPopover(false); },
+    tells: () => !!callbacks.starTells?.(),
+    voice: step => callbacks.onFlightVoice?.(step),
+    talking: () => !!callbacks.flightTells?.(),
+    // The question leaves the open list of stars alone. The lesson needs the whole sky.
+    quiet: asked => { markers.dismiss(); setAudioPopover(false); if (!asked) setStarsOpen(false, false); },
     openGuide: overview => showExploreIntro({ force: true, overview }),
     mode: () => lastModeState.mode,
     markersVisible: () => freeLabelsVisible,
     rehearsing: () => uiRehearsal,
     // The free flight has two short lessons of its own (free-flight.js). Nothing else explains itself unasked.
-    tips: false
+    tips: false,
+    stars: allStars.length
   });
 
   function showModeLesson(mode) {
@@ -4540,7 +4521,7 @@ export function createHud({
         : currentCase.isContext ? 'object' : 'star';
       guide.arrive(level);
     } else {
-      guide.arrive(mode === 'map' ? 'map' : null);
+      guide.arrive(null);
     }
   }
 
@@ -4551,10 +4532,10 @@ export function createHud({
       html: `<div class="ft-grid ft-desktop">
         <div class="ft-step" data-step="move">
           <div class="ft-vis ft-wasd" aria-hidden="true">
-            <div class="ft-row"><kbd class="is-pulse">W</kbd></div>
-            <div class="ft-row"><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></div>
+            <div class="ft-row"><kbd class="is-pulse" data-keys="w">W</kbd></div>
+            <div class="ft-row"><kbd data-keys="a">A</kbd><kbd data-keys="s">S</kbd><kbd data-keys="d">D</kbd></div>
           </div>
-          <div class="ft-label"><b>Fly</b><span>Hold WASD or the arrow keys</span></div>
+          <div class="ft-label"><b>Fly</b><span>Hold <span data-keys="wasd">WASD</span> or the arrow keys</span></div>
         </div>
         <div class="ft-step" data-step="look">
           <div class="ft-vis" aria-hidden="true">
@@ -4568,10 +4549,10 @@ export function createHud({
         </div>
         <div class="ft-step" data-step="alt">
           <div class="ft-vis ft-alt" aria-hidden="true">
-            <div class="ft-row"><kbd>Space &#8593;</kbd><kbd>Q &#8595;</kbd></div>
+            <div class="ft-row"><kbd>Space &#8593;</kbd><kbd><span data-keys="q">Q</span> &#8595;</kbd></div>
             <div class="ft-row"><kbd class="is-wide">Shift · boost</kbd></div>
           </div>
-          <div class="ft-label"><b>Height</b><span>Space up · Q down</span></div>
+          <div class="ft-label"><b>Height</b><span>Space up · <span data-keys="q">Q</span> down</span></div>
         </div>
         <div class="ft-step" data-step="speed">
           <div class="ft-vis" aria-hidden="true">
@@ -4621,10 +4602,11 @@ export function createHud({
     if (eiIdx !== 1) {
       guide.fullPage(eiBody, eiIdx === 2);
     } else if (page.orbit) {
-      const turn = guide.level === 'map' ? 'Drag to rotate the map.' : 'Drag to orbit the object.';
+      const turn = 'Drag to orbit the object.';
       eiBody.textContent = turn + ' ' + page.controls;
     } else {
       eiBody.innerHTML = s.html;
+      keyLetters().label(eiBody);
       freeTutDone.forEach(step => {
         eiBody.querySelectorAll(`.ft-step[data-step="${step}"]`).forEach(el => el.classList.add('is-done'));
       });
@@ -4663,6 +4645,8 @@ export function createHud({
   document.addEventListener('click', ev => {
     if (!isExploreIntroOpen() || eiEl.contains(ev.target) ||
         ev.target.closest?.('#btnFreeGuide, #btnHelpGuide, #btnExploreHint, #view')) return;
+    // The panel about the view opens and folds by itself after an arrival. That is no choice of the visitor.
+    if (!ev.isTrusted && ev.target.closest?.('#viewInfoBtn')) return;
     hideExploreIntro(false);
   }, { capture: true });
 
@@ -4699,7 +4683,7 @@ export function createHud({
     if (!isControlsGuideOpen() || ev.ctrlKey || ev.metaKey || ev.altKey ||
         document.querySelector('dialog[open]') || ev.target?.matches?.('input, textarea, select, [contenteditable=true]') ||
         (ev.key === ' ' && ev.target?.tagName === 'BUTTON')) return;
-    const k = ev.key.toLowerCase();
+    const k = flightKey(ev);
     if (k === 'w' || k === 'a' || k === 's' || k === 'd' || k.startsWith('arrow')) markFreeTutStep('move');
     else if (k === ' ' || k === 'q' || ev.key === 'Shift') markFreeTutStep('alt');
   }, { passive: true });
@@ -4944,7 +4928,7 @@ export function createHud({
           lastGetFluxAt = null;
           this.setMode('film');
           await frame();
-          // The same case in its Explore look (opened from the Star Map): the full case panel draws its
+          // The same case in its Explore look (opened from the list of stars): the full case panel draws its
           // own rounded gradient boxes, which compiled five pipelines (about 350 ms) on the first case.
           // The arrival veil fades over that panel from nearly opaque to clear, which is its own draw too.
           const veilBg = el.warpVeil.style.background;
@@ -5091,19 +5075,10 @@ export function createHud({
     closeAudioPopover() { setAudioPopover(false); },
     isAudioPopoverOpen() { return !!(audioPopover && !audioPopover.hidden); },
     syncAudioUi,
-    toggleDock() { setDockCollapsed(!dockCollapsed); },
-    setContextVisibleUi(on) {
-      const v = !!on;
-      if (el.chkCtx3d) el.chkCtx3d.checked = v;
-    },
+    freeCentre, toggleStars(focus = true) { if (starsOpen) setStarsOpen(false, focus); else openStars(); },
+    openStars, starsAt, showStarKind,
     setFreeDomain,
     setActiveFreeStop,
-    setWarpToggleState(on) {
-      if (!el.btnWarpToggle) return;
-      el.btnWarpToggle.classList.toggle('is-active', !!on);
-      const pressed = String(!!on);
-      if (el.btnWarpToggle.getAttribute('aria-pressed') !== pressed) el.btnWarpToggle.setAttribute('aria-pressed', pressed);
-    },
     setWarpLegendVisible(visible) {
       // Called every frame: writing the same hidden value still restyles the legend.
       if (el.warpLegend && el.warpLegend.hidden !== !visible) el.warpLegend.hidden = !visible;
@@ -5111,42 +5086,31 @@ export function createHud({
     setDocEdition: applyEditionUi,
     shiftTimeline: storyRail.shift,
     setWarpVeil: setWarpVeilImpl,
-    setMode(mode, { inCase = false, fromFilm = false, fromFree = false } = {}) {
+    setMode(mode, { inCase = false, fromFilm = false } = {}) {
+      endLastWords();
       evidence.close();
-      document.body.classList.toggle('in-map', mode === 'map');
       document.body.classList.toggle('in-case', inCase);
       document.body.classList.toggle('from-film', !!(inCase && fromFilm));
       document.body.classList.toggle('in-free', mode === 'free');
-      lastModeState = { mode, inCase, fromFilm, fromFree };
+      lastModeState = { mode, inCase, fromFilm };
       syncModeButtons();
-      if (mode === 'map' && !dockAutoCollapsedOnce && window.innerWidth < 900) {
-        dockAutoCollapsedOnce = true;
-        dockCollapsed = true;
-        document.body.classList.add('dock-collapsed');
-      }
-      el.mapDock.hidden = mode !== 'map' || dockCollapsed;
+      if (mode === 'film') starsOpen = false;
+      placeStars();
       if (mode !== 'free') { markers.hide(); destinations.close(); starIndex.close(); }
       if (mode === 'free') resetFreeIdle();
       else {
         document.body.classList.remove('free-idle');
         if (freeIdleTimer) { clearTimeout(freeIdleTimer); freeIdleTimer = null; }
       }
-      if (el.btnExpandDock) el.btnExpandDock.hidden = !(mode === 'map' && dockCollapsed);
-      if (mode !== 'map' && el.hrPanel) {
-        el.hrPanel.hidden = true;
-        el.btnHrToggle?.classList.remove('is-active');
-        el.btnHrToggle?.setAttribute('aria-pressed', 'false');
-      }
-      if (mode !== 'map') mapLabels.hide();
-      if (mode !== 'map') hideNebulaCard();
-      if (mode !== 'free' && !(mode === 'map' && activeSolarKey && (COSMIC_CARD_SET.has(activeSolarKey) || activeSolarKey.startsWith('GIANT_POS_')))) hideSolarCard();
+      hideNebulaCard();
+      if (mode !== 'free') hideSolarCard();
       if (mode !== 'free') document.body.classList.remove('has-mission-tray');
 
       if (!uiRehearsal) hideExploreIntro(false);
       showModeLesson(mode);
       el.freeBar.hidden = mode !== 'free';
       document.body.classList.toggle('has-mission-tray', !!(mode === 'free' && el.missionTray && !el.missionTray.hidden));
-      el.transport.hidden = mode === 'map' || mode === 'free' || (inCase && !fromFilm);
+      el.transport.hidden = mode === 'free' || (inCase && !fromFilm);
       if (el.transport.hidden) cancelSeek();
       if (mode !== 'film' && !inCase) {
         infographics.hide();
@@ -5156,7 +5120,12 @@ export function createHud({
     },
     enableExploreTips: guide.activate,
     showFlightLesson: guide.arrive,
-    get flightPractice() { return guide.practice.active ? guide.practice : null; },
+    // At a star and at the last card the visitor moves freely, so the flight asks nobody.
+    /** The first flight is under way, also while the page belongs to the visitor at a star. */
+    get practising() { return guide.practice.active; },
+    get flightPractice() { return guide.practice.active && !guide.practice.loose ? guide.practice : null; },
+    practiseFlight: guide.practise,
+    get flightAsks() { return guide.asking; },
     dismissHint: guide.dismiss,
     showExploreIntro,
     hideExploreIntro,
@@ -5235,7 +5204,28 @@ export function createHud({
       if (starLabel !== undefined) setText(el.telStars, starLabel);
     },
     setCaptionsEnabled,
+    /** The star that was just opened stands alone (true), then everything said about it fades in (false). */
+    setStarFirst(on) {
+      const { classList } = document.body;
+      clearTimeout(starToldTimer);
+      classList.toggle('star-first', !!on);
+      classList.toggle('star-told', !on);
+      if (!on) starToldTimer = setTimeout(() => classList.remove('star-told'), 600);
+    },
+    /** The film ends in the open sky. The caption of its last sentence stands there while it is spoken. */
+    lastWords({ subtitle, start, end }) {
+      endLastWords();
+      document.body.classList.add('film-ends');
+      const from = performance.now(), long = 1000 * (end - start);
+      (function show() {
+        const gone = performance.now() - from;
+        if (gone > long + 200) { endLastWords(); showCaptionSlice('', 0); return; }
+        showCaptionSlice(subtitle, gone / long);
+        lastWordsTimer = setTimeout(show, 100);
+      })();
+    },
     setCaseSubtitle(text, progress = 0) {
+      endLastWords();
       showCaptionSlice(text || '', progress);
     },
     setPhasePlayLabel,
@@ -5251,6 +5241,7 @@ export function createHud({
     showSolarCard,
     updateSolarImage,
     showVisit,
+    setFilmWords,
     hideSolarCard,
     updateMoonLight,
     // The map of a neighbour galaxy has arrived or failed. An open card and an open reading change with it.
@@ -5392,6 +5383,15 @@ export function createHud({
       if (currentCase) updateLcCaption(currentCase, resolveLc(currentCase));
     },
     updatePins,
+    /** Another name may still appear in the sky. */
+    get namesComing() { return storyNames.coming || stories.length > 0 && markers.moved; },
+    storyTold: storyWalk.told,
+    /** Every picture: whether a flight is under way, and its seconds. */
+    storyFlight: storyWalk.flight,
+    get playingStories() { return storyWalk.playing; },
+    /** "Star stories": the first star, or the one where the visitor stopped. */
+    startStories: storyWalk.start,
+    storyCount: stories.length,
     pointAtStar:markers.pointAtStar,
     coversCaption:markers.coversCaption,
     openFilmStars:()=>starIndex.open('story'),
@@ -5407,7 +5407,7 @@ export function createHud({
       return freeLabelsVisible &&
         !document.body.classList.contains('hud-hidden') && !document.body.classList.contains('cinema-view');
     },
-    dismissMarker: () => mapLabels.dismiss() || markers.dismiss(true),
+    dismissMarker: () => markers.dismiss(true),
     filmLayout,studyLayout,openArea,
     updateEarthPins(pins, fade, opts) {
       if (uiRehearsal) return; // rehearseUi owns the Earth pins while the loader is up
@@ -5415,7 +5415,6 @@ export function createHud({
     },
     updateSolarPins,
     updateGiantsRuler,
-    setHoverTip: mapLabels.hover,
     getLcWindow(caseObj) {
       const real = resolveLc(caseObj);
       if (real && Array.isArray(real.t_day) && real.t_day.length > 0) return getLcWindow(caseObj, real);

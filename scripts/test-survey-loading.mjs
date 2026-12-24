@@ -276,7 +276,7 @@ test('A stationary view can rest during transfers and wakes when each layer arri
   assert.doesNotMatch(getter[1], /survey\.status\.loading/);
   assert.match(getter[1], /localGroup\.fading/);
   // Another scene never waits for the map: nothing in it would draw a hidden map.
-  assert.match(readFileSync(new URL('../src/engine.js', import.meta.url), 'utf8'), /&&\s*!\(activeSceneKey==='cosmic'&&cosmic\.pendingVisuals\)&&/);
+  assert.match(readFileSync(new URL('../src/engine.js', import.meta.url), 'utf8'), /&&\s*!\(activeSceneKey==='cosmic'&&\(cosmic\.pendingVisuals\|\|cosmic\.storyStars\.fading\|\|guidesFading\|\|hud\.namesComing\)\)&&/);
   let wakes = 0;
   const stage = { continuous: true, request() {} };
   const f = fixture(t, () => { if (!stage.continuous) ++wakes; });

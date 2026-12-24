@@ -223,15 +223,20 @@ function observe({ name, ldr }) {
 
 async function settle(page, name) {
   if (!['gate', 'idle', 'local'].includes(name)) return;
-  await page.waitForFunction(gate => {
+  const rests = () => page.waitForFunction(gate => {
     const { engine: e } = window.__GAIA_DOKU__;
     return (gate ? !e.filmPrepPending && document.body.classList.contains('has-gate') : e.resting && !e.inFlight) &&
       !e.stage.continuous && !e.stage.remaining && e.stage.raf === null;
   }, name === 'gate', { timeout: 35000 });
   const frame = () => page.evaluate(() => window.__GAIA_DOKU__.engine.stage.frame);
-  const stopped = await frame();
-  await page.waitForTimeout(200);
-  if (stopped !== await frame()) throw Error('idle');
+  // A tip that changes meanwhile draws the names once more. A picture that never rests fails every time.
+  for (let i = 0; i < 5; i++) {
+    await rests();
+    const stopped = await frame();
+    await page.waitForTimeout(200);
+    if (stopped === await frame()) return;
+  }
+  throw Error('idle');
 }
 
 async function start(page, name) {

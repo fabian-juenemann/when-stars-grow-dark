@@ -16,7 +16,7 @@ const previous = globalThis.window;
 globalThis.window ??= {};
 const { createHypothesisStage } = await import('../src/scene-hypotheses.js');
 const { fitVerticalFov } = await import('/saltkit/engine/viewport.js');
-const { isActiveNucleus, setGlobalStarFilter } = await import('../src/star-assets.js');
+const { isActiveNucleus, setGlobalStarFilter, SHINE } = await import('../src/star-assets.js');
 const { ALPHA_CEN_LANDMARK } = await import('../src/esa-context.js');
 const { normalizeWalkableStars, unpackCompactLc } = await import('../src/pk1895-data.js');
 hooks.deregister();
@@ -33,14 +33,14 @@ const close = (u, v) => assert.ok(u.distanceTo(v) < 1e-8, 'The directions or pos
 const record = (stageType, extra = {}) => ({ stageType, id: 'Geometry', bp_rp: 0.72, g_depth: 0.13, ...extra });
 
 function frame(star, phase, { time = 0, yaw = 0, pitch = 0, zoom = 1, size = desktop,
-  arc = false, flux = null, studyLayout = null, pictureScale = 1 } = {}) {
+  arc = false, flux = null, studyLayout = null, pictureScale = 1, approach } = {}) {
   const [x, y] = size;
   stage.setCase(star);
   camera.aspect = x / y;
   camera.updateProjectionMatrix();
   stage.update(phase, time, {
     camera, dimensions: { x, y }, orbitYaw: yaw, orbitPitch: pitch,
-    orbitZoom: zoom, isArc: arc, realFlux: flux, orbitHint: 1, studyLayout, pictureScale
+    orbitZoom: zoom, isArc: arc, realFlux: flux, orbitHint: 1, studyLayout, pictureScale, approach
   });
   stage.scene.updateMatrixWorld(true);
   return groups.get(stage.stageKeyFor(star));
@@ -480,4 +480,18 @@ test('Every study keeps its flux through a camera reversal and active nuclei hav
   }
   assert.equal(nuclei, stars.filter(isActiveNucleus).length);
   assert.ok(nuclei > 0);
+});
+
+test('The glare of a star is calm, most of all where several stars shine', () => {
+  const shines = (item, options) => {
+    const found = [];
+    frame(item, 0.5, options).traverse(part => { if (part.userData.shine && part.visible && part.parent.visible) found.push(part.userData.shine.value); });
+    return found;
+  };
+  assert.ok(SHINE.together < SHINE.alone && SHINE.alone < SHINE.full && SHINE.together > 0);
+  const four = shines(record('quadruple-system')), one = shines(record('exoplanet-transit'));
+  assert.ok(four.length > 1);
+  assert.ok(four.every(value => value === SHINE.together));
+  assert.deepEqual(one, [SHINE.alone]);
+  assert.ok(shines(record('quadruple-system'), { approach: false, film: true }).every(value => value === SHINE.together), 'The film has the same calm light');
 });

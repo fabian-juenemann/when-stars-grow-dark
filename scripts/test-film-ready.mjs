@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { createStagePrewarmer } from '../../salt-engine/engine/prewarm.js';
 
 const source = name => readFileSync(new URL('../src/' + name, import.meta.url), 'utf8').replaceAll('\r\n', '\n');
 const engine = source('engine.js');
@@ -13,7 +14,7 @@ const between = (s, a, b) => { const i = s.indexOf(a), j = s.indexOf(b, i + 1); 
 const boot = new Function('state', 'stage', 'renderer',
   "let mode='film',docEdition='story',narration={cuesStory:[{audio:'first.mp3'}]},isPaused=true,time=0,bootWarming=false,solarWarmP=null,earthGaiaWarmP=null,solarWarmed=true,earthGaiaWarmed=true,hypotheses=null,hypSerialWarmed=false,filmPrep=null,filmPrepBusy=0;\n" +
   "let warmEpoch=0,resetWarmState=null,cancelHypWarm=null,hypRestWaiting=false,hypRestWarm=null,activeSceneKey='cosmic';const warmJobs=new Set(),lean=false;\n" +
-  "const SITE={audioRoot:''},caps={parallelCompile:state.parallel},serialBootWarm=!state.parallel,skyReady=Promise.resolve(),audio={prepareScore:()=>null},cosmic={},engineBuilt=state.job('engine');\n" +
+  "const SITE={audioRoot:''},galaxiesThere=false,rehearseGalaxies=()=>{},readyGalaxies=()=>{},caps={parallelCompile:state.parallel},serialBootWarm=!state.parallel,skyReady=Promise.resolve(),audio={prepareScore:()=>null},cosmic={},engineBuilt=state.job('engine');\n" +
   "const fetch=async()=>({arrayBuffer:()=>null}),setFilmPrepPct=p=>state.progress.push(p),waitForLinks=()=>{},atStartGate=()=>!leftStart(),rehearseStory=()=>{};\n" +
   "const ensureSolar=()=>{const p=state.job('solar');solarWarmP=state.job('solar links');return p;},ensureEarthGaia=()=>{const p=state.job('earth');earthGaiaWarmP=state.job('earth links');return p;};\n" +
   "const warmSolar=()=>state.job('solar again'),warmEarth=()=>state.job('earth again'),warmHypLater=()=>{};\n" +
@@ -32,13 +33,13 @@ const prepare = parallel => {
   const frame = async () => { for (const f of [...uses]) f(); await flush(); };
   return { state, app, stage, done, frame, uses, ready: () => state.progress.includes(100) };
 };
-const scenes = ['cases', 'earth', 'earth links', 'solar', 'solar links', 'case links'];
+const scenes = ['cases', 'earth', 'earth links', 'case links'];
 test('with background links the next scene is built before the links of the last one are done', async () => {
   const { state, app, done, ready } = prepare(true); void app.start();
-  await done('cases', 'earth', 'solar', 'case links');
-  assert.deepEqual(state.calls.filter(n => n !== 'rest'), ['engine', 'cases', 'earth', 'earth links', 'solar', 'solar links', 'case links']);
+  await done('cases', 'earth', 'case links');
+  // The Story never comes to the planets, so they have no part in its preparation.
+  assert.deepEqual(state.calls.filter(n => n !== 'rest'), ['engine', 'cases', 'earth', 'earth links', 'case links']);
   assert.ok(!ready() && !state.progress.includes(88));
-  await done('solar links'); assert.ok(!state.progress.includes(88));
   await done('earth links'); assert.equal(state.progress.at(-1), 88);
   await done('engine'); assert.equal(state.progress.at(-1), 100);
 });
@@ -48,7 +49,7 @@ test('"Ready" never comes before the engine is built, even when every scene is d
   await done('engine'); assert.ok(over && ready());
   // Also when a step of the preparation fails.
   const broken = prepare(true); void broken.app.start();
-  await broken.done('cases', 'earth', 'earth links', 'solar', 'solar links'); broken.state.finish['case links'].fail(Error('test')); await flush();
+  await broken.done('cases', 'earth', 'earth links'); broken.state.finish['case links'].fail(Error('test')); await flush();
   assert.ok(!broken.ready()); await broken.done('engine'); assert.ok(broken.ready() && !broken.app.busy);
   // The engine reports itself in its very last step.
   assert.match(engine, /\n  built\(\);\n  return \{\n    get mode\(\)/);
@@ -56,10 +57,10 @@ test('"Ready" never comes before the engine is built, even when every scene is d
 test('in a background tab "Ready" waits until the stages of Act 6 are linked', async () => {
   for (const when of ['before the links', 'during the links']) {
     const { state, app, stage, done, frame, ready, uses } = prepare(true); void app.start();
-    await done('engine', 'cases', 'earth', 'earth links');
-    if (when === 'during the links') await done('solar', 'solar links');
+    await done('engine', 'cases');
+    if (when === 'during the links') await done('earth', 'earth links');
     stage.hidden = true;
-    await done(...when === 'during the links' ? ['case links'] : ['solar', 'solar links']); await frame();
+    await done(...when === 'during the links' ? ['case links'] : ['earth', 'earth links']); await frame();
     assert.ok(!ready() && !app.warmed && app.busy > 0, when);
     const before = state.calls.filter(n => n === 'case links').length;
     stage.hidden = false; await frame();
@@ -80,12 +81,12 @@ test('"Ready" also waits for work that a lost graphics context undid at the end'
 });
 test('without background links the scenes stay strictly one after the other', async () => {
   const { state, app, done } = prepare(false); void app.start();
-  await done('cases', 'earth'); assert.ok(!state.calls.includes('solar'));
-  await done('earth links'); assert.ok(state.calls.includes('solar'));
+  await done('cases', 'earth'); assert.ok(!state.calls.includes('case links'));
+  await done('earth links'); assert.ok(state.calls.includes('case links'));
 });
 test('leaving the start screen ends the preparation although links are open', async () => {
   const { state, app, done } = prepare(true), end = app.start();
-  await done('engine', 'cases', 'earth'); app.leave(); await end; await flush();
+  await done('engine', 'cases'); app.leave(); await end; await flush();
   assert.deepEqual([state.progress.at(-1), state.calls.includes('case links'), app.busy], [100, false, 0]);
 });
 
@@ -255,4 +256,121 @@ test('The rehearsal draws nothing that no camera sees', async () => {
     { disposed: false }, () => 9, async () => {}, (chunk, slice) => seen.push(...slice.map(o => o.name)), () => null, async () => {});
   await run({ traverse: f => parts.forEach(f) }, {});
   assert.deepEqual(seen, ['ship', 'triangles', 'orbit']);
+});
+
+// --- The rehearsal of the Story ---
+// The real preparation with its rehearsal, the real prewarmer, the real wait for a usable frame and the real answer to a lost
+// context. The files arrive when the test says so. Places 2 and 3 of the Story show the galaxies. A picture that is drawn
+// while the resolution adapts halves it, as on a slow device.
+const tick = () => new Promise(setImmediate), settle = async () => { for (let i = 0; i < 12; i++) await tick(); };
+const story = (parallel = true) => {
+  const log = [], uses = new Set(), handles = [], job = { map: { loaded: false }, sorting: 0, scenes: null, links: null, before() {}, calm() {} };
+  job.files = new Promise((ok, fail) => { job.arrive = () => { job.map.loaded = true; ok({ name: 'galaxies' }); }; job.miss = () => ok({ name: 'galaxies' }); job.close = fail; });
+  const stage = { canvas: new EventTarget(), renderer: { compileAsync() {}, getContext: () => ({}) }, adaptive: true, budget: { scale: .9 }, hidden: false, lost: false, disposed: false,
+    own(h) { handles.push(h); }, use(f) { uses.add(f); return () => uses.delete(f); }, request() { if (this.disposed) log.push('request after the end'); },
+    quality(scale, auto) { this.adaptive = auto; this.budget.scale = scale; log.push('resolution ' + scale); },
+    loss(lost) { this.lost = lost; this.onContext(lost); this.canvas.dispatchEvent(new Event(lost ? 'webglcontextlost' : 'webglcontextrestored')); }, end() { this.disposed = true; for (const h of handles) h.dispose(); } };
+  const app = new Function('log', 'job', 'stage', 'parallel', 'createStagePrewarmer', 'tick', `let mode='film',docEdition='story',isPaused=true,time=0,hypotheses=null,earthGaia=null,storyRehearsal=null,bootWarming=false,filmPrep=null,filmPrepBusy=0,hypSerialWarmed=false;
+    let solarWarmed=false,earthGaiaWarmed=false,solarWarmP=null,earthGaiaWarmP=null,cancelHypWarm=null,hypRestWaiting=false,hypRestWarm=null;const activeSceneKey='cosmic',renderer=stage.renderer,camera={},hud={},caps={parallelCompile:parallel};
+    const SITE={audioRoot:''},narration={cuesStory:[{audio:'first.mp3'}]},audio={prepareScore:()=>null},serialBootWarm=!parallel,engineBuilt=new Promise(ok=>{job.built=ok;}),fetch=async()=>({arrayBuffer:()=>null}),setFilmPrepPct=()=>{},waitForLinks=()=>{};
+    const calm=async()=>job.calm(),atStartGate=()=>!leftStart(),ensureHypotheses=async()=>hypotheses={},ensureEarthGaia=async()=>{earthGaia={};},ensureSolar=async()=>{},warmHypFilmStages=async()=>{await job.scenes;hypSerialWarmed=true;},warmHypLater=()=>{};
+    const cosmic={realGalaxiesInfo:job.map,get surveySorting(){return job.sorting>0;},loadSurvey(){log.push('load');return job.files;}},storyFilm={rehearsal:[1,2,3],frame:t=>({t,veil:0,place:t===2||t===3?'universe':'star'})};
+    const compileChunkForcedVisible=o=>{log.push('link '+o.name);return job.links;},draw=f=>{if(stage.adaptive)stage.budget.scale/=2;log.push(f.place+' '+f.t+(f.veil?' dark':'')+(stage.adaptive&&f.veil?' measured':''));},drawStoryStar=draw,drawUniverse=draw;
+    const nextFrame=async()=>{if(job.sorting){job.sorting--;return tick();}if(storyRehearsal===null)return tick();await job.before(storyRehearsal);drawStory(0);};` +
+    between(engine, '  const warmJobs = ', '  // until the loading screen') + between(engine, '  let rewarmSky=null', '  const caps = features').replaceAll('unsettle()', '0') +
+    between(engine, '  let endBoot = () => {};', '  let solarWarmP') + between(engine, '  const waitingWarmups = ', '  // Upload all textures') + between(engine, '  const hypRestBlockedByFilm', '  let earthGaiaFails') +
+    between(engine, '  let galaxiesReady = null', '  function prepareFilm()') + between(engine, '  let storyRehearsal = null;', '\n  function run(dt)').replace('let storyRehearsal = null;', '') +
+    `return {prepare:()=>void queueFilmPrep(bootWarmSerial),ready:readyGalaxies,play(){isPaused=false;if(bootWarming&&leftStart())endBoot();},map(){mode='map';},get rehearsed(){return storyRehearsal;}};`)(log, job, stage, parallel, createStagePrewarmer, tick);
+  const frame = async () => { for (const f of [...uses]) f(); await settle(); };
+  // Prepared without the galaxies. What the log says next comes from their files.
+  const late = async () => { app.prepare(); job.built(); await settle(); assert.deepEqual(log.splice(0), ['load', 'star 1 dark', 'universe 2 dark', 'universe 3 dark', 'resolution 0.9']); };
+  const same = () => { assert.deepEqual([stage.adaptive, stage.budget.scale, app.rehearsed], [true, .9, null]); };
+  const closed = async () => { assert.equal(uses.size, 0); assert.equal(await Promise.race([app.ready(), settle().then(() => 'still open')]), false); };
+  return { log, job, stage, app, frame, late, same, uses, closed };
+};
+const again = ['link galaxies', 'universe 2 dark', 'universe 3 dark', 'resolution 0.9'];
+test('the Story rehearses once with the galaxies when their files are there in time', async () => {
+  const { log, job, app, same } = story(); app.prepare(); job.arrive(); await settle(); job.built(); await settle();
+  assert.deepEqual(log, ['load', 'link galaxies', 'star 1 dark', 'universe 2 dark', 'universe 3 dark', 'resolution 0.9']); same();
+});
+test('late galaxies hold nobody back: only their places are drawn again, and only behind the start screen', async () => {
+  const { log, job, late, same } = story(); await late(); job.arrive(); await settle(); assert.deepEqual(log, again); same();
+  // The film already runs: only the programs link, in the background.
+  const film = story(); await film.late(); film.app.play(); film.job.arrive(); await settle(); assert.deepEqual(film.log, ['link galaxies']);
+});
+test('galaxies that come during the first rehearsal are drawn after the preparation, and the resolution stays', async () => {
+  for (const at of [1, 2, 3]) {
+    const { log, job, app, same } = story(); job.before = async t => { if (t === at) { job.before = () => {}; job.arrive(); await tick(); } };
+    app.prepare(); job.built(); await settle();
+    assert.deepEqual(log.filter(x => !/^l/.test(x)), ['star 1 dark', 'universe 2 dark', 'universe 3 dark', 'resolution 0.9', 'universe 2 dark', 'universe 3 dark', 'resolution 0.9'], at); same();
+  }
+});
+test('galaxies that arrive in a hidden tab are linked and drawn when it is visible again', async () => {
+  const { log, job, stage, late, frame, uses, same } = story(); await late();
+  stage.hidden = true; job.arrive(); await settle(); await frame(); assert.deepEqual(log, []);
+  stage.hidden = false; await frame(); assert.deepEqual(log, again); assert.equal(uses.size, 0); same();
+});
+test('a tab that is left while the galaxies link draws them after the return', async () => {
+  const { log, job, stage, late, frame, uses, same } = story(); await late(); let linked; job.links = new Promise(ok => { linked = ok; });
+  job.arrive(); await settle(); stage.hidden = true; linked(); await settle(); await frame(); assert.deepEqual(log, ['link galaxies']);
+  stage.hidden = false; await frame(); assert.deepEqual(log, again); assert.equal(uses.size, 0); same();
+});
+test('a lost graphics context links the galaxies again, also when the old links fail or never end', async () => {
+  for (const when of ['after', 'never', 'fail']) {
+    const { log, job, stage, late, frame, same } = story(); await late(); let fail;
+    if (when !== 'after') job.links = new Promise((ok, no) => { fail = no; });
+    job.arrive(); await settle(); assert.deepEqual(log.splice(0), when === 'after' ? again : ['link galaxies'], when);
+    stage.loss(true); if (when === 'fail') fail(Error('lost')); job.links = null; await settle(); await frame(); assert.deepEqual(log.filter(x => x !== 'load'), [], when);
+    stage.loss(false); await frame(); assert.deepEqual(log.filter(x => x !== 'load'), again, when); same();
+  }
+});
+test('a rehearsal that follows a lost context takes over from the one that still runs', async () => {
+  const { log, job, stage, late, frame, same } = story(); await late(); let begun; const second = new Promise(ok => { begun = ok; });
+  job.before = async () => {
+    // The old run waits for its picture until the new one has begun, and the new one until the old one is over.
+    job.before = async () => { job.before = () => {}; begun(); await tick(); await tick(); };
+    stage.loss(true); stage.loss(false); void frame(); await second;
+  };
+  job.arrive(); await settle(); await settle();
+  // The first dark picture is the one the old run had already asked for.
+  assert.deepEqual(log.filter(x => x !== 'load'), ['link galaxies', 'link galaxies', 'universe 2 dark', 'universe 2 dark', 'universe 3 dark', 'resolution 0.9']); same();
+});
+test('after a lost context the galaxies do not wait for the other scenes, or the film would begin without them', async () => {
+  const { log, job, stage, late, frame, same } = story(); await late(); job.arrive(); await settle(); log.length = 0;
+  job.scenes = new Promise(() => {}); stage.loss(true); stage.loss(false); await frame(); assert.deepEqual(log.filter(x => x !== 'load'), again); same();
+});
+test('a context that is lost while the points are sorted leaves one rehearsal, with new links', async () => {
+  const { log, job, stage, late, frame, same } = story(); await late(); job.sorting = 1e9; job.arrive(); await tick(); assert.deepEqual(log.splice(0), ['link galaxies']);
+  stage.loss(true); job.sorting = 0; await settle(); assert.deepEqual(log.filter(x => x !== 'load'), []);
+  stage.loss(false); await frame(); assert.deepEqual(log.filter(x => x !== 'load'), again); same();
+});
+test('the film that begins between two pictures of the rehearsal shows its own first moment', async () => {
+  const { log, job, app, stage, late } = story(); await late(); job.before = () => app.play();
+  job.arrive(); await settle(); assert.deepEqual(log, ['link galaxies', 'star 0', 'resolution 0.9']); assert.equal(stage.adaptive, true);
+});
+test('the places with galaxies wait until their points are sorted', async () => {
+  const { log, job, late, same } = story(); await late(); job.sorting = 3; job.before = () => { assert.equal(job.sorting, 0); };
+  job.arrive(); await settle(); assert.deepEqual(log, again); same();
+});
+test('without background links nothing links once the visitor has left the start screen', async () => {
+  const { log, job, app, late } = story(false); await late(); app.map(); job.arrive(); await settle(); assert.deepEqual(log, []);
+  const waits = story(false); await waits.late(); waits.job.arrive(); await settle(); assert.deepEqual(waits.log, again);
+});
+test('without the files of the galaxies or with a closed page nothing is linked and nothing stays open', async () => {
+  for (const end of ['miss', 'close']) {
+    const { log, job, late, closed } = story(); await late(); job[end](); await settle(); assert.deepEqual(log, [], end); await closed();
+  }
+  for (const hidden of [false, true]) for (const first of ['end', 'arrive']) {
+    const { log, job, stage, late, closed } = story(); await late(); stage.hidden = hidden; if (!hidden && first === 'arrive') job.links = new Promise(() => {});
+    if (first === 'end') { stage.end(); job.arrive(); } else { job.arrive(); await settle(); stage.end(); }
+    await settle(); assert.deepEqual(log, !hidden && first === 'arrive' ? ['link galaxies'] : [], first); await closed();
+  }
+  // Closed while the preparation waits for a title to fade.
+  const fading = story(); await fading.late(); fading.stage.hidden = true; fading.job.calm = () => fading.stage.end(); fading.job.arrive(); await settle(); assert.deepEqual(fading.log, []); await fading.closed();
+  const drawing = story(); await drawing.late(); drawing.job.before = () => drawing.stage.end(); drawing.job.arrive(); await settle(); assert.deepEqual(drawing.log, ['link galaxies', 'universe 2 dark']);
+});
+test('the galaxies load with the first files of the film, and only where the film is prepared', () => {
+  assert.match(between(engine, '  async function bootWarmSerial()', 'await until(ensureHypotheses())'), /if \(docEdition === 'story'\) void readyGalaxies\(\);/);
+  assert.equal(engine.split('readyGalaxies()').length, 3);
+  assert.match(engine, /if \(lean \|\| caps\.touch\) return null;\n\s+if \(!filmPrep\) queueFilmPrep\(bootWarmSerial\);/);
 });

@@ -4,7 +4,7 @@ const ccBy = { licence: 'CC BY 4.0', licenceUrl: 'https://creativecommons.org/li
 const hubbleTerms = { ...ccBy, rightsUrl: 'https://esahubble.org/copyright/' };
 const webbTerms = { ...ccBy, rightsUrl: 'https://esawebb.org/copyright/' };
 const spitzerPolicy = 'https://www.spitzer.caltech.edu/page/image-use-policy';
-export const imageChanges = 'Resized, cropped where needed and compressed as a square WebP image. The viewer rotates the image, adjusts brightness and softens the edges. Story and Star Map add a faint second layer.';
+export const imageChanges = 'Resized, cropped where needed and compressed as a square WebP image. The viewer rotates the image, adjusts brightness and softens the edges. The Story adds a faint second layer.';
 
 export const TELESCOPE_FIELDS = [
   {

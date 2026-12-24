@@ -327,7 +327,6 @@ body.in-case:not(.from-film) #caseDrawer :is(.ext-link, .data-actions .mini-btn,
 body.in-case:not(.from-film) #caseDrawer .tab-btn { min-height: 32px; font: 500 12.5px/1.3 var(--font-sans); letter-spacing: 0; text-transform: none; }
 body.in-case:not(.from-film) #caseDrawer .hyp-btn { min-height: 30px; font-size: 12px; }
 body.in-case:not(.from-film) #caseDrawer .hyp-inline { box-shadow: none; }
-body.in-case:not(.from-film) #caseDrawer .tour-bar-txt :is(b, span) { font: 400 12px/1.4 var(--font-sans); letter-spacing: 0; }
 
 /* Folded, a panel keeps its name, its main fact and its class of evidence.
    A second class keeps its sentence, which says what it belongs to. */
@@ -410,9 +409,9 @@ body:not(.from-film) .is-tight .gr-legend { display: none; }
   body.in-case:not(.from-film) #caseDrawer { --study-hit: 44px; }
   :is(.case-drawer, .nebula-card) .drawer-acc > summary,
   :is(.case-action, .case-crumb, .ac-fbtn, .sol-chip, .sf-btn, .sol-parent-btn, .g-select, .g-step, .learn-button),
-  body.in-case:not(.from-film) #caseDrawer :is(.tab-btn, .hyp-btn, .ext-link, .data-actions .mini-btn, .case-id-row .mini-btn, .tour-bar .mini-btn),
+  body.in-case:not(.from-film) #caseDrawer :is(.tab-btn, .hyp-btn, .ext-link, .data-actions .mini-btn, .case-id-row .mini-btn),
   .neb-credit summary { min-height: 44px; }
-  .g-step, #btnTourExit { min-width: 44px; }
+  .g-step { min-width: 44px; }
   /* The credit links of a telescope image stand apart, so that no two share a touch. */
   .neb-credit { padding-block: 0; }
   .credit-line { display: flex; flex-wrap: wrap; column-gap: 16px; }
@@ -484,8 +483,9 @@ body:not(.from-film) .is-tight .gr-legend { display: none; }
   .occulter-badge.is-below-scale { top: max(116px, calc(env(safe-area-inset-top) + 104px)); }
 }
 @media (max-height: 510px) and (orientation: landscape) and (max-width: 960px) {
-  /* Below the star and above the spoken line, so that nothing covers the star. Wider screens keep the models there. */
-  body.in-case:not(.from-film) .occulter-badge.is-below-scale { top: auto; bottom: 84px; }
+  /* Below the star and above the possible causes, so that nothing covers the star. The spoken words need this place while they last. Wider screens keep the models there. */
+  body.in-case:not(.from-film) .occulter-badge.is-below-scale { top: auto; bottom: calc(max(18px, env(safe-area-inset-bottom, 0px)) + 74px); }
+  body.in-case:not(.from-film, .cc-off):has(#subtitleWrap.is-visible) .occulter-badge.is-below-scale { display: none; }
 }
 @media (max-height: 510px) and (orientation: landscape) and (min-width: 780px) {
   /* Beside Replay the same hint takes two short lines. */
@@ -507,6 +507,10 @@ body:not(.from-film) .is-tight .gr-legend { display: none; }
   }
   body.in-case:not(.from-film) #caseDrawer:has(#btnReplayCase:not([hidden])) .hint-touch > i { display: none; }
   body.in-case:not(.from-film) #caseDrawer:has(#btnReplayCase:not([hidden])) .hint-touch > span { display: block; }
+}
+@media (max-height: 510px) and (orientation: landscape) {
+  /* Beside "Play all" there is no room left for it. */
+  body.in-case:not(.from-film) #caseDrawer:has(#btnPlayAll:not([hidden])) .drawer-hint { display: none !important; }
 }
 @media (prefers-reduced-motion: reduce) {
   .drawer-acc summary::after, .g-bar i, .g-dot, .pb-btn { transition: none; }

@@ -6,13 +6,13 @@ The film uses its original piano and string recordings from version 1.0.6. The r
 | --- | --- |
 | Wonder | The first star, the observable universe, the Earth and Gaia, and the end |
 | Precision | The archive, the search and the tests |
-| Stellar Awe | The four stars and the Star Map |
+| Stellar Awe | The four stars |
 
 The three recordings play at their original pitch and speed. Crossfades link the chapters. Changing the film speed changes the pace of the journey and the narration.
 
 ## Opening sequence
 
-The optional prologue runs on the first visit before the menu. Skip intro and Escape go straight to the menu. Pause or use Space to stop the sequence. If the browser allows audible playback, music begins automatically. Otherwise select Play with sound or press M. The mute setting carries over to the next visit where browser storage is available. Replay intro respects the menu sound preference. A direct link, a preference for reduced motion or unavailable site storage bypasses the automatic opening. Add `?intro=1` for a repeatable preview and `?intro=0` for a quiet start at the menu.
+The optional prologue runs before the menu with every load of the page. Skip intro and Escape go straight to the menu. Pause or use Space to stop the sequence. If the browser allows audible playback, music begins automatically. Otherwise select Play with sound or press M. The mute setting carries over to the next visit where browser storage is available. Replay intro respects the menu sound preference. A direct link or a preference for reduced motion bypasses the automatic opening. Add `?intro=1` for a repeatable preview and `?intro=0` for a quiet start at the menu.
 
 The opening cue was generated with [Eleven Music](https://elevenlabs.io/music-terms) for the non-commercial interactive site. The brief specified low grand piano, pipe organ and horns, a brighter harmonic colour, a withdrawal and a single final chord. No artist, song or existing recording was supplied. The cue plays through a separate branch of the film's audio context. Its measured attack at 15.54 seconds is transposed down to land at 21.98 seconds. The final G chord overlaps the prepared Wonder loop from 24.55 seconds. Its first phrase shares the G and D of the title. This quieter part can continue while the menu is open without starting narration or decoding a second copy. Choosing a mode releases this player and restores the original Story or Explore mix. The opening and the menu play more quietly than the recordings themselves and step down towards the soft first seconds of the Story. Mute also silences the menu. If the opening ran without a sound gesture, select Play music on the menu to listen. The score is an artistic accompaniment. The three Story recordings and their timings remain unchanged.
 

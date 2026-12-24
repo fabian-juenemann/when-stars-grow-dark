@@ -1,4 +1,4 @@
-// Seconds in which the camera draws back after the last sentence of the Story.
+// Seconds in which the camera draws back at the end of the Story, during its last sentence.
 export const STORY_TAIL = 2;
 
 // The three pieces of music by the number of the act that they belong to.

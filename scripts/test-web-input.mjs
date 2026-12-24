@@ -35,6 +35,7 @@ function inputModule(source) {
       const _right=new T.Vector3(),_up=new T.Vector3(0,1,0),_fwd=new T.Vector3();
       const keys={f:0,b:0,l:0,r:0,u:0,d:0,boost:0};
       const stage={width:cw,height:ch,request(){}},rest={wake(){}};
+      const leaving=null,hop=null,dawn=-1,drawDawn=()=>{};
       const mountScene=()=>{},refreshApproach=()=>{},releaseDiscoveryView=()=>{};
       const setSurveyMode=on=>{realGalaxiesVisible=on},resetFreeSpeed=()=>{};
       let focusNebula=null,locatedStar=null,focusNeighbour=null,sightline=null;
@@ -77,7 +78,7 @@ function inputModule(source) {
         tap(x,y,pointerType='mouse'){
           const ev={clientX:x,clientY:y,pointerType};
           forgetPointer();
-          ${block('          const star=!realGalaxiesVisible&&hud.exploreLabels&&!freeGlide&&!chart.current&&\n            hud.pointAtStar?.(ev.clientX,ev.clientY,true)', '        }else{\n          const rect = canvas.getBoundingClientRect();\n          const hit=cosmic.pickHighlight')}
+          ${block('        const star=!realGalaxiesVisible&&hud.exploreLabels&&!freeGlide&&!chart.current&&\n          hud.pointAtStar?.(ev.clientX,ev.clientY,true)',"      } else if (mode === 'free' && freeDomain === 'solar' && activeSceneKey === 'solar' && solar?.pickBody)")}
         },
         wheel(deltaY,x,y,ctrlKey=false,deltaMode=0,pin=''){
           return courseWheel({deltaY,deltaMode,ctrlKey,clientX:x,clientY:y,preventDefault(){}},pin);

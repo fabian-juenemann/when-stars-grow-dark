@@ -208,8 +208,7 @@ body.opening-active:not(.ui-rehearsal) #app { visibility: hidden; }
 }
 #startGate .gate-actions svg { margin:0; width:19px; height:19px; flex-shrink:0 }
 #startGate .gate-actions .is-secondary svg { width:18px; height:18px; color:var(--menu-gold) }
-#startGate #btnStartMap { justify-self:end }
-#startGate #btnStartExplore { justify-self:start }
+#startGate #btnStartExplore { grid-column:1 / -1; justify-self:center }
 #startGate .gate-actions .is-secondary {
   font-size:15px; font-weight:450; color:#e8eaf2;
   text-shadow:0 1px 6px #000;
@@ -320,7 +319,7 @@ body.opening-active:not(.ui-rehearsal) #app { visibility: hidden; }
   #startGate #gateViewHint { top:48px; line-height:1.1 }
 }
 @media (prefers-reduced-motion:no-preference) {#startGate .gate-actions button:not(:focus-visible):active { transform:scale(.987) }}
-#startGate.is-preparing #btnStartMap,#startGate.is-preparing #btnStartExplore { opacity:.42 }
+#startGate.is-preparing #btnStartExplore { opacity:.42 }
 @media (max-width:720px) {#openingField::after { content:""; position:absolute; inset:0; pointer-events:none; background:radial-gradient(ellipse 52% 32% at 50% 45%,#0007 0%,transparent 100%) }}
 @media (max-height:525px) and (max-width:480px) {
   #startGate .gate-extras { bottom:auto; top:max(2px,env(safe-area-inset-top)); left:0; right:0 }

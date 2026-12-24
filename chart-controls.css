@@ -93,7 +93,7 @@ body.cinema-view #chartActions,body.cinema-view #chartSpot{display:none!importan
 }
 body:is(.hud-hidden,.cinema-view) #photoCredit{top:auto;left:auto;bottom:max(10px,env(safe-area-inset-bottom));right:max(12px,env(safe-area-inset-right))}
 /* Above "Show UI", which keeps the corner: 38px high, 16px from the edge. */
-body.hud-hidden #photoCredit{bottom:calc(max(16px,env(safe-area-inset-bottom)) + 46px)}
+body.hud-hidden #photoCredit{bottom:calc(max(22px,env(safe-area-inset-bottom)) + 52px)}
 #chartDialog p a{color:#f0d7a5;text-underline-offset:2px}
 #chartDialog{
   box-sizing:border-box;

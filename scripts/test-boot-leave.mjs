@@ -12,7 +12,7 @@ function section(first, after) {
 // The real preparation behind the start screen with scenes that finish when the test says so.
 const build = new Function('state', 'stage',
   "let mode='film',docEdition='story',narration={cuesStory:[{audio:'first.mp3'}]},isPaused=true,time=0,solarWarmP=null,bootWarming=false,earthGaiaWarmP=null,hypotheses=null,hypSerialWarmed=false;\n" +
-  "const SITE={assetRoot:'',audioRoot:''},serialBootWarm=state.serial,skyReady=Promise.resolve(),audio={prepareScore:()=>null},cosmic={},caps={parallelCompile:!state.serial},engineBuilt=state.built;\n" +
+  "const SITE={assetRoot:'',audioRoot:''},serialBootWarm=state.serial,skyReady=Promise.resolve(),audio={prepareScore:()=>null},cosmic={},readyGalaxies=()=>{},caps={parallelCompile:!state.serial},engineBuilt=state.built;\n" +
   "const fetch=async()=>({arrayBuffer:()=>null});\n" +
   "const setFilmPrepPct=(pct,text)=>state.progress.push(pct),waitForLinks=()=>state.calls.push('links');\n" +
   "const warmFrame=async()=>{},waitingWarmups=new Set(),repeatWarm={film:false};let filmPrep=null,filmPrepBusy=0,hypRestWaiting=false,hypRestWarm=null;const activeSceneKey='cosmic';\n" +
@@ -41,9 +41,9 @@ test('the preparation runs to its end while the visitor stays at the start scree
   const { state, stage, app } = fixture(), done = app.start();
   await flush();
   assert.equal(stage.adaptive, false);
-  for (const name of ['cases', 'earth', 'solar', 'film']) { await flush(); app.tick(); state.finish[name](true); }
+  for (const name of ['cases', 'earth', 'film']) { await flush(); app.tick(); state.finish[name](true); }
   await done;
-  assert.deepEqual(state.calls, ['cases', 'earth', 'solar', 'film', 'rehearsal', 'links']);
+  assert.deepEqual(state.calls, ['cases', 'earth', 'film', 'rehearsal', 'links']);
   assert.deepEqual([app.warming, stage.adaptive, stage.restored, state.progress.at(-1), state.later.length], [false, true, [.9], 100, 0]);
 });
 
@@ -61,15 +61,15 @@ test('leaving for Explore ends the wait at once and gives the picture quality ba
 
 test('film stages that were being linked are linked later, but never during the film', async () => {
   const { state, app } = fixture(), done = app.start();
-  for (const name of ['cases', 'earth', 'solar']) { await flush(); state.finish[name](true); }
+  for (const name of ['cases', 'earth']) { await flush(); state.finish[name](true); }
   await flush();
   app.story(); app.tick();
   await done;
-  assert.deepEqual([state.calls, state.later.length], [['cases', 'earth', 'solar', 'film'], 1]);
+  assert.deepEqual([state.calls, state.later.length], [['cases', 'earth', 'film'], 1]);
   state.later[0]();
-  assert.equal(state.calls.length, 4);
+  assert.equal(state.calls.length, 3);
   app.explore(); state.later[0]();
-  assert.deepEqual(state.calls.slice(4), ['film']);
+  assert.deepEqual(state.calls.slice(3), ['film']);
 });
 
 test('stages that wait for the preparation resume once after its last job, and not during the film', async () => {
@@ -77,7 +77,7 @@ test('stages that wait for the preparation resume once after its last job, and n
     const { state, app } = fixture(false), done = app.start();
     await flush();
     app.rest();
-    if (end === 'finished') for (const name of ['cases', 'earth', 'solar', 'film']) { await flush(); state.finish[name](true); }
+    if (end === 'finished') for (const name of ['cases', 'earth', 'film']) { await flush(); state.finish[name](true); }
     else { app[end](); app.tick(); }
     assert.ok(!state.calls.includes('rest'), end);
     await done;

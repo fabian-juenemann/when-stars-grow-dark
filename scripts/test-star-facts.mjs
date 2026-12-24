@@ -49,5 +49,6 @@ test('A dark body is drawn only where the report names one that passes in front'
 test('A star with a report opens on its first cause, and only a real one', () => {
   const star = { plain_en: 'x', stageType: 'single-dip', competing_models: [{ id: 'artefact-epsl' }, { id: 'dust-ring' }, { id: 'triple-system' }] };
   assert.equal(firstCause(star), 'dust-ring');
-  for (const other of [{ plain_en: '' }, { cause_kind: 'undecided' }, { cause_kind: 'other' }, { is_artefact: true }, { stageType: 'known-eclipsing-binary' }, { dr4_special_tables: 'vari_agn' }, { competing_models: [] }, { competing_models: undefined }]) assert.equal(firstCause({ ...star, ...other }), null);
+  assert.equal(firstCause({ ...star, cause_kind: 'other', competing_models: [] }), null, 'a rare cause has no picture unless the star files name one');
+  for (const other of [{ plain_en: '' }, { cause_kind: 'undecided' }, { is_artefact: true }, { stageType: 'known-eclipsing-binary' }, { dr4_special_tables: 'vari_agn' }, { competing_models: [] }, { competing_models: undefined }]) assert.equal(firstCause({ ...star, ...other }), null);
 });

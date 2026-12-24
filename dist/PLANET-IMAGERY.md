@@ -354,9 +354,9 @@ The rest of the documentary follows the same rule. Everything that it can do wit
 | Photograph of the corona | 20 s | a smooth corona, "Illustration" | the Corona filter, the Sun in the size comparison |
 | Clouds of Earth, both sizes | 20 s without data | a clear sky | after 5, 10, 20 and 40 s, then every minute |
 | Planck map, both sizes | 30 s each | no sphere, the note says so | Oldest Light, Observable Universe |
-| Nebula images | 30 s in space, 20 s on the card | an empty place, the card says so | the nebula, the Star Map, Explore |
+| Nebula images | 30 s in space, 20 s on the card | an empty place, the card says so | the nebula, Explore |
 | Galaxy surveys | 18 s | the space without its galaxies, "Survey unavailable" | every stop of the survey |
-| Star catalogue | 30 s | the computed galaxy without checked stars, the panel says so, "STARS NOT LOADED" on the map | Star Map, Milky Way and Clouds, Film stars, "Try again" at the choice of stars |
+| Star catalogue | 30 s | the computed galaxy without checked stars, the panel says so, "STARS NOT LOADED" at the top | Milky Way and Clouds, Film stars, "Try again" at the choice of stars |
 | Gaia stars of the film | 60 s | their place stays empty | never during the film |
 | Full light curves | 120 s | a sketch from the model, "Sketch only." in the caption | every star |
 | ZTF curves | 30 s | the Gaia curve alone, the caption says so | every star with ZTF data |

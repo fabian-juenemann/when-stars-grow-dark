@@ -5,6 +5,7 @@ import { estimateTravel } from './light-travel.js';
 import { surveyPose } from './charted-galaxies.js';
 import { surveyName } from './galaxy-record.js';
 import { PHOTO_CREDIT, PHOTO_URL } from './galaxy-photos.js';
+import { keyLetters } from './flight-keys.js';
 
 const byId=id=>document.getElementById(id);
 const show=(el,on)=>{if(el.hidden===!!on)el.hidden=!on};
@@ -163,7 +164,7 @@ export function createChartControls({chart,canvas,visit,back,stop,centre,covered
   let flyHints=0,hintedRow='',hasFlown=false,centreUsed=false;
   const target=new Vector3();
   const fine=globalThis.matchMedia?.('(pointer:fine)')?.matches;
-  const pointHint=fine?'T to centre':'Tap to fly',flyHint=fine?'Hold W to fly':'Tap to fly';
+  const pointHint=fine?'T to centre':'Tap to fly',flyHint=()=>fine?keyLetters().fill('Hold {w} to fly'):'Tap to fly';
   const startFlight=(id,pose)=>{hasFlown=true;hintedRow='';visit?.(id,pose);};
   // Where a mouse rests over the sky, in pixels of the canvas.
   let hoverX=NaN,hoverY=NaN,tapped=false,pressed=false;
@@ -507,7 +508,7 @@ export function createChartControls({chart,canvas,visit,back,stop,centre,covered
     const showHint=canFly&&!hasFlown&&(hintedRow===row.id||flyHints<2);
     if(showHint&&hintedRow!==row.id){flyHints++;hintedRow=row.id;}
     target.set(row.x,row.y,row.z).project(camera);
-    marker((1+target.x)*.5*w,(1-target.y)*.5*h,w,h,showHint?name+'\nClick to fly, Hold W':name,false,showHint?'ready':'');
+    marker((1+target.x)*.5*w,(1-target.y)*.5*h,w,h,showHint?name+keyLetters().fill('\nClick to fly, Hold {w}'):name,false,showHint?'ready':'');
     return true;
   }
   function hover(x,y,camera,tap=false,touch=false,inspect=false){
@@ -587,8 +588,8 @@ export function createChartControls({chart,canvas,visit,back,stop,centre,covered
         target.copy(aim.centre).project(camera);
         if(Math.abs(target.x)<=1&&Math.abs(target.y)<=1&&Math.abs(target.z)<=1){
           const centrePrompt=fine?(centreUsed?pointHint:''):(!hasFlown?pointHint:'');
-          const movePrompt=hasFlown?'':flyHint;
-          const caption=approaching?(fine?'Hold S to reverse':'Pinch to go back'):
+          const movePrompt=hasFlown?'':flyHint();
+          const caption=approaching?(fine?keyLetters().fill('Hold {s} to reverse'):'Pinch to go back'):
             canFly?(aim.centred?movePrompt:centrePrompt):fine?'Click to inspect':'Tap to inspect';
           marker((1+target.x)*.5*w,(1-target.y)*.5*h,w,h,caption,false,approaching?'approaching':'');
           ringed=aim.record;

@@ -57,6 +57,12 @@ The shield keeps the whole payload in shadow. It has to, because the detectors a
 
 The two pale beams mark the two directions in which Gaia looked. They leave through the openings with the width and height of the main mirrors. The spacecraft sent out no light. In flight one turn took six hours. Here it takes about 26 seconds.
 
+## In the Story
+
+The film shows how Gaia noticed the first star. Each time one of the two directions passes the star, one dot appears at the height of the brightness that Gaia measured. The last three dots are the looks in the night from 22 to 23 October 2017: 95, 70 and 80 per cent of the usual light. They lie 4.2 and 1.8 hours apart, which is exactly how far Gaia turns from one telescope to the other and back at one turn in six hours. In the film a turn takes 4.8 seconds, so these three looks keep their true rhythm.
+
+What is not true to scale there: The five dots before that day are real looks from the hundred days before, but the weeks between them are left out. The star stands beside the spacecraft, although it is thousands of light years away. Its glow and its colour change more than the light that was lost, so that the eye can see it. On the way home the Sun stands 90 radii of the drawn Earth away and is 9 of them wide. In truth it is about 23,500 radii away and 109 wide.
+
 ## Sources
 
 Opened on 22 December 2026.

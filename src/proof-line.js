@@ -4,7 +4,7 @@
 // row is open, proof-mode.js lets the rest of the picture step back; closing the row ends that.
 import { PHOTO_CREDIT, PHOTO_URL } from './galaxy-photos.js';
 import { CLASSES } from './proof-sources.js';
-import { createStarSetSwitch, STAR_SETS } from './star-set-switch.js';
+import { createStarSetSwitch, shortLine } from './star-set-switch.js';
 
 export const DWELL = 110, GRACE = 160;
 
@@ -470,7 +470,7 @@ export function createProofLine(app, { onAsk, onTap, starSets, onReadMore, makeS
       const showSwitch = !!(state?.visible && !state?.short);
       if (state) starSwitch?.show({ ...state, visible: showSwitch, short: false });
       const before = rule;
-      rule = state?.visible && state.short && state.status === 'ready' ? STAR_SETS[state.choice]?.short(state) ?? '' : '';
+      rule = state?.visible && state.short && state.status === 'ready' ? shortLine(state) : '';
       if (rule !== before) writeSources();
       if (hasStarSwitch !== showSwitch) {
         hasStarSwitch = showSwitch;

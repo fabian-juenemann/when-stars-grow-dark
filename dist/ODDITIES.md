@@ -2,7 +2,7 @@
 
 The film visits four of the 159 finds. Every sentence below is taken from [release 2.0 of the star catalogue](https://doi.org/10.5281/zenodo.25581101), where each find has its numbers and its strongest doubt. AI models examined the stars, and no astronomer has checked them yet.
 
-In the Star Map choose **Finds**, or search for the number of the star, to open its measured light curve. A gap between the points means that Gaia did not look at the star at that time.
+In Explore open **Stars** and choose **With a story** under **By cause**, or search for the number of the star, to open its measured light curve. A gap between the points means that Gaia did not look at the star at that time.
 
 ## Four suns disguised as one star
 

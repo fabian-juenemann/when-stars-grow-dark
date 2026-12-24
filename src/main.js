@@ -5,27 +5,28 @@ import { rememberOpeningSound } from './opening-music.js';
 import { prepareOpening } from './prologue.js';
 import { DocAudio } from './audio.js';
 import { bindControlsUi } from './controls-ui.js';
+import { flightKey, keyLetters } from './flight-keys.js';
 import { attempt } from './optional-asset.js';
 import { createHud } from './hud.js';
 import { createEngine } from './engine.js';
 import { createFreeFlight } from './free-flight.js';
+import { bindSaving, cardName, strongCard } from './calm.js';
 import { normalizeWalkableStars, unpackCompactLc, formatZtfOverlay, computeMarkedDepth, computeMarkedPeak, computeColourBadgeFromLc } from './pk1895-data.js';
+import { starCue } from './star-voice.js';
+import { filmRows } from './star-facts.js';
+import { storyOrder } from './star-stories.js';
+import { packetFile, packetOf } from './curve-packets.js';
 import { auditShaderHealth, runSceneQC } from '/saltkit/engine/qc-audit.js';
 
-// A download without an answer counts as failed, so that the page never waits for ever. The two large tables get two
+// A download without an answer counts as failed, so that the page never waits for ever. The large table gets two
 // minutes, about 0.5 Mbit/s.
 const BIG = 120000;
-// Reading a large table holds the page for several frames. `moment` is asked for a promise once the table is here, and the reading waits for that.
-async function loadJson(path, fallback = null, ms = 30000, moment = null) {
+async function loadJson(path, fallback = null, ms = 30000) {
   try {
-    let got = await attempt(async signal => {
+    return await attempt(async signal => {
       const r = await fetch(SITE.dataRoot + path, { signal });
-      return !r.ok ? fallback : moment ? r.arrayBuffer() : r.json();
+      return r.ok ? r.json() : fallback;
     }, { ms });
-    if (!moment || got === fallback) return got;
-    await moment();
-    got = new TextDecoder().decode(got);
-    return JSON.parse(got);
   } catch {
     return fallback;
   }
@@ -58,7 +59,9 @@ async function boot() {
     loadJson('methods.json', { sections: [], credits: [] }),
     loadJson(manifest?.walkableFile || 'walkable_1914_public.json', null, BIG),
     loadJson(manifest?.showcaseMetaFile || 'showcase_50_meta.json', null),
-    loadJson(manifest?.showcaseLightcurvesFile || 'showcase_lightcurves.json', null)
+    loadJson(manifest?.showcaseLightcurvesFile || 'showcase_lightcurves.json', null),
+    loadJson('star-voices.json', { stars: {} }),
+    loadJson('flight-voices.json', {})
   ]);
 
   // Build the audio graph under the loader, while the data arrives: the synchronous output-device query of
@@ -72,7 +75,7 @@ async function boot() {
   window.addEventListener('pointerdown', prepareAudio, { once: true, capture: true, passive: true });
   window.addEventListener('keydown', prepareAudio, { once: true, capture: true });
 
-  const [narration, methods, walkableJson, showcaseMeta, showcaseLc] = await downloads;
+  const [narration, methods, walkableJson, showcaseMeta, showcaseLc, voices, flightVoices] = await downloads;
 
   if (!narration) {
     document.getElementById('loaderMsg').textContent = 'Missing data/narration.json';
@@ -83,8 +86,9 @@ async function boot() {
   let shortlist = [];
   const lightcurves = {};
   const ztfOverlays = {};
-  let fullLcRaw = null;
-  let fullLcPromise = null, fullLcFailed = false;
+  const curveLoads = new Map();
+  let curveAsked = '', curveFailed = false;
+  let listenTurn = 0;
   let ztfPromise = null;
 
   if (showcaseLc && typeof showcaseLc === 'object') {
@@ -109,9 +113,14 @@ async function boot() {
   const allBySid = new Map();
   for (const s of [...cases, ...shortlist]) {
     allBySid.set(String(s.source_id || s.id), s);
-    // The recorded stories were written before the reports. A star with a report keeps to its report.
+    // The first recordings were written before the reports. A star with a report has a recording of its own or none.
     if (s.plain_en && narration.caseCues) delete narration.caseCues[s.id];
+    if (voices.stars[s.id]) (narration.caseCues ??= {})[s.id] = starCue(s.id, voices.stars[s.id]);
   }
+  // The walk through the stars that tell their story. Their names in the sky follow the same order.
+  const film = filmRows(narration, [...allBySid.values()]).map(star => String(star.source_id));
+  const stories = storyOrder([...allBySid.values()], star => !!voices.stars[star.id], film);
+  stories.forEach((star, i) => { star.story = i; star.fromFilm = film.includes(String(star.source_id)); });
 
   const ZTF_SIDS = new Set([
     '2202637663822785792', '2036041311249996160', '2055081210519927552', '1961716867821018624',
@@ -122,10 +131,9 @@ async function boot() {
     if (st && !st.plain_en) st.hasZtfOverlay = true;
   }
 
-  function hydrateStarLc(sid) {
+  function hydrateStarLc(sid, compact = null) {
     const key = String(sid || '');
     if (lightcurves[key]) return lightcurves[key];
-    const compact = fullLcRaw?.stars?.[key];
     if (!compact) return null;
     const unpacked = unpackCompactLc(compact);
     if (!unpacked) return null;
@@ -158,41 +166,31 @@ async function boot() {
     return unpacked;
   }
 
-  function ensureFullLightcurves(sidHint = null, moment = null) {
-    if (fullLcRaw) {
-      if (sidHint) hydrateStarLc(sidHint);
-      return Promise.resolve(true);
-    }
-    if (!fullLcPromise) {
-      // The card says why its chart is empty, and a new visit asks again.
-      const report = failed => {
-        if (fullLcFailed === failed) return;
-        fullLcFailed = failed;
-        hud?.refreshActiveCaseLc?.();
-      };
-      report(false);
-      fullLcPromise = loadJson(manifest?.fullLightcurvesFile || 'lightcurves_1914.json', null, BIG, moment)
-        .then(data => {
-          if (data && data.stars) {
-            fullLcRaw = data;
-            if (sidHint) hydrateStarLc(sidHint);
-            engine?.refreshActiveCaseLc?.();
-            hud?.refreshActiveCaseLc?.();
-            return true;
-          }
-          fullLcPromise = null;
-          report(true);
-          return false;
-        })
-        .catch(() => { fullLcPromise = null; report(true); return false; });
-    }
-    return fullLcPromise.then(ok => {
-      if (ok && sidHint) {
-        hydrateStarLc(sidHint);
+  // Asks for the measurements of one star. Its packet brings a few others, which are then there as well.
+  function ensureLightcurve(sid) {
+    const key = String(sid ?? ''), n = packetOf(key);
+    // The card says why its chart is empty, and a new visit asks again.
+    const report = failed => {
+      if (curveFailed === failed) return;
+      curveFailed = failed;
+      hud?.refreshActiveCaseLc?.();
+    };
+    curveAsked = key;
+    report(false);
+    if (n < 0 || lightcurves[key]) return Promise.resolve(true);
+    if (!curveLoads.has(n)) curveLoads.set(n, loadJson(packetFile(n)).then(data => {
+      if (!data?.stars) curveLoads.delete(n);
+      return data?.stars ?? null;
+    }));
+    return curveLoads.get(n).then(stars => {
+      if (stars) hydrateStarLc(key, stars[key]);
+      // An answer for a star that was left meanwhile says nothing about the open one.
+      if (curveAsked === key) {
+        report(!stars);
         engine?.refreshActiveCaseLc?.();
         hud?.refreshActiveCaseLc?.();
       }
-      return ok;
+      return !!stars;
     });
   }
 
@@ -235,6 +233,14 @@ async function boot() {
   };
   // The start screen does not wait for the engine. Whatever a visitor chooses there does.
   let engine = null, engineReady = null;
+  // ?intro=0 leaves out everything that comes by itself.
+  const quiet = params.get('intro') === '0';
+  /** Into the free flight: out of the film to the whole Milky Way, from a star to where one was. The first flight offers itself. */
+  function enterExplore() {
+    if (engine?.mode === 'film') return engine.goFreeStop('discover', { offerGuide: 'film' });
+    if (!quiet) hud.enableExploreTips?.('start');
+    return engine?.setMode('free');
+  }
 
   async function setSound(flag) {
     const on = await audio.enable(!!flag);
@@ -249,21 +255,29 @@ async function boot() {
     narration,
     cases,
     shortlist,
+    stories,
     methods,
     manifest,
     lightcurves,
     ztfOverlays,
     getLightcurve: (sid) => hydrateStarLc(sid),
-    ensureFullLightcurves,
     ensureZtfLightcurves,
-    curvesFailed: () => fullLcFailed,
+    curvesFailed: () => curveFailed,
     callbacks: {
       onSeek: (t, playAfter) => engine?.seek(t, playAfter),
       onTogglePlay: () => engine?.togglePlay(),
       onRate: r => { engine?.setRate(r); audio.setFilmRate(r); },
-      onSetMode: m => m==='free'&&engine?.mode==='film'?engine.goFreeStop('discover',{offerGuide:'film'}):engine?.setMode(m),
+      onSetMode: m => m === 'free' ? enterExplore() : engine?.setMode(m),
       onLeaveExplore:()=>engine?.leaveExplore(),
       onResetFreeSpeed: () => engine?.resetFreeSpeed?.(),
+      /** A star tells its story, or is about to. */
+      starTells: () => audio.isVoiceSpeaking('case') || audio.voicePending('case'),
+      /** The spoken line of a step of the first flight. */
+      flightTells: () => audio.isVoiceSpeaking('guide') || audio.voicePending('guide'),
+      onFlightVoice: step => {
+        if (step) { if (flightVoices[step]) engine?.tellFlight({ id: 'flight_' + step, audio: `flight_${step}.mp3`, lufs: flightVoices[step].lufs }); }
+        else if (audio.voiceKind === 'guide') audio.stopVoice();
+      },
       onPracticeRelease: cancel => {
         releaseFlightKeys();
         engine?.releasePractice(cancel);
@@ -307,11 +321,10 @@ async function boot() {
           await audio.enable(false);
           hud.setCaptionsEnabled?.(true);
         }
-        if (stop === 'map') engine?.setMode?.('map');
-        else if (stop === 'solar') await engine?.goFreeStop?.('solar');
+        if (stop === 'solar') await engine?.goFreeStop?.('solar');
         else if (stop === 'alpha_cen') await engine?.warpToCase?.('ALPHA_CEN', true);
         else if (stop === 'giants') await engine?.warpToCase?.('SCALE_GIANTS', true);
-        else await engine?.goFreeStop?.(stop, { offerGuide: stop === 'discover' });
+        else await engine?.goFreeStop?.(stop, { offerGuide: stop === 'discover' && (quiet || 'start') });
       },
       isStartPending: () => !engine || !!engine.filmPrepPending,
       // Audio may resume wherever the audience paused or scrubbed.
@@ -326,11 +339,12 @@ async function boot() {
       onReplayCaseVoice: async (id) => {
         const cc = narration.caseCues?.[id];
         if (!cc) return;
-        if (!audio.enabled) {
-          await audio.enable(true);
-          hud.syncAudioUi?.(audio.getMix());
-        }
-        audio.playCueVoice(cc, 0, 'case');
+        const turn = ++listenTurn;
+        // Whoever asks for the voice wants to hear it, even if it was switched off by itself.
+        if (!audio.voiceEnabled) { audio.setMix({ voiceEnabled: true }); saveMix(); }
+        if (!audio.enabled) await audio.enable(true);
+        hud.syncAudioUi?.(audio.getMix());
+        if (turn === listenTurn) engine?.tellCase(id);
       },
       onInspectFullCase: (id) => engine?.inspectFullCase?.(id),
       onFilmScene: async start=>{
@@ -342,9 +356,8 @@ async function boot() {
       onSkyDirection:row=>engine?.goFreeStop('sky_direction',{direction:row}),
       onMapFilter: f => engine?.setMapFilter(f),
       getStarView: () => engine?.getStarView(),
-      onToggleContext: v => engine?.setContextVisible(v),
-      onToggleWarp: () => engine?.toggleWarpOverlay(),
-      onMapCamera: w => engine?.setMapCamera(w),
+      onRings: on => engine?.setRings(on),
+      onDiscWarp: on => engine?.setDiscWarp(on),
       onWarpToCase: (id, instant) => engine?.warpToCase(id, instant),
       onCloseCase: () => engine?.closeCase(),
       onHushCase: () => engine?.hushCase(),
@@ -365,6 +378,7 @@ async function boot() {
       onCentreView: view => engine?.setStageFocus?.(view),
       onCentreYear: year => engine?.setStageYear?.(year),
       onCentreLayout: () => engine?.wakeView?.(),
+      onRoom: () => engine?.redraw?.(),
       onFreeStop: w => engine?.goFreeStop(w),
       onAnswerVisit: w => engine?.answerVisit(w),
       onClearSolarFocus: () => engine?.clearSolarFocus?.(),
@@ -387,7 +401,7 @@ async function boot() {
     engine = await createEngine(canvas, {
       narration, cases, shortlist, manifest, lightcurves,
       getLightcurve: (sid) => hydrateStarLc(sid),
-      ensureFullLightcurves,
+      ensureLightcurve,
       ensureZtfLightcurves,
       hud, audio, start, paused: paused || showGate, lean, initialEdition,
       calm: () => opening?.calm(), prepare: showGate
@@ -396,12 +410,20 @@ async function boot() {
   }
 
   // Keyboard shortcuts
+  let beforePhoto = null;
   const toggleHudVisibility = (force) => {
     const hidden = typeof force === 'boolean' ? force : !document.body.classList.contains('hud-hidden');
+    const focused = document.activeElement, seen = node => !!node && node !== document.body && node.checkVisibility?.({ visibilityProperty: true });
     if (hidden) hud.hideExploreIntro?.(false);
     document.body.classList.toggle('hud-hidden', hidden);
     const btn = document.getElementById('btnHideHud');
     if (btn) btn.setAttribute('aria-pressed', String(hidden));
+    // The keyboard must not stay on a button that has left the picture. After the photo mode it returns to where it was.
+    if (hidden) beforePhoto = focused;
+    // In between it rests on the picture itself.
+    const picture = document.getElementById('view');
+    if (hidden ? focused === document.body || focused?.closest?.('#qPhoto') : seen(focused) && focused !== picture) return;
+    [...hidden ? [] : [beforePhoto, document.getElementById('qShoot'), btn], picture].find(seen)?.focus({ preventScroll: true });
   };
   document.getElementById('btnHideHud')?.addEventListener('click', () => toggleHudVisibility());
   document.getElementById('btnShowHud')?.addEventListener('click', () => toggleHudVisibility(false));
@@ -436,6 +458,10 @@ async function boot() {
   });
 
   bindControlsUi();
+  // The page names the keys as they are printed on the keyboard of the visitor.
+  const printed = keyLetters(), labelKeys = () => printed.label();
+  labelKeys();
+  printed.onChange(labelKeys);
   // Two physical keys may control the same direction. Keep moving until
   // both are released, even if a dialogue has taken focus in the meantime.
   const flightActions = new Map(Object.entries({
@@ -444,7 +470,7 @@ async function boot() {
   }));
   const heldFlightKeys = new Map();
   function pressFlightKey(ev) {
-    const key = ev.key.toLowerCase();
+    const key = flightKey(ev);
     const action = flightActions.get(key);
     if (!action) return;
     if (key === ' ' || key.startsWith('arrow')) ev.preventDefault();
@@ -515,22 +541,24 @@ async function boot() {
           !ev.target?.isContentEditable && !ev.target?.closest?.('form,[role="textbox"]') &&
           engine.centreGalaxy?.()) ev.preventDefault();
       pressFlightKey(ev);
+      // On some keyboards a flight key carries the letter of a shortcut. Here it only flies.
+      if (/^[wasdq]$/.test(flightKey(ev))) return;
     } else if (k === ' ') {
       ev.preventDefault();
       if (ev.repeat) return;
       if (engine.mode === 'film') engine.togglePlay();
       else if (engine.mode === 'case' && !engine.toggleStageClock()) hud.setPhasePlayLabel(engine.togglePhasePlay());
-    } else if (k === 'w' || k === 'a' || k === 's' || k === 'd') {
-      if (engine.mode === 'map' || engine.mode === 'case') {
-        if (engine.mode === 'map') engine.setMode('free');
+    } else if (/^[wasd]$/.test(flightKey(ev))) {
+      if (engine.mode === 'case') {
         pressFlightKey(ev);
+        return;
       }
     }
     if ((k === 'arrowleft' || k === 'arrowright') && engine.mode === 'film') {
       ev.preventDefault();
       engine.seek(hud.shiftTimeline(engine.time, k === 'arrowleft' ? -5 : 5));
     }
-    if (k === 'g' && ['free', 'map', 'case'].includes(engine.mode) && !ev.repeat && !ev.isComposing &&
+    if (k === 'g' && ['free', 'case'].includes(engine.mode) && !ev.repeat && !ev.isComposing &&
         !ev.target?.isContentEditable && !document.body.matches('.cinema-view, .hud-hidden')) {
       ev.preventDefault();
       if (hud.isExploreIntroOpen?.()) document.getElementById('btnEiClose')?.click();
@@ -539,11 +567,10 @@ async function boot() {
       return;
     }
     if (k === 'e' && !ev.repeat) {
-      if(engine.mode==='film')void engine.goFreeStop('discover',{offerGuide:'film'});
-      else if(engine.mode==='free')engine.leaveExplore();
-      else engine.setMode('free');
+      if (engine.mode === 'free') engine.leaveExplore();
+      else void enterExplore();
     }
-    if (k === 'b' && engine.mode === 'map') hud.toggleDock?.();
+    if (k === 'b' && !ev.repeat && engine.mode === 'free' && !hud.flightPractice) hud.toggleStars?.();
     if (k === 'h') toggleHudVisibility();
     if (k === 'p') { void engine.captureScreenshot(); }
     if (ev.key === '?') setHelpOpen();
@@ -559,9 +586,9 @@ async function boot() {
       if (dlg.open) { dlg.close(); return; }
       if (document.querySelector('dialog[open]')) return;
       if (!ev.repeat && engine.proof?.line?.toggle?.(true)) return;
-      // In Explore and on the map the key belongs to the panel at the edge alone. Methods keeps its button at the top.
+      // In Explore the key belongs to the panel at the edge alone. Methods keeps its button at the top.
       // Elsewhere no page of text may cover a bare picture.
-      if (['free', 'map'].includes(engine.mode) || document.body.matches('.hud-hidden, .cinema-view')) return;
+      if (engine.mode === 'free' || document.body.matches('.hud-hidden, .cinema-view')) return;
       if (!ev.repeat) dlg.showModal();
     }
     if (k === 'f' && !ev.repeat) {
@@ -602,9 +629,14 @@ async function boot() {
   } else if (initialFree) {
     await engine.goFreeStop(initialFree);
   } else if (initialMode === 'map') {
-    engine.setMode('map');
+    // Links from the time when the stars had a map of their own.
+    await engine.goFreeStop('discover');
+    hud.openStars();
   }
 
+  let storage = null;
+  try { storage = window.localStorage; } catch {}
+  bindSaving(document.getElementById('btnEnergy'), on => engine.setSaving(on), storage, !strongCard(cardName(engine.stage.renderer.getContext())));
   createFreeFlight({ engine, hud });
 
   // Verification / diagnostic hook (non-intrusive)

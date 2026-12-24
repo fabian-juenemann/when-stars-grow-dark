@@ -58,7 +58,7 @@ export const MODEL_LABELS = {
   'tilting-orbit': 'An orbit that tips',
   'hot-companion': 'Hot dwarf with a gas disc',
   'dust-ring': 'Ring of dust',
-  'worlds-collide': 'Two worlds collide',
+  'worlds-collide': 'Rocky bodies collide',
   'breaking-planet': 'A planet falling apart',
   'comet-swarm': 'A swarm of comets'
 };
@@ -96,11 +96,11 @@ export const ZTF_STATUS_LABELS = {
   'not_staged_ztf': 'Not in 66-tile ZTF pilot'
 };
 
-/** The layers of the Star Map. The kinds are those of the table of the study, in its words. The numbers are counted from the loaded stars. */
+/** The kinds of star in the list. They are those of the table of the study, in its words. The numbers are counted from the loaded stars. */
 const kind = (cause, label, note) => ({ key: 'kind:' + cause, label, note, pred: s => s.cause_kind === cause });
 export const MAP_FILTERS = [
   { key: 'all', label: 'All', note: 'All stars that were examined one by one. Each has its Gaia light curve and a report.', pred: () => true },
-  { key: 'finds', label: 'Finds', note: 'The most unusual stars, each told as a short story with its strongest doubt.', pred: s => !!s.is_showcase },
+  { key: 'finds', label: 'With a story', note: 'The most unusual stars, each told as a short story with its strongest doubt.', pred: s => !!s.is_showcase },
   kind('eclipsing', 'Suns in front of suns', 'Most likely two or more stars that cover each other. This is the most common cause here.'),
   kind('spots', 'Dark spots', 'Most likely dark spots that turn in and out of view with the star.'),
   kind('dust', 'Dust', 'Most likely dust that passes in front of the star.'),
@@ -318,7 +318,7 @@ export function normalizeWalkableStars(walkableJson, showcase50Arr, showcaseLcMa
     // A star with a report shows the number that the report names, so it fits the words beside it. The change at the marked visit alone can be much smaller.
     const pct = (r.plain_en ? Math.abs(r.told_change ?? r.gaia_change ?? 0) : isBright ? (markedPeak || rawDepth) : (markedDepth || rawDepth)) * 100;
     const headlineMetric = pct > 0 ? `${isBright ? '+' : ''}${pct.toFixed(1)}%` : 'See curve';
-    const headlineUnit = r.plain_en ? r.told_kind === 'full' ? 'Light lost at the deepest point' : r.told_kind === 'rise' ? 'Light gained at the peak' : isBright ? 'Light gained, measured by Gaia' : 'Light lost, measured by Gaia'
+    const headlineUnit = r.plain_en ? r.told_kind === 'full' ? 'Light lost in the middle of a dimming' : r.told_kind === 'rise' ? 'Light gained at the peak' : isBright ? 'Light gained, measured by Gaia' : 'Light lost, measured by Gaia'
       : isBright ? 'Peak brightness surge (Gaia G-band)' : 'Deepest brightness dip (Gaia G-band)';
 
     const tFirst = Number.isFinite(r.t_first) ? r.t_first : null;
@@ -533,23 +533,3 @@ export function gaiaDayToUtc(tDay) {
   return new Date(ms).toISOString().slice(0, 10);
 }
 
-/** The stops of the guided tour: the first ten finds of the study, or the ten stars of the first catalogue. */
-export function tourStops(stars) {
-  if (!hasReports(stars)) return GUIDED_TOUR_10;
-  return stars.filter(s => s.isShowcase && s.showcase_index > 0).sort((a, b) => a.showcase_index - b.showcase_index).slice(0, 10)
-    .map(s => ({ sid: s.id, tag: '', hint: s.shortName }));
-}
-
-// Curated 10-stop Guided Highlights Tour spanning all 4 showcase groups for first-time visitors.
-export const GUIDED_TOUR_10 = [
-  { sid: '2202637663822785792', tag: 'Stop 1 · ZTF Match', hint: 'A 300-day reddened dip with a flat 150-day floor, backed up by a ground telescope.' },
-  { sid: '2036041311249996160', tag: 'Stop 2 · Open Mystery', hint: 'Gaia saw two dips of about 3%. ZTF saw the second too, but 1,360 later observations ruled out a steady repeat every 455 days.' },
-  { sid: '6069294328383249408', tag: 'Stop 3 · Classic Fade', hint: 'A smooth, textbook eight-month reddened dimming with an unknown blocker.' },
-  { sid: '2055081210519927552', tag: 'Stop 4 · Clockwork EB', hint: 'Solved by ZTF: periodic eclipses every 189.55 days with 2027 next windows.' },
-  { sid: '1990958723158994176', tag: 'Stop 5 · Twin Basins', hint: 'Two wide flat-bottomed drops separated by hundreds of quiet days.' },
-  { sid: '2946383750160742400', tag: 'Stop 6 · Brightening', hint: 'Not a dip at all: a +76% reddening surge with no occulter silhouette.' },
-  { sid: '4659535360061544448', tag: 'Stop 7 · Outside Milky Way', hint: 'In the Large Magellanic Cloud footprint (~163,000 ly away), bluer when fainter.' },
-  { sid: '5241090218456161792', tag: 'Stop 8 · Complex Dips', hint: '650 days of jagged, multi-trough dimming.' },
-  { sid: '5901702883442562432', tag: 'Stop 9 · Artefact Lesson', hint: 'How Gaia fools the eye: snapping every 106.5 minutes between its two telescopes.' },
-  { sid: '2990849649654146688', tag: 'Stop 10 · Honest Corner', hint: 'A 45% drop in a single 106.5-minute scan pair: maybe real, maybe a glitch.' }
-];

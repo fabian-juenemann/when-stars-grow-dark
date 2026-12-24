@@ -1,4 +1,8 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+const { duration } = JSON.parse(readFileSync(new URL('../data/narration.json', import.meta.url), 'utf8'));
+const LENGTH = `${Math.floor(Math.round(duration) / 60)}:${String(Math.round(duration) % 60).padStart(2, '0')}`;
 
 // Start with a fresh gate. Run once with native fullscreen and once with
 // Permissions-Policy: fullscreen=() on the document to exercise Cinema.
@@ -58,9 +62,9 @@ export async function controlJourney(page, shot) {
   await el('#actNav [data-act="act4"][aria-current="step"]').waitFor();
   const progress = await el('#seek').evaluate(node => Number(node.value) / Number(node.max));
   assert(Math.abs(progress - .5) < .02, 'Midpoint of performance time');
-  assert.equal(Number(await el('#seek').getAttribute('max')), 370.1);
-  assert.equal((await el('#clockEnd').textContent()).trim(), '6:10');
-  assert.match(await el('#seek').getAttribute('aria-valuetext'), / of 6:10 · /);
+  assert.equal(Number(await el('#seek').getAttribute('max')), duration);
+  assert.equal((await el('#clockEnd').textContent()).trim(), LENGTH);
+  assert.match(await el('#seek').getAttribute('aria-valuetext'), new RegExp(` of ${LENGTH} · `));
   // A real mouse click also covers hybrid devices after a touch seek.
   for (const rate of [1.5, 2, 1]) {
     await el('#btnRate').click();
@@ -164,14 +168,12 @@ export async function controlJourney(page, shot) {
   await panel(null);
   await sameFrame();
 
-  const small = !await el('#btnHideHud').isVisible();
-  if (small) await hit('#btnHelp');
   await hit('#btnHideHud');
-  await focus('btnShowHud');
+  await focus('qDone');
   await panel(null);
   assert(await pressed('btnHideHud'));
-  await hit('#btnShowHud');
-  await focus(small ? 'btnHelp' : 'btnHideHud');
+  await hit('#qDone');
+  await focus('btnHideHud');
   assert(!await pressed('btnHideHud'));
 
   const displayButton = await el('#btnFull').isVisible() ? '#btnFull' : '#btnSmallFull';

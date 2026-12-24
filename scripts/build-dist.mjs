@@ -9,6 +9,7 @@
 import { createHash } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
 import { fieldNoteFile, indexFieldNotes } from '../src/field-notes.js';
+import { curvePackets, packetFile } from '../src/curve-packets.js';
 import { existsSync as onDisk, realpathSync } from 'node:fs';
 import { dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -101,7 +102,6 @@ const PK1895_PUBLIC_DATA = new Set([
   'walkable_1914_public.json',
   'showcase_50_meta.json',
   'showcase_lightcurves.json',
-  'lightcurves_1914.json',
   'manifest.json'
 ]);
 
@@ -229,7 +229,7 @@ async function main() {
   });
 
   // 2. Copy static HTML (rewritten to load hashed ./app.js & ./style.css & ./media/ directly with zero importmap or stale cache)
-  const styles = ['style.css', 'controls.css', 'stars.css', 'star-view.css', 'star-map.css', 'map-labels.css', 'field-notes.css', 'reading.css', 'planck-window.css', 'lens-observation.css', 'study.css', 'faintest.css', 'chart-controls.css', 'galaxy-observation.css', 'prologue.css', 'centre-view.css', 'proof.css', 'judge.css', 'free-flight.css', 'panels.css'];
+  const styles = ['style.css', 'controls.css', 'stars.css', 'star-view.css', 'star-list.css', 'field-notes.css', 'reading.css', 'planck-window.css', 'lens-observation.css', 'study.css', 'faintest.css', 'chart-controls.css', 'galaxy-observation.css', 'prologue.css', 'centre-view.css', 'proof.css', 'judge.css', 'free-flight.css', 'stories.css', 'panels.css'];
   writeFileSync(join(DIST, 'style.css'), styles.map(file=>readFileSync(join(APP_DIR,file),'utf8')).join('\n'));
   writeFileSync(join(DIST, 'app.webmanifest'), readFileSync(join(APP_DIR, 'app.webmanifest')));
   if (REFRESH_APP) writeFileSync(join(DIST, 'assets/app-icon.png'), readFileSync(join(APP_DIR, 'assets/app-icon.png')));
@@ -247,7 +247,7 @@ async function main() {
     `<script>window.__GAIA_MEDIA_ROOT__="./media/";window.__GAIA_MAT_ROOT__="./media/materials/";window.__GAIA_STANDALONE__=true;</script>\n  <script type="module" src="./app.js?v=${jsHash}"></script>`
   );
   // Hide the "Studio" back-link in standalone export via data attribute
-  html = html.replace('</head>', '  <meta name="cosmos-build" content="When Stars Grow Dark 2.0.0, Salt 2.3.0">\n</head>');
+  html = html.replace('</head>', '  <meta name="cosmos-build" content="When Stars Grow Dark 2.1.0, Salt 2.3.0">\n</head>');
   html = html.replace('<body ', '<body data-standalone="1" ');
   writeFileSync(join(DIST, 'index.html'), html);
   for (const key of ['landmarks', 'images', 'ideas']) {
@@ -286,13 +286,21 @@ function exportAssets() {
       writeFileSync(join(DIST, 'data', 'narration.json'), JSON.stringify(cleanNar, null, 2));
       continue;
     }
+    if (e.name === 'lightcurves_1914.json') {
+      // One visit to a star asks for one packet. The whole table stays in the source.
+      mkdirSync(join(DIST, 'data', 'curves'), { recursive: true });
+      const { stars } = JSON.parse(readFileSync(join(APP_DIR, 'data', e.name), 'utf8'));
+      curvePackets(stars).forEach((packet, n) => writeFileSync(join(DIST, 'data', packetFile(n)), JSON.stringify(packet)));
+      continue;
+    }
     copyChecked(join(APP_DIR, 'data', e.name), join(DIST, 'data', e.name));
   }
   const SUPERSEDED_FILM_MP3 = new Set([
     'c02_04.mp3', 'c03_02.mp3', 'c03_04.mp3',
     'c05_01.mp3', 'c05_02.mp3', 'c05_03.mp3',
     'c06_01.mp3', 'c06_02.mp3', 'c06_03.mp3', 'c06_04.mp3',
-    'c07_01.mp3'
+    'c07_01.mp3',
+    'f12_8.mp3'
   ]);
   mkdirSync(join(DIST, 'audio'), { recursive: true });
   for (const e of readdirSync(join(APP_DIR, 'audio'), { withFileTypes: true })) {
@@ -415,7 +423,7 @@ function auditDist() {
       if (rel.startsWith('data/') && internalSKey.re.test(txt)) {
         leaks.push(`${internalSKey.label} in ${rel}`);
       }
-      const isPublicPk1895 = rel.startsWith('data/') && PK1895_PUBLIC_DATA.has(e.name);
+      const isPublicPk1895 = rel.startsWith('data/') && (PK1895_PUBLIC_DATA.has(e.name) || rel.startsWith('data/curves/'));
       if (!ALLOW_IDS && !isPublicPk1895 && sourceIdRule.re.test(txt)) {
         leaks.push(`${sourceIdRule.label} in ${rel}`);
       }

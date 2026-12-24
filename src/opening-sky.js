@@ -10,18 +10,12 @@ export const CUTS = [
 export const TITLE = 21.98;
 export const END = 27.5;
 export const SCORE_RATE = 15.54 / TITLE;
-const PROGRESS = 'gaia_opening_seen_v1';
 
-export function offerPrologue(params, storage, reduceMotion) {
+/** The opening plays at every load. Only a direct link and reduced motion go past it. */
+export function offerPrologue(params, reduceMotion) {
   if (params.has('cut') || params.has('edition') || params.get('intro') === '0') return false;
   if (params.get('intro') === '1') return true;
-  if (reduceMotion) return false;
-  try { return !!storage && storage.getItem(PROGRESS) !== '1'; }
-  catch { return false; }
-}
-
-export function markPrologueSeen(storage) {
-  try { storage?.setItem(PROGRESS, '1'); } catch { /* Replay still works. */ }
+  return !reduceMotion;
 }
 
 /** The stars that change during the words, all over the sky and close around the text. Each one changes by its own

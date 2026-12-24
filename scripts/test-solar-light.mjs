@@ -211,25 +211,69 @@ test('Jupiter changes to its second map on request, and the caption, the storm a
     return map;
   };
   const scene = await setup(t, false, load), { solar, camera, frame } = scene;
-  assert.deepEqual([asked, solar.jupiterView], [[['jupiter-4k.webp', 4096]], 'hubble']);
+  assert.deepEqual([asked, solar.jupiterView], [[['jupiter-4k.webp', 2048]], 'hubble']);
   const { pos, target } = solar.getBodyView('jupiter');
   const visit = () => { camera.position.fromArray(pos); camera.lookAt(...target); frame(solar, .5, 0, true); return caption(scene, 'jupiter'); };
   assert.match(visit().subject, /by Hubble/);
+  // Whoever comes close gets the full map.
+  assert.deepEqual(asked[1], ['jupiter-4k.webp', 4096]);
+  await Promise.resolve();
   assert.match(visit().credit, /^Data in this scene: .*Reconstructed: Jupiter/);
   assert.equal(await solar.setJupiterView('cassini'), 'cassini');
-  assert.deepEqual(asked[1], ['jupiter-cassini-4k.webp', 4096]);
+  assert.deepEqual(asked[2], ['jupiter-cassini-4k.webp', 4096]);
   assert.match(visit().subject, /by Cassini in 2000/);
   assert.match(visit().credit, /Björn Jónsson, CC BY 3\.0.*licenses\/by\/3\.0/);
   // Without a graphics card there are no heights, and nothing claims them.
   assert.deepEqual(solar.reliefs.map(r => [r.key, r.asked, r.share]), [['mars', false, 0], ['moon', false, 0]]);
-  // A parked scene keeps the film's map only.
+  // A parked scene keeps the map at half size only.
   t.mock.timers.enable({ apis: ['setTimeout'] });
   solar.setParked(true);
   t.mock.timers.tick(60000);
-  assert.deepEqual([solar.jupiterView, released], ['hubble', ['jupiter-cassini-4k.webp']]);
+  assert.deepEqual([solar.jupiterView, released.sort()], ['hubble', ['jupiter-4k.webp', 'jupiter-cassini-4k.webp']]);
   solar.setParked(false);
   assert.equal(await solar.setJupiterView('cassini'), 'cassini');
-  assert.equal(asked.length, 3);
+  assert.equal(asked.length, 4);
+});
+
+test('A planet wears its map at half size until somebody goes there, and the full one leaves some time after the visit', async t => {
+  const asked = [], released = [], maps = new Map(), missing = new Set();
+  const load = async (path, srgb, width, opts) => {
+    const file = path.split('/').at(-1), planet = file.match(/^(jupiter|mars|saturn|mercury)-4k/)?.[1];
+    if (!planet) return new T.Texture();
+    asked.push([planet, width]);
+    if (missing.has(planet + width)) return null;
+    const map = new T.Texture(); maps.set(planet + width, map);
+    if (width > 2048) opts.onLease?.({ release: () => released.push(planet) });
+    return map;
+  };
+  const { solar } = await setup(t, false, load), globe = {};
+  solar.scene.traverse(o => { const id = o.material?.name?.match(/^(Jupiter|Mars|Saturn|Mercury) (?:atmosphere|surface)$/)?.[1]; if (id) globe[id.toLowerCase()] = o.material.uniforms.globe; });
+  const wears = id => [...maps].find(([, map]) => map === globe[id].value)?.[0];
+  assert.deepEqual(asked.toSorted(), [['jupiter', 2048], ['mars', 2048], ['mercury', 2048], ['saturn', 2048]]);
+  assert.deepEqual(['jupiter', 'mars', 'saturn', 'mercury'].map(wears), ['jupiter2048', 'mars2048', 'saturn2048', 'mercury2048']);
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  // The spacecraft of this test never arrive, so every visit ends with its time limit.
+  const visit = async id => {
+    let there = false;
+    void solar.prepareBodyView(id).then(() => { there = true; });
+    for (let i = 0; i < 100 && !there; i++) { t.mock.timers.tick(100); await settled(2); }
+    assert.ok(there, id + ' holds nobody up for long');
+  };
+  // A moon shares the view with its planet.
+  await visit('io');
+  assert.deepEqual([wears('jupiter'), wears('saturn')], ['jupiter4096', 'saturn2048']);
+  t.mock.timers.tick(60000);
+  assert.deepEqual(released, [], 'the planet of the visit keeps its map');
+  await visit('mars');
+  assert.deepEqual([wears('mars'), wears('jupiter')], ['mars4096', 'jupiter4096'], 'a look back finds the last planet as it was');
+  t.mock.timers.tick(30000);
+  assert.deepEqual([released, wears('jupiter'), wears('mars')], [['jupiter'], 'jupiter2048', 'mars4096']);
+  missing.add('saturn4096');
+  await visit('saturn');
+  assert.equal(wears('saturn'), 'saturn2048', 'without the full map the first one stays');
+  solar.setParked(true);
+  t.mock.timers.tick(60000);
+  assert.deepEqual([released, wears('mars')], [['jupiter', 'mars'], 'mars2048']);
 });
 
 test('The map by Cassini does not need the one by Hubble, which keeps its place when it arrives late', async t => {
@@ -1863,7 +1907,7 @@ test('no scene of Earth fails because of a cloud map', async t => {
   const engine = await readFile(new URL('../src/engine.js', import.meta.url), 'utf8');
   const cards = engine.match(/showSolarCard\?\.\([^;]*orbitsPaused[^;]*;/g);
   assert.ok(cards.length > 1);
-  const opening = engine.match(/const isSolarOverview[^]*?if \(wasFreeSolar/)[0];
+  const opening = engine.match(/const isSolarOverview[^]*?if \(opts\.arrived \|\| wasFreeSolar/)[0];
   assert.match(opening, /else if \(!isCosmic && !await readyForVisit\(which\)\) return;/);
   assert.ok(cards.some(card => /orbitsPaused: !!solar\?\.orbitsPaused, isOrbit: false/.test(card)));
 });

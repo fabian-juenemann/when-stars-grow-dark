@@ -191,7 +191,8 @@ function markers(t, callbacks = {}) {
       },
       createElementNS: () => new Element(),
       querySelector: () => null, getElementById: () => null }),
-    ResizeObserver: class { observe() {} }
+    ResizeObserver: class { observe() {} },
+    MutationObserver: class { observe() {} }
   };
   for (const [key, value] of Object.entries(dom)) {
     const saved = Object.getOwnPropertyDescriptor(globalThis, key);
@@ -289,6 +290,25 @@ test('Crowded phone view creates only visible controls and keeps unlabelled poin
   assert.equal(active().length, 1);
   assert.equal(pins.pointAtStar(lower.x, lower.y, true), true);
   assert.deepEqual(visits, [lower.id]);
+});
+
+test('A gold name may stand close to a mark: only what can be seen of it is taken', t => {
+  const { pins } = markers(t, { goldNames: true });
+  pins.cosmos([], { x: 500, y: 250, visible: true, depth: 1 }, [], 1, false);
+  const [mark, label] = pins.room().taken;
+  assert.deepEqual(mark, [488, 238, 512, 262], 'the mark itself, not its click area of 44 pixels');
+  assert.equal(label[0], 488);
+  assert.ok(label[2] > 522, 'its whole name');
+});
+
+test('The only gold star of a kind keeps its own mark and pushes the others aside', t => {
+  const { pins, active } = markers(t, { goldNames: true });
+  const caseObj = { id: 's1', shortName: 'S1', shortId: 'S1', story: 0 }, only = { id: 's1', caseObj, visible: true, x: 500, y: 250, depth: 1 };
+  const draw = context => { pins.cosmos([only], { x: 520, y: 250, visible: true, depth: 1 }, context, 1, false, false, false, { chosen: true, told: [only] }); return active().map(node => node.dataset.object); };
+  assert.deepEqual(draw([]), [], 'the Sun beside it steps back');
+  assert.deepEqual(draw([{ ...only, chosen: true }]), ['s1'], 'after a visit it is marked');
+  pins.solar([{ id: 'mars', name: 'Mars', kind: 'planet', stopKey: 'mars', x: 510, y: 250, visible: true, dist: 1 }]);
+  assert.deepEqual(active().map(node => node.dataset.object), ['mars'], 'the room for it belongs to the Milky Way');
 });
 
 if (process.argv.includes('--bench')) for (const size of [1915, 20000]) {

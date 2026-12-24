@@ -21,15 +21,10 @@ const HOMES = [...PLANETS, 'pluto', 'comet67p'];
 const around = key => [...words(MOONS[key]), ...words(NEAR[key])];
 /** The body whose neighbourhood a place belongs to: Jupiter for Io, Jupiter itself, or null. */
 export const homeOf = key => HOMES.includes(key) ? around(key).length ? key : null : HOMES.find(home => around(home).includes(key)) ?? null;
+/** From how many radii a body has the picture for itself. At a planet with moons and at its moons the row is the way from one to the next,
+ *  so it leaves only when the ground fills the picture. */
+export const reach = key => MOONS[key] || words(MOONS[homeOf(key)]).includes(key) ? 2 : 8;
 const moonsOf = key => { const n = words(MOONS[key]).length; return n ? n === 1 ? '1 moon to visit' : n + ' moons to visit' : ''; };
-
-/** The stars that were examined one by one, by the kind of cause in the table of the study: [kind, name, picture]. The groups and their counts
- * come from the table, and together they are all of these stars. Three of them have no picture of a cause, because none is known or none is one. */
-export const KINDS = [['eclipsing', 'Suns in front of suns', 'eclipsing-binary'], ['spots', 'Dark spots', 'starspot-rotation'], ['dust', 'Dust', 'dust-cloud'],
-  ['gas disc', 'Disc of gas', 'be-star-envelope'], ['pulsation', 'Swelling stars', 'none'], ['outburst', 'Outburst', 'brightening-outburst'],
-  ['small body', 'Small dark body', 'exoplanet-transit'], ['other', 'Rare causes', 'none'], ['undecided', 'Still open', 'none'], ['measurement', 'Not the star itself', 'none']];
-/** Stars of one kind. The finds come first, in the order of the table. */
-export const ofKind = (stars, kind) => stars.filter(star => star.cause_kind === kind).sort((a, b) => (a.showcase_index ?? 1e6) - (b.showcase_index ?? 1e6));
 
 export const NEBULAE = [['M42_ORION', 'Orion', 'orion'], ['M16_PILLARS', 'Pillars', 'pillars'], ['NGC3324_CARINA', 'Carina', 'carina'], ['M1_CRAB', 'Crab', 'crab'],
   ['NGC7293_HELIX', 'Helix', 'helix'], ['M57_RING', 'Ring', 'ring'], ['NGC6543_CATEYE', "Cat's Eye", 'cateye'], ['NGC7635_BUBBLE', 'Bubble', 'bubble'],
@@ -57,9 +52,9 @@ const PICTURES = { observable: 'universe', solar: 'planets', local_group: 'M31' 
 export const nameOf = key => NAMES[key] ?? SOLAR_INFO[key]?.name ?? key;
 export const pictureOf = key => PICTURES[key] ?? key;
 
-/** Close to a body, a nebula or a galaxy the picture and its panel are enough. The circles belong to the space between the places. */
+/** Close to a body without moons, a nebula or a galaxy the picture and its panel are enough. The circles belong to the space between the places. */
 const WIDE = /^(web|observable|cmb|local_group|galaxy.*|solar_sky|CL_.*|view:.*)$/;
-const FOLDED = 'gaia_panel_folded_v1', NARROW = 700;
+const FOLDED = 'gaia_panel_folded_v1', NARROW = 700, ROOMY = 1200;
 
 /** travel(key) flies to a stop. wake() brings the edges of the picture back. */
 export function createPlaces(engine, hud, { travel, wake }) {
@@ -67,10 +62,6 @@ export function createPlaces(engine, hud, { travel, wake }) {
   // level: where the flight is. set: the group that the visitor opened. focus: the chosen place. spot: where the camera came to rest there.
   let level = '', shown = '', set = null, away = false, focus = null, spot = null, mine = false, began = 0, still = 0, last = '';
   const visit = (id, model) => engine.warpToCase(id, false, model);
-  const examined = engine.allStars.filter(star => star.plain_en), finds = examined.filter(star => star.isShowcase), kinds = KINDS.filter(([kind]) => ofKind(examined, kind).length);
-  const count = n => n === 1 ? '1 star' : n.toLocaleString('en-GB') + ' stars';
-  // The row holds a handful of stars. All of them stand in the Star Map, so a circle opens it with this kind chosen.
-  const inMap = kind => { if (engine.mode !== 'map') $('modeMap')?.click(); document.querySelector(`.f-pill[data-filter="kind:${kind}"]`)?.click(); };
 
   function orb(key, { name = nameOf(key), note = NOTES[key] ?? moonsOf(key), picture = pictureOf(key), go = () => travel(key) } = {}) {
     const button = element('button'), image = element('img');
@@ -94,20 +85,12 @@ export function createPlaces(engine, hud, { travel, wake }) {
   const ROWS = {
     cosmos: () => all(LEVEL_PLACES.cosmos), web: () => all(LEVEL_PLACES.web), group: () => all(LEVEL_PLACES.group),
     galaxy: () => [
-      // Without the reports of the study there are no groups. The list of all stars stands in for them.
-      orb('stars', { name: 'Dimming stars', note: 'Seen by Gaia', picture: 'kind_eclipsing-binary', go: kinds.length ? open('stars') : () => $('btnExploreStars')?.click() }),
+      // One circle for the stars of the study: the walk through those that tell their story, or the list where none has a voice.
+      orb('stars', { name: 'Dimming stars', note: hud.storyCount ? hud.storyCount + ' stories' : 'Seen by Gaia', picture: 'kind_eclipsing-binary', go: () => hud.storyCount ? hud.startStories() : $('btnExploreStars')?.click() }),
       orb('nebulae', { name: 'Nebulae', note: 'Clouds of gas', picture: 'neb_orion', go: open('nebulae') }),
       orb('alpha_cen', { go: () => visit('ALPHA_CEN') }), orb('solar'), orb('SGR_A', { go: () => visit('SGR_A') }),
       orb('views', { name: 'Milky Way', note: 'Six views', picture: 'galaxy', go: open('views') }), orb('LMC'), orb('SMC')
     ],
-    stars: () => [up('Milky Way', () => { if (engine.mode === 'case') travel('galaxy'); }), ...ROWS.kinds()],
-    kinds: () => kinds.map(([kind, name, picture]) => orb(kind, { name, note: count(ofKind(examined, kind).length), picture: 'kind_' + picture,
-      go: ofKind(finds, kind).length ? open('kind:' + kind) : () => inMap(kind) })),
-    kind: kind => {
-      const [, , picture] = KINDS.find(([name]) => name === kind), most = ofKind(examined, kind).length, told = ofKind(finds, kind).slice(0, 7);
-      return [back('All kinds', () => { set = 'stars'; }), ...told.map(star => orb(star.id, { name: star.title_en ?? star.showcase_title, note: '', picture: 'kind_' + (star.competing_models?.[0]?.id ?? picture), go: () => visit(star.id) })),
-        ...most > told.length ? [orb('all', { name: `All ${most.toLocaleString('en-GB')}`, note: 'In the Star Map', picture: 'galaxy', go: () => inMap(kind) })] : []];
-    },
     nebulae: () => [up('Milky Way', () => { if (engine.freeStopKey?.startsWith('nebula:')) travel('galaxy'); }),
       ...NEBULAE.map(([id, name, picture]) => orb('nebula:' + id, { name, picture: 'neb_' + picture }))],
     views: () => [up('Milky Way'), ...VIEWS.map(([key, name, note]) => orb(key, { name, note }))],
@@ -117,7 +100,7 @@ export function createPlaces(engine, hud, { travel, wake }) {
     craft: () => [up('Planets'), ...all(CRAFT)],
     planet: home => [up('Planets'), orb(home, { note: '' }), ...around(home).map(key => orb(key, { note: NOTES[key] ?? 'Moon' }))]
   };
-  /** Draws a row once: 'galaxy', 'kind:dust', 'planet:mars'. */
+  /** Draws a row once: 'galaxy', 'planet:mars'. */
   function show(want) {
     if (want === shown) return false;
     // Whoever walks the row with the keyboard stays in it when it changes.
@@ -130,7 +113,7 @@ export function createPlaces(engine, hud, { travel, wake }) {
 
   function near() {
     const radii = engine.solarFocusRadii;
-    if (engine.freeDomain === 'solar') return radii != null && radii < (body.classList.contains('q-in') ? 9 : 8);
+    if (engine.freeDomain === 'solar') return radii != null && radii < reach(focus) * (body.classList.contains('q-in') ? 1.125 : 1);
     return !!topic() && !WIDE.test(focus);
   }
   // The names in the picture stay during the flight and a few seconds after the arrival.
@@ -146,22 +129,38 @@ export function createPlaces(engine, hud, { travel, wake }) {
   // The panel of a place is open from the start. It folds away at its edge and then stays folded, from place to place, until somebody opens
   // it. Nebulae, galaxies and clusters have a panel of their own, other views have the one about the picture. On a phone a panel would cover
   // the picture, so it starts folded there.
-  const stored = () => { try { return localStorage.getItem(FOLDED); } catch { return null; } };
-  const keep = value => { try { localStorage.setItem(FOLDED, value); } catch {} };
-  body.classList.toggle('q-card', stored() ? stored() === 'no' : innerWidth > NARROW);
+  let choice = null; // also where the browser stores nothing
+  try { choice = localStorage.getItem(FOLDED); } catch {}
+  const keep = value => { choice = value; try { localStorage.setItem(FOLDED, value); } catch {} };
+  const wanted = () => choice ? choice === 'no' : innerWidth > NARROW && innerHeight > 480;
+  body.classList.toggle('q-card', wanted());
   const card = () => ['solarCard', 'nebulaCard'].map($).find(panel => panel && !panel.hidden);
   const about = () => { const panel = $('viewInfoPanel'); return panel && !panel.hidden && panel.getClientRects().length ? panel : null; };
   // Each write to the page costs a new layout, so a value goes there only when it is a new one.
   const put = (node, name, value) => { if (node.style.getPropertyValue(name) !== value) node.style.setProperty(name, value); };
   function drop() { if (mine) { mine = false; hud.hideNebulaCard(); hud.hideSolarCard(); } }
-  function setFolded(folded) {
-    keep(folded ? 'yes' : 'no'); body.classList.toggle('q-card', !folded);
+  function setFolded(folded, lasting = true) {
+    if (lasting) keep(folded ? 'yes' : 'no');
+    body.classList.toggle('q-card', !folded);
     // At a planet the panel belongs to the visit and only folds. Any other one is closed.
     if (folded) { drop(); hud.hideNebulaCard(); if (!engine.solarFocusKey) hud.hideSolarCard(); if (about()) $('viewInfoBtn').click(); }
     sync();
     // The focus must not stay in a panel that is gone.
     const now = document.activeElement;
     if (folded && !fold.hidden && (!now || now === body || !now.getClientRects().length)) fold.focus({ preventScroll: true });
+  }
+  // The open list of stars and the panel would leave only a strip of the picture on anything smaller than a laptop. There the panel steps aside
+  // while the list is open, and whoever asks for the panel closes the list.
+  let listed = false;
+  function besideList() {
+    if (engine.mode !== 'free') return; // At a star the list waits, and so does the panel.
+    const now = body.classList.contains('stars-open') && innerWidth < ROOMY;
+    if (now !== listed) { listed = now; if (now) { if (body.classList.contains('q-card')) setFolded(true, false); } else body.classList.toggle('q-card', wanted()); }
+    else if (now && body.classList.contains('q-card')) {
+      const held = $('mapDock').contains(document.activeElement);
+      listed = false; hud.toggleStars(false); // The keyboard stays in the panel, or goes there from the list.
+      if (held) fold.focus({ preventScroll: true });
+    }
   }
   /** Opens the panel of the chosen place, or null once the camera has left it. */
   function topic() {
@@ -173,12 +172,12 @@ export function createPlaces(engine, hud, { travel, wake }) {
     return SOLAR_INFO[key] && key !== 'sun' ? () => hud.showSolarCard(key, { isOrbit: false }) : null;
   }
   function sync() {
-    const reveal = topic(), wanted = body.classList.contains('q-card'), button = $('viewInfoBtn'), line = $('proofLine');
+    const reveal = topic(), open = body.classList.contains('q-card'), button = $('viewInfoBtn'), line = $('proofLine');
     if (mine && !reveal) drop();
-    if (reveal && !card() && wanted) { mine = true; reveal(); }
+    if (reveal && !card() && open) { mine = true; reveal(); }
     const own = card(), ready = engine.mode === 'free' && !own && button && line && !line.hidden && !line.classList.contains('is-away');
-    if (ready && wanted && !about()) button.click();
-    const panel = own ?? about(), on = !!panel && wanted;
+    if (ready && open && !about()) button.click();
+    const panel = own ?? about(), on = !!panel && open;
     fold.hidden = !panel && !reveal && !ready;
     fold.setAttribute('aria-expanded', on); fold.ariaLabel = on ? 'Fold the panel away' : 'About this place'; fold.textContent = on ? '›' : 'i';
     const box = on ? panel.getBoundingClientRect() : null, wide = !!box && box.width > innerWidth * .6, side = box && !wide ? innerWidth - box.left : 0;
@@ -186,7 +185,7 @@ export function createPlaces(engine, hud, { travel, wake }) {
     put(fold, 'top', box ? wide ? Math.max(30, box.top - 26) + 'px' : Math.max(80, box.top + 22) + 'px' : '');
     body.classList.toggle('q-wide', wide);
     const low = side && !body.classList.contains('q-in') && box.bottom > innerHeight - 124 ? side : 0;
-    put(body, '--q-side', low + 'px'); put(row, '--q-w', widthOf(low));
+    put(body, '--q-side', low + 'px'); put(row, '--q-w', widthOf(low + row.offsetLeft)); // The open list has the left side.
   }
   fold.addEventListener('click', event => { setFolded(body.classList.contains('q-card') && !!(card() ?? about())); if (event.detail) fold.blur(); });
   // The cross of a panel folds it for the next places too.
@@ -209,20 +208,15 @@ export function createPlaces(engine, hud, { travel, wake }) {
 
   return {
     tell,
-    /** The Star Map has its list and its kinds at the left, so it needs no second row for them. */
-    map() {
-      if (level !== 'map') { level = 'map'; set = null; drop(); }
-      fold.hidden = true; body.classList.remove('q-in');
-    },
     /** at: the level of the journey. flown: the visitor flew by hand since the last stop, so no place is the current one. */
     update(at, flown) {
+      besideList();
       const raw = String((engine.freeDomain === 'solar' ? engine.solarFocusKey : engine.freeStopKey) ?? '').replace('visit:', '');
       const now = { earth: 'earth_solar', ALPHA_CEN: 'alpha_cen' }[raw] ?? (raw || null);
       const next = { observable: 'cosmos', web: 'web', local_group: 'group', galaxy: 'galaxy' }[at] ?? 'solar';
       if (next !== level) { level = next; set = null; tell(); }
       if (now !== focus) {
         focus = now; spot = null; drop(); tell();
-        if (!set && finds.some(star => star.id === now)) set = 'stars';
         if (level === 'solar' && now) {
           away = false;
           if (set && !(set === 'small' ? SMALL : CRAFT).includes(now)) set = null;

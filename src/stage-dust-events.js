@@ -78,7 +78,7 @@ function makeSeededRng(kit, rc, salt) {
 }
 
 // ===========================================================================
-// 1. worlds-collide: Two worlds collide
+// 1. worlds-collide: Rocky bodies collide
 // ===========================================================================
 
 function buildWorldsCollideStage(kit, lean, track) {
@@ -2828,7 +2828,7 @@ function dustRingEnvelope(phase) {
 
 export const DUST_EVENT_STAGES = {
   'worlds-collide': {
-    label: 'Two worlds collide',
+    label: 'Rocky bodies collide',
     fallback: { stageType: 'worlds-collide', bp_rp: 0.88, g: 0.28, bp: 0.35, rp: 0.21, tint: '#FFE6BE' },
     envelope: worldsCollideEnvelope,
     build: buildWorldsCollideStage,

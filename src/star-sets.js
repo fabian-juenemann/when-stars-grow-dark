@@ -117,12 +117,12 @@ export function createStarSets(scene, { sun, root, changed, onStudy, closing, le
   const share = { study: 0, closer: 0, galaxy: 1 };
   const status = { gaia: 'idle', study: 'idle' };
   const asked = {};
-  let choice = 'study', count = 0, checked = null, last = 0, film = 0, inside = 0, ground = 0, far = false;
+  let choice = 'study', count = 0, checked = null, last = 0, film = 0, inside = 0, ground = 0, far = false, all = false;
   const still = () => typeof reducedMotion === 'function' ? reducedMotion() : reducedMotion;
   // Both choices need the file of the study: it says where the stars are.
   const state = () => status.study;
 
-  /** One request for each file, whoever asks: the start, the switch, the film, the Star Map. Resolves to whether the stars are here.
+  /** One request for each file, whoever asks: the start, the switch, the film. Resolves to whether the stars are here.
    * A file that failed is asked for again by the next visit. */
   function load(k) {
     return status[k] === 'ready' ? Promise.resolve(true) : asked[k] ??= fetchSet(k).finally(() => { delete asked[k]; });
@@ -147,7 +147,7 @@ export function createStarSets(scene, { sun, root, changed, onStudy, closing, le
     return status[k] === 'ready';
   }
 
-  /** One file serves both choices, the film and the Star Map. The stars to visit are drawn by the app. */
+  /** One file serves both choices and the film. The stars to visit are drawn by the app. */
   function takeStudy(buffer) {
     const s = readStudyStars(buffer, starTint, { unitLy: GALAXY_RADIUS_LY });
     const some = (from, to) => {
@@ -199,13 +199,15 @@ export function createStarSets(scene, { sun, root, changed, onStudy, closing, le
     /** For the film: fetch the file once and show the same stars there, 0 to 1. It never tries twice while the film runs. */
     prepare() { if (status.gaia === 'idle') void load('gaia'); },
     /** Decide first, then draw. Explore calls this before it works out the light of the galaxy and its neighbours, so that they and the
-     * stars of one frame follow the same decision. A second call in the same frame changes nothing. */
-    decide(eye, now) {
+     * stars of one frame follow the same decision. A second call in the same frame changes nothing. every: the film shows all checked stars,
+     * whatever Explore has chosen. jump: the film has come here in one step, so nothing fades. */
+    decide(eye, now, every = false, jump = false) {
+      all = every;
       const away = Math.hypot(eye.x - sun.x, eye.y - sun.y, eye.z - sun.z);
       inside = 1 - smooth(...NEAR_SUN, away);
       ground = 1 - smooth(Math.log(.003), Math.log(.16), Math.log(Math.max(away, 1e-6)));
       far = Math.hypot(eye.x, eye.y, eye.z) > FAR;
-      const dt = Math.min(.1, Math.max(0, now - last)), cut = still(); last = now;
+      const dt = Math.min(.1, Math.max(0, now - last)), cut = jump || still(); last = now;
       for (const k in share) {
         const to = aim(k);
         share[k] = cut ? to : dt && Math.abs(to - share[k]) < .004 ? to : share[k] + (to - share[k]) * (1 - Math.exp(-6 * dt));
@@ -215,7 +217,7 @@ export function createStarSets(scene, { sun, root, changed, onStudy, closing, le
     /** allowed: Explore shows the chosen set. light: strength of the Gaia stars in the film, 0 everywhere else.
      * coming: how much of the chosen set the end of the film already shows, 0 to 1, so that nothing changes when Explore takes over. */
     update(eye, height, now, allowed = true, light = 0, coming = 0) {
-      const away = this.decide(eye, now);
+      const away = this.decide(eye, now, all);
       film = allowed ? 0 : light;
       // In the film the galaxy keeps its full light and is seen from up to 196,000 light years. The exposure grows with the distance there, or the stars would be lost.
       const longer = allowed ? 1 : Math.min(4, Math.max(1, (away / 2.2) ** 2));
@@ -232,7 +234,7 @@ export function createStarSets(scene, { sun, root, changed, onStudy, closing, le
   };
   // The computed galaxy stays until the real stars are there. A failed download leaves the screen as it was.
   function aim(k) {
-    return k === (state() === 'ready' && !far ? choice : 'galaxy') ? 1 : 0;
+    return k === (state() === 'ready' && !far ? all ? 'study' : choice : 'galaxy') ? 1 : 0;
   }
 }
 export const GAIN = { gaia: .24, study: .5 };

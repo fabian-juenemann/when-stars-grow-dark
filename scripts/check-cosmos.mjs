@@ -59,6 +59,8 @@ try {
   await fly('galaxy');
   const before=await pose();
   await snap('galaxy');
+  // On a phone the names of the levels take its place for a few seconds.
+  await page.waitForFunction(()=>!document.querySelector('#qDepth.told'));await page.waitForTimeout(250);
   assert(await pin('SGR_A').isVisible());
   assert(!(await pin('LMC').isVisible()));
   if(!mobile){
@@ -90,7 +92,7 @@ try {
   await click('#btnExploreStars');
   await snap('stars');
   await click(page.locator('[data-stars="story"]'));
-  assert.equal(await page.locator('.index-row').count(),3);
+  assert.equal(await page.locator('.index-row').count(),4);
   await snap('filmStars');
   await click(page.locator('.index-locate').first());
   await settle();

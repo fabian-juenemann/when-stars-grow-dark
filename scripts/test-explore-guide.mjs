@@ -27,7 +27,7 @@ test('Tips are independent. The handover already covers the Milky Way', () => {
   assert.equal(visitor.offer('story'), true);
   visitor.mark('story');
   assert.equal(visitor.offer('discover'), false);
-  for (const id of ['map', 'solar', 'orbit', 'web', 'source', 'star']) {
+  for (const id of ['solar', 'orbit', 'web', 'source', 'star']) {
     assert.equal(visitor.offer(id), true);
     visitor.mark(id);
     assert.equal(visitor.offer(id), false);
@@ -41,7 +41,7 @@ test('Skip and restore apply to new levels and survive a reload', () => {
   guideProgress(site).skip();
   const quiet = guideProgress(site);
   assert.equal(quiet.offer('story'), false);
-  assert.equal(quiet.offer('map'), false);
+  assert.equal(quiet.offer('solar'), false);
   quiet.restart();
   assert.equal(guideProgress(site).offer('story'), true);
   assert.equal(guideProgress(site).offer('discover'), true);
@@ -86,7 +86,7 @@ test('Flight instructions match the available input and do not assume a mouse wh
   assert.match(guideLesson('web').task, /Click.+W.+S/);
   assert.match(guideLesson('web', { touch: true }).task, /Tap.+pinch/);
   assert.match(guideLesson('orbit').controls, /trackpad/);
-  for (const id of ['story', 'discover', 'web', 'solar', 'star', 'map', 'orbit']) {
+  for (const id of ['story', 'discover', 'web', 'solar', 'star', 'orbit']) {
     const { task, controls } = guideLesson(id, { touch: true });
     assert.doesNotMatch(task + controls, /\b(?:click|wheel|WASD|W|S|Shift)\b/i);
   }
@@ -104,7 +104,7 @@ test('The study is the first route and every lesson fits on a short card', () =>
   assert.deepEqual(guideLesson('story').routes.map(([id]) => id), ['star', 'web', 'saturn']);
   assert.ok(destinations[0][1].some(([key]) => key === 'film_stars'));
   for (const id of ['story', 'discover', 'web', 'solar', 'orbit', 'nearby', 'survey', 'source',
-    'horizon', 'earth', 'map', 'star', 'alpha', 'giants', 'object']) {
+    'horizon', 'earth', 'star', 'alpha', 'giants', 'object']) {
     const { title, task, routes } = guideLesson(id);
     assert.ok(title && task.length < 150, id);
     assert.ok(routes.length > 0 && routes.length <= 3, id);
@@ -124,12 +124,12 @@ test('Starting in Explore leaves a one-time destination hint for the end of Stor
 });
 
 test('The previous static guide cannot hide the first practice flight', () => {
-  const site = profile([['gaia_doku_guide_v2', 'discover,story,map']]);
+  const site = profile([['gaia_doku_guide_v2', 'discover,story,solar']]);
   const visitor = guideProgress(site);
   assert.equal(visitor.offer('practice'), true);
   visitor.mark('practice');
   const again = guideProgress(site);
-  for (const id of ['practice', 'story', 'discover', 'map']) assert.equal(again.offer(id), false);
+  for (const id of ['practice', 'story', 'discover', 'solar']) assert.equal(again.offer(id), false);
   assert.equal(again.offer('web'), true);
   again.restart();
   assert.equal(guideProgress(site).offer('practice'), true);
@@ -160,8 +160,8 @@ test('The device and actual target determine each instruction', () => {
   assert.match(flightPrompt('back', false)[1], /Hold S/);
   assert.match(flightPrompt('back', true)[1], /Pinch/);
   assert.match(flightPrompt('in', true)[1], /Spread/);
-  assert.match(flightPrompt('star', true, true)[1], /Tap Dimming stars/);
-  for (const id of ['look', 'in', 'back', 'star']) {
+  assert.match(flightPrompt('star', true, { list: true, stars: 2648 })[1], /2,648 stars.*gold ones tell their story.*Tap this button/);
+  for (const id of ['hello', 'look', 'in', 'back', 'star', 'leave', 'out', 'home', 'done']) {
     assert.doesNotMatch(flightPrompt(id, true).join(' '), /\b(?:click|wheel|W|S|mouse)\b/i);
   }
 });

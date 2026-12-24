@@ -8,7 +8,7 @@ import { studyReading } from '../src/study-reading.js';
 // The existing data adapter reads optional media roots from window via config.js.
 globalThis.window ??= {};
 const { normalizeWalkableStars, unpackCompactLc, computeMarkedDepth, computeMarkedPeak, computeColourBadgeFromLc,
-  gaiaDayToUtc, GUIDED_TOUR_10 }
+  gaiaDayToUtc }
   = await import('../src/pk1895-data.js');
 const read = name => JSON.parse(readFileSync(firstData(name), 'utf8'));
 const manifest = read('manifest.json');
@@ -169,7 +169,6 @@ test('The Oddities cards distinguish measured visits, inferred cycles and recove
   assert.equal(ztf[blue.source_id], undefined);
   const visits = ztf[twin.source_id].pts.filter(p => p[1] >= 58484).reduce((n, p) => n + p[5], 0);
   assert.equal(visits, 1360); // 1 January 2019 onwards, counting observations within bins.
-  assert.match(GUIDED_TOUR_10.find(stop => stop.sid === twin.source_id).hint, /1,360 later observations/);
 
   const core = markedDays(c);
   assert.equal(core.length, 5);

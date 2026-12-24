@@ -15,6 +15,9 @@ import { buildEuropeOverlay } from './esa-tribute.js';
 import { FROM, OWN, drawn } from './proof-sources.js';
 import { IMAGE_LIMIT } from './evidence-class.js';
 import { buildGaiaCraft, createSightLines } from './gaia-craft.js';
+import { applyCanonicalSun, getGlobalStarFilter, makeStarAsset, SHINE } from './star-assets.js';
+import { SUN_ON_THE_WAY } from './story-film.js';
+import { proveSun } from './sun-corona.js';
 import { ARRIVAL_LIMIT, askForArrival, either, optionalAsset, plainMap, twice, within } from './optional-asset.js';
 import { GAIA_EXIT, marsEntry } from './outward.js';
 import { OUTWARD_START } from './solar-clock.js';
@@ -537,6 +540,8 @@ export async function createEarthGaiaScene({
   const qTilt45 = new T.Quaternion().setFromAxisAngle(tiltAxis, GAIA_PRECESS_TILT_RAD);
   const basePrecessQuat = new T.Quaternion().multiplyQuaternions(qTilt45, qSunAlign);
   gaiaPrecessGroup.quaternion.copy(basePrecessQuat);
+  // The film shows hours, and this axis needs 63 days for one round. There it stands still.
+  const filmFrame = new T.Quaternion().setFromAxisAngle(SUN_DIR, -.18).multiply(basePrecessQuat);
 
   // Spacecraft and lines of sight turn together. The lines leave through the two openings of the tent.
   const sight = createSightLines({ first: PALETTE.kaptonCore, second: PALETTE.ice, line: PALETTE.ivory });
@@ -605,6 +610,26 @@ export async function createEarthGaiaScene({
   };
   let lastU = 0;
 
+  // The Story comes home past the Sun, so only the film has a Sun here.
+  let sunBody = null, sunNear = -1;
+  function drawSun(on, time, camera, height) {
+    if (!on || !camera) { if (sunBody) sunBody.root.visible = false; return; }
+    if (!sunBody) {
+      sunBody = makeStarAsset({ radius: SUN_ON_THE_WAY.radius, bpRp: .82, absG: 4.67, archetype: 'solar-g', lean, name: 'The Sun on the way home', seed: 5772, diffraction: .14, starOrder: 1, coronaOrder: 2,
+        track(o) { if (typeof o?.dispose === 'function') disposables.push(o); return o; } });
+      sunBody.root.position.copy(SUN_DIR).multiplyScalar(SUN_ON_THE_WAY.distance);
+      sunBody.glint.userData.shine.value = SHINE.alone; // As calm as the other stars of the film
+      proveSun(sunBody, getGlobalStarFilter);
+      scene.add(sunBody.root);
+    }
+    sunBody.root.visible = true;
+    const near = smooth(7.9, 2.8, camera.position.distanceTo(sunBody.root.position) / SUN_ON_THE_WAY.radius);
+    if (Math.abs(near - sunNear) > .002) { applyCanonicalSun(sunBody, { near }); sunNear = near; }
+    sunBody.bodyMat.uniforms.uIntensity.value = .94;
+    sunBody.closeUp = false; // The film passes low over the Sun and keeps its picture
+    sunBody.update(time, camera, height);
+  }
+
   function update(uRaw, timeRaw, ctx = {}) {
     const u = clamp(Number.isFinite(uRaw) ? uRaw : 0, 0, 1);
     const time = Number.isFinite(timeRaw) ? timeRaw : 0;
@@ -662,15 +687,15 @@ export async function createEarthGaiaScene({
     gaiaGroup.visible = magnification > .001;
     gaiaGroup.scale.setScalar(GAIA_SCALE * Math.max(.001, magnification));
     craft.fit(gaiaGroup.scale.x);
-    const precessAngle = -0.18 + time * 0.004;
-    _qPrecess.setFromAxisAngle(SUN_DIR, precessAngle);
-    gaiaPrecessGroup.quaternion.multiplyQuaternions(_qPrecess, basePrecessQuat);
+    if (film) gaiaPrecessGroup.quaternion.copy(filmFrame);
+    else gaiaPrecessGroup.quaternion.multiplyQuaternions(_qPrecess.setFromAxisAngle(SUN_DIR, -0.18 + time * 0.004), basePrecessQuat);
     gaiaSpinGroup.rotation.y = film ? film.turn : 0.65 + time * 0.24;
 
     // The two lines of sight fade in during the approach and the orbit around Gaia.
     sight.arc = !film;
     const beamFade = film ? film.scan : isFree ? 0.96 : smooth(0.60, 0.72, u) * (1 - 0.25 * smooth(0.95, 1.0, u));
     sight.set(beamFade * (1 - join));
+    drawSun(!!film?.sun, time, camera, film?.height);
 
     // Keep the map clear until the pullback reveals the Moon and L2.
     const lunarFade = film ? 0 : isFree ? 1 : smooth(.38, .48, u) * (1 - smooth(.92, .98, u));
@@ -763,7 +788,7 @@ export async function createEarthGaiaScene({
     bodies,
     gaiaGroup,
     frame: CHAPTER_FRAME,
-    places: { earth: EARTH_POS, moon: MOON_POS, gaia: GAIA_POS, sun: SUN_DIR },
+    places: { earth: EARTH_POS, moon: MOON_POS, gaia: GAIA_POS, sun: SUN_DIR, frame: filmFrame },
     departureMars: marsPreview.root,
     europeView,
     get hasClouds() { return globe.material.uniforms.loaded.value.z > 0; },

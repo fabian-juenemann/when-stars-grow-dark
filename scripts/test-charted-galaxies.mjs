@@ -609,7 +609,7 @@ test('the catalogue weight follows projected radius in both directions across a 
 // the real survey. Returns what the layers got: home and disc of the Milky Way, then the surveys and their marks.
 function sceneLight(chart) {
   const source = readFileSync(new URL('../src/scene-cosmic.js', import.meta.url), 'utf8').replaceAll('\r\n', '\n');
-  const from = source.indexOf('      const pure=explore&&realGalVisible;'), to = source.indexOf('      const govF = galaxyGov.factor;', from);
+  const from = source.indexOf('      const pure=explore&&realGalVisible;'), to = source.indexOf('      const govF = ', from);
   assert.ok(from > 0 && to > from);
   const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), uniforms = () => new Proxy({}, { get: (o, key) => o[key] ??= { value: 0 } });
   const material = () => ({ uniforms: uniforms() }), layer = () => ({ visible: false, material: material() });

@@ -64,7 +64,7 @@ export function viewCaption(stop,state,survey,stats,travelling=false,row=null){
     if(!stats.loaded)return {id:'web',scale:'Cosmic Web',note:stats.failed?'The galaxies could not be loaded.':'The galaxies are on their way.'};
     return {id:'web',scale:'Cosmic Web',note:'Almost every point here is a whole galaxy.',changed:SQUEEZED+larger+gaps};
   }
-  if(stop==='discover')return {id:stop,scale:'Milky Way and Clouds',note:'Home, with two small neighbours. The bright points around the Sun are this study\'s stars.'};
+  if(stop==='discover')return {id:stop,scale:'Milky Way and Clouds',note:'Home, with two small neighbours. The gold stars around the Sun tell their story.'};
   if(stop==='study')return {id:stop,scale:'Stars in the film',note:'Choose a marked star and see how its light changed.'};
   if(stop==='solar_sky')return {id:stop,scale:'Sky from the Sun',note:'The whole sky, seen from the Sun.'};
   if(stop==='lmc')return {id:stop,scale:'Magellanic Clouds',note:'Two small galaxies, joined by a faint bridge of stars.'};

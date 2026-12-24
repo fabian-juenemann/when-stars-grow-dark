@@ -130,7 +130,7 @@ try {
     await page.waitForFunction(key=>E.mode==='case'&&E.activeSceneKey==='hypotheses'&&H.currentCase?.id===key,id);
     await page.waitForFunction(()=>!document.getElementById('curveTools').hidden);
     assert.equal(await $('#caseId').textContent(),await page.evaluate(()=>H.currentCase.publicId));
-    assert.doesNotMatch(await $('#btnCloseCase').textContent(),/star map/i);
+    assert.doesNotMatch(await $('#btnCloseCase').textContent(),/star map|list/i);
     assert.equal(await page.evaluate(()=>!!E.getStarView()),false);
     assert(!(await panel.isVisible()));
     assert(!(await dialog.isVisible()));
@@ -158,91 +158,53 @@ try {
   await inFlight(page);
   await settle();
   if(touch)assert(await page.evaluate(()=>navigator.maxTouchPoints>0));
-  await $('.sky-pin.is-star:visible').first().waitFor();
-  const candidates=await $('.sky-pin.is-star:visible').evaluateAll(nodes=>nodes.map(node=>node.dataset.object));
+  // The gold stars carry their names in buttons of their own.
+  // A sky that nobody touches shows none. The first touch brings them back.
+  const wake=async()=>{if(touch){await page.touchscreen.tap(viewport.width/2,viewport.height*.75);await page.waitForTimeout(800)}};
+  await wake();
+  await $('.story-name.on').first().waitFor();
+  const candidates=await $('.story-name.on').evaluateAll(nodes=>nodes.map(node=>node.dataset.object));
   const film=['422386638882662144','1856281944758569344','1872351964339629184','4659984132576444800'];
   const target=candidates.find(id=>curves[id]&&!film.includes(id));
   assert(target,'Expected a discovery target with a real, non-film Gaia series');
-  const pin=$('.sky-pin[data-object="'+target+'"]');
+  const pin=$('.story-name[data-object="'+target+'"]');
   await page.evaluate(()=>{
     window.openedMap=false;
     new MutationObserver(records=>{
-      if(document.body.classList.contains('in-map')||records.some(r=>r.oldValue?.split(' ').includes('in-map')))window.openedMap=true;
+      if(document.body.classList.contains('stars-open')||records.some(r=>r.oldValue?.split(' ').includes('stars-open')))window.openedMap=true;
     }).observe(document.body,{attributes:true,attributeFilter:['class'],attributeOldValue:true});
   });
   const before=await pose();
   report.target=target;
   report.visits=curves[target].flux_g.filter((g,i)=>Number.isFinite(g)&&Number.isFinite(curves[target].t_day[i])).length;
-  const checkStarMark=async ()=>{
-    const mark=await pin.evaluate(node=>{
-      const ring=node.querySelector('i'),style=getComputedStyle(ring);
-      const core=getComputedStyle(ring,'::before'),outer=node.getBoundingClientRect(),inner=ring.getBoundingClientRect();
-      // Compare the opaque centre and surrounding fill over a white arm.
-      // This bounds the flat colours, independently of glow and antialiasing.
-      function luminance(colour){
-        const [r,g,b,a=1]=colour.match(/[\d.]+/g).map(Number);
-        const linear=channel=>{
-          const x=channel*a/255+1-a;
-          return x<=.04045?x/12.92:((x+.055)/1.055)**2.4;
-        };
-        return .2126*linear(r)+.7152*linear(g)+.0722*linear(b);
-      }
-      return {
-        hit:Math.min(outer.width,outer.height),
-        offset:Math.hypot(inner.x+inner.width/2-outer.x-outer.width/2,inner.y+inner.height/2-outer.y-outer.height/2),
-        core:Math.min(parseFloat(core.width),parseFloat(core.height)),
-        contrast:(luminance(core.backgroundColor)+.05)/(luminance(style.backgroundColor)+.05),
-        pulse:node.getAnimations({subtree:true}).some(a=>a.effect.getTiming().iterations===Infinity),
-        focus:node.matches(':focus-visible')?parseFloat(getComputedStyle(node).outlineWidth):null
-      };
-    });
-    assert(mark.hit>=44&&mark.offset<1,'The star must stay centred in its original touch target');
-    assert(mark.core>=4&&mark.contrast>=3,'The core must remain distinct over a bright arm');
-    assert(!mark.pulse,'Explore stars must not pulse');
-    if(mark.focus!==null)assert(mark.focus>=2,'The keyboard focus outline was lost');
-    return mark;
-  };
-  report.mark=await checkStarMark();
+  report.mark=await pin.evaluate(node=>{
+    const ring=node.querySelector('i'),outer=node.getBoundingClientRect(),inner=ring.getBoundingClientRect(),style=getComputedStyle(node.querySelector('span'));
+    return {hit:Math.min(outer.width,outer.height),offset:Math.hypot(inner.x+inner.width/2-outer.x-outer.width/2,inner.y+inner.height/2-outer.y-outer.height/2),
+      size:parseFloat(style.fontSize),ground:parseFloat(style.backgroundColor.match(/[\d.]+(?=\))/)[0]),pulse:node.getAnimations({subtree:true}).some(a=>a.effect.getTiming().iterations===Infinity)};
+  });
+  assert(report.mark.hit>=44&&report.mark.offset<1,'The ring must stay centred in its touch target');
+  assert(report.mark.size>=13&&report.mark.ground>=.7,'The title needs a dark ground over a bright arm');
+  assert(!report.mark.pulse,'Explore stars must not pulse');
   await snap('discover');
-  assert.match(await pin.getAttribute('aria-label'),/View light curve/);
-  assert.equal(await pin.getAttribute('aria-haspopup'),null);
-  const checkPin=async ()=>{
-    await $('#pinCurve svg').waitFor();
-    await checkStarMark();
-    assert.equal(await panel.getAttribute('role'),'region');
-    const plot=await $('#pinCurve svg').evaluate(svg=>({
-      width:svg.viewBox.baseVal.width,height:svg.viewBox.baseVal.height,
-      count:Number(svg.dataset.visits),caption:svg.parentElement.querySelector('span').textContent,
-      paths:Array.from(svg.querySelectorAll('path'),path=>path.getAttribute('d'))
-    }));
-    verifyPlot(plot,target);
-    report.visits=plot.count;
-    assert.deepEqual(await pose(),before,'Inspecting the pin must not move the camera');
-    assert(await action.isVisible());
-    assert.equal((await action.textContent()).trim(),'Fly to star');
-  };
+  assert.match(await pin.getAttribute('aria-label'),/Fly to this star and hear its story/);
   if(!touch){
-    await pin.hover();
-    await checkPin();
-    await snap('hover');
+    // A drag that begins on a name turns the sky and starts no journey.
     const box=await pin.boundingBox(),x=box.x+box.width/2,y=box.y+box.height/2;
+    await pin.hover();
+    await snap('hover');
     await page.mouse.down();
     await page.mouse.move(x+10,y);
     await page.mouse.move(x,y);
     await page.mouse.up();
     assert(await page.evaluate(()=>E.mode==='free'&&!E.inFlight));
+    assert.deepEqual(await pose(),before,'Pointing at a name must not move the camera');
     await page.mouse.move(2,120);
-    await panel.waitFor({state:'hidden'});
     await press('Tab');
     await pin.focus();
-    await checkPin();
-    assert.match(await pin.getAttribute('aria-describedby'),/pinCurve/);
+    assert(await pin.evaluate(node=>node.matches(':focus-visible')&&parseFloat(getComputedStyle(node).outlineWidth)>=2),'The keyboard focus outline was lost');
     await snap('keyboard');
-    await press('Escape');
-    await panel.waitFor({state:'hidden'});
-    assert(await pin.evaluate(node=>document.activeElement===node));
     await press('Enter');
-  }else await click(pin);
+  }else{await wake();await click(pin)}
   await waitForStar(target);
   await snap('study');
   await click('#btnCloseCase');
@@ -254,7 +216,7 @@ try {
   // Select an isolated, unlabelled source by its projected Gaia position.
   // A tap on the canvas must not depend on a free place in the label pool.
   const bare=await page.evaluate(()=>{
-    const labels=new Set(Array.from(document.querySelectorAll('.sky-pin:not([hidden])'),n=>n.dataset.object));
+    const labels=new Set(Array.from(document.querySelectorAll('.sky-pin:not([hidden]), .story-name.on'),n=>n.dataset.object));
     const point=E.camera.position.clone(),hits=[];
     for(const s of E.allStars){
       const l=s.gal_l*Math.PI/180,b=s.gal_b*Math.PI/180,r=s.distLy/50000;
@@ -271,6 +233,19 @@ try {
   });
   assert(bare,'No isolated Gaia source on the canvas');
   report.unlabelled=bare;
+  if(!touch){
+    // The star under the pointer shows its card with the small light curve.
+    await page.mouse.move(bare.x,bare.y);
+    await $('#pinCurve svg').waitFor();
+    const plot=await $('#pinCurve svg').evaluate(svg=>({
+      width:svg.viewBox.baseVal.width,height:svg.viewBox.baseVal.height,
+      count:Number(svg.dataset.visits),caption:svg.parentElement.querySelector('span').textContent,
+      paths:Array.from(svg.querySelectorAll('path'),path=>path.getAttribute('d'))
+    }));
+    if(curves[bare.id])verifyPlot(plot,bare.id);else assert(plot.count>0&&plot.paths.length===2);
+    assert.equal((await action.textContent()).trim(),'Fly to star');
+    await snap('card');
+  }
   if(touch)await page.touchscreen.tap(bare.x,bare.y);
   else await page.mouse.click(bare.x,bare.y);
   await waitForStar(bare.id);
@@ -424,7 +399,7 @@ try {
   await checkView(false);
   assert.equal(await count(),scope.total);
   await closeStars();
-  assert.equal(await page.evaluate(()=>window.openedMap),false,'Explore must not enter Star Map');
+  assert.equal(await page.evaluate(()=>window.openedMap),false,'The list of stars opens only when it is asked for');
   assert.deepEqual(errors,[]);
   console.log('Star card and view checks passed',target,report.visits,report.inView);
 } catch(error) {

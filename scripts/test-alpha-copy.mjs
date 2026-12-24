@@ -1,10 +1,9 @@
 // Run node --test scripts/test-alpha-copy.mjs offline.
-// Read the HUD controls and exercise map labels without a browser or renderer.
+// Read the controls of the page without a browser or renderer.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import { test } from 'node:test';
-import { createMapLabels } from '../src/map-labels.js';
 import { skyReading } from '../src/sky-reading.js';
 
 const read = file => readFileSync(new URL('../' + file, import.meta.url), 'utf8');
@@ -59,74 +58,7 @@ test('The search index accepts both distances with their unit', () => {
   assert.deepEqual([...new Set(terms.match(/\b\d+\.\d+\b/g))].sort(), Object.values(distances).sort());
 });
 
-// Exercise the real map controller. Only the DOM and viewport are stand-ins.
-function mapFixture(t) {
-  class Element extends EventTarget {
-    constructor(tag) { super(); this.tag = tag; }
-    style = {};
-    dataset = {};
-    classList = { add() {}, remove() {}, toggle() {} };
-    children = [];
-    attrs = {};
-    setAttribute(k, v) { this.attrs[k] = v; }
-    removeAttribute(k) { delete this.attrs[k]; }
-    appendChild(child) { this.children.push(child); }
-    replaceChildren(...children) { this.children = children; }
-    getBoundingClientRect() { return { width: 240, height: 108 }; }
-  }
-  const viewport = Object.assign(new EventTarget(), {
-    innerWidth: 360, innerHeight: 640, matchMedia: () => ({ matches: true })
-  });
-  const globals = {
-    window: viewport, document: { createElement: tag => new Element(tag) },
-    ResizeObserver: class {}, MutationObserver: class {}
-  };
-  for (const [key, value] of Object.entries(globals)) {
-    const prior = Object.getOwnPropertyDescriptor(globalThis, key);
-    t.after(() => prior ? Object.defineProperty(globalThis, key, prior) : delete globalThis[key]);
-    globalThis[key] = value;
-  }
-  const host = new Element('div'), tip = new Element('div'), visits = [];
-  tip.id = 'starHoverTip';
-  tip.hidden = true;
-  const labels = createMapLabels({
-    host, tip, canvas: new EventTarget(), blockers: [], sun,
-    visit: id => visits.push(id), isNucleus: () => false
-  });
-  return { labels, host, tip, visits };
-}
-
-test('The map keeps the projected pair in place and exposes both distances on focus and hover', t => {
-  const { labels, host, tip, visits } = mapFixture(t);
-  const marker = { visible: true, x: 87, y: 233, id: alpha.id, lm: alpha };
-  labels.update([], null, [marker]);
-  const pin = host.children.find(node => node.dataset.pinId === 'ALPHA_CEN');
-  assert.equal(pin?.tag, 'button');
-  assert.equal(pin.style.left, marker.x + 'px');
-  assert.equal(pin.style.top, marker.y + 'px');
-  assert.match(pin.dataset.side, /^(right|left)$/);
-  assert.equal(pin.children[0].textContent, 'Alpha Centauri');
-  assert.match(pin.attrs['aria-label'], /Alpha Centauri/);
-  const checkTip = () => {
-    assert.equal(tip.hidden, false);
-    assert.equal(tip.attrs.role, 'tooltip');
-    assert.equal(tip.children[0].textContent, 'Alpha Centauri');
-    checkDistances(tip.children.map(node => node.textContent).join(' '));
-  };
-  pin.dispatchEvent(new Event('focus'));
-  assert.equal(pin.attrs['aria-describedby'], tip.id);
-  checkTip();
-  pin.dispatchEvent(new Event('click'));
-  assert.deepEqual(visits, ['ALPHA_CEN']);
-  assert.equal(tip.hidden, true);
-  assert.equal(pin.attrs['aria-describedby'], undefined);
-  labels.hover({ item: alpha, x: marker.x, y: marker.y });
-  checkTip();
-  labels.hide();
-  assert.equal(tip.hidden, true);
-});
-
-test('The map position uses the measured distance to the binary barycentre', () => {
+test('The place in the Milky Way uses the measured distance to the binary barycentre', () => {
   const radius = Math.hypot(alpha.x - sun.x, alpha.y - sun.y, alpha.z - sun.z);
   assert.ok(Math.abs(radius * galaxyRadiusLy - pairLy) < 0.000005);
 });
@@ -146,18 +78,13 @@ test('The HUD and reading guide distinguish the pair from its nearer companion',
   checkDistances(guide.sections.find(section => /Proxima.*\blight-years?\b/.test(section.text))?.text);
 });
 
-test('The Places shortcut names all three stars and both visit controls give the right distances', () => {
+test('Both visit controls give the right distances', () => {
   function oneButton(attr) {
     const matches = buttons.filter(([, attrs]) => attrs.trim().split(/\s+/).includes(attr));
     assert.equal(matches.length, 1, attr);
     const [, attrs, text] = matches[0];
     return { title: attrs.match(/\btitle="([^"]+)"/)?.[1], text: text.trim() };
   }
-  const shortcut = oneButton('data-ctx="ALPHA_CEN"');
-  assert.equal(shortcut.text, 'Alpha Centauri');
-  assert.match(shortcut.title, /\bA\s*(?:[+/&,]|and)\s*B\b/i);
-  assert.match(shortcut.title, /\bProxima\b/i);
-  if (/\d/.test(shortcut.title)) checkDistances(shortcut.title);
   checkDistances(oneButton('id="btnFreeAlphaCen"').title);
   checkDistances(oneButton('id="btnVisitAlphaCen"').text, ['pair']);
 });

@@ -29,7 +29,7 @@ export function nextDimming(date, days, now = Date.now()) {
 
 /** What the report says about the cause, with how sure it is, in words that need no training. The words of the report itself stand under Data. */
 function cause(star) {
-  const words = own(CAUSE, star.cause_kind) || (star.cause_kind === 'other' ? 'A rarer cause, described above' : '');
+  const words = own(CAUSE, star.cause_kind) || (star.cause_kind !== 'other' ? '' : star.competing_models?.[0]?.id === 'microlensing' ? 'Gravity that magnifies its light like a lens' : 'A rarer cause, described above');
   if (star.cause_kind === 'undecided') return ['Still open', 'No explanation has won yet'];
   return [own(SURE, star.cause_confidence) || 'Suggested cause', words];
 }
@@ -68,8 +68,8 @@ export const passesInFront = star => !star?.cause_kind || ['eclipsing', 'dust', 
 export const REPORT_NOTE = 'From a report by an AI model. No astronomer has checked it.';
 
 /** The picture that a star with a report opens with: its most likely cause. Nothing for a fault of the measurement, the core of a galaxy or a star kept for reference,
- * and nothing where the cause is open or rare. */
-export const firstCause = star => !star.plain_en || star.is_artefact || ['undecided', 'other', 'measurement'].includes(star.cause_kind) || isActiveNucleus(star) || String(star.stageType || '').startsWith('known-') ? null
+ * and nothing where the cause is open. A rare cause has one only where the star files name it. */
+export const firstCause = star => !star.plain_en || star.is_artefact || ['undecided', 'measurement'].includes(star.cause_kind) || isActiveNucleus(star) || String(star.stageType || '').startsWith('known-') ? null
   : star.competing_models?.find(model => model.id && model.id !== 'artefact-epsl')?.id ?? null;
 
 /** Do the loaded stars carry reports of their own? Then the filters, the tour and the narration of the first catalogue do not belong to them. */

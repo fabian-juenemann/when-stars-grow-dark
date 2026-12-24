@@ -4,6 +4,7 @@
 // Use --seeks for a short probe of direct jumps and --full for the complete performance.
 // The soundtrack is checked separately from narration and effects.
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { chromium } from 'playwright-core';
 import { RedFormat, RGBAFormat } from 'three';
 import { inFlight, press } from './quiet-edges.mjs';
@@ -18,7 +19,9 @@ const recordings = {
 };
 const stems = Object.keys(recordings);
 // The pieces of the film in their order, and the moments at which they change.
-const order = ['wonder', 'precision', 'stellarAwe', 'wonder'], cuts = [118.98, 209.987, 317.62];
+const { music, cuesStory } = JSON.parse(readFileSync(new URL('../data/narration.json', import.meta.url), 'utf8'));
+const order = ['wonder', 'precision', 'stellarAwe', 'wonder'], cuts = music.slice(1).map(([at]) => at), begins = id => cuesStory.find(c => c.id === id).start;
+assert.deepEqual(music.map(([, stem]) => stem), order);
 const musicFiles = new Set(Object.values(recordings).map(r => r.file));
 const downloads = new WeakMap();
 const changeAt = (cut, rate = 1) => cut - 4.5 * rate;
@@ -241,7 +244,7 @@ async function checkKeyboard() {
   const gate = await visibleTree(client);
   assert.ok(gate.some(([role, name]) => role === 'dialog' && /WHEN STARS/i.test(name)));
   assert.ok(!gate.some(([role]) => role === 'main'));
-  for (const id of ['btnStartStory', 'btnStartMap', 'btnStartExplore', 'btnGateSound', 'btnGateCc', 'btnGateFull']) {
+  for (const id of ['btnStartStory', 'btnStartExplore', 'btnGateSound', 'btnGateCc', 'btnGateFull']) {
     await page.keyboard.press('Tab');
     assert.equal(await focused(page), id);
   }
@@ -275,7 +278,7 @@ async function checkKeyboard() {
 
 // A visitor may choose before the 3D scenes exist. The start screen then waits, says so and does what was asked.
 async function checkEarlyChoice() {
-  for (const [button, mode] of [['btnStartExplore', 'free'], ['btnStartMap', 'map'], ['btnStartStory', 'film']]) {
+  for (const [button, mode] of [['btnStartExplore', 'free'], ['btnStartStory', 'film']]) {
     const page = await pageFor();
     await page.goto(new URL('index.html?intro=0', base).href, { waitUntil: 'domcontentloaded' });
     await page.locator('#' + button).click();
@@ -356,7 +359,7 @@ async function checkPhone() {
   console.log('Private storage, chapter two narration, pause and resume passed');
 
   // Continue the route test on a long sentence.
-  await page.evaluate(() => window.__GAIA_DOKU__.engine.seek(74.8, true));
+  await page.evaluate(t => window.__GAIA_DOKU__.engine.seek(t, true), begins('f03_4') + 2.7);
   await page.waitForFunction(() => {
     const { audio } = window.__GAIA_DOKU__;
     return audio.activeCueId === 'f03_4' && audio.isVoiceSpeaking('film');
@@ -381,9 +384,8 @@ async function checkPhone() {
   const client = await page.context().newCDPSession(page);
   await page.setViewportSize({ width: 852, height: 393 });
   await client.send('Emulation.setSafeAreaInsetsOverride', { insets: { left: 59, right: 59, top: 0, bottom: 21 } });
-  for (const [mode, button] of [['film', '#btnSmallFull'], ['free', '#btnFull'], ['map', '#btnFull']]) {
+  for (const [mode, button] of [['film', '#btnSmallFull'], ['free', '#btnFull']]) {
     if (mode === 'free') await page.locator('#modeFree').tap();
-    if (mode === 'map') await press(page, '#modeMap', css => page.locator(css).tap());
     await page.waitForFunction(mode => window.__GAIA_DOKU__.engine.mode === mode, mode);
     if (mode === 'free') await inFlight(page);
     const target = page.locator(mode === 'free' ? '#qFull' : button);
@@ -395,14 +397,14 @@ async function checkPhone() {
     await page.locator('#btnLeaveCinema').tap();
     await page.locator(mode === 'free' ? '#qTools' : button).waitFor();
   }
-  console.log('Landscape safe areas and cinema in Story, Explore and Star Map passed');
+  console.log('Landscape safe areas and cinema in Story and Explore passed');
 
   // The stars of release 2.0 have no recordings, so the interruption meets a long sentence of the film.
-  await page.evaluate(() => {
+  await page.evaluate(t => {
     const { engine } = window.__GAIA_DOKU__;
     engine.setMode('film');
-    engine.seek(74.8, true);
-  });
+    engine.seek(t, true);
+  }, begins('f03_4') + 2.7);
   await page.waitForFunction(() => {
     const { audio } = window.__GAIA_DOKU__;
     return audio.isVoiceSpeaking('film') && audio.voiceEl.currentTime > 0.5;
@@ -519,46 +521,50 @@ function comparePixels({ red, rgba }) {
   return { changed, unstable, blank: !lit, error: gl.getError() };
 }
 
-async function checkMapPins(page) {
-  await page.evaluate(() => window.__GAIA_DOKU__.engine.setMode('map'));
-  await page.locator('#starPins').waitFor({ state: 'visible' });
+// The list of stars in Explore: every kind of cause shows its own stars with a name, and a view at rest leaves them where they are.
+async function checkKinds(page) {
+  await page.evaluate(async () => { const { engine, hud } = window.__GAIA_DOKU__; engine.setMode('free'); await engine.goFreeStop('discover'); hud.openStars(); });
+  await page.locator('#mapDock').waitFor({ state: 'visible' });
+  await page.waitForFunction(() => !window.__GAIA_DOKU__.engine.inFlight);
   const result = await page.evaluate(async () => {
-    const pins = document.getElementById('starPins');
-    const stars = () => [...pins.querySelectorAll('button:not(.is-ctx, .is-sun, .is-giant)')]
-      .filter(node => node.style.display !== 'none');
-    const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
-    async function select(layer) {
-      document.querySelector('.f-pill[data-filter="' + layer + '"]').click();
-      for (let i = 0; i < 10; i++) await frame();
-      return stars();
-    }
-    const filters = [...document.querySelectorAll('.f-pill[data-filter]')];
-    for (const button of filters) {
-      const shown = await select(button.dataset.filter);
-      if (window.__GAIA_DOKU__.engine.mapFilter !== button.dataset.filter) throw Error('Filter selection failed');
-      if (!shown.length) throw Error('Empty layer ' + button.dataset.filter);
-    }
-    // Each kind of cause shows its own stars and no others.
-    const kindOf = new Map(window.__GAIA_DOKU__.engine.allStars.map(star => [star.id, star.cause_kind]));
+    const { engine } = window.__GAIA_DOKU__, frame = () => new Promise(resolve => requestAnimationFrame(resolve)), ids = new Set(engine.allStars.map(star => star.id));
+    // The gold stars carry their names in a layer of their own. A kind without gold stars has plain names.
+    const layers = ['explorePins', 'storyNames'].map(id => document.getElementById(id));
+    const idOf = node => node.dataset.object ?? node.dataset.pinId;
+    const stars = () => [...layers[0].querySelectorAll('button'), ...layers[1].querySelectorAll('.story-name.on')]
+      .filter(node => ids.has(idOf(node)) && !node.hidden && node.style.display !== 'none');
+    const place = node => { const { left, top } = node.getBoundingClientRect(); return Math.round(left) + ' ' + Math.round(top); };
+    const kindOf = new Map(engine.allStars.map(star => [star.id, star.cause_kind]));
+    const filters = [...document.querySelectorAll('.f-pill[data-filter]')], empty = [];
     let ownOnly = true;
-    for (const { dataset } of filters.filter(button => button.dataset.filter.startsWith('kind:'))) {
-      for (const pin of await select(dataset.filter)) ownOnly &&= 'kind:' + kindOf.get(pin.dataset.pinId) === dataset.filter;
+    for (const button of filters) {
+      const key = button.dataset.filter;
+      button.click();
+      if (engine.mapFilter !== key) throw Error('Filter selection failed');
+      // The names of the kind before leave, and the new ones come one after the other.
+      for (let i = 0; i < 40; i++) await frame();
+      for (let i = 0; i < 80 && !stars().length; i++) await frame();
+      if (!stars().length) empty.push(key);
+      if (key.startsWith('kind:')) for (const node of stars()) ownOnly &&= 'kind:' + kindOf.get(idOf(node)) === key;
     }
-    const all = await select('all');
-    const before = all.map(pin => [pin, pin.style.left, pin.style.top]);
+    document.querySelector('.f-pill[data-filter="all"]').click();
+    for (let i = 0; i < 150; i++) await frame();
+    const before = stars().map(node => [node, place(node)]);
     let changes = 0;
     const observer = new MutationObserver(list => { changes += list.length; });
-    observer.observe(pins, { subtree: true, attributes: true, childList: true });
+    for (const layer of layers) observer.observe(layer, { subtree: true, attributes: true, childList: true });
     for (let i = 0; i < 10; i++) await frame();
     observer.disconnect();
-    const orbit = window.__GAIA_DOKU__.engine.mapOrbit;
-    orbit.tAz += 0.1;
-    for (let i = 0; i < 10; i++) await frame();
-    const moved = before.some(([pin, x, y]) => pin.style.left !== x || pin.style.top !== y);
-    return { filters: filters.length, ownOnly, changes, moved };
+    return { filters: filters.length, empty, ownOnly, changes, named: before.length > 0 };
   });
-  assert.deepEqual(result, { filters: 12, ownOnly: true, changes: 0, moved: true });
-  console.log('Star Map selection, idle labels and motion passed');
+  assert.deepEqual(result, { filters: 12, empty: [], ownOnly: true, changes: 0, named: true });
+  // The stars move with the view.
+  const name = page.locator('#storyNames .story-name.on').first(), id = await name.getAttribute('data-object'), was = await name.boundingBox();
+  await page.evaluate(() => window.__GAIA_DOKU__.engine.goFreeStop('galaxy'));
+  await page.waitForTimeout(700);
+  const now = await page.locator('#storyNames .story-name.on[data-object="' + id + '"]').boundingBox().catch(() => null);
+  assert.ok(!now || now.x !== was.x || now.y !== was.y, 'A name stays with its star');
+  console.log('Every kind of cause, idle names and motion passed');
 }
 
 async function checkResources(phone) {
@@ -631,7 +637,7 @@ async function checkResources(phone) {
   assert.ok(channelSeconds > 208 && channelSeconds < 243, 'Unexpected opening PCM allocation');
   // The Moon behind the Earth, where its map is resolved.
   const before = await frame();
-  await page.evaluate(() => window.__GAIA_DOKU__.engine.seek(70, false));
+  await page.evaluate(t => window.__GAIA_DOKU__.engine.seek(t, false), begins('f03_3') + 1.3);
   await page.waitForFunction(n => window.__GAIA_DOKU__.engine.stage.frame > n + 4, before);
   const pixels = await page.evaluate(comparePixels, { red: RedFormat, rgba: RGBAFormat });
   assert.deepEqual(pixels, { changed: 0, unstable: 0, blank: false, error: 0 });
@@ -639,7 +645,7 @@ async function checkResources(phone) {
   const opening = await verifyMusic(page, ['wonder']);
   assert.equal(opening.maxHeld, 1, 'A second recording was decoded while idle at the opening');
   assert.deepEqual([...downloads.get(page)].filter(f => musicFiles.has(f)), [recordings.wonder.file]);
-  if (!phone) await checkMapPins(page);
+  if (!phone) await checkKinds(page);
   await page.close();
   console.log((phone ? 'Phone profile' : 'Desktop') + ' passed idle, wake and pixel checks, ' +
     (result.bytes / 1048576).toFixed(2) + ' MiB in music and effects buffers at ' + result.rate + ' Hz');
@@ -737,8 +743,8 @@ async function checkOriginalLoops(rate) {
     }, rate);
     const originals = [
       ['wonder', 0, .8, 4, 5.5, '6566102e82e0aac570f52d2c4d49d3432294186ec2b3a05205679ae2d13885e7'],
-      ['precision', 130, 3.75, .5, 5.5, 'cc3d37c6603aabb1cd6a65df59c42e76000d5ea80e4cf60f9b70fa1f1eb61379'],
-      ['stellarAwe', 217, .8, 9, 5, 'cbf554612889cb56cb31d5d09f419b3161618b5b5717fcac86d4c1d8f85f0e47']
+      ['precision', cuts[0] + 11, 3.75, .5, 5.5, 'cc3d37c6603aabb1cd6a65df59c42e76000d5ea80e4cf60f9b70fa1f1eb61379'],
+      ['stellarAwe', cuts[1] + 7, .8, 9, 5, 'cbf554612889cb56cb31d5d09f419b3161618b5b5717fcac86d4c1d8f85f0e47']
     ];
     await page.goto(new URL('index.html?intro=0', base).href);
     await ready(page);
@@ -889,8 +895,8 @@ async function checkWholeStory() {
   assert.equal(result.blocked, false);
   assert.equal(result.rewinds, 0);
   assert.equal(result.mediaStarts, 0);
-  assert.equal(result.clips.length, 54);
-  assert.equal(new Set(result.clips.map(c => c.file)).size, 54);
+  assert.equal(result.clips.length, cuesStory.length);
+  assert.equal(new Set(result.clips.map(c => c.file)).size, cuesStory.length);
   for (const [i, clip] of result.clips.entries()) {
     assert.ok(downloads.get(page).has(clip.file), 'Missing speech recording ' + clip.id);
     assert.ok(Math.abs(clip.expected - clip.duration) < .15, 'Wrong speech duration in ' + clip.id);

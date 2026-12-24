@@ -144,7 +144,7 @@ proves('a seek drops the earlier shot before the new time can be drawn', seeks,
 
 proves('a viewpoint reached without a flight starts anew', source => {
   const jump = (still, wasFreeCosmic) => {
-    const { run, log, values } = stand(source, { reduced: still, wasFreeCosmic, opts: {}, departing: null, NEIGHBOURS: new Map(), planFlight: () => ({ aim: true }) },
+    const { run, log, values } = stand(source, { reduced: still, wasFreeCosmic, opts: {}, outOf: null, departing: null, NEIGHBOURS: new Map(), planFlight: () => ({ aim: true }) },
       mover(source), 'moveCosmic');
     run(1, 2, 3, 0, 0, 0);
     return { log, values };
@@ -172,21 +172,23 @@ proves('"Previous view" without a flight starts anew', async source => {
 }, ['      forgetPast();\n      restoreView(item,prepared);return true;', '      restoreView(item,prepared);return true;']);
 
 test('Reduced motion never glides between two views, whatever the scene', () => {
-  assert.match(engine, /if \(instant \|\| reduced \|\| cs\.isScaleGiants \|\| mode !== 'map'\) \{/);
   for (const [domain, key] of [['Solar', 'solar'], ['EarthGaia', 'earthGaia']])
-    assert.ok(engine.includes(`if (wasFree${domain} && activeSceneKey === '${key}' && !opts.instant && !reduced)`), domain);
+    assert.ok(engine.includes(`if (opts.arrived || wasFree${domain} && activeSceneKey === '${key}' && !opts.instant && !reduced)`), domain);
+  // Only the way through the Sun arrives, and it is not taken with reduced motion.
+  assert.ok(engine.includes('wasFreeCosmic && !opts.instant && !reduced && !opts.arrived && ('));
+  assert.ok(engine.includes('const outOf = !isCosmic || opts.instant || reduced ||'));
 });
 
 test('the other jumps of the camera and of the film clock drop the past as well', async () => {
-  const modes = section(engine, '  function setMode(', '\n  function isEnterableUnderFilter(');
-  for (const next of ['film', 'map']) {
-    const { run, log } = stand(engine, {}, modes, 'setMode');
+  const modes = section(engine, '  function setMode(', '\n  function capturePreCaseReturn(');
+  for (const [from, next] of [['free', 'film'], ['film', 'free']]) {
+    const { run, log } = stand(engine, { mode: from }, modes, 'setMode');
     run(next);
     dropped(log, 'mode=');
   }
   // A flight to a star starts in the view of the visitor, so it keeps the light.
-  const warp = stand(engine, {}, modes, 'setMode');
-  warp.run('map', { seamless: true });
+  const warp = stand(engine, { mode: 'film' }, modes, 'setMode');
+  warp.run('free', { seamless: true });
   kept(warp.log);
   const again = stand(engine, { mode: 'film', time: 270 }, modes, 'setMode');
   again.run('film');
@@ -208,13 +210,10 @@ test('the other jumps of the camera and of the film clock drop the past as well'
     else kept(log);
   }
 
-  for (const mode of ['free', 'map']) {
-    const orbit = { set aimX(_) { left.log.push('pose'); } };
-    const left = stand(engine, { mode: 'case', mapOrbit: orbit, setMode() {}, getHighlightEntry: () => null,
-      preCaseReturn: { mode, freePos: {}, freeEuler: {}, mapOrbit: {} } }, section(engine, '  function exitCaseToMap(', '\n  async function openCaseDirect('), 'exitCaseToMap');
-    left.run(null);
-    dropped(left.log, 'pose');
-  }
+  const left = stand(engine, { mode: 'case', setMode() {}, getHighlightEntry: () => null,
+    preCaseReturn: { freePos: {}, freeEuler: {} } }, section(engine, '  function leaveCase(', '\n  async function openCaseDirect('), 'leaveCase');
+  left.run(null);
+  dropped(left.log, 'pose');
   // From one star to the next. The film changes its stars on its own, without a jump.
   const cases = section(engine, '  async function openCaseDirect(', '\n  const SURVEY_PINS = ');
   for (const [fromFilm, id] of [[false, 'b'], [false, 'a'], [true, 'b']]) {
@@ -239,7 +238,6 @@ test('the other jumps of the camera and of the film clock drop the past as well'
     assert.equal(values.reduced, true);
     assert.equal(log.includes('galaxy'), moving);
   }
-  assert.match(engine, /if \(instant\) \{\n\s+forgetPast\(\);\n\s+mapOrbit\.aimX = /);
   // A new scene is a cut too. No other code resets one of the three on its own.
   assert.match(section(engine, '  function mountScene(', '\n  function findAct('), /\n    forgetPast\(8\);\n  \}/);
   for (const part of ['lens', 'glare', 'cosmic']) assert.equal(engine.split(part + '.cut(').length, 2, part);

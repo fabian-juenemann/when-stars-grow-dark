@@ -99,7 +99,7 @@ test('deadlines remain independent of draws and pending scenes never poll', () =
   assert.equal(f.timers.size, 0);
 });
 
-test('the Story asks for its stars first, then for the Earth, and for the planets only at rest or after its last star', () => {
+test('the Story asks for its stars first, then for the Earth, and for the planets only after its last star', () => {
   const f = fixture('story'), names = () => f.calls.map(row => row[0]);
   f.advance(300);
   assert.equal(f.calls.length, 0);
@@ -109,7 +109,8 @@ test('the Story asks for its stars first, then for the Earth, and for the planet
   f.app.cases();
   assert.deepEqual(names(), ['hyp', 'earth']);
   f.app.earth();
-  assert.deepEqual(names(), ['hyp', 'earth', 'solar']);
+  f.advance(60000);
+  assert.deepEqual([names(), f.timers.size], [['hyp', 'earth'], 0], 'the start page loads no planets');
   const film = fixture('story');
   film.app.play(1, .1);
   film.app.cases(); film.app.play(5, 4); film.app.earth(); film.app.play(200, 199);
@@ -347,22 +348,22 @@ const buildPacking = new Function('scenes', 'clock',
   section('  const quiet = ', '\n  stage.own(blocks);') +
   // The encoder exists before the state of the app does.
   "const early=budget();" + section('  let uploads = ', '  // The next engine on this page') + section('  let solar = null, solarPromise', '  let hypotheses') + section('  let hypotheses = null, hypPromise', '\n') +
-  "\nlet mode='film',isPaused=true,filmPrepBusy=0,warp=null,freeGlide=null,enteringStar=false,activeSceneKey=null;" +
+  "\nlet mode='film',isPaused=true,filmPrepBusy=0,freeGlide=null,enteringStar=false,activeSceneKey=null;" +
   "let solarFails=0,solarRetryAt=0,earthGaiaFails=0,earthGaiaRetryAt=0,hypFails=0,hypRetryAt=0,serialBootWarm=true,hypTexList;" +
   "const MAX_SCENE_FAILS=3,console={error(){}},lean=false,small=false,lens={},loadTex=path=>scenes.maps(path),uploadViaBitmap=async()=>true,setTimeout=run=>run(),maxAniso=1,prepareSceneModel=null,SITE={},renderer={},earthLayer=null;" +
   "const caseLayer={},bodyLayer=()=>({}),warmAtRest=()=>{},warmSolar=()=>{},warmEarth=()=>{},warmHypLater=()=>{};" +
-  (section('  function ensureSolar(', '  let lcPreloaded') + section('  function ensureEarthGaia(', '  // Background link of every') +
+  (section('  function ensureSolar(', '  let ztfPreloaded') + section('  function ensureEarthGaia(', '  // Background link of every') +
     section('  function ensureHypotheses(', '  // State machine')).replace(/import\('\.\/([\w-]+)\.js'\)/g, "scenes.load('$1')") +
   section('  async function goFreeStop(', '  async function travelTo(') +
   "async function travelTo(which){const make=which==='earth'?ensureEarthGaia:ensureSolar;if(!await make(true))return;await scenes.maps(which);setMode('free');mount(which);}" +
   "function setMode(next){" + section('    const changed = mode !== next;', '    cancelPassage();') + "mode=next;}" +
   "function mount(key){if(activeSceneKey===key)return;" + section('    activeSceneKey = key;', "    if (key === 'cosmic')") + "}" +
-  "let openCaseReqId=0;async function openCase(fromFilm=false){const reqId=++openCaseReqId;" +
+  "let hop=null,openCaseReqId=0;async function openCase(fromFilm=false){const reqId=++openCaseReqId;" +
   section('    enteringStar = true;', '    if (reqId !== openCaseReqId) return;') + "setMode('case');mount('hypotheses');}" +
-  "function frame(){" + section('    if (warp || freeGlide', '\n') + "\n}" +
+  "function frame(){" + section('    if (freeGlide || enteringStar || hop) unsettle', '\n') + "\n}" +
   "return{early,warmJobs,stage,still,budget,frame,loadSceneImage,goFreeStop,openCase,setMode,ensureSolar,ensureEarthGaia," +
   "ready(){" + section('  opened = performance.now();', '\n') + "\n}," +
-  "set(change){({mode=mode,isPaused=isPaused,bootWarming=bootWarming,filmPrepBusy=filmPrepBusy,warp=warp,freeGlide=freeGlide}=change)}};");
+  "set(change){({mode=mode,isPaused=isPaused,bootWarming=bootWarming,filmPrepBusy=filmPrepBusy,freeGlide=freeGlide,enteringStar=enteringStar}=change)}};");
 function packing() {
   const clock = { now: 60000 }, asked = {};
   // Every load ends when the test says so.
@@ -416,10 +417,10 @@ test('block textures wait from the choice of a place until it has stood for a wh
   assert.equal(at(2400), 0, 'the arrival links and uploads');
   assert.equal(at(200), 12);
   // A place whose scene is there already: the change of the view counts from its click.
-  app.setMode('map');
+  app.setMode('case');
   assert.equal(app.budget(), 0);
   assert.equal(at(2600), 12);
-  app.setMode('map');
+  app.setMode('case');
   assert.equal(app.budget(), 12, 'nothing changed');
 });
 
@@ -459,7 +460,7 @@ test('block textures wait while a star opens and for the whole of a flight', asy
   await finish('scene-hypotheses'); await star;
   assert.equal(at(2400), 0);
   assert.equal(at(200), 12);
-  for (const way of ['warp', 'freeGlide']) {
+  for (const way of ['enteringStar', 'freeGlide']) {
     app.set({ [way]: {} });
     assert.equal(at(5000), 0, 'also when no frame has come yet');
     app.frame();
@@ -473,7 +474,7 @@ test('block textures wait while a star opens and for the whole of a flight', asy
 test('block textures wait after a restored context, and a loading screen stays one', () => {
   const { app, at } = packing();
   app.stage.onContext(true); app.stage.onContext(false);
-  app.set({ warp: {} }); app.frame(); app.set({ warp: null });
+  app.set({ freeGlide: {} }); app.frame(); app.set({ freeGlide: null });
   assert.equal(at(1e6), 0, 'neither ends the loading screen');
   app.ready();
   assert.equal(at(3000), 12);

@@ -1,7 +1,7 @@
 {
   "title": "When Stars Grow Dark",
   "subtitle": "An interactive 3D documentary about stars that suddenly get darker",
-  "duration": 370.1,
+  "duration": 402.334,
   "acts": [
     {
       "id": "act1",
@@ -23,7 +23,7 @@
       "title": "When Stars Grow Dark",
       "lead": "An interactive 3D experience by Fabian Juenemann",
       "start": 19.927,
-      "end": 56.46,
+      "end": 62.308,
       "showTitleFrom": 20.83,
       "showTitleTo": 25.53
     },
@@ -34,8 +34,8 @@
       "kicker": "03 / 07",
       "title": "Home",
       "lead": "The Earth, and the telescope that counted the stars.",
-      "start": 56.46,
-      "end": 118.98,
+      "start": 62.308,
+      "end": 144.088,
       "showTitleFrom": -2,
       "showTitleTo": -1
     },
@@ -46,8 +46,8 @@
       "kicker": "04 / 07",
       "title": "The search",
       "lead": "Sixty-seven million stars, one question.",
-      "start": 118.98,
-      "end": 209.987,
+      "start": 144.088,
+      "end": 239.013,
       "showTitleFrom": -2,
       "showTitleTo": -1
     },
@@ -58,8 +58,8 @@
       "kicker": "05 / 07",
       "title": "Four stars",
       "lead": "One point of light, taken apart.",
-      "start": 209.987,
-      "end": 252.04,
+      "start": 239.013,
+      "end": 276.379,
       "showTitleFrom": -2,
       "showTitleTo": -1
     },
@@ -70,8 +70,8 @@
       "kicker": "06 / 07",
       "title": "Three more",
       "lead": "A tilting orbit, a ring of gas, a ring of dust.",
-      "start": 252.04,
-      "end": 317.62,
+      "start": 276.379,
+      "end": 356.53,
       "showTitleFrom": -2,
       "showTitleTo": -1
     },
@@ -82,10 +82,10 @@
       "kicker": "",
       "title": "When Stars Grow Dark",
       "lead": "An interactive 3D experience by Fabian Juenemann",
-      "start": 317.62,
-      "end": 370.1,
-      "showTitleFrom": 370.88,
-      "showTitleTo": 370.1
+      "start": 356.53,
+      "end": 402.334,
+      "showTitleFrom": -2,
+      "showTitleTo": -1
     }
   ],
   "cues": [
@@ -404,16 +404,25 @@
       "id": "f02_1",
       "act": "act2",
       "start": 21.427,
-      "end": 29.368,
-      "subtitle": "One of more than a hundred billion stars in the Milky Way. One galaxy among hundreds of billions.",
+      "end": 25.685,
+      "subtitle": "One of more than a hundred billion stars in the Milky Way.",
       "audio": "f02_1.mp3",
+      "lufs": -27.8
+    },
+    {
+      "id": "f02_1b",
+      "act": "act2",
+      "start": 29.5,
+      "end": 33.183,
+      "subtitle": "One galaxy among hundreds of billions.",
+      "audio": "f02_1b.mp3",
       "lufs": -27.8
     },
     {
       "id": "f02_2",
       "act": "act2",
-      "start": 32.267,
-      "end": 35.428,
+      "start": 38.067,
+      "end": 41.228,
       "subtitle": "This is as far as anyone can see.",
       "audio": "f02_2.mp3",
       "lufs": -28.6
@@ -421,8 +430,8 @@
     {
       "id": "f02_3",
       "act": "act2",
-      "start": 36.267,
-      "end": 38.905,
+      "start": 42.067,
+      "end": 44.705,
       "subtitle": "Not a wall. A horizon.",
       "audio": "f02_3.mp3",
       "lufs": -28.8
@@ -430,8 +439,8 @@
     {
       "id": "f02_4",
       "act": "act2",
-      "start": 39.987,
-      "end": 43.514,
+      "start": 45.787,
+      "end": 49.314,
       "subtitle": "No light from beyond it has ever reached the Earth.",
       "audio": "f02_4.mp3",
       "lufs": -27.7
@@ -439,17 +448,53 @@
     {
       "id": "f02_5",
       "act": "act2",
-      "start": 45,
-      "end": 49.833,
+      "start": 50.8,
+      "end": 55.633,
       "subtitle": "There may be much more out there. How far it goes, nobody knows.",
       "audio": "f02_5.mp3",
       "lufs": -27
     },
     {
+      "id": "f02_6",
+      "act": "act2",
+      "start": 57.1,
+      "end": 62.168,
+      "subtitle": "To find out why a star grows dark, the search begins much closer.",
+      "audio": "f02_6.mp3",
+      "lufs": -28.4
+    },
+    {
+      "id": "f02_7",
+      "act": "act3",
+      "start": 63.968,
+      "end": 67.468,
+      "subtitle": "Out of all of this, one place is home.",
+      "audio": "f02_7.mp3",
+      "lufs": -27.1
+    },
+    {
+      "id": "f02_8",
+      "act": "act3",
+      "start": 70.118,
+      "end": 73.044,
+      "subtitle": "The way there leads to one galaxy.",
+      "audio": "f02_8.mp3",
+      "lufs": -27.1
+    },
+    {
+      "id": "f02_9",
+      "act": "act3",
+      "start": 73.668,
+      "end": 76.777,
+      "subtitle": "And in it, to one ordinary star.",
+      "audio": "f02_9.mp3",
+      "lufs": -27.2
+    },
+    {
       "id": "f03_1",
       "act": "act3",
-      "start": 59.96,
-      "end": 64.27,
+      "start": 82.168,
+      "end": 86.478,
       "subtitle": "Earth. The only home anyone has ever had.",
       "audio": "f03_1.mp3",
       "lufs": -28
@@ -457,8 +502,8 @@
     {
       "id": "f03_2",
       "act": "act3",
-      "start": 65.96,
-      "end": 70.427,
+      "start": 88.168,
+      "end": 92.635,
       "subtitle": "Everything anyone knows about the universe was found out from here.",
       "audio": "f03_2.mp3",
       "lufs": -27.7
@@ -466,8 +511,8 @@
     {
       "id": "f03_3",
       "act": "act3",
-      "start": 71.32,
-      "end": 73.018,
+      "start": 93.528,
+      "end": 95.226,
       "subtitle": "And from here.",
       "audio": "f03_3.mp3",
       "lufs": -27.7
@@ -475,8 +520,8 @@
     {
       "id": "f03_4",
       "act": "act3",
-      "start": 74.72,
-      "end": 89.218,
+      "start": 96.928,
+      "end": 111.426,
       "subtitle": "Gaia, a European space telescope. For more than ten years it turned, slowly, and measured the light of two billion stars, again and again. No map of the Milky Way has ever been more precise.",
       "audio": "f03_4.mp3",
       "lufs": -27.8
@@ -484,17 +529,26 @@
     {
       "id": "f03_5",
       "act": "act3",
-      "start": 89.9,
-      "end": 97.632,
+      "start": 112.108,
+      "end": 119.84,
       "subtitle": "In 2025 it was switched off. The names of some 1,500 people who made it possible are still on board.",
       "audio": "f03_5.mp3",
       "lufs": -28.4
     },
     {
+      "id": "f04_0",
+      "act": "act3",
+      "start": 121.34,
+      "end": 124.92,
+      "subtitle": "But how did Gaia know that a star had grown dark?",
+      "audio": "f04_0.mp3",
+      "lufs": -28
+    },
+    {
       "id": "f04_1",
       "act": "act3",
-      "start": 100.98,
-      "end": 104.611,
+      "start": 126.088,
+      "end": 129.719,
       "subtitle": "More than a hundred times it looked at that one star.",
       "audio": "f04_1.mp3",
       "lufs": -28.4
@@ -502,8 +556,8 @@
     {
       "id": "f04_2",
       "act": "act3",
-      "start": 105.66,
-      "end": 108.324,
+      "start": 130.768,
+      "end": 133.432,
       "subtitle": "Almost always, everything was normal.",
       "audio": "f04_2.mp3",
       "lufs": -28.9
@@ -511,8 +565,8 @@
     {
       "id": "f04_3",
       "act": "act3",
-      "start": 109.58,
-      "end": 116.163,
+      "start": 134.688,
+      "end": 141.271,
       "subtitle": "And one day it looked three times in about six hours, and watched the light go, and begin to return.",
       "audio": "f04_3.mp3",
       "lufs": -27.5
@@ -520,8 +574,8 @@
     {
       "id": "f05_1",
       "act": "act4",
-      "start": 119.58,
-      "end": 125.431,
+      "start": 145.488,
+      "end": 151.339,
       "subtitle": "In December 2026, the first half of its measurements was opened to everyone.",
       "audio": "f05_1.mp3",
       "lufs": -28.7
@@ -529,8 +583,8 @@
     {
       "id": "f05_2",
       "act": "act4",
-      "start": 126,
-      "end": 132.269,
+      "start": 151.908,
+      "end": 158.177,
       "subtitle": "426 terabytes. More than anyone could ever look through.",
       "audio": "f05_2.mp3",
       "lufs": -28.5
@@ -538,8 +592,8 @@
     {
       "id": "f05_3",
       "act": "act4",
-      "start": 133.02,
-      "end": 137.67,
+      "start": 158.928,
+      "end": 163.578,
       "subtitle": "Somewhere in there, other stars must have gone dark, unnoticed.",
       "audio": "f05_3.mp3",
       "lufs": -27.3
@@ -547,8 +601,8 @@
     {
       "id": "f05_4",
       "act": "act4",
-      "start": 138.26,
-      "end": 140.167,
+      "start": 164.168,
+      "end": 166.075,
       "subtitle": "But how do you find them?",
       "audio": "f05_4.mp3",
       "lufs": -29.9
@@ -556,8 +610,8 @@
     {
       "id": "f06_1",
       "act": "act4",
-      "start": 142.46,
-      "end": 148.024,
+      "start": 168.368,
+      "end": 173.932,
       "subtitle": "A system built for this went through sixty-seven million stars in about a day.",
       "audio": "f06_1.mp3",
       "lufs": -28
@@ -565,8 +619,8 @@
     {
       "id": "f06_2",
       "act": "act4",
-      "start": 148.7,
-      "end": 156.746,
+      "start": 174.608,
+      "end": 182.654,
       "subtitle": "Decision trees sorted them, question by question. A neural network was trained to learn what a fading star looks like.",
       "audio": "f06_2.mp3",
       "lufs": -28.2
@@ -574,8 +628,8 @@
     {
       "id": "f06_3",
       "act": "act4",
-      "start": 158.34,
-      "end": 160.9,
+      "start": 184.248,
+      "end": 186.808,
       "subtitle": "Forty-six thousand were left.",
       "audio": "f06_3.mp3",
       "lufs": -29.3
@@ -583,8 +637,8 @@
     {
       "id": "f07_1",
       "act": "act4",
-      "start": 162.747,
-      "end": 168.337,
+      "start": 188.655,
+      "end": 194.245,
       "subtitle": "Finding stars that fade is easy. Not fooling yourself is the hard part.",
       "audio": "f07_1.mp3",
       "lufs": -29
@@ -592,8 +646,8 @@
     {
       "id": "f07_2",
       "act": "act4",
-      "start": 168.947,
-      "end": 177.62,
+      "start": 194.855,
+      "end": 203.528,
       "subtitle": "A neighbour's light? A fault in the spacecraft? An asteroid passing by? Test after test, for every star.",
       "audio": "f07_2.mp3",
       "lufs": -29.2
@@ -601,8 +655,8 @@
     {
       "id": "f07_3",
       "act": "act4",
-      "start": 178.367,
-      "end": 192.551,
+      "start": 204.275,
+      "end": 218.459,
       "subtitle": "A hundred million measurements from other telescopes were added. Then AI agents took on the most promising stars, one at a time, working like detectives, calculating orbits and testing hypotheses.",
       "audio": "f07_3.mp3",
       "lufs": -28.6
@@ -610,8 +664,8 @@
     {
       "id": "f07_4",
       "act": "act4",
-      "start": 193.347,
-      "end": 204.893,
+      "start": 219.255,
+      "end": 230.801,
       "subtitle": "More than four thousand have now been examined up close. For more than a thousand of them, the prediction was right: another telescope saw the star fade at just that time.",
       "audio": "f07_4.mp3",
       "lufs": -28.7
@@ -619,8 +673,8 @@
     {
       "id": "f07_5",
       "act": "act4",
-      "start": 206.227,
-      "end": 209.205,
+      "start": 232.135,
+      "end": 235.113,
       "subtitle": "The final word belongs to astronomers.",
       "audio": "f07_5.mp3",
       "lufs": -28.7
@@ -628,8 +682,8 @@
     {
       "id": "f08_1",
       "act": "act5",
-      "start": 211.987,
-      "end": 214.495,
+      "start": 236.613,
+      "end": 239.121,
       "subtitle": "And the star that lost a third of its light?",
       "audio": "f08_1.mp3",
       "lufs": -28.9
@@ -637,8 +691,8 @@
     {
       "id": "f08_2",
       "act": "act5",
-      "start": 215.787,
-      "end": 217.485,
+      "start": 241.213,
+      "end": 242.911,
       "subtitle": "It is two stars.",
       "audio": "f08_2.mp3",
       "lufs": -27.5
@@ -646,8 +700,8 @@
     {
       "id": "f08_3",
       "act": "act5",
-      "start": 219.227,
-      "end": 224.399,
+      "start": 244.653,
+      "end": 249.825,
       "subtitle": "About every seventeen days they circle each other, and one hides the other.",
       "audio": "f08_3.mp3",
       "lufs": -27.2
@@ -655,8 +709,8 @@
     {
       "id": "f08_4",
       "act": "act5",
-      "start": 226.627,
-      "end": 231.956,
+      "start": 252.053,
+      "end": 257.382,
       "subtitle": "But there is a second rhythm in the same light. Fainter, and much faster.",
       "audio": "f08_4.mp3",
       "lufs": -28.9
@@ -664,8 +718,8 @@
     {
       "id": "f08_5",
       "act": "act5",
-      "start": 233.187,
-      "end": 234.885,
+      "start": 258.613,
+      "end": 260.311,
       "subtitle": "Two more stars.",
       "audio": "f08_5.mp3",
       "lufs": -28
@@ -673,8 +727,8 @@
     {
       "id": "f08_6",
       "act": "act5",
-      "start": 236.747,
-      "end": 244.114,
+      "start": 262.173,
+      "end": 269.54,
       "subtitle": "And when the eclipses of one pair come early, those of the other come late, as if the two pairs were circling each other.",
       "audio": "f08_6.mp3",
       "lufs": -27.8
@@ -682,8 +736,8 @@
     {
       "id": "f08_7",
       "act": "act5",
-      "start": 245.48,
-      "end": 249.503,
+      "start": 270.906,
+      "end": 274.929,
       "subtitle": "One point of light. Probably four stars.",
       "audio": "f08_7.mp3",
       "lufs": -29.7
@@ -691,8 +745,8 @@
     {
       "id": "f09_1",
       "act": "act6",
-      "start": 252.84,
-      "end": 254.747,
+      "start": 277.829,
+      "end": 279.736,
       "subtitle": "That is only one of them.",
       "audio": "f09_1.mp3",
       "lufs": -26.9
@@ -700,8 +754,8 @@
     {
       "id": "f09_2",
       "act": "act6",
-      "start": 255.36,
-      "end": 261.943,
+      "start": 283.329,
+      "end": 289.912,
       "subtitle": "Here, two stars, much like the Sun. Every twenty-six days, one hides the other.",
       "audio": "f09_2.mp3",
       "lufs": -28.6
@@ -709,8 +763,8 @@
     {
       "id": "f09_3",
       "act": "act6",
-      "start": 263.32,
-      "end": 267.918,
+      "start": 291.289,
+      "end": 295.887,
       "subtitle": "For years, the eclipses grew deeper. Now they are fading.",
       "audio": "f09_3.mp3",
       "lufs": -28.1
@@ -718,8 +772,8 @@
     {
       "id": "f09_4",
       "act": "act6",
-      "start": 268.8,
-      "end": 272.353,
+      "start": 296.769,
+      "end": 300.322,
       "subtitle": "Something unseen is probably tilting their orbit.",
       "audio": "f09_4.mp3",
       "lufs": -28.5
@@ -727,17 +781,26 @@
     {
       "id": "f09_5",
       "act": "act6",
-      "start": 273.12,
-      "end": 276.62,
+      "start": 301.089,
+      "end": 304.589,
       "subtitle": "One day, the two may simply pass each other by.",
       "audio": "f09_5.mp3",
       "lufs": -28.8
     },
     {
+      "id": "f10_0",
+      "act": "act6",
+      "start": 307.489,
+      "end": 311.564,
+      "subtitle": "Another one, more than four thousand light-years from Earth.",
+      "audio": "f10_0.mp3",
+      "lufs": -28.3
+    },
+    {
       "id": "f10_1",
       "act": "act6",
-      "start": 280.013,
-      "end": 285.969,
+      "start": 313.664,
+      "end": 319.62,
       "subtitle": "This star faded. And while it faded, another kind of light began to grow.",
       "audio": "f10_1.mp3",
       "lufs": -28.4
@@ -745,8 +808,8 @@
     {
       "id": "f10_2",
       "act": "act6",
-      "start": 286.933,
-      "end": 289.545,
+      "start": 320.584,
+      "end": 323.196,
       "subtitle": "Infrared. The light of heat.",
       "audio": "f10_2.mp3",
       "lufs": -27
@@ -754,17 +817,26 @@
     {
       "id": "f10_3",
       "act": "act6",
-      "start": 290.973,
-      "end": 296.145,
+      "start": 324.624,
+      "end": 329.796,
       "subtitle": "It probably hurled gas into space, and wrapped itself in a glowing ring.",
       "audio": "f10_3.mp3",
       "lufs": -27.9
     },
     {
+      "id": "f11_0",
+      "act": "act6",
+      "start": 332.696,
+      "end": 336.223,
+      "subtitle": "And one more, towards a small neighbour galaxy.",
+      "audio": "f11_0.mp3",
+      "lufs": -26.2
+    },
+    {
       "id": "f11_1",
       "act": "act6",
-      "start": 299.413,
-      "end": 302.286,
+      "start": 338.323,
+      "end": 341.196,
       "subtitle": "This last star comes with an appointment.",
       "audio": "f11_1.mp3",
       "lufs": -28.1
@@ -772,8 +844,8 @@
     {
       "id": "f11_2",
       "act": "act6",
-      "start": 302.993,
-      "end": 310.464,
+      "start": 341.903,
+      "end": 349.374,
       "subtitle": "Nine times so far, it was seen to fade, for months at a time. Probably behind a vast ring of dust.",
       "audio": "f11_2.mp3",
       "lufs": -28.3
@@ -781,8 +853,8 @@
     {
       "id": "f11_3",
       "act": "act6",
-      "start": 311.313,
-      "end": 315.388,
+      "start": 350.223,
+      "end": 354.298,
       "subtitle": "The next time is expected around January 2028.",
       "audio": "f11_3.mp3",
       "lufs": -28.7
@@ -790,8 +862,8 @@
     {
       "id": "f12_1",
       "act": "act7",
-      "start": 319.22,
-      "end": 332.751,
+      "start": 358.13,
+      "end": 371.661,
       "subtitle": "One person, new to this field, built all of this from open data: the cloud infrastructure, the AI search pipeline, a team of AI agents, and the universe you have just flown through.",
       "audio": "f12_1.mp3",
       "lufs": -27.7
@@ -799,8 +871,8 @@
     {
       "id": "f12_2",
       "act": "act7",
-      "start": 333.06,
-      "end": 338.337,
+      "start": 371.97,
+      "end": 377.247,
       "subtitle": "A small contribution to science, and to understanding the universe a little better.",
       "audio": "f12_2.mp3",
       "lufs": -28.5
@@ -808,8 +880,8 @@
     {
       "id": "f12_3",
       "act": "act7",
-      "start": 338.84,
-      "end": 343.777,
+      "start": 377.75,
+      "end": 382.687,
       "subtitle": "That is why the code is open source, and the data are open to everyone.",
       "audio": "f12_3.mp3",
       "lufs": -27.7
@@ -817,62 +889,44 @@
     {
       "id": "f12_4",
       "act": "act7",
-      "start": 344.32,
-      "end": 352.183,
-      "subtitle": "Almost a thousand of these stars are strong leads. Their signal is clear, and they appear in none of the catalogues checked.",
+      "start": 383.23,
+      "end": 393.026,
+      "subtitle": "More than nine hundred stars in the data are waiting for someone to look closer. Their signal is clear, and they appear in none of the catalogues checked.",
       "audio": "f12_4.mp3",
-      "lufs": -26.8
+      "lufs": -27.5
     },
     {
       "id": "f12_5",
       "act": "act7",
-      "start": 352.773,
-      "end": 355.725,
-      "subtitle": "And thousands more are waiting behind them.",
+      "start": 393.616,
+      "end": 396.176,
+      "subtitle": "And behind them, thousands more.",
       "audio": "f12_5.mp3",
-      "lufs": -28.1
+      "lufs": -27.3
     },
     {
       "id": "f12_6",
       "act": "act7",
-      "start": 356.973,
-      "end": 361.283,
+      "start": 397.424,
+      "end": 401.734,
       "subtitle": "Bring your own AI agent. Or just start with your own eyes.",
       "audio": "f12_6.mp3",
       "lufs": -27.7
-    },
-    {
-      "id": "f12_7",
-      "act": "act7",
-      "start": 362.093,
-      "end": 367.082,
-      "subtitle": "This is more than a film. From here on, the controls are yours.",
-      "audio": "f12_7.mp3",
-      "lufs": -28.4
-    },
-    {
-      "id": "f12_8",
-      "act": "act7",
-      "start": 368.933,
-      "end": 369.978,
-      "subtitle": "Pick one.",
-      "audio": "f12_8.mp3",
-      "lufs": -31.5
     }
   ],
   "scenes": [
     0,
     19.927,
-    56.46,
-    99.98,
-    118.98,
-    141.66,
-    162.247,
-    209.987,
-    252.04,
-    278.213,
-    298.613,
-    317.62
+    62.308,
+    120.74,
+    144.088,
+    167.568,
+    188.155,
+    239.013,
+    276.379,
+    306.039,
+    331.246,
+    356.53
   ],
   "storyStars": [
     {
@@ -921,16 +975,24 @@
       "wonder"
     ],
     [
-      118.98,
+      144.088,
       "precision"
     ],
     [
-      209.987,
+      239.013,
       "stellarAwe"
     ],
     [
-      317.62,
+      356.53,
       "wonder"
     ]
-  ]
+  ],
+  "handover": {
+    "id": "f12_7",
+    "start": 402.334,
+    "end": 407.323,
+    "audio": "f12_7.mp3",
+    "subtitle": "This is more than a film. From here on, the controls are yours.",
+    "lufs": -28.4
+  }
 }

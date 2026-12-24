@@ -139,6 +139,8 @@ try {
     await position(i);
     await click('#btnNextCase');
     await position(i+1);
+    // The star stands alone for a moment before its panel comes.
+    await page.waitForFunction(()=>!document.body.matches('.star-first, .star-told'));
     await snap('next','Check the navigation controls and Gaia identifier on a catalogue star.');
     const saved=await page.evaluate(()=>({
       id:sessionStorage.getItem('wsdg.lastStar'),title:H.currentCase.publicId||String(H.currentCase.source_id)
@@ -274,9 +276,9 @@ try {
     await click('#modeFree');
     await page.waitForFunction(()=>E.mode==='free'&&!E.inFlight);
     assert.equal(await page.evaluate(()=>E.freeStopKey),'discover');
-    // The first flight keeps the menu closed until it ends. It starts a moment after the arrival.
+    // The first flight keeps the menu closed until it ends. It asks first, a moment after the arrival.
     await inFlight(page);
-    if(await page.locator('#endFlight').waitFor({timeout:3000}).then(()=>true,()=>false))await click('#endFlight');
+    if(await page.locator('#flightAlone').waitFor({timeout:3000}).then(()=>true,()=>false))await click('#flightAlone');
     await click('#btnExploreStars');
     await click('[data-stars="any"]');
     await page.locator('.index-recent').waitFor();

@@ -580,13 +580,13 @@ export class DocAudio {
   }
 
   _pickStem(mode, actIndex) {
-    if (mode === 'case' || mode === 'map') return 'stellarAwe';
+    if (mode === 'case') return 'stellarAwe';
     if (mode === 'free') {
       // Hold the current harmony when hovering near the edge of the Galaxy.
       const threshold = this.activeStemKey === 'stellarAwe' ? 0.36 : 0.46;
       return this._flightScale >= threshold ? 'stellarAwe' : 'wonder';
     }
-    if (actIndex >= 5) return 'stellarAwe'; // Acts 6-7 -> flows seamlessly into Map & Case
+    if (actIndex >= 5) return 'stellarAwe'; // Acts 6-7 -> flows seamlessly into Explore and the stars
     if (actIndex >= 2) return 'precision';  // Acts 3-5 (Machine, Sieve, Going Deeper)
     return 'wonder';                        // Acts 1-2 (Observable Universe, Solar System, Europe & Gaia)
   }
@@ -1008,6 +1008,11 @@ export class DocAudio {
       (!!voice && !voice.ended && (!this._startedOnce || (!voice.paused && voice.readyState < 2))));
   }
 
+  /** Is a voice of this kind on its way? A request without an answer counts for half a minute. */
+  voicePending(kind = null) {
+    return this.enabled && (!kind || this.voiceKind === kind) && performance.now() - this._loadStartMs < 30000 && this._voicePending();
+  }
+
   _voiceBusy() {
     return this.isVoiceSpeaking() || this._voicePending();
   }
@@ -1312,7 +1317,7 @@ export class DocAudio {
     this._dropArrival();
     if (!ARRIVAL_KINDS.has(kind) || !Number.isFinite(intensity) || intensity <= 0 ||
         !this._effectsAudible() || this._sonifying ||
-        (this.lastMode !== 'free' && this.lastMode !== 'map' && this.lastMode !== 'case') ||
+        (this.lastMode !== 'free' && this.lastMode !== 'case') ||
         this._voiceBusy()) return false;
     const now = this.ctx.currentTime;
     if (now - this._lastArrival < 5 || (this.voiceEnabled && now - this._lastSpeech < 1.6)) return false;
@@ -1488,8 +1493,8 @@ export class DocAudio {
     const dur = this.getCueDuration(this._activeCueObj || { id: this.activeCueId, audio: this.voiceEl.src });
     if (!(dur > 0.1)) return null;
     if (this.voiceEl.ended) return { p: 1, ended: true };
-    if (this.voiceEl.readyState < 1) return { p: 0, ended: false };
-    return { p: Math.max(0, Math.min(1, this.voiceEl.currentTime / dur)), ended: false };
+    if (this.voiceEl.readyState < 1) return { p: 0, at: 0, ended: false };
+    return { p: Math.max(0, Math.min(1, this.voiceEl.currentTime / dur)), at: this.voiceEl.currentTime, ended: false };
   }
 
   preloadCue(cue) {
@@ -1702,18 +1707,6 @@ export class DocAudio {
     return true;
   }
 
-  _mapRest(inMap, now) {
-    if (!inMap) {
-      this._mapSince = null;
-      return 0;
-    }
-    // A quieter phrase every few minutes. The piano keeps playing through
-    // it and a suspended tab cannot skip to another point in the phrase.
-    this._mapSince ??= now;
-    const phase = (now - this._mapSince) % 250;
-    return phase < 190 ? 0 : ease(1 - Math.abs(phase - 220) / 30);
-  }
-
   update({
     actIndex = 0, speedNorm = 0, paused = false, cue = null, nextCue = null,
     time = 0, rate = 1, mode = 'film', caseObj = null, caseFlux = null,
@@ -1849,12 +1842,9 @@ export class DocAudio {
     // the upper strings as the view opens and leave space around a close star.
     const intimate = mode === 'film' && actIndex === 2;
     const finale = mode === 'film' && actIndex === 6;
-    const rest = this._mapRest(mode === 'map', now);
-    const space = mode === 'free' ? ease(this._flightScale) : mode === 'case' ? 0.12 :
-      mode === 'map' ? 0.74 - 0.35 * rest : intimate ? 0.07 : finale ? 0.86 : 0.52;
-    const openLevel = mode === 'case' ? 0.116 : mode === 'map' ? 0.129 :
-      mode === 'free' ? 0.128 + 0.017 * space : 0.145;
-    const arcGain = intimate ? 0.79 : finale ? 1.19 : 1 - 0.32 * rest;
+    const space = mode === 'free' ? ease(this._flightScale) : mode === 'case' ? 0.12 : intimate ? 0.07 : finale ? 0.86 : 0.52;
+    const openLevel = mode === 'case' ? 0.116 : mode === 'free' ? 0.128 + 0.017 * space : 0.145;
+    const arcGain = intimate ? 0.79 : finale ? 1.19 : 1;
     // Retain orchestral detail between phrases in a long narration file.
     // The vocal band EQ still leaves room for quiet consonants.
     const dialogueLevel = mode==='film' ? .065 : .056;
@@ -2001,7 +1991,7 @@ export class DocAudio {
 
     const prepared = this.preloaded?.file === file ? this.preloaded : null;
     if (prepared) this.preloaded = null;
-    if (this._appleTouch && (kind === 'case' || this.rate === 1)) {
+    if (this._appleTouch && (kind !== 'film' || this.rate === 1)) {
       const load = prepared?.load || loadNarration(this.ctx, this._resolveUrl(cue.audio));
       this._voiceLoad = load;
       load.result.then(async buffer => {

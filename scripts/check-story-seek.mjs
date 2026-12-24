@@ -2,12 +2,13 @@
 // One local page. Real touch sequences include compatibility events that a
 // synthetic pointer event or a mouse drag cannot exercise on a range input.
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { chromium } from 'playwright-core';
 
 // The film has one clock. Its length stands in data/narration.json.
-const STORY_END = 370.1;
+const { duration } = JSON.parse(readFileSync(new URL('../data/narration.json', import.meta.url), 'utf8'));
+const STORY_END = duration, LENGTH = `${Math.floor(Math.round(duration) / 60)}:${String(Math.round(duration) % 60).padStart(2, '0')}`;
 
 const entry = new URL(process.argv[2]);
 entry.searchParams.set('intro', '0');
@@ -84,7 +85,7 @@ try {
   };
   const begin = await capture('playing');
   assert.equal(Number(await slider.getAttribute('max')), STORY_END);
-  assert.match(await slider.getAttribute('aria-valuetext'), / of 6:10 · /);
+  assert.match(await slider.getAttribute('aria-valuetext'), new RegExp(` of ${LENGTH} · `));
   const [left, top, width, height] = begin.rail;
   const centre = left + width / 2, y = top + height / 2;
   await touch('touchStart', centre, y);
@@ -151,7 +152,7 @@ try {
   await page.locator('#transport.seeking .seek-chapter').waitFor();
   const planets = await capture('third chapter');
   assert.equal(planets.preview.chapter, '03 Home');
-  assert.match(await slider.getAttribute('aria-valuetext'), / of 6:10 · 03 Home$/);
+  assert.match(await slider.getAttribute('aria-valuetext'), new RegExp(` of ${LENGTH} · 03 Home$`));
   assert.deepEqual(planets.seeks, tap.seeks);
   await touch('touchEnd');
   await page.waitForFunction(() => window.seekProbe.seeks.length === 4);

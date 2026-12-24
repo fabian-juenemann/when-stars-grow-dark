@@ -2,6 +2,7 @@
 // thing, the line at the left leads from the observable universe down to Earth. The tools stand behind three words at the top. They press
 // the buttons of the full bar, which stays in the page without being seen, so everything it can do is in one place.
 import { createPlaces } from './free-places.js';
+import { flightKey, keyLetters } from './flight-keys.js';
 
 const $ = id => document.getElementById(id);
 function element(tag, id, text) {
@@ -41,25 +42,33 @@ const LESSONS = {
   mouse: ['Hold the mouse button and drag to look around', 'Scroll forwards to fly where you are looking, scroll back to fly away'],
   touch: ['Drag with one finger to look around', 'Spread two fingers to fly forwards, pinch to fly back']
 };
-// At a star the same keys do something else, and nothing on the screen says so.
-const AT_STAR = { mouse: [['W', 'S'], 'closer or further away', ['A', 'D'], 'around the star'], touch: ['Drag to turn, spread two fingers to come closer'] };
+const GOLD = { mouse: 'Click a gold star to hear its story', touch: 'Tap a gold star to hear its story' };
+// At a star the same keys do something else, and below it stand its possible causes and the way on. The keys come as a drawing.
+const AT_STAR = {
+  mouse: { keys: '', causes: 'What could this be? Click through the causes below the star', next: 'The gold button at the lower right flies to the next star' },
+  touch: { keys: '', causes: 'What could this be? Tap through the causes below the star', next: 'The gold button flies to the next star' }
+};
 
 export function createFreeFlight({ engine, hud }) {
   const body = document.body, view = $('view'), has = name => body.classList.contains(name);
   const press = id => $(id)?.click(), isOn = id => $(id)?.getAttribute('aria-pressed') === 'true';
-  const input = matchMedia('(pointer: coarse)').matches ? 'touch' : 'mouse', lessons = LESSONS[input];
+  const input = matchMedia('(pointer: coarse)').matches ? 'touch' : 'mouse', lessons = [...LESSONS[input], ...hud.storyCount ? [GOLD[input]] : []];
   const levels = $('qDepth'), hint = $('qHint'), tools = $('qTools'), menu = $('qMenu'), photo = $('qPhoto');
   let at = 'galaxy', step = 0;
   // Everything that listens beyond its own buttons stops with dispose().
   const life = new AbortController(), { signal } = life;
 
   // The line of levels.
-  function tell() { levels.classList.add('told'); clearTimeout(tell.wait); tell.wait = setTimeout(() => levels.classList.remove('told'), 3500); }
+  let over = false;
+  function tell(ms = 3500) { levels.classList.add('told'); clearTimeout(tell.wait); tell.wait = setTimeout(() => { if (!over && !levels.matches(':focus-within')) levels.classList.remove('told'); }, ms); }
+  // Named under the pointer and with the keyboard as well, so that the names of the stars know it and make room.
+  // A finger only taps, and after the photo mode or a star nobody has seen the pointer leave.
+  for (const name of ['pointerenter', 'pointerleave', 'focusin', 'focusout']) levels.addEventListener(name, event => { if (name.startsWith('pointer')) over = name === 'pointerenter' && event.pointerType !== 'touch'; tell(250); }, { signal });
   STOPS.forEach(([key, name], i) => {
     const button = element('button');
     button.type = 'button'; button.style.top = 100 * i / (STOPS.length - 1) + '%'; button.ariaLabel = name; button.dataset.key = key;
     button.append(element('span', '', name));
-    button.addEventListener('click', event => { travel(key); tell(); if (event.detail) button.blur(); });
+    button.addEventListener('click', event => { travel(key); if (event.detail) button.blur(); tell(); });
     levels.append(button);
   });
   const mark = () => { for (const button of levels.children) button.setAttribute('aria-current', button.dataset.key === at); };
@@ -87,11 +96,23 @@ export function createFreeFlight({ engine, hud }) {
     return levelAt(Math.hypot(...place), at);
   }
 
+  // The line of the lessons stands beside the bar at the left, which grows with the name of a chosen kind of star, or below it where the window is narrow.
+  const bar = $('storyBar'), grown = new ResizeObserver(() => { if (bar.offsetWidth) { body.style.setProperty('--bar-end', bar.offsetLeft + bar.offsetWidth + 'px'); body.style.setProperty('--bar-bottom', bar.offsetTop + bar.offsetHeight + 'px'); } });
+  grown.observe(bar);
+  signal.addEventListener('abort', () => grown.disconnect(), { once: true });
+
   // One lesson at a time. It leaves as soon as it has been done, or after seven seconds.
+  let waits = 0;
   function lesson() {
     hint.classList.add('gone');
     clearTimeout(lesson.wait);
     lesson.wait = setTimeout(() => {
+      // The first flight teaches the same with more time, so nothing has to say it again.
+      // Its question waits for as long as the list of stars is open, and so do they.
+      if (hud.flightAsks && (has('stars-open') || ++waits < 20)) { lesson.wait = setTimeout(lesson, 400); return; }
+      if (hud.flightPractice) step = lessons.length;
+      // Not every kind of star has a gold one, and whoever has chosen a kind knows that stars can be visited.
+      if (lessons[step] === GOLD[input] && engine.mapFilter && engine.mapFilter !== 'all') step++;
       if (step >= lessons.length) { hint.textContent = ''; return; }
       const shown = step;
       hint.textContent = lessons[shown]; hint.classList.remove('gone');
@@ -100,30 +121,65 @@ export function createFreeFlight({ engine, hud }) {
   }
   function learnt(n) { if (n === step) { step++; lesson(); } }
 
-  // The keys at a star, for a few seconds at the first two stars, or until both pairs have been used.
-  let atStar = false, starsLeft = 2;
-  const used = new Set();
+  // What there is to do at a star, one line after the other at the first three stars. A line that somebody has followed does not come again.
+  const causes = $('morphDock'), onward = $('btnNextCase'), known = new Set(), used = new Set();
+  const offered = { keys: () => true, causes: () => causes.checkVisibility(), next: () => onward.classList.contains('has-title') && onward.checkVisibility() };
+  let atStar = null, starsLeft = 3, said = null;
+  // How to move at a star is a drawing, the one of the first flight: closer and away, then around it. It comes once and nobody has to press
+  // anything. Whoever leaves before its end sees it again at the next star. The fingers of a touch screen have no words of their own, so the line says what they do.
+  const drawing = $(input === 'touch' ? 'flightGesture' : 'flightMoves').cloneNode(true);
+  drawing.id = input === 'touch' ? 'starGesture' : 'starMoves'; drawing.hidden = false; drawing.className = '';
+  drawing.innerHTML = drawing.innerHTML.replaceAll('flightWell', 'starWell').replace(/ id="flight\w+Word"/g, '');
+  hint.after(drawing); keyLetters().label(drawing);
+  function draw() {
+    way('depth'); drawing.classList.add('on');
+    draw.wait = setTimeout(() => { way('side'); draw.wait = setTimeout(() => { known.add('keys'); hush(); }, 3200); }, 3200);
+  }
+  function undraw() { clearTimeout(draw.wait); drawing.classList.remove('on'); }
+  function way(name) {
+    drawing.dataset.way = name; hint.classList.toggle('gone', input !== 'touch');
+    if (input === 'touch') { hint.textContent = name === 'depth' ? 'Spread two fingers to come closer' : 'Drag to turn around the star'; drawing.classList.remove('spread', 'swipe'); drawing.classList.add(name === 'depth' ? 'spread' : 'swipe'); }
+    else drawing.querySelector('.move-keys b').textContent = name === 'depth' ? 'Closer or further away' : 'Around the star';
+  }
+  /** The thing that the present line is about glows meanwhile. */
+  function point(name = null) { said = name; if (name === 'keys') draw(); else undraw(); causes.classList.toggle('is-meant', name === 'causes'); onward.classList.toggle('is-meant', name === 'next'); }
   function starLesson() {
     clearTimeout(lesson.wait); clearTimeout(starLesson.wait);
-    hint.classList.add('gone'); hint.classList.remove('star');
+    hint.classList.add('gone'); hint.classList.remove('star'); point();
     if (!atStar) { if (free && step < lessons.length) lesson(); return; }
     if (starsLeft <= 0) return;
+    const left = new Set(Object.keys(AT_STAR[input]));
+    starLesson.say = () => {
+      // Behind the veil of the arrival, the photo mode and the cinema view nobody sees it.
+      if (body.matches('.star-first, .hud-hidden, .cinema-view')) { starLesson.wait = setTimeout(starLesson.say, 300); return; }
+      // Whoever listens to all stories needs none of it. In the first flight the keys stand here until its card comes with the way on.
+      const card = $('flightTutorial'), name = [...left].find(key => !known.has(key) && offered[key]());
+      if (!name || hud.playingStories || !card.hidden && (name !== 'keys' || !card.classList.contains('hushed'))) return;
+      if (card.hidden && left.size === Object.keys(AT_STAR[input]).length) starsLeft--;
+      for (const key of left) { left.delete(key); if (key === name) break; }
+      hint.classList.add('star');
+      hint.textContent = AT_STAR[input][name];
+      hint.classList.remove('gone'); point(name);
+      if (name !== 'keys') starLesson.wait = setTimeout(hush, 7000);
+    };
     // The flight to the star comes to rest first.
-    starLesson.wait = setTimeout(() => {
-      starsLeft--; hint.classList.add('star');
-      hint.replaceChildren(...AT_STAR[input].flatMap(part => Array.isArray(part) ? part.map(key => element('kbd', '', key)) : [element('span', '', part)]).flatMap(node => [node, ' ']));
-      hint.classList.remove('gone');
-      starLesson.wait = setTimeout(() => hint.classList.add('gone'), 8000);
-    }, 900);
+    starLesson.wait = setTimeout(starLesson.say, 900);
   }
+  function hush() { hint.classList.add('gone'); point(); clearTimeout(starLesson.wait); starLesson.wait = setTimeout(starLesson.say, 800); }
+  function followed(name) {
+    if (!atStar) return;
+    known.add(name);
+    if (said === name) { clearTimeout(starLesson.wait); starLesson.wait = setTimeout(hush, 1200); }
+  }
+  /** Closer or further away, and around the star: with the keys, the wheel or the pointer. */
+  function flew(way) { if (atStar) { used.add(way); if (used.size > 1) followed('keys'); } }
   addEventListener('keydown', event => {
-    const pair = { w: 'depth', s: 'depth', arrowup: 'depth', arrowdown: 'depth', a: 'side', d: 'side', arrowleft: 'side', arrowright: 'side' }[event.key.toLowerCase()];
-    if (!atStar || !pair) return;
-    used.add(pair);
-    if (used.size < 2 || starsLeft < 0) return;
-    starsLeft = -1; clearTimeout(starLesson.wait);
-    starLesson.wait = setTimeout(() => hint.classList.add('gone'), 1200);
+    const way = { w: 'depth', s: 'depth', arrowup: 'depth', arrowdown: 'depth', a: 'side', d: 'side', arrowleft: 'side', arrowright: 'side' }[flightKey(event)];
+    if (way) flew(way);
   }, { signal });
+  view.addEventListener('wheel', () => flew('depth'), { passive: true, signal });
+  causes.addEventListener('click', () => followed('causes'), { signal });
+  onward.addEventListener('click', () => followed('next'), { signal });
   const places = createPlaces(engine, hud, { travel, wake });
 
   // The wheel holds a flight key for as long as it turns. At a planet or a chosen galaxy the app moves closer by itself.
@@ -134,8 +190,8 @@ export function createFreeFlight({ engine, hud }) {
   // While the card after the film teaches, the wheel only does what the card asks for: fly closer or back, each in its own step.
   const lets = key => !hud.flightPractice || hud.flightPractice.acceptsPinch(key === 'f' ? .9 : 1.1);
   function hold() { if (!held) return; if (performance.now() > until || engine.mode !== 'free' || !lets(held)) release(); else requestAnimationFrame(hold); }
-  addEventListener('wheel', event => {
-    if (engine.mode !== 'free' || event.ctrlKey || (event.target !== view && !levels.contains(event.target))) return;
+  function wheeled(event) {
+    if (engine.mode !== 'free' || event.ctrlKey) return;
     learnt(1); wake(); aim = null;
     if (engine.solarFocusKey) {
       if (event.target !== view) view.dispatchEvent(new WheelEvent('wheel', { deltaY: event.deltaY, deltaMode: event.deltaMode, cancelable: true }));
@@ -150,9 +206,15 @@ export function createFreeFlight({ engine, hud }) {
     held = key; flown = true; engine.keys[key] = 1;
     until = Math.min(now + 1400, Math.max(now, until) + Math.min(420, 90 + Math.abs(event.deltaY) * 2.6));
     if (fresh) hold();
-  }, { capture: true, passive: false, signal });
-  view.addEventListener('pointerdown', event => { from = [event.clientX, event.clientY]; if (!event.isPrimary) { learnt(1); aim = null; } }, { signal });
+  }
+  // The name or the mark of a star belongs to the sky: after a visit the pointer often stands on one. A neighbour galaxy, or a flight to one
+  // that is under way, answers the wheel at a mark first.
+  addEventListener('wheel', event => { if (event.target === view || levels.contains(event.target) || event.target.closest?.('.story-name')) wheeled(event); }, { capture: true, passive: false, signal });
+  addEventListener('wheel', event => { if (!event.defaultPrevented && event.target.closest?.('.sky-pin')) wheeled(event); }, { passive: false, signal });
+  view.addEventListener('pointerdown', event => { from = [event.clientX, event.clientY]; if (!event.isPrimary) { learnt(1); flew('depth'); aim = null; } }, { signal });
   addEventListener('pointermove', event => {
+    if (has('hud-hidden')) wake();
+    if (from && event.buttons && Math.hypot(event.clientX - from[0], event.clientY - from[1]) > 60) flew('side');
     if (!free) return;
     wake();
     if (from && event.buttons && Math.hypot(event.clientX - from[0], event.clientY - from[1]) > 60) learnt(0);
@@ -177,14 +239,15 @@ export function createFreeFlight({ engine, hud }) {
   // for: the button of the full bar behind a line.
   const lines = () => [
     { name: 'Find a star of the study', for: 'btnExploreStars' },
+    { name: 'Stars by cause', act: () => hud.openStars() },
     { name: 'Names in the picture', for: 'btnFreeLabels', state: state(isOn('btnFreeLabels')) },
     ...(engine.freeDomain === 'cosmic' ? [{ name: 'Measured galaxies only', for: 'btnFreeSurvey', state: state(isOn('btnFreeSurvey')) }] : []),
     { name: 'Sound', for: 'apMaster', state: state($('apMaster')?.checked) },
     // A star of the film speaks. Its words can stand below the picture.
     { name: 'Subtitles', for: 'btnCc', state: state(isOn('btnCc')) },
-    { name: 'How to fly', act: () => { step = 0; starsLeft = 2; used.clear(); lesson(); } },
+    { name: 'Save energy', for: 'btnEnergy', state: state(isOn('btnEnergy')) },
+    { name: 'How to fly', act: () => { starsLeft = 3; used.clear(); known.clear(); hud.practiseFlight(); } },
     { name: 'Watch the story', for: 'modeFilm' },
-    { name: 'Open the star map', for: 'modeMap' },
     { name: 'Sources and credits', for: 'btnMethods' }
   ];
   function fill() {
@@ -212,11 +275,11 @@ export function createFreeFlight({ engine, hud }) {
   function sayFull() {
     const on = isOn('btnFull'), name = $('btnFull').getAttribute('aria-label') === 'Cinema view' ? 'Cinema view' : 'Full screen';
     full.ariaPressed = String(on); full.ariaLabel = name; full.title = (on ? 'Leave ' + name.toLowerCase() : name) + ' (F)';
+    whole.textContent = on ? 'Leave ' + name.toLowerCase() : name;
   }
   const fullState = new MutationObserver(sayFull);
   fullState.observe($('btnFull'), { attributes: true, attributeFilter: ['aria-pressed', 'aria-label'] });
   signal.addEventListener('abort', () => fullState.disconnect(), { once: true });
-  sayFull();
   addEventListener('pointerdown', event => { if (!menu.hidden && !menu.contains(event.target) && !tools.contains(event.target)) shut(); }, { capture: true, signal });
   addEventListener('keydown', event => {
     if (event.key !== 'Escape' || menu.hidden) return;
@@ -233,16 +296,19 @@ export function createFreeFlight({ engine, hud }) {
     opener = null;
   }), { capture: true, signal });
 
-  // Photo mode: nothing but the picture. A click there only wakes the two buttons and never starts a journey.
-  const save = element('button', 'qSave', 'Save picture'), done = element('button', 'qDone', 'Show controls');
-  save.type = done.type = 'button';
+  // Photo mode, the same in every view: nothing but the picture and three buttons, which leave it too after a moment. A click in the
+  // picture only wakes them and never starts a journey.
+  const save = element('button', 'qSave', 'Save picture'), whole = element('button', 'qWhole'), done = element('button', 'qDone', 'Show controls');
+  save.type = whole.type = done.type = 'button';
+  whole.addEventListener('click', event => { press('btnFull'); if (event.detail) whole.blur(); });
   save.addEventListener('click', event => { void engine.captureScreenshot(); if (event.detail) save.blur(); });
   done.addEventListener('click', () => { press('btnShowHud'); wake(); });
-  photo.append(save, done);
+  photo.append(save, whole, done);
+  sayFull();
   let down = null;
   addEventListener('pointerdown', event => { down = [event.clientX, event.clientY]; }, { capture: true, signal });
   addEventListener('pointerup', event => {
-    if (!has('hud-hidden') || !has('q-free') || event.target !== view || !down || Math.hypot(event.clientX - down[0], event.clientY - down[1]) >= 6) return;
+    if (!has('hud-hidden') || event.target !== view || !down || Math.hypot(event.clientX - down[0], event.clientY - down[1]) >= 6) return;
     event.stopImmediatePropagation();
     view.dispatchEvent(new PointerEvent('pointercancel', { pointerId: event.pointerId, pointerType: event.pointerType, clientX: event.clientX, clientY: event.clientY, bubbles: true }));
     from = null;
@@ -257,18 +323,19 @@ export function createFreeFlight({ engine, hud }) {
     if (document.hidden) return;
     const busy = body.matches('.opening-active, .loading, .has-gate'), was = free;
     free = !busy && (engine.mode === 'free' || (engine.mode === 'case' && was && !has('from-film')));
-    const star = !busy && engine.mode === 'case' && !has('from-film');
-    if (star !== atStar) { atStar = star; starLesson(); }
+    const star = !busy && !has('from-film') && engine.openStar || null;
+    if (star !== atStar) { atStar = star; if (star) learnt(2); starLesson(); }
     body.classList.toggle('q-free', free);
-    if (engine.mode === 'map') places.map();
     if (!free) { if (was) { release(); shut(); } return; }
     if (!was) { mark(); tell(); lesson(); wake(); }
     const now = level();
     if (now !== at) { at = now; mark(); tell(); }
+    if (over && !levels.offsetWidth) { over = false; tell(0); }
     if (engine.freeStopKey !== stop) { stop = engine.freeStopKey; if (!held) flown = false; }
     places.update(at, flown);
+    hud.starsAt(at === 'galaxy', engine.inFlight);
   }
   const timer = setInterval(look, 250);
   look();
-  return { travel, dispose() { clearInterval(timer); life.abort(); for (const { wait } of [lesson, starLesson, tell, wake]) clearTimeout(wait); release(); for (const node of [levels, tools, menu, photo]) node.replaceChildren(); places.dispose(); } };
+  return { travel, dispose() { clearInterval(timer); life.abort(); for (const { wait } of [lesson, starLesson, tell, wake, draw]) clearTimeout(wait); release(); drawing.remove(); for (const node of [levels, tools, menu, photo]) node.replaceChildren(); places.dispose(); } };
 }

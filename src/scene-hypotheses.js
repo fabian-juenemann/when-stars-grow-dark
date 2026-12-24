@@ -19,7 +19,8 @@ import {
   makeShockShell,
   makeRingedCompanion,
   estimateStarPhysics,
-  hashString
+  hashString,
+  SHINE
 } from './star-assets.js';
 import { sunTurnTowards, SUN_SPIN } from './sun-maps.js';
 import { proveSun } from './sun-corona.js';
@@ -5047,6 +5048,7 @@ export async function createHypothesisStage({ lean = false, load = null, maxAnis
     group.updateMatrixWorld = function (force) {
       if (this.visible) updateWorld.call(this, force);
     };
+    group.traverse(part => { if (part.userData.shine) (stages[key].glints ??= []).push(part); });
     root.add(group);
     if (i < stageBuilders.length - 1) await yieldTick();
   }
@@ -5300,7 +5302,7 @@ export async function createHypothesisStage({ lean = false, load = null, maxAnis
     // Film and story keep their picture of a star at every distance.
     for (const star of activeStage.stars ?? [activeStage.getStar?.()]) if (star) star.closeUp = opts.approach !== false;
     const lowest = target && target === before ? way.closestZoom : target ? 0 : activeStage.getAimOffset ? 0.28 : FRAMED_LIMIT;
-    const tgtZoom = Number.isFinite(orbitZoom) ? clamp(orbitZoom, lowest, opts.film ? 60 : 4.2) : 1;
+    const tgtZoom = Number.isFinite(orbitZoom) ? clamp(orbitZoom, lowest, opts.film || opts.transit ? 60 : 4.2) : 1;
 
     const rawDt = camState.lastTime === null ? 0 : t - camState.lastTime;
     const snap = opts.film || camState.needsSnap || !camState.wasActive || rawDt < 0 || rawDt > 0.45;
@@ -5318,7 +5320,7 @@ export async function createHypothesisStage({ lean = false, load = null, maxAnis
       camState.yaw = damp(camState.yaw, tgtYaw, 7.5, dt);
       camState.pitch = damp(camState.pitch, tgtPitch, 7.5, dt);
       lookDrag = damp(lookDrag, orbitLook, 7.5, dt);
-      zoomNow = damp(zoomNow, tgtZoom, 7.5, dt);
+      zoomNow = opts.transit ? tgtZoom : damp(zoomNow, tgtZoom, 7.5, dt); // a flight gives the distance itself
       orbitHintSmooth = damp(orbitHintSmooth, clamp(orbitHint, 0, 1), 6.5, dt);
     }
     snapped = snap;
@@ -5400,7 +5402,7 @@ export async function createHypothesisStage({ lean = false, load = null, maxAnis
       fieldOfView = cfg.fov + currentGiantness * 4.0;
       pictureScale = opts.pictureScale || 1;
       camera.near = activeStage.getAimOffset ? clamp(dist * 0.06, 0.012, 0.08) : 0.08;
-      camera.far = 260;
+      camera.far = Math.max(260, dist * 1.5 + 40); // on the way in and out the stars stand far away
       project(camera);
       if (!activeStage.placesCamera) {
         camState.approach(camera);
@@ -5433,6 +5435,9 @@ export async function createHypothesisStage({ lean = false, load = null, maxAnis
       : computeFluxAt(p, currentCase.raw || currentCase);
     camState.bare = !!bare;
     const lensOverride = activeStage.update(p, t, flux, camera, height, width, widescreen, camState) || {};
+    // The stars themselves are what counts, most of all where several stand together, in the film as in Explore.
+    const glints = activeStage.glints ?? [], lit = glints.filter(glint => { for (let part = glint; part; part = part.parent) if (!part.visible) return false; return true; }).length;
+    for (const glint of glints) glint.userData.shine.value = lit > 1 ? SHINE.together : SHINE.alone;
 
     if (lens) {
       const lc = activeStage.lens;

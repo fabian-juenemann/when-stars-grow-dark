@@ -144,7 +144,7 @@ export function buildNebulaeGroup({ assetRoot = './assets/', invalidate = null }
       return { mesh, mat };
     };
 
-    // Keep the original framing and faint extra layer for Story and Star Map.
+    // Keep the original framing and faint extra layer for the Story.
     const front = makeLayer(1.0, 0, spec.roll, [1.0, 1.0, 1.0], 0.008);
     const back = makeLayer(1.04, -spec.size * 0.14, spec.roll + 0.05, [0.84, 0.90, 1.08], 0.014);
     back.mesh.renderOrder = 7;
@@ -291,7 +291,7 @@ export function buildNebulaeGroup({ assetRoot = './assets/', invalidate = null }
       }
       const dist = Math.hypot(dx, dy, dz);
       // In flight the telescope images subtend their approximate physical width.
-      // Star Map retains the enlarged, inspectable cutouts.
+      // The Story keeps the enlarged cutouts.
       const extent = explore ? s.widthUnits : s.size;
       const angular = explore ? smooth(.00035,.0016,extent/Math.max(1e-8,dist)) * smooth(.18,.58,dist/extent) : 1;
       if (dist > 4.2 || dist < extent * 0.18 || angular <= .001) {

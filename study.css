@@ -91,6 +91,16 @@ body.in-free #nebulaCard {
   .mw-beacon.is-edge small { display:none; }
 }
 
+/* A star that was just opened stands alone for a second. Then everything said about it fades in. */
+body.in-case.star-first:not(.from-film) :is(#caseDrawer, #morphDock, #centreView, #occulterBadge, #qHint, #subtitleWrap) {
+  opacity: 0 !important;
+  pointer-events: none !important;
+  transition: none !important;
+}
+body.in-case.star-told:not(.from-film) :is(#caseDrawer, #morphDock, #centreView, #occulterBadge, #qHint, #subtitleWrap) { animation: star-told .45s ease; }
+@keyframes star-told { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { body.in-case.star-told :is(#caseDrawer, #morphDock, #centreView, #occulterBadge, #qHint, #subtitleWrap) { animation: none !important; } }
+
 /* Study inspector. The documentary uses a separate card and caption layout. */
 body.in-case:not(.from-film) #caseDrawer {
   --study-hit: 30px;
@@ -228,7 +238,8 @@ body.in-case:not(.from-film) #caseDrawer :is(button, select, input, summary):foc
     bottom: auto;
     left: 50%;
     transform: translateX(-50%);
-    max-width: calc(100vw - 2 * max(12px, var(--ui-side)));
+    /* The round button of the photo mode stands at the right of these lines. */
+    max-width: calc(100vw - 2 * (max(12px, var(--ui-side)) + 46px));
     width: max-content;
     text-align: center;
     line-height: 0;
@@ -253,6 +264,8 @@ body.in-case:not(.from-film) #caseDrawer :is(button, select, input, summary):foc
     max-height: none !important;
     border-radius: 12px;
   }
+  /* The panel stands at the right, so the possible causes stand beside it and not above it. */
+  body.in-case:not(.from-film) .morph-dock { left: env(safe-area-inset-left, 0px); right: calc(49vw + var(--ui-side) + 8px); bottom: var(--ui-bottom); }
   body.in-case:not(.from-film) .drawer-foot { padding-bottom: 5px; }
   body.in-case:not(.from-film,.cc-off,.hud-hidden) #subtitleWrap {
     top: auto;
@@ -260,4 +273,6 @@ body.in-case:not(.from-film) #caseDrawer :is(button, select, input, summary):foc
     left: calc((51vw - var(--ui-side)) / 2);
     max-width: calc(51vw - 3 * var(--ui-side));
   }
+  /* The possible causes stand at the bottom there, the spoken words above them. */
+  body.in-case.has-morph-dock:not(.from-film,.cc-off,.hud-hidden) #subtitleWrap { bottom: calc(var(--ui-bottom) + 78px); }
 }

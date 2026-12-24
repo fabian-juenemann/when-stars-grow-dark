@@ -625,6 +625,8 @@ float veilingGlare(float x) {
   return log(a > 0.0 ? (a + s) * ${(0.5 / VEIL_SOFT).toFixed(5)} : 2.0 * x * x / (s - a));
 }
 `;
+/** How far the glare of a star reaches: 1 is the full reach, less makes a calmer picture. The rays stay, but fade sooner. The film and Explore share the values. */
+export const SHINE = Object.freeze({ full: 1, alone: 0.5, together: 0.2 });
 export function veilingGlare(x) {
   const a = 1 + VEIL_SOFT - x * x, s = sqrt(a * a + 4 * VEIL_SOFT * x * x);
   return Math.log(a > 0 ? (a + s) / (2 * VEIL_SOFT) : 2 * x * x / (s - a));
@@ -1609,6 +1611,7 @@ void main() {
 
 const GLINT_FS = /* glsl */ `
 uniform float uGlare;
+uniform float uShine;
 uniform float uHalo;
 uniform vec4 uLimb;
 uniform vec2 uLimbAt;
@@ -1653,7 +1656,7 @@ void main() {
     float rays = needle(turn, 83.0, fine) + needle(turn, 199.0, fine) + needle(turn, 467.0, fine);
     // Every point of the disc makes its own rays, so they only separate well away from it.
     // So close, the picture shows only the innermost part of the glow. It falls off faster there, or it would lie over the sky as a grey veil.
-    float light = veilingGlare(x) / pow(x, 0.8 + 10.0 * uHalo) * mix(1.0, 0.5 + 0.92 * rays, smoothstep(1.02, 4.2, x)) * (1.0 - smoothstep(0.3, 1.0, r));
+    float light = veilingGlare(x) / pow(x, 0.8 + 10.0 * uHalo + 0.8 * (1.0 - uShine)) * mix(1.0, 0.5 + 0.92 * rays, smoothstep(1.02, 4.2, x)) * (1.0 - smoothstep(0.3, 1.0, r));
     vec3 glare = uVeil * mix(vec3(1.0), vec3(1.0, 0.915, 0.795), smoothstep(1.0, mix(2.6, 1.25, uHalo), x)) * light * GLARE * uGlare * uIntensity * uTransmitTint;
     gl_FragColor = vec4(glare, 1.0);
     #include <tonemapping_fragment>
@@ -2092,6 +2095,7 @@ export function makeStarAsset({
       uCoreColor: { value: initProfile.cHigh.clone() },
       uPointScale: { value: 0.0 },
       uGlare: uGlow,
+      uShine: { value: SHINE.full },
       uHalo,
       uLimb,
       uLimbAt,
@@ -2106,6 +2110,7 @@ export function makeStarAsset({
   }));
   const glint = new T.Mesh(shared.glintQuad, glintMat);
   glint.name = `${name} Glint`;
+  glint.userData.shine = glintMat.uniforms.uShine;
   let glintSpan = 4.2;
   glint.scale.setScalar(radius * glintSpan);
   glint.renderOrder = coronaOrder;

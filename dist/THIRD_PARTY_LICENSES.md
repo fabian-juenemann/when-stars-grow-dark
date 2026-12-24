@@ -69,7 +69,7 @@ The cover image (`assets/og-preview.jpg`) is an illustration of starlight passin
 
 ## Telescope images
 
-Resized, cropped where needed and compressed as a square WebP image. The viewer rotates the image, adjusts brightness and softens the edges. Story and Star Map add a faint second layer.
+Resized, cropped where needed and compressed as a square WebP image. The viewer rotates the image, adjusts brightness and softens the edges. The Story adds a faint second layer.
 
 - [Crab Nebula (M1)](https://esahubble.org/images/heic0515a/). NASA, ESA and Allison Loll/Jeff Hester (Arizona State University). Acknowledgement: Davide De Martin (ESA/Hubble). [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). [Image policy](https://esahubble.org/copyright/). [Filter information](https://science.nasa.gov/asset/hubble/crab-nebula-3/).
 - [Helix Nebula (NGC 7293)](https://esahubble.org/images/heic0307a/). NASA, NOAO, ESA, the Hubble Helix Nebula Team, M. Meixner (STScI), and T.A. Rector (NRAO). [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). [Image policy](https://esahubble.org/copyright/). [Filter information](https://esahubble.org/images/heic0307a/).
@@ -244,4 +244,4 @@ ambientCG (CC0 1.0 Universal).
 ## Narration, Score & Sound Design (`audio/`)
 - [The film music](SCORE.md) uses the three original piano and string recordings from v1.0.6.
 - The opening uses an original cue generated with Eleven Music. See [the music terms](https://elevenlabs.io/music-terms) and [the cue notes](SCORE.md).
-- 114 MP3 files (English documentary narration, ambient score stems, and transition sound effects) generated via ElevenLabs (elevenlabs.io). Attribution: elevenlabs.io. Non-commercial educational presentation; redistribution terms are subject to the creator's ElevenLabs plan and Terms of Service (https://elevenlabs.io/terms-of-use).
+- 289 MP3 files (English documentary narration, ambient score stems, and transition sound effects) generated via ElevenLabs (elevenlabs.io). Attribution: elevenlabs.io. Non-commercial educational presentation; redistribution terms are subject to the creator's ElevenLabs plan and Terms of Service (https://elevenlabs.io/terms-of-use).

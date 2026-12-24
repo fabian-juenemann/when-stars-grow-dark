@@ -1676,7 +1676,7 @@ function makeStandIns() {
 }
 
 // Strictly lazy-loaded NASA Public Domain 3D spacecraft & asteroid geek landmarks (Solar Free Flight only).
-// Zero download, zero VRAM, and zero draw calls during the documentary or Star Map.
+// Zero download, zero VRAM, and zero draw calls during the documentary.
 function makeGeekMissions({ assetRoot, scene, models, prepareModel = null }) {
   const root = new T.Group();
   root.name = 'NASA spacecraft geek landmarks (lazy)';
@@ -2108,7 +2108,7 @@ function activeWaypointIndex(u) {
 }
 
 export async function createSolarScene({
-  lean = false, small = lean, lens = null, renderer = null, load, maxAniso = 4, scene: providedScene = null, prepareModel = null,
+  lean = false, small = lean, lens = null, renderer = null, load, maxAniso = 4, scene: providedScene = null, prepareModel = null, redraw = () => {},
   models = createModelLoader({ draco: SITE.assetRoot + 'draco/' })
 } = {}) {
   const scene = providedScene || new T.Scene();
@@ -2346,23 +2346,36 @@ export async function createSolarScene({
   const pRoot = SITE.assetRoot + 'planets/', mRoot = pRoot + 'moons/';
   const grid = (path, srgb, width, options) => signal =>
     load(path, srgb, width, { globe: true, anisotropy: aniso, signal, ...options });
-  const jupiterMap = small => grid(small ? JUPITER_2K : pRoot + 'jupiter-4k.webp', true, lean ? 1024 : small ? 2048 : 4096);
+  // A planet is a small disc until somebody goes there, so it first wears its map at half the size: 11 MiB instead of 43, before both are packed.
+  // Each full map belongs to a visit, see fineMaps.
+  const half = lean ? 1024 : 2048;
+  const jupiterMap = small => grid(small ? JUPITER_2K : pRoot + 'jupiter-4k.webp', true, half);
   const earthDay = small => grid(small ? 'space/earth-day-2k.webp' : 'space/earth-day.webp', true, small ? 2048 : 4096);
   const onPlanet = (planet, request) => optionalAsset({ request: twice(request), use(map) { planet.uniforms.globe.value = wrapEqui(map); } });
+  // The maps at half and at full size take turns on these globes.
+  const worn4K = new Map(), standIn = { jupiter: jupiter.uniforms.globe.value, mars: mars.uniforms.globe.value, saturn: saturn.uniforms.globe.value, mercury: mercury.uniforms.globe.value };
+  function dress(id) {
+    const map = worn4K.get(id)?.map ?? film[id].value ?? (id === 'mars' && drawnMars || standIn[id]);
+    if (id === 'jupiter') jupiterViews.setHome(map);
+    else planets[id].uniforms.globe.value = map;
+    if (id === 'mars' && drawnMars && map !== drawnMars) { drawnMars.dispose(); drawnMars = null; }
+  }
+  // film[id] has its value only after use, so the map is handed over.
+  const onGlobe = (id, request) => optionalAsset({ request: twice(request), use(map) {
+    wrapEqui(map);
+    if (worn4K.has(id)) return;
+    if (id === 'jupiter') jupiterViews.setHome(map);
+    else planets[id].uniforms.globe.value = map;
+    if (id === 'mars') { drawnMars?.dispose(); drawnMars = null; }
+  } });
   const onEarth = (name, request) => optionalAsset({ request: twice(request), use(map) { distantEarth.setMaps({ [name]: map }); } });
+  const FINE_RADII = { jupiter: JUPITER_SCALE, mars: MARS_SCALE, saturn: SATURN_SCALE, mercury: MERCURY_SCALE };
   let drawnMars = null; // the generated surface, until the map arrives
   const film = {
     // The globe may show the view by Cassini when this map arrives.
-    jupiter: optionalAsset({ request: twice(either(jupiterMap(lean), jupiterMap(!lean))), use(map) { jupiterViews.setHome(wrapEqui(map)); } }),
-    mars: optionalAsset({
-      request: twice(grid(pRoot + 'mars-4k.webp', true, lean ? 1024 : 4096)),
-      use(map) {
-        mars.uniforms.globe.value = wrapEqui(map);
-        drawnMars?.dispose();
-        drawnMars = null;
-      }
-    }),
-    saturn: onPlanet(saturn, grid(pRoot + 'saturn-4k.webp', true, lean ? 1024 : 4096)),
+    jupiter: onGlobe('jupiter', either(jupiterMap(lean), jupiterMap(!lean))),
+    mars: onGlobe('mars', grid(pRoot + 'mars-4k.webp', true, half)),
+    saturn: onGlobe('saturn', grid(pRoot + 'saturn-4k.webp', true, half)),
     uranus: onPlanet(uranus, grid(pRoot + 'uranus-opal-1k.webp', true, lean ? 512 : 1024)),
     neptune: onPlanet(neptune, grid(pRoot + 'neptune-opal-1k.webp', true, lean ? 512 : 1024)),
     venus: optionalAsset({
@@ -2372,7 +2385,7 @@ export async function createSolarScene({
         if (venusView !== 'radar') venus.uniforms.globe.value = venusClouds;
       }
     }),
-    mercury: onPlanet(mercury, grid(pRoot + 'mercury-4k.webp', true, lean ? 1024 : 4096)),
+    mercury: onGlobe('mercury', grid(pRoot + 'mercury-4k.webp', true, half)),
     rock: optionalAsset({
       request: twice(grid(SITE.matRoot + 'acg_granite001a-color.webp', true, 512, { globe: false, tiled: true, anisotropy: Math.min(4, maxAniso) })),
       use: belt.setMap
@@ -2448,6 +2461,31 @@ export async function createSolarScene({
     return map && { map: wrapEqui(map), release() { lease?.release(); } };
   }, { closing: closing.signal, drop: got => got?.release() }) });
 
+  // The full maps come with a visit and leave some time after it. A device that holds no more than 2048 columns of a map has them already.
+  const fineMaps = new Map(small ? [] : Object.keys(standIn).map(id => [id, optionalAsset({
+    request: twice(async signal => {
+      let lease = null;
+      const map = await grid(`${pRoot}${id}-4k.webp`, true, 4096, { onLease(held) { lease = held; } })(signal);
+      return map && { map: wrapEqui(map), lease };
+    }),
+    use(got) { worn4K.set(id, got); dress(id); },
+    discard(got) {
+      if (worn4K.get(id) === got) { worn4K.delete(id); if (!solarDisposed) dress(id); }
+      got.lease?.release();
+    }
+  })]));
+  let visited = null, lastVisited = null, near = null, fineRest = null;
+  /** The visitor goes to this planet or to a body beside it, or leaves it (null). The full maps of all others go, but not at once: people look back.
+   *  Only the one of the last planet waits. On a quick tour the maps would otherwise pile up. */
+  function restFineMaps(id) {
+    if (visited && visited !== id) lastVisited = visited;
+    visited = id;
+    if (id) for (const [other, map] of fineMaps) if (other !== id && other !== lastVisited && map.asked) map.forget();
+    clearTimeout(fineRest);
+    fineRest = setTimeout(() => { for (const [other, map] of fineMaps) if (other !== visited && map.asked) map.forget(); }, 30000);
+    fineRest.unref?.();
+  }
+
   // Moons, Pluto and Ceres hold their images on loan from the image bank.
   const moonUniforms = id => id === 'ceres' ? ceresMat.uniforms : moons.entries.find(m => m.id === id).mat.uniforms;
   const plainPluto = pluto.uniforms.globe.value;
@@ -2510,7 +2548,7 @@ export async function createSolarScene({
       const work = makeMarsTexture(lean, aniso);
       while (!solarDisposed && !film.mars.value) {
         const { done, value } = work.next();
-        if (done) { mars.uniforms.globe.value = drawnMars = value; return; }
+        if (done) { mars.uniforms.globe.value = drawnMars = value; redraw(); return; }
         await new Promise(resolve => setTimeout(resolve, 16));
       }
     } catch { /* Without a canvas the plain globe stays. */ }
@@ -2575,8 +2613,8 @@ export async function createSolarScene({
   const nearSystems = new Set(systems.values());
   systems.set('juno', systems.get('jupiter'));
   systems.set('cassini', systems.get('saturn'));
-  // Only an unmounted scene can retire its free flight assets. Keep every
-  // film texture, including upgraded Galilean moons, at its current quality.
+  // Only an unmounted scene can retire its free flight assets. Every map that it
+  // opens with stays, including upgraded Galilean moons.
   let parked = false, cold = false, visits = 0, retirement = null;
   function setParked(value) {
     parked = value;
@@ -2584,7 +2622,7 @@ export async function createSolarScene({
     retirement = null;
     if (!parked || visits) cold = false;
     if (!parked || cold || visits || solarDisposed) return;
-    if (![radar, ...moonMaps.values()].some(map => map.asked) && !jupiterViews.used && !reliefs.used && !missions.entries.some(e => e.asset.asked)) return;
+    if (![radar, ...moonMaps.values(), ...fineMaps.values()].some(map => map.asked) && !jupiterViews.used && !reliefs.used && !missions.entries.some(e => e.asset.asked)) return;
     const timer = setTimeout(() => {
       if (retirement !== timer || solarDisposed) return;
       retirement = null;
@@ -2593,6 +2631,7 @@ export async function createSolarScene({
       reliefs.release();
       jupiterViews.drop();
       radar.forget();
+      for (const map of fineMaps.values()) map.forget();
       // Cancel every request for free flight that is still open, too.
       for (const [id, map] of moonMaps) {
         if (['pluto', 'charon', 'ceres'].includes(id) || map.state !== 'ready' && map !== previews.get(id)) map.forget();
@@ -2631,6 +2670,8 @@ export async function createSolarScene({
     if (key === 'sun' || key === 'parker') { waiting.push(askForArrival(sunMapSet)); renewSunCorona(); }
     else if (key === 'solar' || key === 'overview') waiting.push(askForArrival(sunMapSet), ...Object.keys(planets).map(id => film[id] && askForArrival(film[id])));
     else if (Object.hasOwn(planets, body) && film[body]) waiting.push(askForArrival(film[body]));
+    restFineMaps(body);
+    if (fineMaps.has(body) && !ownMap(body)) waiting.push(askForArrival(fineMaps.get(body)));
     else if (['earth_solar', 'moon', 'iss', 'tess', 'jwst', 'roman'].includes(key))
       waiting.push(...['day', 'clouds', 'night', 'water', 'moon', 'height'].map(id => askForArrival(film[id])));
     if (body === 'saturn') waiting.push(askForArrival(ringTable));
@@ -2646,6 +2687,17 @@ export async function createSolarScene({
   function approachSystems(camera) {
     if (!camera) return;
     if (camera.position.distanceToSquared(CERES_POS) < 180 ** 2) wantMap('ceres');
+    // Half the size is enough up to about 600 pixels. Whoever flies there by hand gets the full map well before that.
+    for (const [id, map] of fineMaps) {
+      const radii = camera.position.distanceTo(planets[id].root.position) / FINE_RADII[id];
+      if (radii < 6) {
+        if (near !== id) restFineMaps(near = id);
+        if (!cold && !ownMap(id)) map.want();
+      } else if (near === id && radii > 12) {
+        near = null;
+        if (visited === id) restFineMaps(null);
+      }
+    }
     for (const system of nearSystems) {
       if (camera.position.distanceToSquared(system.centre) <= system.distanceSq) system.ids.forEach(wantMap);
     }
@@ -3266,7 +3318,8 @@ export async function createSolarScene({
   function dispose() {
     if (solarDisposed) return;
     solarDisposed = true;
-    for (const asset of [...Object.values(film), radar, ...previews.values(), ...moonMaps.values()]) asset.forget();
+    clearTimeout(fineRest);
+    for (const asset of [...Object.values(film), radar, ...previews.values(), ...moonMaps.values(), ...fineMaps.values()]) asset.forget();
     clearTimeout(retirement);
     clearTimeout(radarRest);
     closing.abort();
@@ -3417,7 +3470,11 @@ export async function createSolarScene({
     showDaylight,
     pickBody,
     setVenusView,
-    setJupiterView: id => jupiterViews.set(id),
+    async setJupiterView(id) {
+      const shown = await jupiterViews.set(id);
+      if (shown === 'hubble' && visited === 'jupiter') fineMaps.get('jupiter')?.want();
+      return shown;
+    },
     missingPart,
     get hasClouds() { return distantEarth.hasClouds; },
     // Whether the measured rings of Saturn or the measured heights of this body are on screen.

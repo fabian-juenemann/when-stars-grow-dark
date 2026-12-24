@@ -394,14 +394,20 @@ test('From an open question every other place shows its own scene, and the same 
   }
   // The wish travels with the flight and ends with it. The engine keeps no copy that a later visit could find.
   assert.doesNotMatch(engine, /wantedModel/);
-  assert.match(engine, /openCaseDirect\(inspect\.caseObj,\{arrival:kind,initialModel\}\)/);
-  assert.match(engine, /openCaseDirect\(targetCase,\{fromFilm:false,arrival:kind,initialModel\}\)/);
+  assert.match(engine, /openCaseDirect\(inspect\.caseObj,\{arrival:kind,initialModel,fromPoint:true\}\)/);
   // The narration of the same star waits as well. Its subtitle and its voice hang on the same cue.
-  const cue = opening.match(/const cc = caseBare[^\n]*\n\s*caseSubText = [^\n]*/)[0];
-  const say = bare => Function('caseBare', 'narration', 'caseObj', `let caseSubText;${cue}\nreturn [cc, caseSubText];`)(bare, { caseCues: { s: { subtitle: 'Told' } } }, { id: 's', narration: 'Told' });
-  assert.deepEqual(say(true), [null, '']);
-  assert.deepEqual(say(false), [{ subtitle: 'Told' }, 'Told']);
-  assert.match(opening, /if \(cc\) \{\n[\s\S]{0,120}caseVoiceTimer = setTimeout/);
+  const cue = opening.match(/const cc = caseBare[\s\S]*?\n      const tell = \(\) => \{[\s\S]*?\n      \};/)[0];
+  const say = (bare, told = { id: 's', subtitle: 'Told' }, open = 's') => {
+    const spoken = [];
+    const text = Function('open', 'caseBare', 'narration', 'caseObj', 'simTime', 'hud', 'audio', `let caseSubText, caseSubCueId, caseSubStart;const mode = 'case', activeCaseObj = { id: open };${cue}\ntell();\nreturn caseSubText;`)(
+      open, bare, { caseCues: { s: told } }, { id: 's', narration: 'Told' }, 0, { setCaseSubtitle() {} }, { playCueVoice: cue => spoken.push(cue.id) });
+    return [text, spoken];
+  };
+  assert.deepEqual(say(true), ['', []]);
+  assert.deepEqual(say(false), ['Told', ['s']]);
+  assert.deepEqual(say(false, undefined, 'another star'), [undefined, []], 'A star that was left meanwhile stays silent');
+  // The panel tells a find in writing, so nothing stands below before the voice speaks the line.
+  assert.deepEqual(say(false, { id: 's', subtitle: 'Told', lines: [] }), ['', ['s']]);
 });
 
 test('For and against leave with the model, and Escape brings a hidden interface back before anything closes', () => {

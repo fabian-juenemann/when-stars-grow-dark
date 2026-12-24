@@ -1,5 +1,5 @@
 // The header keeps the same buttons and shortcuts in both orientations.
-// On narrow screens the two less frequent display actions live inside Help.
+// On narrow screens the button that saves a picture lives inside Help. The photo mode has one too, and its button is in every view.
 export function bindControlsUi() {
   const byId = id => document.getElementById(id);
   // The free flight has buttons of its own. The focus goes to the one that is on the screen.
@@ -22,12 +22,12 @@ export function bindControlsUi() {
 
   function arrangeTools() {
     const active = document.activeElement;
-    if (narrow.matches) tools.append(screenshot, hide);
-    else byId('btnFull').before(screenshot, hide);
+    if (narrow.matches) tools.append(screenshot);
+    else hide.before(screenshot);
     helpButton.setAttribute('aria-label', narrow.matches
-      ? 'Help, screenshot and display controls' : 'Controls and glossary');
+      ? 'Help and saving a picture' : 'Controls and glossary');
     helpButton.title = helpButton.getAttribute('aria-label') + ' (?)';
-    if (active === hide || active === screenshot) {
+    if (active === screenshot) {
       (narrow.matches && help.hidden ? helpButton : active).focus({ preventScroll: true });
     }
   }
@@ -79,7 +79,7 @@ export function bindControlsUi() {
     seen(byId('qDone'), restore).focus({ preventScroll: true });
   });
   restore.addEventListener('click', () => {
-    seen(byId('qShoot'), narrow.matches ? helpButton : hide).focus({ preventScroll: true });
+    seen(byId('qShoot'), hide).focus({ preventScroll: true });
   });
 
   // The guide precedes its opener in document order. Give keyboard users a

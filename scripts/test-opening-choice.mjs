@@ -54,7 +54,7 @@ function scene(t, query = 'intro=1', reduced = false, { seen, unsupported, devic
     }
   }
   if (unsupported) Button.prototype.animate = undefined;
-  if (seen) values.set('gaia_opening_seen_v1', '1');
+  if (seen) values.set('gaia_opening_seen_v1', '1'); // the mark that 2.0 left in the browser
   const get = id => {
     if (!nodes.has(id)) nodes.set(id, new Button(id));
     return nodes.get(id);
@@ -204,8 +204,14 @@ test('Stronger light cues retain the order and direction of the measured changes
   assert.ok(openingHalo(.0001) >= .34);
 });
 
+test('The opening plays again for a returning visitor and leaves no mark in the browser', t => {
+  const { get, values } = scene(t, '', false, { seen: true });
+  assert.equal(get('openingChoice').hidden, false);
+  assert.equal(get('startGate').getAttribute('inert'), '');
+  assert.equal(values.size, 1);
+});
+
 for (const [visit, reduced, options] of [
-  ['a returning visitor', false, { seen: true }],
   ['reduced motion by default', true, {}],
   ['a browser without element animation', false, { unsupported: true }]
 ]) {

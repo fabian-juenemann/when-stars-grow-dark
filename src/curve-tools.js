@@ -72,7 +72,7 @@ export function createCurveTools({$,callbacks,full,choose,getWindow,getPhase}){
     faintest.hidden=!sample;
     faintest.textContent=sample?.excludedLower?'Low point':'Faintest point';
     if(root.hidden)return;
-    const choices=star.hasCauses&&!star.is_artefact&&!known[star.stageType]&&!['undecided','other'].includes(star.cause_kind)&&!isActiveNucleus(star)
+    const choices=star.hasCauses&&!star.is_artefact&&!known[star.stageType]&&star.cause_kind!=='undecided'&&!isActiveNucleus(star)
       ? (star.competing_models||[]).filter(m=>physical(m.id)):[];
     hasModels=choices.length>0;
     showModel=hasModels||(!star.is_artefact&&physical(star.stageType));

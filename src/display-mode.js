@@ -128,7 +128,7 @@ export function bindDisplayMode() {
   view.addEventListener('pointercancel', () => { press = null; dragged = true; });
   view.addEventListener('click', event => {
     if (dragged && event.detail) return;
-    if (cinema && !document.body.matches('.in-free, .in-case, .in-map')) setCinema(false);
+    if (cinema && !document.body.matches('.in-free, .in-case')) setCinema(false);
   });
   sync();
   return {

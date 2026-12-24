@@ -79,7 +79,8 @@ test('the site ships the list of licences itself, with every image that the code
   // So is a lost entry of any other file or catalogue. Windows line ends change nothing.
   for (const entry of entries) assert.throws(() => checkLicences(licences.replaceAll(entry, '')), /lacks /, entry);
   assert.throws(() => checkLicences(licences.replaceAll('Schenk', '')), /lacks P\. Schenk/);
-  checkLicences(licences.replaceAll('\n', '\r\n'), ['- 114 MP3 files (']);
+  // The build counts the recordings that it ships and asks for the same number here.
+  checkLicences(licences.replaceAll('\n', '\r\n'), [licences.match(/^- [1-9]\d* MP3 files \(/m)[0]]);
   assert.throws(() => checkLicences(licences, ['- 0 MP3 files (']), /lacks - 0 MP3/);
   const orbits = licences.split(/\n(?=## )/).find(part => part.startsWith('## Stellar orbits around Sagittarius A*'));
   for (const part of ['2409.12261', '2607.12664', '2205.07595', 'creativecommons.org/licenses/by/4.0/']) assert.ok(orbits.includes(part), part);

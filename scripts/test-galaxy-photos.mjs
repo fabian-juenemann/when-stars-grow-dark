@@ -704,9 +704,9 @@ test('a saved picture asks for the full credit, and a window with no room for it
   assert.match(text('src/hud.js'), /flashScreenshot\(filename, note = 'Screenshot saved'\) \{\s+if \(el\.shotFlash && filename\)/);
 });
 
-test('the credit of the photographs stays above the button that brings the controls back', () => {
-  const css = text('chart-controls.css'), button = text('style.css').match(/\.hud-restore-btn \{([^}]+)\}/)[1];
-  const [, edge] = button.match(/bottom: max\((\d+)px, env\(safe-area-inset-bottom\)\)/), [, high] = text('controls.css').match(/\nbody\.hud-hidden #btnShowHud \{ height: (\d+)px;/);
+test('the credit of the photographs stays above the buttons of the photo mode', () => {
+  const css = text('chart-controls.css'), bar = text('free-flight.css');
+  const [, edge] = bar.match(/\n#qPhoto \{[^}]*bottom: max\((\d+)px, env\(safe-area-inset-bottom\)\)/), [, high] = bar.match(/:is\(#qTools, #qPhoto\) button \{[^}]*height: (\d+)px;/);
   const [, from, more] = css.match(/\nbody\.hud-hidden #photoCredit\{bottom:calc\(max\((\d+)px,env\(safe-area-inset-bottom\)\) \+ (\d+)px\)\}/);
   assert.equal(from, edge);
   assert.ok(Number(more) >= Number(high) + 4);

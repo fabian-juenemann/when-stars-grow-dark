@@ -1,0 +1,47 @@
+{
+ "hello": {
+  "seconds": 4.911,
+  "lufs": -27.8,
+  "text": "Now you explore. A short first flight shows you how."
+ },
+ "look": {
+  "seconds": 3.135,
+  "lufs": -28.4,
+  "text": "Look around. Just drag the sky."
+ },
+ "in": {
+  "seconds": 1.829,
+  "lufs": -28.2,
+  "text": "Now fly closer."
+ },
+ "back": {
+  "seconds": 1.384,
+  "lufs": -29.4,
+  "text": "And back again."
+ },
+ "star": {
+  "seconds": 4.31,
+  "lufs": -28.3,
+  "text": "The gold stars tell their story. Visit the first one."
+ },
+ "leave": {
+  "seconds": 4.336,
+  "lufs": -27.7,
+  "text": "Stay as long as you like. Then go back to the sky."
+ },
+ "out": {
+  "seconds": 5.068,
+  "lufs": -27.5,
+  "text": "This line shows how far you are from Earth. Now fly to the edge."
+ },
+ "home": {
+  "seconds": 4.937,
+  "lufs": -27.8,
+  "text": "This is as far as anyone can see. Now fly home."
+ },
+ "done": {
+  "seconds": 4.702,
+  "lufs": -26.6,
+  "text": "That was your first flight. Now you can go anywhere."
+ }
+}

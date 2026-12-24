@@ -21,7 +21,7 @@ const CAUSES = {
   'tilting-orbit': 'two stars on an orbit that tips',
   'hot-companion': 'a hot dwarf star with a disc of gas',
   'dust-ring': 'a ring of dust',
-  'worlds-collide': 'dust from two worlds that collided',
+  'worlds-collide': 'dust from small worlds that collided',
   'breaking-planet': 'a planet that falls apart',
   'comet-swarm': 'a swarm of comets'
 };

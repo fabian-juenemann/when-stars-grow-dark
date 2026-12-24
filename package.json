@@ -1,6 +1,6 @@
 {
   "name": "when-stars-grow-dark",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "private": true,
   "type": "module",
   "description": "Interactive 3D science documentary exploring the ESA Gaia DR4 dip candidate catalogue (release v2.0.0, DOI 10.5281/zenodo.25581101). Source code Apache-2.0; embedded Gaia DR4 data files CC BY-NC 4.0.",

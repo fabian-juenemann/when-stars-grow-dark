@@ -839,7 +839,7 @@ test('The words follow the stars on screen through every change of the set, fram
     const camera = look(eye, at), away = eye.distanceTo(sun);
     now += 40;
     step({ cosmic, camera, dimensions, curCamX: eye.x, curCamY: eye.y, curCamZ: eye.z, performance, aimCamera() {}, simTime: 5, scaleInfo: {}, stage: { height: 720 }, starBackdrop: .6, skyVeil: d => 1 - smooth(.06, .33, d), freeDistToSun: away,
-      realGalaxiesVisible: false, focusNebula: null, locatedStar: null, sightline: null, radius: 1, freePos: eye, _tmp: vec(), smooth, showStarSets() {}, showSets: true });
+      realGalaxiesVisible: false, focusNebula: null, locatedStar: null, sightline: null, radius: 1, freePos: eye, _tmp: vec(), smooth, showStarSets() {}, drawPassage() {}, fadeGuide: (now, to) => to, rings: false, discWarp: false, ringLight: 0, warpLight: 0, sec: .04 });
     cosmic.scene.updateMatrixWorld(true);
     const { stars, classes } = proofOf(cosmic.scene, camera), of = is => classes.find(entry => entry.is === is), number = value => value.toLocaleString('en-GB');
     const real = [gaia, study, sky].map(({ visible }) => visible), generated = sets.computed > .002 && away > .05;
@@ -1199,7 +1199,7 @@ test('The button opens and closes in every way, and hides while a card or drawer
   };
   assert.equal(runI(true), false, 'panel handles key I when available');
   assert.equal(runI(false), true, 'Methods handles key I when button is hidden');
-  for (const mode of ['free', 'map']) assert.equal(runI(false, mode), false, 'no page of text over ' + mode + ', in flight or at rest');
+  assert.equal(runI(false, 'free'), false, 'no page of text over Explore, in flight or at rest');
   assert.equal(runI(false, 'case', true), false, 'nor over a bare picture');
   assert.equal(modal, 1);
   line.dispose();
@@ -1763,14 +1763,14 @@ test('If something of another class cannot step back, the words answer alone and
 
 test('Every switch that changes the picture in place is a new view for the line', async () => {
   const engine = await text('src/engine.js'), state = { bootWarming: false, hud: {}, mode: 'free', caseFromFilm: false, activeSceneKey: 'cosmic', freeStopKey: 'milky-way', activeCaseObj: null, hypotheses: null,
-    freeGlide: null, warp: null, enteringStar: false, mapFilter: 'all', contextVisible: true, mapWarpMode: 'off', realGalaxiesVisible: false, activeCaseModelOverride: null, getGlobalStarFilter: () => 'true', solar: { venusView: 'natural' }, caseBare: false, cosmic: { starSets: { shown: '' } },
+    freeGlide: null, enteringStar: false, landing: null, leaving: null, dawn: -1, mapFilter: 'all', rings: false, discWarp: false, realGalaxiesVisible: false, activeCaseModelOverride: null, getGlobalStarFilter: () => 'true', solar: { venusView: 'natural' }, caseBare: false, cosmic: { starSets: { shown: '' } },
     getShownProximaView: () => 'control', proximaClimateState: name => name + ' loading' };
   const view = Function('state', `with (state) return ({ ${part(engine, 'view: veil => bootWarming', '\n  }));')} }).view;`)(state), keys = new Set([view(0).key]);
   const changes = { mapFilter: 'finds', realGalaxiesVisible: true, activeCaseModelOverride: 'dust-disk', getGlobalStarFilter: () => 'halpha', solar: { venusView: 'radar' }, activeCaseObj: { id: 'x' }, freeStopKey: 'saturn', getShownProximaView: () => 'rock', proximaClimateState: name => name + ' ready' };
   // The stand-ins above carry names that the module really has.
   for (const name of engine.match(/import \{([^}]+)\} from '\.\/proxima-climate\.js'/)[1].split(',')) assert.equal(typeof climate[name.trim()], 'function', name.trim() + ' is exported');
   for (const [name, value] of Object.entries(changes)) { state[name] = value; keys.add(view(0).key); assert.equal(keys.size, 2 + Object.keys(changes).indexOf(name), name); }
-  for (const [name, value] of [['solar', { ...state.solar, jupiterView: 'cassini' }], ['contextVisible', false], ['mapWarpMode', 'on'], ['cosmic', { starSets: { shown: 'closer' } }], ['cosmic', { starSets: { shown: 'study' } }]]) { const { size } = keys; state[name] = value; keys.add(view(0).key); assert.equal(keys.size, size + 1, name); }
+  for (const [name, value] of [['solar', { ...state.solar, jupiterView: 'cassini' }], ['rings', true], ['discWarp', true], ['cosmic', { starSets: { shown: 'closer' } }], ['cosmic', { starSets: { shown: 'study' } }]]) { const { size } = keys; state[name] = value; keys.add(view(0).key); assert.equal(keys.size, size + 1, name); }
   assert.equal(view(0).key, view(0).key);
   state.solar = null;
   assert.ok(view(0).key);
@@ -1781,7 +1781,7 @@ test('Every switch that changes the picture in place is a new view for the line'
   state.hud.flightPractice = null;
   assert.ok(view(0));
   // An open question about the cause hides the line, or it would name the answer.
-  Object.assign(state, { mode: 'map', caseBare: true });
+  state.caseBare = true;
   assert.equal(view(0), null);
   state.caseBare = false;
   assert.ok(view(0));
