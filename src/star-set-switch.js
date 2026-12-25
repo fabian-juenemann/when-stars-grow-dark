@@ -15,7 +15,7 @@ export function partOf(count, all = MILKY_WAY) {
 const behind = galaxies => galaxies ? ' Faint points far behind: galaxies.' : '';
 const share = count => { const { one, cent } = partOf(count); return `The Milky Way has at least 100 billion stars, far too many to show. This is about 1 star in ${one}, less than ${cent} per cent.`; };
 const placed = 'The place of a star on the map needs a measured distance, with an error below 20 per cent.';
-const source = 'Stars and classes: study catalogue 1.0.1, DOI 10.5281/zenodo.25384688. Stars looked at closely: release 2.0, DOI 10.5281/zenodo.25581101. Places, brightness and colours: Gaia DR4, ESA/Gaia/DPAC, CC BY-NC 3.0 IGO. Number of stars in the Milky Way: ESA. Arms of the Milky Way: Reid et al. 2019';
+const source = 'Stars and classes: study catalogue 1.0.1, DOI 10.5281/zenodo.25384688. Stars looked at closely: release 2.1, DOI 10.5281/zenodo.25637048. Places, brightness and colours: Gaia DR4, ESA/Gaia/DPAC, CC BY-NC 3.0 IGO. Number of stars in the Milky Way: ESA. Arms of the Milky Way: Reid et al. 2019';
 /** The words for each choice. */
 export const STAR_SETS = {
   study: {

@@ -60,7 +60,7 @@ export async function readingJourney(page, shot) {
   await inFlight(page);
   await use('#btnExploreStars');
   await $('#starIndex[open]').waitFor();
-  assert.equal(await text('#starCount'), '2,648 sources');
+  assert.equal(await text('#starCount'), '1,806 sources');
   const firstPage = await ids();
   await use('#starResults .index-next');
   const secondPage = await ids();
@@ -114,7 +114,7 @@ export async function readingJourney(page, shot) {
   const data = await $('#caseDiagGrid .sg-item').evaluateAll(rows => Object.fromEntries(rows.map(row =>
     [row.querySelector('.sg-lbl').textContent, row.querySelector('.sg-val').textContent])));
   assert.equal(data['Epochs / marked'], '126 / 6');
-  assert.equal('Parallax (raw)' in data, false, 'Release 2.0 gives no parallax, so none may be shown');
+  assert.equal('Parallax (raw)' in data, false, 'Release 2.1 gives no parallax, so none may be shown');
   assert.match(data['RA / Dec (J2017.5)'], /3\.23896.*57\.27590/);
   await $('#caseDiagGrid').scrollIntoViewIfNeeded();
   await shot?.('reading-data');
@@ -191,7 +191,7 @@ export async function readingJourney(page, shot) {
   assert.equal(await search.inputValue(), 'Gaia DR4 ' + flagged);
   await search.fill('');
   await use('#starIndex [data-stars="any"]');
-  assert.equal(await text('#starCount'), '2,648 sources');
+  assert.equal(await text('#starCount'), '1,806 sources');
   assert.equal(await text('#starResults .index-recent strong'), 'Gaia DR4 ' + flagged);
   if (touch) await use('#closeStarIndex');
   else await page.keyboard.press('Escape');

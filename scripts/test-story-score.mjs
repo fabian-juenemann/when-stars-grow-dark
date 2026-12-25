@@ -13,8 +13,10 @@ test('Every sentence has its own sound file, fits between its neighbours and rea
   assert.ok(cues.length > 40);
   for (const [i, cue] of cues.entries()) {
     assert.ok(cue.start >= (cues[i - 1]?.end ?? 0) - .02 && cue.end > cue.start && cue.end < duration, cue.id);
-    // 192 kbit in a second, so the length of the file is the length of the sentence.
-    const seconds = statSync(new URL('audio/' + cue.audio, root)).size / 24000;
+    // Every file keeps one bit rate, 192 or 128 kbit in a second, so its size gives the length of the sentence.
+    const path = new URL('audio/' + cue.audio, root), head = readFileSync(path).subarray(0, 4), rate = { 0xb: 192, 0x9: 128 }[head[2] >> 4];
+    assert.ok(head[0] === 0xff && rate, cue.id + ' has a bit rate of its own');
+    const seconds = statSync(path).size / (rate * 125);
     assert.ok(Math.abs(seconds - (cue.end - cue.start)) < .06, cue.id + ' is ' + seconds + ' s long');
     assert.ok(cue.lufs > -34 && cue.lufs < -24, cue.id);
     assert.doesNotMatch(cue.subtitle, /\b(I|me|my|we|us|our)\b/);

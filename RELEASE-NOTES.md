@@ -1,8 +1,26 @@
-# When Stars Grow Dark 2.1.0
+# When Stars Grow Dark 2.1
+
+## Update: the stars of catalogue release 2.1
+
+The app now follows [release 2.1 of the star catalogue](https://doi.org/10.5281/zenodo.25637048). No measurement was changed. New is what others had reported before, and with it the choice of the stars.
+
+- **1,806 stars to visit instead of 2,648:** 842 stars left the app, because a star list or another team already has what was found there. They keep their row and their report in the catalogue.
+- **56 stories instead of 159:** The study chose its stories again, and more strictly: a star is only told if the analysis shows something remarkable that was found in no earlier report. 53 stars passed. Three more are told as well and marked as **Less certain**, because their evidence is weaker. These 53 are only a preselection by this project, not by astronomers. Many more interesting stars stand in the full list.
+- **Nine new stories:** Among them are perhaps the naked core of a robbed star, an eclipse that takes two months, and a soft shadow that comes back every three and a half years. All of them are spoken. Three more recordings are new, because a sentence in each was wrong.
+- **Known before, and new from this study:** At each star two rows under **What was found** stand side by side. The first one says who had named the star, when, and links to the source. The second one says what this analysis adds. The line **Reported before?** says the same in short.
+- **How the search was done:** On 24 and 25 December 2026 programs opened 4,912 public works of other people on Zenodo, GitHub and arXiv. No person has read them all. 710 of the 1,806 stars are named in one of them: 608 only in automatic lists that nobody has checked, 47 in unsure hints, and 55 with a finding of their own, which does not hold all that this study saw.
+- **Two new stars in the film:** One grew brighter three times, by 79 percent the first time. Perhaps a hot star throws out gas there that glows in a disc. The other one dimmed a little for about 200 days, while its glow of heat rose by a third. Perhaps small worlds collided and left fresh, warm dust. The disc, the dust and the crash are imagined pictures of what the reports call likely. The film now lasts 7:04 minutes, and it says that more than 800 stars are waiting for a closer look.
+- **A new walk through the stories:** Two in three stories are about pairs or groups of suns. So at most two neighbours share a cause, and these two still tell different things. The first stars show what the film leaves out. The stars of the film come last.
+- **Methods and limits**, the README and the notes on the [four stars of the film](ODDITIES.md) give the new numbers.
+- **Back to the film during its last words:** The last sentence of the film, which is spoken in Explore, stops when you go back to the film. Its caption rests while the page is hidden, and the short lines of help wait until it has ended.
+
+## The first edition of 2.1
+
+The numbers of stars in this part are those of 24 December 2026.
 
 The 159 stars with a story now have a voice, a first flight shows how to move, and the laptop has less to do. The stars and their numbers are unchanged.
 
-## New
+### New
 
 - **159 stars tell their story:** Each has a recording of 20 to 30 seconds in the voice of the film. It starts when you open the star, if the sound is on, and **Listen** plays it again. Its words stand below the picture while they are spoken.
 - **Gold stars:** In the free flight the 159 stars shine gold, and the other stars step back. A few of them carry their title, and a click flies there.
@@ -26,7 +44,7 @@ The 159 stars with a story now have a voice, a first flight shows how to move, a
 - **Save energy:** The app looks at the graphics card. A strong card of its own draws 60 pictures a second. Everywhere else the app saves energy: it draws 30 pictures a second, 60 during a flight if the device draws them evenly, stands still sooner and uses a softer picture in motion. The switch under **More** and in the help changes this, and the browser remembers it.
 - **Calmer light around the stars:** In the film and on the page of a star the rays of its light fade sooner than before, most of all where several stars shine side by side. You can tell them apart better.
 
-## Lighter
+### Lighter
 
 - **A view that nobody touches rests:** After ten seconds a star, a planet and the paused film are drawn 30 times a second instead of 60. After 45 seconds they stand still. The first touch brings back the full pace.
 - **A softer picture only while you fly:** During a flight the picture is drawn with 85 per cent of its lines, and the dust of the Milky Way is a little coarser. Both are sharp again as soon as you stop. With **Save energy** the running film has 85 per cent of its lines too.

@@ -7,6 +7,7 @@ import { studyReading } from '../src/study-reading.js';
 
 // The existing data adapter reads optional media roots from window via config.js.
 globalThis.window ??= {};
+const { WALK } = await import('../src/star-walk.js');
 const { normalizeWalkableStars, unpackCompactLc, computeMarkedDepth, computeMarkedPeak, computeColourBadgeFromLc,
   gaiaDayToUtc }
   = await import('../src/pk1895-data.js');
@@ -213,7 +214,7 @@ test('the notes about the stars of the film say what the release says about them
   const note = readFileSync(new URL('../ODDITIES.md', import.meta.url), 'utf8');
   const shipped = file => JSON.parse(readFileSync(new URL('../data/' + file, import.meta.url), 'utf8')), now = shipped('manifest.json');
   for (const token of [now.doiUrl, now.sha256sums, now.showcaseLightcurvesFile, now.walkableFile]) assert.ok(note.includes(token), token);
-  const film = shipped('narration.json').storyStars.map(({ rank }) => shipped(now.walkableFile).stars.find(s => s.showcase_index === rank));
-  assert.equal(film.length, 4);
-  for (const s of film) for (const token of [s.source_id, s.find.headline, s.find.thirty_seconds, s.find.what_speaks_against]) assert.ok(note.includes(token), token);
+  const film = WALK.slice(-4).map(n => shipped(now.walkableFile).stars.find(s => s.showcase_index === n));
+  assert.equal(film.length, 4); // the film ends the walk
+  for (const s of film) for (const token of [s.source_id, s.find.headline, s.find.thirty_seconds, s.find.what_speaks_against, s.first_en]) assert.ok(note.includes(token), token);
 });

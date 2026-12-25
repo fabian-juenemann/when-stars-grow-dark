@@ -36,7 +36,7 @@ test('A change of place happens in the night with one star that stays, and insid
     else {
       const before = new Map(numbers(a));
       for (const [name, v] of numbers(b)) {
-        if (free.test(name) || name === 'veil' && (a.veil > .9 || b.veil > .9)) continue;
+        if (free.test(name) || ['veil', 'phase', 'dust.rocks'].includes(name) && (a.veil > .9 || b.veil > .9)) continue; // the last star goes back in time in the dark
         const old = before.get(name), size = Math.max(1, Math.abs(old), Math.abs(v));
         assert.ok(Math.abs(v - old) / size < .09, `${b.place} ${name} jumps at ${t.toFixed(2)}: ${old} to ${v}`);
       }
@@ -52,11 +52,11 @@ test('The first star loses the share of light that Gaia measured, and gets it ba
   assert.equal(flux.at(-1), 1);
 });
 
-test('The four stars of the film come from the table with reports, by their place among the finds', () => {
-  const stars = [1, 4, 5, 10, 53].map(rank => ({ source_id: 's' + rank, showcase_index: rank, plain_en: 'x' }));
-  assert.deepEqual(filmRows(narration, stars).map(r => r.source_id), ['s10', 's4', 's53', 's5']);
+test('The four stars of the film come from the table with reports, by their Gaia number', () => {
+  const ids = narration.storyStars.map(s => s.source_id), stars = ['7', ...ids].map(source_id => ({ source_id, plain_en: 'x' })), shipped = JSON.parse(readFileSync(new URL('../data/walkable_1914_public.json', import.meta.url), 'utf8')).stars;
+  assert.equal(new Set(ids).size, 4); assert.deepEqual(filmRows(narration, shipped).map(r => r.source_id), ids, 'the app ships all four');
   assert.deepEqual(filmRows(narration, stars).map(r => r.start), narration.scenes.slice(7, 11));
-  assert.deepEqual(filmRows(narration, [{ source_id: 'a', showcase_index: 10 }]), []);
+  assert.deepEqual(filmRows(narration, [{ source_id: ids[0] }]), []);
 });
 
 test('The voice can play: every line of the Story is a file, and the list the player goes by names it', () => {
@@ -80,7 +80,7 @@ test('The dark day holds the look before the deepest one, and the one after it o
 });
 
 const real = () => {
-  const { stars } = JSON.parse(readFileSync(new URL('../data/lightcurves_1914.json', import.meta.url), 'utf8')), { lc } = stars[JSON.parse(readFileSync(new URL('../data/showcase_50_meta.json', import.meta.url), 'utf8')).find(s => s.showcase_index === narration.storyStars[0].rank).source_id];
+  const { stars } = JSON.parse(readFileSync(new URL('../data/lightcurves_1914.json', import.meta.url), 'utf8')), { lc } = stars[narration.storyStars[0].source_id];
   return { t_day: lc.map(p => p[0]), flux_g: lc.map(p => p[1]) };
 };
 

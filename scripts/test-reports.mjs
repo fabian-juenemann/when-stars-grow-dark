@@ -65,7 +65,7 @@ test('Titles, rhythm and film scenes follow the report', () => {
   assert.equal(titled({ cause_kind: 'undecided' }).title, 'Cause still open');
   const fault = titled({ cause_kind: 'measurement', cause_confidence: 'high', period_d: 1.5, period_status: 'confirmed', next_dimming_utc: '2090-01-01T00:00:00Z' });
   assert.ok(!starFacts(fault).some(([name]) => /period|Next/.test(name)), 'a fault of the measurement has no rhythm');
-  const film = { scenes: [0, 20, 60], storyStars: [{ rank: 2, scene: 3 }, { rank: 999999, scene: 1 }] };
+  const film = { scenes: [0, 20, 60], storyStars: [{ source_id: stars.find(s => s.showcase_index === 2).source_id, scene: 3 }, { source_id: '1', scene: 1 }] };
   assert.deepEqual(filmRows(film, first.stars), [], 'the film tells of stars with reports');
   assert.deepEqual(filmRows(film, stars), [{ source_id: stars.find(s => s.showcase_index === 2).source_id, start: 60 }]);
 });

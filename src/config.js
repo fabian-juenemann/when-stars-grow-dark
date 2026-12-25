@@ -6,13 +6,13 @@ export const SITE = {
   subtitle: 'A Private Search Through Gaia DR4',
   author: 'Created & architected by Fabian Juenemann',
   authorYear: '2026',
-  // The stars and their numbers come from release 2.0 of the study catalogue.
-  version: 'v2.0.0',
-  doi: '10.5281/zenodo.25581101',
-  doiUrl: 'https://doi.org/10.5281/zenodo.25581101',
+  // The stars and their numbers come from release 2.1 of the study catalogue.
+  version: 'v2.1.0',
+  doi: '10.5281/zenodo.25637048',
+  doiUrl: 'https://doi.org/10.5281/zenodo.25637048',
   conceptDoi: '10.5281/zenodo.25324446',
   conceptDoiUrl: 'https://doi.org/10.5281/zenodo.25324446',
-  sha256sums: '6e02f74614730a8512a8bcdefecc96420df13321d630bce539eac0b2035c0499',
+  sha256sums: '7342fa05819019b94d45a2ebb102df9242ba8321243f13f7a1e8f9edb028d3af',
   pipelineRepo: 'https://github.com/fabian-juenemann/gaia-dr4-dip-candidates',
   licence: 'CC BY-NC 4.0',
   gaiaLicence: 'CC BY-NC 3.0 IGO',
@@ -171,7 +171,7 @@ export const KM_PER_LY = 9.4607304725808e12;
 export const KM_PER_SEC_C = 299_792.458;
 export const DEG2RAD = Math.PI / 180;
 
-// Epoch offset of release 2.0: BJD(TDB) - 2455197.5 (2010-01-01T00:00:00Z, approximately)
+// Epoch offset of release 2.1: BJD(TDB) - 2455197.5 (2010-01-01T00:00:00Z, approximately)
 export const GAIA_EPOCH_MS = Date.UTC(2010, 0, 1, 0, 0, 0);
 
 /** Convert (raDeg, decDeg) ICRS J2000 -> Galactic (lDeg, bDeg) using Hipparcos/IAU rotation matrix. */

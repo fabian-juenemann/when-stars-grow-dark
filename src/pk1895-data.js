@@ -528,7 +528,7 @@ export function formatZtfOverlay(entry) {
 
 export function gaiaDayToUtc(tDay) {
   if (!Number.isFinite(tDay)) return '';
-  // Epoch origin of release 2.0: BJD(TDB) 2455197.5 = 2010-01-01T00:00:00 (approximate UTC to ~1 min)
+  // Epoch origin of release 2.1: BJD(TDB) 2455197.5 = 2010-01-01T00:00:00 (approximate UTC to ~1 min)
   const ms = Date.UTC(2010, 0, 1) + tDay * 86400000;
   return new Date(ms).toISOString().slice(0, 10);
 }

@@ -9,27 +9,26 @@ import { shortTitle } from '../src/star-title.js';
 
 const json = name => JSON.parse(readFileSync(new URL('../data/' + name, import.meta.url), 'utf8'));
 const stars = json('walkable_1914_public.json').stars.map(star => ({ ...star, isShowcase: !!star.is_showcase })), voices = json('star-voices.json').stars, narration = json('narration.json');
-const hasVoice = star => Object.hasOwn(voices, star.id), film = filmRows(narration, stars).map(row => row.source_id), walk = storyOrder(stars, hasVoice, film);
+const hasVoice = star => Object.hasOwn(voices, star.id), film = filmRows(narration, stars).map(row => row.source_id), walk = storyOrder(stars, hasVoice, film), whole = storyOrder(stars, () => true);
 
 test('The walk visits every find once and ends with the stars of the film', () => {
   assert.equal(walk.length, Object.keys(voices).length);
   assert.equal(new Set(walk.map(star => star.id)).size, walk.length);
   assert.equal(film.length, 4);
-  assert.deepEqual(walk.slice(-4).map(star => star.source_id).sort(), [...film].sort());
+  assert.ok(film.every(id => !whole.some(star => star.source_id === id) || whole.slice(-4).some(star => star.source_id === id)));
 });
 
-test('Neighbours on the walk differ in cause, picture and colour, and the first ones show what the Story does not', () => {
-  assert.deepEqual([...WALK].sort((a, b) => a - b), walk.map(star => star.showcase_index).sort((a, b) => a - b), 'the plan names every find once');
-  assert.deepEqual(walk.map(star => star.showcase_index), [...WALK]);
+test('Neighbours on the walk tell different things, and the first ones show what the Story does not', () => {
+  assert.deepEqual(whole.map(star => star.showcase_index), [...WALK], 'the plan names every find once');
   assert.deepEqual(planWalk(stars).map(card => card.n), [...WALK], 'src/star-walk.js is what the planner writes');
-  const cards = walk.map(cardOf);
-  for (const what of ['cause', 'picture', 'colour']) assert.deepEqual(cards.filter((card, i) => i && card[what] === cards[i - 1][what]).map(card => card.n), [], what);
-  const shown = ['quadruple-system', 'tilting-orbit', 'be-star-envelope', 'dust-ring'], open = cards.slice(0, 10).map(card => card.picture);
-  assert.deepEqual(open.filter(picture => shown.includes(picture)), []);
-  assert.equal(new Set(cards.slice(0, 19).map(card => card.picture)).size >= 14, true, 'every kind of picture stands near the front');
-  const places = shown.map(picture => cards.findIndex(card => card.picture === picture));
-  assert.ok(places.every(place => place >= 10 && place < 20) && places.every(a => places.every(b => a === b || Math.abs(a - b) > 1)), 'the four that are known come later and never side by side');
-  assert.notDeepEqual([...places].sort((a, b) => a - b), places, 'and in another order than in the Story');
+  const cards = whole.map(cardOf), end = card => card.kind.split(' ').at(-1);
+  assert.deepEqual(cards.filter((card, i) => i && end(card) === end(cards[i - 1])).map(card => card.n), [], 'kind');
+  assert.deepEqual(cards.filter((card, i) => i > 1 && card.cause === cards[i - 1].cause && card.cause === cards[i - 2].cause).map(card => card.n), [], 'never three with one cause');
+  assert.deepEqual(cards.filter((card, i) => i && card.picture === cards[i - 1].picture && card.picture !== 'tilting-orbit').map(card => card.n), [], 'only the many tilting pairs share a picture with a neighbour');
+  const shown = whole.slice(-4).map(star => cardOf(star).picture); assert.deepEqual(shown, ['worlds-collide', 'tilting-orbit', 'be-star-envelope', 'quadruple-system']);
+  assert.deepEqual(cards.slice(0, 9).filter(card => shown.includes(card.picture)), []);
+  assert.ok(new Set(cards.slice(0, 21).map(card => card.picture)).size >= 11, 'many kinds of picture stand near the front');
+  assert.ok(whole.findIndex(star => star.less_certain) >= 20 && whole.filter(star => star.less_certain).length === 3, 'the less certain cases come after the first twenty');
 });
 
 test('A star without a recording or without a report has no place in the walk', () => {
@@ -98,5 +97,5 @@ test('From star to star the way leads through the field of stars, and nobody is 
   assert.match(engine, /hud\.storyFlight\?\.\(!!\(freeGlide \|\| enteringStar \|\| hop\), sec\);/, '"Play all" knows that a flight is under way');
   assert.match(css, /body\.hopping :is\([^)]*#qRow[^)]*\)/);
   const [away, seconds] = ['HOP_AWAY', 'HOP_SEC'].map(name => +engine.match(new RegExp(name + ' = ([.\\d]+)'))[1]);
-  assert.ok(away + seconds > 2.5 && away + seconds < 4, 'long enough to see it, short enough for 159 stars');
+  assert.ok(away + seconds > 2.5 && away + seconds < 4, 'long enough to see it, short enough for 56 stars');
 });

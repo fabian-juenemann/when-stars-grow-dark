@@ -107,16 +107,18 @@ export function createFreeFlight({ engine, hud }) {
     hint.classList.add('gone');
     clearTimeout(lesson.wait);
     lesson.wait = setTimeout(() => {
+      if (engine.mode === 'film') return;
       // The first flight teaches the same with more time, so nothing has to say it again.
       // Its question waits for as long as the list of stars is open, and so do they.
-      if (hud.flightAsks && (has('stars-open') || ++waits < 20)) { lesson.wait = setTimeout(lesson, 400); return; }
+      // The last sentence of the film comes before both.
+      if (has('film-ends') || (hud.flightAsks && (has('stars-open') || ++waits < 20))) { lesson.wait = setTimeout(lesson, 400); return; }
       if (hud.flightPractice) step = lessons.length;
       // Not every kind of star has a gold one, and whoever has chosen a kind knows that stars can be visited.
       if (lessons[step] === GOLD[input] && engine.mapFilter && engine.mapFilter !== 'all') step++;
       if (step >= lessons.length) { hint.textContent = ''; return; }
       const shown = step;
       hint.textContent = lessons[shown]; hint.classList.remove('gone');
-      lesson.wait = setTimeout(() => learnt(shown), 7000);
+      lesson.wait = setTimeout(() => { if (engine.mode !== 'film') learnt(shown); }, 7000);
     }, step ? 700 : 0);
   }
   function learnt(n) { if (n === step) { step++; lesson(); } }
@@ -326,7 +328,8 @@ export function createFreeFlight({ engine, hud }) {
     const star = !busy && !has('from-film') && engine.openStar || null;
     if (star !== atStar) { atStar = star; if (star) learnt(2); starLesson(); }
     body.classList.toggle('q-free', free);
-    if (!free) { if (was) { release(); shut(); } return; }
+    // Back in the film nothing is taught. The lines go on where they stopped, with the next visit.
+    if (!free) { if (was) { clearTimeout(lesson.wait); hint.classList.add('gone'); release(); shut(); } return; }
     if (!was) { mark(); tell(); lesson(); wake(); }
     const now = level();
     if (now !== at) { at = now; mark(); tell(); }

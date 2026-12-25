@@ -1,5 +1,5 @@
 // Every find of the study has a story that is spoken. This is the walk through them, one star after the other, so that nobody has to
-// choose from a list of 159 names.
+// choose from a long list of names.
 
 import { WALK } from './star-walk.js';
 

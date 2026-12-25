@@ -146,8 +146,11 @@ body.in-case:not(.from-film) #caseDrawer .case-name { margin: 0; font-size: 21px
 .star-numbers { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, max-content); gap: 6px 14px; margin: 10px 0 0; font: 400 13px/1.4 var(--font-sans); }
 .star-numbers:empty { display: none; }
 .star-numbers dt { color: var(--panel-text); }
-.star-numbers dd { max-width: 19ch; margin: 0; color: #fff; text-align: right; }
-.star-numbers small { display: block; color: var(--panel-quiet, #9aa6b8); font-size: 12px; }
+.star-numbers dd { max-width: 19ch; margin: 0; overflow-wrap: anywhere; color: #fff; text-align: right; }
+.star-numbers .is-text { grid-column: 1 / -1; max-width: none; text-align: left; }
+.star-numbers dt.is-text { margin-top: 6px; }
+.star-numbers small { display: block; overflow-wrap: anywhere; color: var(--panel-quiet, #9aa6b8); font-size: 12px; }
+.star-numbers a { color: inherit; text-underline-offset: 3px; }
 .star-note { margin: -4px 0 10px; color: var(--panel-quiet, #9aa6b8); font: 400 12px/1.4 var(--font-sans); }
 body.in-case:not(.from-film) #caseDrawer .case-hero-metric {
   margin-bottom: 8px !important;
@@ -417,6 +420,7 @@ body:not(.from-film) .is-tight .gr-legend { display: none; }
   .credit-line { display: flex; flex-wrap: wrap; column-gap: 16px; }
   .credit-line > span { display: none; }
   :is(.credit-line, .credit-links) a { display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; }
+  .star-numbers a { display: inline-flex; align-items: center; min-height: 44px; }
   body.in-case:not(.from-film) #phaseSlider { min-height: 44px; }
   .neb-close { top: 2px; right: 2px; width: 44px !important; height: 44px !important; }
   .sol-head-row, #visitTitle { padding-right: 40px; }

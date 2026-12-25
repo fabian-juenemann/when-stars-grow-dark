@@ -59,7 +59,7 @@ const featured = {
 const dr4 = 'https://gea.esac.esa.int/archive/documentation/GDR4/';
 const references = {
   catalogue: ['Zenodo · Study catalogue v1.0.1', 'https://doi.org/10.5281/zenodo.25384688'],
-  release: ['Zenodo · Study catalogue 2.0', 'https://doi.org/10.5281/zenodo.25581101'],
+  release: ['Zenodo · Study catalogue 2.1', 'https://doi.org/10.5281/zenodo.25637048'],
   gaia: ['ESA · How Gaia measures light', dr4 + 'Data_processing/chap_cu5pho/sec_cu5pho_intro/'],
   agn: ['ESA · Selecting active galactic nuclei', dr4 + 'Data_analysis/chap_cu7var/sec_cu7var_agn/ssec_cu7var_agn_qa.html'],
   quasar: ['NASA · How quasars shine', 'https://science.nasa.gov/mission/webb/science-overview/science-explainers/what-are-active-galactic-nuclei/'],
@@ -291,7 +291,7 @@ export function studyReading(caseObj, extra = {}) {
     items.push(['Listening to the light curve', 'Higher notes mean brighter G readings. Closely spaced visits share a note, with marked readings taking priority. The rhythm follows Gaia’s visits. A pause can simply mean a gap in observations.']);
   }
   const sections = items.map(([heading, text]) => ({ heading, text }));
-  // A star with a report comes from release 2.0, the others from the first catalogue.
+  // A star with a report comes from release 2.1, the others from the first catalogue.
   const refs = new Set([s.plain_en ? 'release' : 'catalogue', 'gaia']);
   for (const [, , ref] of items) if (ref) refs.add(ref);
   const sources = Array.from(refs, key => ({ label: references[key][0], url: references[key][1] }));

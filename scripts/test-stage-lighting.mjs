@@ -33,14 +33,14 @@ const close = (u, v) => assert.ok(u.distanceTo(v) < 1e-8, 'The directions or pos
 const record = (stageType, extra = {}) => ({ stageType, id: 'Geometry', bp_rp: 0.72, g_depth: 0.13, ...extra });
 
 function frame(star, phase, { time = 0, yaw = 0, pitch = 0, zoom = 1, size = desktop,
-  arc = false, flux = null, studyLayout = null, pictureScale = 1, approach } = {}) {
+  arc = false, flux = null, studyLayout = null, pictureScale = 1, approach, dust } = {}) {
   const [x, y] = size;
   stage.setCase(star);
   camera.aspect = x / y;
   camera.updateProjectionMatrix();
   stage.update(phase, time, {
     camera, dimensions: { x, y }, orbitYaw: yaw, orbitPitch: pitch,
-    orbitZoom: zoom, isArc: arc, realFlux: flux, orbitHint: 1, studyLayout, pictureScale, approach
+    orbitZoom: zoom, isArc: arc, realFlux: flux, orbitHint: 1, studyLayout, pictureScale, approach, dust
   });
   stage.scene.updateMatrixWorld(true);
   return groups.get(stage.stageKeyFor(star));
@@ -410,6 +410,22 @@ test('Missing blue or red photometry gives finite neutral attenuation', () => {
       assert.ok(n > 0);
     }
   }
+});
+
+test('A disc of gas adds light where the star grew brighter, without dust, and still takes light where it faded', () => {
+  const at = (sign, more = {}) => stage.getFluxAt(0.32, { ...record('be-star-envelope'), event_sign: sign, g_depth: -0.79, ...more });
+  const up = at('brightening'); assert.ok(up.g > 1.6 && up.g < 1.85, 'peak ' + up.g); assert.ok(up.bp > 1 && up.rp > 1);
+  assert.ok(at('dimming', { g_depth: 0.3 }).g < 0.8);
+  const layers = sign => { let n = 0; frame({ ...record('be-star-envelope'), event_sign: sign }, 0.4).traverseVisible(o => { n += !!(o.isMesh || o.isPoints); }); return n; };
+  assert.equal(layers('dimming') - layers('brightening'), 4, 'two halves of the dust and two of its veil');
+});
+
+test('Before the collision is told, no drop, spark or ember of it shows', () => {
+  const look = dust => { const g = frame(record('worlds-collide'), 0.42, { dust }), found = []; let hot = 0;
+    g.traverseVisible(o => { found.push(o.name); hot = Math.max(hot, o.material?.uniforms?.uHot?.value ?? 0); }); return { names: found.join('|'), hot }; };
+  const before = look({ shown: 1, rocks: 0 }), told = look({ shown: 1, rocks: 1 });
+  assert.doesNotMatch(before.names, /Drop|Fragments/); assert.equal(before.hot, 0); assert.match(before.names, /Dust/);
+  assert.match(told.names, /Drop|Fragments/); assert.equal(told.hot, 1);
 });
 
 test('A single passage can move behind the host in a reverse view, including with a coronagraph', () => {

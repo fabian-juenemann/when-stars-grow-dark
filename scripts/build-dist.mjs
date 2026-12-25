@@ -93,7 +93,7 @@ const EXCLUDED_DATA_FILES = new Set([
   'lightcurves.json',
   'walkable_flags_1914.csv',
   'NARRATION_SCRIPT.md',
-  // Both belong to stars of the first catalogue. The stars of release 2.0 have reports of their own.
+  // Both belong to stars of the first catalogue. The stars of release 2.1 have reports of their own.
   'ztf_showcase_lc.json',
   'judge-for-yourself.json'
 ]);
@@ -247,7 +247,7 @@ async function main() {
     `<script>window.__GAIA_MEDIA_ROOT__="./media/";window.__GAIA_MAT_ROOT__="./media/materials/";window.__GAIA_STANDALONE__=true;</script>\n  <script type="module" src="./app.js?v=${jsHash}"></script>`
   );
   // Hide the "Studio" back-link in standalone export via data attribute
-  html = html.replace('</head>', '  <meta name="cosmos-build" content="When Stars Grow Dark 2.1.0, Salt 2.3.0">\n</head>');
+  html = html.replace('</head>', '  <meta name="cosmos-build" content="When Stars Grow Dark 2.1.1, Salt 2.3.0">\n</head>');
   html = html.replace('<body ', '<body data-standalone="1" ');
   writeFileSync(join(DIST, 'index.html'), html);
   for (const key of ['landmarks', 'images', 'ideas']) {

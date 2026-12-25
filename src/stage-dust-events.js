@@ -454,7 +454,7 @@ function buildWorldsCollideStage(kit, lean, track) {
       blending: T.NormalBlending,
       uniforms: {
         uAge: { value: 0 },
-        uEndFade: { value: 1 },
+        uEndFade: { value: 1 }, uHot: { value: 1 },
         uTime: animTimeU,
         uHalf: { value: halfSign },
         uStarPos: starPosU,
@@ -504,6 +504,7 @@ function buildWorldsCollideStage(kit, lean, track) {
       fragmentShader: /* glsl */ `
         uniform float uAge;
         uniform float uEndFade;
+        uniform float uHot;
         uniform float uTime;
         uniform float uHalf;
         uniform vec3 uStarPos;
@@ -554,7 +555,7 @@ function buildWorldsCollideStage(kit, lean, track) {
           float alpha = clamp((1.0 - exp(-tau)) * uEndFade * splitW, 0.0, 0.92);
           // Where the belt turns away from the eye it would end in a straight edge.
           vec2 outward = vWorldPos.xz - uStarPos.xz, toEye = cameraPosition.xz - vWorldPos.xz;
-          alpha *= smoothstep(0.06, 0.52, abs(dot(outward, toEye)) / max(length(outward) * length(toEye), 1e-6));
+          alpha *= smoothstep(0.10, 0.78, abs(dot(outward, toEye)) / max(length(outward) * length(toEye), 1e-6));
           if (alpha < 0.006) discard;
 
           // Star-side illumination and forward-scattered reddish-brown haze where thin in front of star.
@@ -579,7 +580,7 @@ function buildWorldsCollideStage(kit, lean, track) {
           col += mix(uScatterCol, uStarCol, 0.30) * exp(-tau * 1.6) * graze * 0.24;
 
           // Cooling incandescent glow inside dense newly ejected knots (0.26..0.44).
-          float hotPhase = (1.0 - smoothstep(0.03, 0.19, uAge)) * smoothstep(0.0, 0.02, uAge);
+          float hotPhase = (1.0 - smoothstep(0.03, 0.19, uAge)) * smoothstep(0.0, 0.02, uAge) * uHot;
           if (hotPhase > 0.005) {
             vec3 emberCol = mix(vec3(1.15, 0.34, 0.06), vec3(1.55, 0.92, 0.42), 1.0 - smoothstep(0.0, 0.08, uAge));
             emberCol = mix(emberCol, vec3(0.68, 0.86, 1.12), uIcy * 0.65);
@@ -874,7 +875,8 @@ function buildWorldsCollideStage(kit, lean, track) {
 
       // Calm fade-in/fade-out inside first and last 6% so phase 1 meets phase 0 seamlessly.
       const enterFade = smoothstep(0.0, 0.06, p);
-      const exitFade = smoothstep(1.0, 0.94, p);
+      // The film lets the dust come up slowly, and leaves out the rocks as long as only fine dust is told: dust = { shown, rocks }, 0 to 1.
+      const { shown = 1, rocks = 1 } = orbit?.dust ?? {}, exitFade = smoothstep(1.0, 0.94, p) * shown;
 
       // Phase 0..0.26: Two bodies approach along crossing foreground paths.
       const preImpact = p < IMPACT_PHASE;
@@ -947,7 +949,7 @@ function buildWorldsCollideStage(kit, lean, track) {
 
       // Post-impact expanding molten ring, sheared dust arc, particles, and tumbling fragments.
       const age = Math.max(0, p - IMPACT_PHASE);
-      dropPts.visible = age > 0 && age < 0.18;
+      dropPts.visible = age > 0 && age < 0.18 && rocks * exitFade > 0.004;
       dropMat.uniforms.uOrigin.value.copy(impactLocal);
       dropMat.uniforms.uAge.value = age;
       dropMat.uniforms.uH.value = h;
@@ -956,12 +958,13 @@ function buildWorldsCollideStage(kit, lean, track) {
       arcCoreBack.visible = postVis;
       arcCoreFront.visible = postVis;
       arcHazeFront.visible = postVis;
-      sparkPts.visible = postVis && age < 0.34;
+      sparkPts.visible = postVis && age < 0.34 && rocks > 0.004;
       dustPts.visible = postVis;
 
       arcCoreBackMat.uniforms.uAge.value = age;
       arcCoreFrontMat.uniforms.uAge.value = age;
       arcHazeFrontMat.uniforms.uAge.value = age;
+      arcCoreBackMat.uniforms.uHot.value = arcCoreFrontMat.uniforms.uHot.value = arcHazeFrontMat.uniforms.uHot.value = rocks;
       arcCoreBackMat.uniforms.uEndFade.value = exitFade;
       arcCoreFrontMat.uniforms.uEndFade.value = exitFade;
       arcHazeFrontMat.uniforms.uEndFade.value = exitFade;
@@ -979,7 +982,7 @@ function buildWorldsCollideStage(kit, lean, track) {
       dustPtsMat.uniforms.uDensityGain.value = densityGain;
 
       // Surviving large tumbling rocks sheared out along the orbit.
-      const fragFade = smoothstep(0.015, 0.06, age) * exitFade;
+      const fragFade = smoothstep(0.015, 0.06, age) * exitFade * rocks;
       fragMat.uniforms.uFade.value = fragFade;
       fragMat.uniforms.uCrackGlow.value = isComets ? 0 : (1.0 - smoothstep(0.02, 0.16, age)) * 0.95;
       for (let i = 0; i < fragments.length; i++) {

@@ -36,7 +36,7 @@ export const imageProof = (name, page) => measured('the ' + name, { label: new U
 // Real stars. All numbers come from the loaded files, never from a string (STAR-POSITIONS.md).
 export const gaiaProof = count => measured('Gaia stars', FROM.gaia, { note: 'The place, light and colour of each Gaia star are measured, the red tint of dust is taken off.',
   stars: { name: 'Gaia stars', parts: [[count, 'at measured distances']] } });
-const STUDY = 'Stars of this study', checked = (note, ...part) => measured('the checked stars of this study', FROM.study, { note, stars: { name: STUDY, parts: [part] } });
+const STUDY = 'Stars of this study', checked = (note, ...part) => measured('the checked stars of this study', FROM.firstSearch, { note, stars: { name: STUDY, parts: [part] } });
 export const checkedProof = placed => checked('Each checked star on the map has a reported parallax error below 20 per cent.', placed, 'at measured distances');
 // The sky of the Sun also holds those without a distance.
 export const directionProof = count => checked('Stars without a reliable distance appear only in their measured direction.', count, 'checked');

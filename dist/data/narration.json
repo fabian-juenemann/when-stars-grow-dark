@@ -1,7 +1,7 @@
 {
   "title": "When Stars Grow Dark",
   "subtitle": "An interactive 3D documentary about stars that suddenly get darker",
-  "duration": 402.334,
+  "duration": 424.137,
   "acts": [
     {
       "id": "act1",
@@ -69,9 +69,9 @@
       "short": "Three more",
       "kicker": "06 / 07",
       "title": "Three more",
-      "lead": "A tilting orbit, a ring of gas, a ring of dust.",
+      "lead": "A tilting orbit, a returning flash, a cloud of fresh dust.",
       "start": 276.379,
-      "end": 356.53,
+      "end": 378.725,
       "showTitleFrom": -2,
       "showTitleTo": -1
     },
@@ -82,8 +82,8 @@
       "kicker": "",
       "title": "When Stars Grow Dark",
       "lead": "An interactive 3D experience by Fabian Juenemann",
-      "start": 356.53,
-      "end": 402.334,
+      "start": 378.725,
+      "end": 424.137,
       "showTitleFrom": -2,
       "showTitleTo": -1
     }
@@ -791,79 +791,97 @@
       "id": "f10_0",
       "act": "act6",
       "start": 307.489,
-      "end": 311.564,
-      "subtitle": "Another one, more than four thousand light-years from Earth.",
+      "end": 309.945,
+      "subtitle": "The next star did the opposite.",
       "audio": "f10_0.mp3",
-      "lufs": -28.3
+      "lufs": -29
     },
     {
       "id": "f10_1",
       "act": "act6",
-      "start": 313.664,
-      "end": 319.62,
-      "subtitle": "This star faded. And while it faded, another kind of light began to grow.",
+      "start": 312.889,
+      "end": 320.543,
+      "subtitle": "After four calm years it flared up, almost eighty percent brighter, and faded again over about a year.",
       "audio": "f10_1.mp3",
-      "lufs": -28.4
+      "lufs": -28
     },
     {
       "id": "f10_2",
       "act": "act6",
-      "start": 320.584,
-      "end": 323.196,
-      "subtitle": "Infrared. The light of heat.",
+      "start": 321.843,
+      "end": 326.989,
+      "subtitle": "One star list took it for a rare coincidence that normally happens only once.",
       "audio": "f10_2.mp3",
-      "lufs": -27
+      "lufs": -28
     },
     {
       "id": "f10_3",
       "act": "act6",
-      "start": 324.624,
-      "end": 329.796,
-      "subtitle": "It probably hurled gas into space, and wrapped itself in a glowing ring.",
+      "start": 327.889,
+      "end": 332.852,
+      "subtitle": "But then one telescope saw it brighten again. And a third time.",
       "audio": "f10_3.mp3",
-      "lufs": -27.9
+      "lufs": -28.7
+    },
+    {
+      "id": "f10_4",
+      "act": "act6",
+      "start": 334.252,
+      "end": 341.044,
+      "subtitle": "Probably a hot star that throws out gas, and wraps itself in a glowing disc, again and again.",
+      "audio": "f10_4.mp3",
+      "lufs": -28.6
     },
     {
       "id": "f11_0",
       "act": "act6",
-      "start": 332.696,
-      "end": 336.223,
-      "subtitle": "And one more, towards a small neighbour galaxy.",
+      "start": 343.944,
+      "end": 348.724,
+      "subtitle": "And one last star, more than eight thousand light-years from Earth.",
       "audio": "f11_0.mp3",
-      "lufs": -26.2
+      "lufs": -27.7
     },
     {
       "id": "f11_1",
       "act": "act6",
-      "start": 338.323,
-      "end": 341.196,
-      "subtitle": "This last star comes with an appointment.",
+      "start": 350.824,
+      "end": 355.813,
+      "subtitle": "It faded only once, and only a little, for about two hundred days.",
       "audio": "f11_1.mp3",
-      "lufs": -28.1
+      "lufs": -28.5
     },
     {
       "id": "f11_2",
       "act": "act6",
-      "start": 341.903,
-      "end": 349.374,
-      "subtitle": "Nine times so far, it was seen to fade, for months at a time. Probably behind a vast ring of dust.",
+      "start": 356.713,
+      "end": 365.516,
+      "subtitle": "But in the same months, its glow of heat jumped by a third. More than five years later, it was still brighter than before.",
       "audio": "f11_2.mp3",
-      "lufs": -28.3
+      "lufs": -28.2
     },
     {
       "id": "f11_3",
       "act": "act6",
-      "start": 350.223,
-      "end": 354.298,
-      "subtitle": "The next time is expected around January 2028.",
+      "start": 366.516,
+      "end": 370.8,
+      "subtitle": "It looks as if fresh, warm dust had appeared around this star.",
       "audio": "f11_3.mp3",
-      "lufs": -28.7
+      "lufs": -29.4
+    },
+    {
+      "id": "f11_4",
+      "act": "act6",
+      "start": 372,
+      "end": 376.493,
+      "subtitle": "Perhaps small worlds collided there. Nobody saw it happen.",
+      "audio": "f11_4.mp3",
+      "lufs": -29.4
     },
     {
       "id": "f12_1",
       "act": "act7",
-      "start": 358.13,
-      "end": 371.661,
+      "start": 380.325,
+      "end": 393.856,
       "subtitle": "One person, new to this field, built all of this from open data: the cloud infrastructure, the AI search pipeline, a team of AI agents, and the universe you have just flown through.",
       "audio": "f12_1.mp3",
       "lufs": -27.7
@@ -871,8 +889,8 @@
     {
       "id": "f12_2",
       "act": "act7",
-      "start": 371.97,
-      "end": 377.247,
+      "start": 394.165,
+      "end": 399.442,
       "subtitle": "A small contribution to science, and to understanding the universe a little better.",
       "audio": "f12_2.mp3",
       "lufs": -28.5
@@ -880,8 +898,8 @@
     {
       "id": "f12_3",
       "act": "act7",
-      "start": 377.75,
-      "end": 382.687,
+      "start": 399.945,
+      "end": 404.882,
       "subtitle": "That is why the code is open source, and the data are open to everyone.",
       "audio": "f12_3.mp3",
       "lufs": -27.7
@@ -889,17 +907,17 @@
     {
       "id": "f12_4",
       "act": "act7",
-      "start": 383.23,
-      "end": 393.026,
-      "subtitle": "More than nine hundred stars in the data are waiting for someone to look closer. Their signal is clear, and they appear in none of the catalogues checked.",
+      "start": 405.425,
+      "end": 414.829,
+      "subtitle": "More than eight hundred stars in the data are waiting for someone to look closer. Their signal is clear, and they appear in none of the catalogues checked.",
       "audio": "f12_4.mp3",
-      "lufs": -27.5
+      "lufs": -28.5
     },
     {
       "id": "f12_5",
       "act": "act7",
-      "start": 393.616,
-      "end": 396.176,
+      "start": 415.419,
+      "end": 417.979,
       "subtitle": "And behind them, thousands more.",
       "audio": "f12_5.mp3",
       "lufs": -27.3
@@ -907,8 +925,8 @@
     {
       "id": "f12_6",
       "act": "act7",
-      "start": 397.424,
-      "end": 401.734,
+      "start": 419.227,
+      "end": 423.537,
       "subtitle": "Bring your own AI agent. Or just start with your own eyes.",
       "audio": "f12_6.mp3",
       "lufs": -27.7
@@ -925,12 +943,12 @@
     239.013,
     276.379,
     306.039,
-    331.246,
-    356.53
+    342.494,
+    378.725
   ],
   "storyStars": [
     {
-      "rank": 10,
+      "source_id": "422386638882662144",
       "scene": 8,
       "dip": 0.301,
       "rounds": [
@@ -957,15 +975,16 @@
       }
     },
     {
-      "rank": 4,
+      "source_id": "1856281944758569344",
       "scene": 9
     },
     {
-      "rank": 53,
-      "scene": 10
+      "source_id": "4319638829412887680",
+      "scene": 10,
+      "rise": 0.79
     },
     {
-      "rank": 5,
+      "source_id": "5638610126228251520",
       "scene": 11
     }
   ],
@@ -983,14 +1002,14 @@
       "stellarAwe"
     ],
     [
-      356.53,
+      378.725,
       "wonder"
     ]
   ],
   "handover": {
     "id": "f12_7",
-    "start": 402.334,
-    "end": 407.323,
+    "start": 424.137,
+    "end": 429.126,
     "audio": "f12_7.mp3",
     "subtitle": "This is more than a film. From here on, the controls are yours.",
     "lufs": -28.4

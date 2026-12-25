@@ -1,25 +1,25 @@
 # Where the stars are
 
-The 2,648 stars that you can visit come from [release 2.0 of the star catalogue](https://doi.org/10.5281/zenodo.25581101). The map places the Sun at (0.53, 0.0013, 0). One unit spans 50,000 light years. From the Sun, Galactic longitude zero points towards negative X, longitude 90° towards positive Z, and north towards positive Y.
+The 1,806 stars that you can visit come from [release 2.1 of the star catalogue](https://doi.org/10.5281/zenodo.25637048). The map places the Sun at (0.53, 0.0013, 0). One unit spans 50,000 light years. From the Sun, Galactic longitude zero points towards negative X, longitude 90° towards positive Z, and north towards positive Y.
 
 The check converts right ascension and declination at [Gaia's J2017.5 reference epoch](https://gea.esac.esa.int/archive/documentation/GDR4/Gaia_archive/chap_datamodel/sec_dm_main_source_catalogue/ssec_dm_gaia_source.html) using [ESA's Galactic pole and node angles](https://gea.esac.esa.int/archive/documentation/GDR4/Data_processing/chap_cu3ast/sec_cu3ast_intro/ssec_cu3ast_intro_tansforms.html), independently of the app's matrix. All mapped directions agree within rounding. The largest difference, 0.2494 arcseconds, measures internal agreement only.
 
 | Film order | Find | Galactic longitude | Galactic latitude | Distance |
 | --- | --- | --- | --- | --- |
-| 1 | 10 | 117.7269° | -5.2064° | about 4,500 light years |
-| 2 | 4 | 70.3795° | -9.3979° | about 2,000 light years |
-| 3 | 53 | 83.1006° | -4.9835° | about 4,200 light years |
-| 4 | 5 | 275.7514° | -31.3958° | uncertain, about 100,000 light years |
+| 1 | 1 | 117.7269° | -5.2064° | about 4,500 light years |
+| 2 | 2 | 70.3795° | -9.3979° | about 2,000 light years |
+| 3 | 40 | 49.1430° | -0.6328° | uncertain, about 18,000 light years |
+| 4 | 5 | 255.2959° | 3.5913° | about 8,500 light years |
 
 ## How to read depth
 
 * The distances of these stars are the ones of the catalogue. They come from a Gaia model of the light of each star, which allows for dust.
-* For 2,378 stars the parallax is at least five times its error. The app shows their distance as "about", from 120 to 27,000 light years.
-* For the other 270 stars Gaia could not measure the distance well. They stand at the place that the model gives, and the app says that the distance is uncertain. For 12 of them the model names more than 160,000 light years, which the catalogue itself calls doubtful.
+* For 1,619 stars the parallax is at least five times its error. The app shows their distance as "about", from 120 to 27,000 light years.
+* For the other 187 stars Gaia could not measure the distance well. They stand at the place that the model gives, and the app says that the distance is uncertain. For 8 of them the model names more than 160,000 light years, which the catalogue itself calls doubtful.
 
 ## All 46,337 checked stars
 
-`data/study-stars.bin` holds the measured place of every star on the run list. The values come from the main source table of Gaia DR4, asked for with the 46,337 public numbers of the study on 22 December 2026. All were found. Every position lies in the sky pixel that its number encodes. The marks of the 2,648 stars to visit come from release 2.0.
+`data/study-stars.bin` holds the measured place of every star on the run list. The values come from the main source table of Gaia DR4, asked for with the 46,337 public numbers of the study on 22 December 2026. All were found. Every position lies in the sky pixel that its number encodes. The marks of the 1,806 stars to visit come from release 2.1.
 
 One rule places all stars of this cloud, the rule of version 1.0 of the study: the published parallax must be at least five times its error. The distance in parsecs is 1,000 divided by the parallax in milliarcseconds.
 
@@ -41,7 +41,7 @@ From outside the Milky Way only the 41,275 stars with a measured distance are dr
 * Star clusters say the same for brighter stars. The Gaia stars below were compared with 1,332 open clusters within 9,800 light years ([Hunt & Reffert 2023](https://doi.org/10.1051/0004-6361/202346285)) and with 21 globular clusters ([Baumgardt & Vasiliev 2021](https://people.smp.uq.edu.au/HolgerBaumgardt/globular/)). By the published parallax they would stand 4 to 16 per cent beyond the open clusters and 47 per cent beyond the globular ones. With the correction the difference is below 1 per cent and 3 per cent. The distances of the open clusters contain a similar correction of an earlier release, those of the globular clusters rest mostly on motions and star models.
 * The cloud shows where Gaia can measure stars of this brightness, and which stars the study checked. It does not show the shape of the Galaxy. Streaks that point at the Sun are errors in distance.
 * Brightness is the measured G. On the screen its range is pressed together: a star 100 times brighter gets about 4 times the light. In the film, stars nearer than 15,000 light years to the Sun are drawn fainter, down to a tenth, because their light would add up to a white patch. Marked stars keep their light. Colours are BP minus RP as Gaia received them, reddened by dust. Two stars have no colour and are white.
-* The mark of the stars that were looked at closely follows release 2.0. The file still holds older classes of version 1.0, which the page does not name.
+* The mark of the stars that were looked at closely follows release 2.1. The file still holds older classes of version 1.0, which the page does not name.
 
 The older file `data/catalog.bin` is no longer drawn or published. 46,010 of its 46,337 points were generated inside sky fields. `scripts/test-positions.mjs` still proves it.
 

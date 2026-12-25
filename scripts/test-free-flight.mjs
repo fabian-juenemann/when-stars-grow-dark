@@ -86,7 +86,12 @@ test('The first flight asks after the film and at the start of Explore, with eve
   assert.match(guide, /lessonDue = from === 'film' \|\| from === 'start';/);
   assert.match(guide, /lessonDue = false;\n    if \(asked\) return;/, 'once with every load, whatever an earlier visit left in the browser');
   assert.match(guide, /if \(current === 'discover' && document\.body\.classList\.contains\('stars-open'\)\) \{ setTimeout\(ask, 1000\); return; \}/, 'it waits until the list of stars is closed');
-  assert.match(read('src/free-flight.js'), /if \(hud\.flightAsks && \(has\('stars-open'\) \|\| \+\+waits < 20\)\)/, 'nor do the short lines come over the open list');
+  assert.match(read('src/free-flight.js'), /if \(has\('film-ends'\) \|\| \(hud\.flightAsks && \(has\('stars-open'\) \|\| \+\+waits < 20\)\)\)/, 'nor do the short lines come over the open list or the last sentence of the film');
+  assert.match(engine, /if \(audio\.voiceKind === 'guide'\) audio\.stopVoice\(\);\n      if \(time >= duration - 0\.1\) rewind\(\);/, 'back in the film nobody hears the sentence that belongs to Explore');
+  assert.match(engine, /hud\.setMode\('film'\);\n      if \(audio\.voiceKind === 'guide'\) audio\.stopVoice\(\);[^\n]*\n    \}\n    if \(jumpSeconds > 1\.5\)/, 'nor after a jump into the film');
+  assert.match(engine, /audio\.activeCueId === narration\.handover\?\.id\) audio\.stopVoice\(\);/, 'nor at a star');
+  assert.match(read('src/free-flight.js'), /if \(was\) \{ clearTimeout\(lesson\.wait\); hint\.classList\.add\('gone'\);/, 'and in the film nothing is taught');
+  assert.match(read('src/hud.js'), /if \(!document\.hidden\) gone \+= /, 'and its caption rests with the voice while the page is hidden');
 });
 
 test('The wheel flies over the names of the stars, and at a mark a neighbour galaxy answers first', () => {

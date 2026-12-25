@@ -1,7 +1,7 @@
 // HUD, Interactive Retina Light-Curve Canvas, List of Stars, Case Inspector Drawer,
 // Projected 3D Star Pins, Methods Dialog, and Transport Controls.
 
-import { REPORT_NOTE, filmRows, hasReports, passesInFront, reportWords, starFacts } from './star-facts.js';
+import { REPORT_NOTE, filmRows, hasReports, passesInFront, reportWords, reportedBefore, starFacts } from './star-facts.js';
 import { pictureWords } from './study-reading.js';
 import { createExploreGuide } from './explore-guide.js';
 import { flightKey, keyLetters } from './flight-keys.js';
@@ -889,14 +889,14 @@ export function createHud({
     shortBox.innerHTML = `
       <div class="m-short-kicker">In short</div>
       <ul>
-        <li><b>The stars</b> Programs searched the light of 67.5 million stars for sudden changes. 2,649 stars were then examined one by one, each by an AI model with measurements of several telescopes. All are candidates. No astronomer has checked them yet.</li>
+        <li><b>The stars</b> Programs searched the light of 67.5 million stars for sudden changes. 2,649 stars were then examined one by one, each by an AI model with measurements of several telescopes. 1,806 of them are shown here. Left out are those with a finding that a star list or another team already has. All are candidates. No astronomer has checked them yet.</li>
         <li><b>What a star page says</b> First what happened, then the most likely cause, then the strongest doubt. The Data tab has the numbers and the words of the report.</li>
         <li><b>What you see up close</b> The light curve is measured. The picture of the star is an illustration of the most likely cause. No telescope has seen it.</li>
         <li><b>Reading the map</b> Each star stands in the direction where Gaia measured it. Where the distance is uncertain, the page says so.</li>
       </ul>
       <details class="m-sample">
         <summary>All data and programs</summary>
-        <p>The measurements, the full report of each star, the table and all programs are open to everyone in release 2.0 of the study catalogue, <a href="${escHtml(SITE.doiUrl)}" target="_blank" rel="noopener">DOI ${escHtml(SITE.doi)}</a>. <a href="${escHtml(SITE.conceptDoiUrl)}" target="_blank" rel="noopener">This link</a> always leads to the newest version. The <a href="${escHtml(SITE.pipelineRepo)}" target="_blank" rel="noopener">programs and texts</a> are also on GitHub.</p>
+        <p>The measurements, the full report of each star, the table and all programs are open to everyone in release 2.1 of the study catalogue, <a href="${escHtml(SITE.doiUrl)}" target="_blank" rel="noopener">DOI ${escHtml(SITE.doi)}</a>. <a href="${escHtml(SITE.conceptDoiUrl)}" target="_blank" rel="noopener">This link</a> always leads to the newest version. The <a href="${escHtml(SITE.pipelineRepo)}" target="_blank" rel="noopener">programs and texts</a> are also on GitHub.</p>
       </details>
     `;
     el.methodsBody.appendChild(shortBox);
@@ -993,7 +993,7 @@ export function createHud({
           <div class="proj-meta">JavaScript · Apache-2.0 &amp; CC BY 4.0 &#8599;</div>
         </a>
       </div>
-      <p class="proj-foot">All repositories &amp; profile: <a href="https://github.com/fabian-juenemann" target="_blank" rel="noopener">github.com/fabian-juenemann &#8599;</a> · Study catalogue 2.0: <a href="${escHtml(SITE.doiUrl)}" target="_blank" rel="noopener">${escHtml(SITE.doi)} &#8599;</a></p>
+      <p class="proj-foot">All repositories &amp; profile: <a href="https://github.com/fabian-juenemann" target="_blank" rel="noopener">github.com/fabian-juenemann &#8599;</a> · Study catalogue 2.1: <a href="${escHtml(SITE.doiUrl)}" target="_blank" rel="noopener">${escHtml(SITE.doi)} &#8599;</a></p>
     `;
     el.methodsBody.appendChild(projSec);
     addToc('m-projects', 'Projects');
@@ -3092,7 +3092,7 @@ export function createHud({
       concept_doi: SITE.conceptDoi,
       concept_doi_url: SITE.conceptDoiUrl,
       sha256sums: SITE.sha256sums,
-      ...(c.plain_en ? { report: { who_was_first: c.first_en || null, finding: c.found_en, cause: c.cause_en, confidence: c.cause_confidence, second_cause: c.second_en, weakest_point: c.doubt_en, period_d: c.period_d, telescopes: c.telescopes, note: REPORT_NOTE } } : {}),
+      ...(c.plain_en ? { report: { reported_before: reportedBefore(c), less_certain: !!c.less_certain, finding: c.found_en, cause: c.cause_en, confidence: c.cause_confidence, second_cause: c.second_en, weakest_point: c.doubt_en, period_d: c.period_d, telescopes: c.telescopes, note: REPORT_NOTE } } : {}),
       pipeline_repo: SITE.pipelineRepo,
       licence: SITE.licence,
       source_id: sid,
@@ -3357,8 +3357,9 @@ export function createHud({
     el.caseStarNote.hidden = !report;
     el.caseStarNote.textContent = REPORT_NOTE;
     // What the study found: each number with the telescopes behind it. The technical sentences of the report wait under Data.
-    const measured = report ? caseObj.measured || [] : [], line = (tag, text, small) => { const node = document.createElement(tag); node.textContent = text; if (small) node.append(Object.assign(document.createElement('small'), { textContent: small })); return node; };
-    el.caseNumbers.replaceChildren(...measured.flatMap(([what, value, source]) => [line('dt', what, source), line('dd', value)]));
+    const measured = report ? caseObj.measured || [] : [], line = (tag, text, small, href) => { const node = document.createElement(tag); node.textContent = text; if (small) { const note = document.createElement('small'); note.append(href ? Object.assign(document.createElement('a'), { href, textContent: small, target: '_blank', rel: 'noopener noreferrer' }) : small); node.append(note); } return node; };
+    el.caseNumbers.replaceChildren(...measured.flatMap(([what, value, source]) => [line('dt', what, source, /^(10\.\d+|github\.com)\//.test(source) && (source[0] === '1' ? 'https://doi.org/' : 'https://') + source), line('dd', value)]));
+    for (const words of el.caseNumbers.querySelectorAll('dd')) if (words.textContent.length > 45) words.className = words.previousSibling.className = 'is-text'; // a sentence takes the whole width
     el.caseFoundBlock.hidden = !measured.length;
     const deep = reportWords(caseObj);
     el.caseReport.replaceChildren(...deep.flatMap(([name, words]) => [line('dt', name), line('dd', words)]));
@@ -5124,7 +5125,7 @@ export function createHud({
     /** The first flight is under way, also while the page belongs to the visitor at a star. */
     get practising() { return guide.practice.active; },
     get flightPractice() { return guide.practice.active && !guide.practice.loose ? guide.practice : null; },
-    practiseFlight: guide.practise,
+    practiseFlight(...how) { if (document.body.classList.contains('film-ends')) { endLastWords(); showCaptionSlice('', 0); callbacks.onFlightVoice?.(null); } return guide.practise(...how); },
     get flightAsks() { return guide.asking; },
     dismissHint: guide.dismiss,
     showExploreIntro,
@@ -5216,9 +5217,11 @@ export function createHud({
     lastWords({ subtitle, start, end }) {
       endLastWords();
       document.body.classList.add('film-ends');
-      const from = performance.now(), long = 1000 * (end - start);
+      const long = 1000 * (end - start);
+      let last = performance.now(), gone = 0;
       (function show() {
-        const gone = performance.now() - from;
+        // The voice rests in a hidden tab, and so does its caption.
+        const now = performance.now(); if (!document.hidden) gone += Math.min(now - last, 400); last = now;
         if (gone > long + 200) { endLastWords(); showCaptionSlice('', 0); return; }
         showCaptionSlice(subtitle, gone / long);
         lastWordsTimer = setTimeout(show, 100);

@@ -43,7 +43,8 @@ const arxiv = (label, id) => page(label, `https://arxiv.org/abs/${id}`);
 // The page to open for each source. The documents of this repository hold every address
 // with its licence, version and processing. scripts/test-proof.mjs compares them.
 export const FROM = {
-  study: page('Study catalogue from Gaia DR4', 'https://doi.org/10.5281/zenodo.25384688'),
+  study: page('Study catalogue from Gaia DR4, release 2.1', 'https://doi.org/10.5281/zenodo.25637048'),
+  firstSearch: page('Study catalogue from Gaia DR4, release 1.0.1', 'https://doi.org/10.5281/zenodo.25384688'),
   gaia: page('ESA Gaia DR4', 'https://gea.esac.esa.int/archive/documentation/GDR4/'),
   sky: page('NASA Deep Star Maps', 'https://svs.gsfc.nasa.gov/4851'),
   // The Solar System

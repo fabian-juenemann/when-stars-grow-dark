@@ -25,7 +25,7 @@ import {
 import { sunTurnTowards, SUN_SPIN } from './sun-maps.js';
 import { proveSun } from './sun-corona.js';
 import { proveCauses } from './proof-causes.js';
-import { passesInFront } from './star-facts.js';
+import { gasAddsLight, passesInFront } from './star-facts.js';
 import { OWN, drawn } from './proof-sources.js';
 import { followShift } from './pixel-shift.js';
 
@@ -157,7 +157,7 @@ function resolveCase(caseObj) {
     Number.isFinite(val) ? clamp(Math.abs(val), 0, 0.995) : (fallback ?? 0.1);
 
   let peak = ref.peak ?? 1.85;
-  if (stageType === 'microlensing' || stageType === 'brightening-outburst' || stageType === 'flare-star' || stageType === 'brightening') {
+  if (stageType === 'microlensing' || stageType === 'brightening-outburst' || stageType === 'flare-star' || stageType === 'brightening' || gasAddsLight({ stageType, event_sign: caseObj?.event_sign })) {
     if (Number.isFinite(caseObj?.markedPeak) && caseObj.markedPeak > 0.01) {
       peak = 1 + caseObj.markedPeak;
     } else if (Number.isFinite(caseObj?.peakFactor) && caseObj.peakFactor > 1.01) {
@@ -331,10 +331,13 @@ function computeFluxAt(phase, caseObj) {
     return { g: f, bp: f, rp: f };
   }
 
-  if (rc.stageType === 'brightening-outburst' || rc.stageType === 'flare-star' || rc.stageType === 'brightening') {
+  const gas = gasAddsLight(rc);
+  if (gas || rc.stageType === 'brightening-outburst' || rc.stageType === 'flare-star' || rc.stageType === 'brightening') {
     const isTriple = (rc.raw?.n_episodes ?? 0) >= 3;
     let env = 0;
-    if (isTriple) {
+    if (gas) {
+      env = beStarEnvelope(p);
+    } else if (isTriple) {
       env = Math.max(
         0.65 * Math.exp(-((p - 0.22) ** 2) / (2 * 0.045 * 0.045)),
         0.35 * Math.exp(-((p - 0.50) ** 2) / (2 * 0.042 * 0.042)),
@@ -2504,7 +2507,8 @@ function buildBeStarEnvelopeStage(lean, track) {
       uDiskColA: { value: new T.Color(PALETTE.ice) },
       uDiskColB: { value: new T.Color(PALETTE.amber) },
       uRingR: { value: 1.48 },
-      uErupt: { value: 0 }
+      uErupt: { value: 0 },
+      uShown: { value: 1 }
     },
     vertexShader: /* glsl */ `
       varying vec2 vUv;
@@ -2526,6 +2530,7 @@ function buildBeStarEnvelopeStage(lean, track) {
       uniform vec3 uDiskColB;
       uniform float uRingR;
       uniform float uErupt;
+      uniform float uShown;
       varying vec2 vUv;
       varying vec3 vWorldPos;
       varying vec3 vLocalPos;
@@ -2552,7 +2557,7 @@ function buildBeStarEnvelopeStage(lean, track) {
         // Subtle luminous shock crest traveling right ahead of the expanding dust ring.
         float shock = gaussian((r - (uRingR + 0.16)) / 0.26) * uErupt * 0.65;
 
-        float alpha = (radEnv * (0.34 + 0.42 * ripples + 0.18 * f) + shock * (0.45 + 0.55 * ripples)) * 0.62 * splitW;
+        float alpha = (radEnv * (0.34 + 0.42 * ripples + 0.18 * f) + shock * (0.45 + 0.55 * ripples)) * 0.62 * splitW * uShown;
         if (alpha < 0.004) discard;
 
         vec3 col = mix(uDiskColA * 1.15, uDiskColB * 0.92, smoothstep(0.18, 0.78, rFrac));
@@ -2768,7 +2773,7 @@ function buildBeStarEnvelopeStage(lean, track) {
     transparent: true,
     depthWrite: false,
     blending: T.AdditiveBlending,
-    uniforms: { uH: { value: 914 }, uTime: { value: 0 }, uTint: { value: new T.Color(PALETTE.ice) } },
+    uniforms: { uH: { value: 914 }, uTime: { value: 0 }, uTint: { value: new T.Color(PALETTE.ice) }, uShown: { value: 1 } },
     vertexShader: /* glsl */ `
       attribute float aSize;
       attribute vec3 aColor;
@@ -2789,6 +2794,7 @@ function buildBeStarEnvelopeStage(lean, track) {
     `,
     fragmentShader: /* glsl */ `
       uniform vec3 uTint;
+      uniform float uShown;
       varying vec3 vColor;
       varying float vFade;
       void main() {
@@ -2796,7 +2802,7 @@ function buildBeStarEnvelopeStage(lean, track) {
         float r2 = dot(q, q);
         if (r2 > 1.0) discard;
         float g = exp(-r2 * 5.4);
-        gl_FragColor = vec4(vColor * uTint, clamp(g * vFade * 0.42, 0.0, 1.0));
+        gl_FragColor = vec4(vColor * uTint, clamp(g * vFade * 0.42 * uShown, 0.0, 1.0));
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }
@@ -2810,13 +2816,13 @@ function buildBeStarEnvelopeStage(lean, track) {
   for (const m of [veilBackMat, veilFrontMat]) warmUniform(m, 'uRimCol', 'vec3(0.95, 0.36, 0.16)', 0.95, 0.36, 0.16);
   const beColA = new T.Color('#7AB4FF');
   const beColB = new T.Color(0.88, 0.46, 0.28);
-  let beFilter = null;
+  let beFilter = null, reddish = false, brightens = false;
   const applyBeFilter = (mode) => {
     beFilter = mode;
     const ha = mode === 'halpha';
     // Be decretion discs are the classic H-alpha emitters (Rivinius et al. 2013): glow rose, never blue.
-    const a = ha ? new T.Color('#ff9cb4') : beColA;
-    const b = ha ? new T.Color('#b81c36') : beColB;
+    const a = ha ? new T.Color('#ff9cb4') : reddish ? new T.Color('#ff9a62') : beColA;
+    const b = ha ? new T.Color('#b81c36') : reddish ? new T.Color('#c2452a') : beColB;
     for (const m of [gasBackMat, gasFrontMat]) {
       m.uniforms.uDiskColA.value.copy(a);
       m.uniforms.uDiskColB.value.copy(b);
@@ -2849,6 +2855,7 @@ function buildBeStarEnvelopeStage(lean, track) {
       const h = hashString(rc.raw?.source_id || rc.id);
       const roll = -0.16 + ((h % 7) - 3) * 0.04;
       const pitch = 0.105 + (((h >> 3) % 5) - 2) * 0.015;
+      brightens = gasAddsLight(rc);
       sysGroup.rotation.set(pitch, 0.0, roll);
       star.root.rotation.set(pitch, 0.0, roll);
       const prof = star.applyCase(rc, { oblateXZ: 1.09, oblateY: 0.92, gravityDark: 0.58, diffraction: 0 });
@@ -2865,10 +2872,6 @@ function buildBeStarEnvelopeStage(lean, track) {
       beColA.copy(colA);
       beColB.copy(colB);
       applyBeFilter(getGlobalStarFilter());
-      dustBack.visible = true;
-      dustFront.visible = true;
-      veilBack.visible = true;
-      veilFront.visible = true;
     },
     getStar: () => star,
     update(phase, time, flux, camera, height, _w, _ws, orbit) {
@@ -2883,7 +2886,11 @@ function buildBeStarEnvelopeStage(lean, track) {
       }
 
       const env = beStarEnvelope(phase);
-      const erupt = Math.max(0.04, env);
+      // A star that grows brighter shows glowing gas only and no dust. glow = { gas, burst }, 0 to 1, says how much of the disc is there and how strongly fresh gas glows. The film sets it itself.
+      const glow = orbit?.glow ?? (brightens ? { gas: 1, burst: env } : null), erupt = glow ? 0 : Math.max(0.04, env);
+      for (const m of [gasBackMat, gasFrontMat, moteMat]) m.uniforms.uShown.value = glow ? glow.gas : 1;
+      dustBack.visible = dustFront.visible = veilBack.visible = veilFront.visible = !glow;
+      gasBack.visible = gasFront.visible = motes.visible = !glow || glow.gas > 0.004;
       const expandT = phase <= 0.32 ? 0 : (phase - 0.32) / 0.68;
       const ringR = phase < 0.22 ? 1.38
         : phase <= 0.32 ? lerp(1.38, 1.62, smootherstep(0.22, 0.32, phase))
@@ -2895,8 +2902,7 @@ function buildBeStarEnvelopeStage(lean, track) {
       gasFrontMat.uniforms.uTime.value = time;
       gasBackMat.uniforms.uRingR.value = ringR;
       gasFrontMat.uniforms.uRingR.value = ringR;
-      gasBackMat.uniforms.uErupt.value = erupt;
-      gasFrontMat.uniforms.uErupt.value = erupt;
+      gasBackMat.uniforms.uErupt.value = gasFrontMat.uniforms.uErupt.value = glow ? glow.burst : erupt;
 
       dustBackMat.uniforms.uTime.value = time;
       dustFrontMat.uniforms.uTime.value = time;
@@ -2922,11 +2928,11 @@ function buildBeStarEnvelopeStage(lean, track) {
       moteMat.uniforms.uTime.value = time;
       moteMat.uniforms.uH.value = height;
       const fMode = getGlobalStarFilter();
-      if (fMode !== beFilter) applyBeFilter(fMode);
+      if (fMode !== beFilter || reddish !== !!glow) { reddish = !!glow; applyBeFilter(fMode); } // the extra light was reddish
 
       const dip = clamp(1 - flux.g, 0, 0.35);
       transmitDust(star, flux, coverage, 'be-star-envelope');
-      star.coronaMat.uniforms.uIntensity.value = lerp(1.0, 0.72, coverage * clamp(dip / 0.16, 0, 1));
+      star.coronaMat.uniforms.uIntensity.value = lerp(1.0, 0.72, coverage * clamp(dip / 0.16, 0, 1)) * (glow ? Math.max(1, flux.g) : 1);
     }
   };
 }
@@ -5339,6 +5345,8 @@ export async function createHypothesisStage({ lean = false, load = null, maxAnis
     camState.precessOff = Number.isFinite(precessOff) ? precessOff : 0;
     camState.pairs = opts.pairs || null;
     camState.unseen = opts.unseen;
+    camState.glow = opts.glow || null;
+    camState.dust = opts.dust || null;
     camState.isArc = Boolean(isArc);
     camState.studyLayout = opts.studyLayout;
     camState.still = Boolean(opts.still);

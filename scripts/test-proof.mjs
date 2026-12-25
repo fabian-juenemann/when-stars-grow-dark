@@ -685,7 +685,7 @@ function passagesOf(documents, url) {
 }
 // Every source that is not the map of one body, with the words that its passage has to hold.
 const SUBJECTS = {
-  study: /released study|study/i, gaia: /Gaia/, sky: /Deep Star Maps/, eclipse: /corona|eclipse/i, magellan: /Venus/, akatsuki: /Venus/, jupiterCassini: /Jupiter/, clouds: /cloud/i, marsHeights: /Mars/,
+  study: /star catalogue|study/i, firstSearch: /46,337/, gaia: /Gaia/, sky: /Deep Star Maps/, eclipse: /corona|eclipse/i, magellan: /Venus/, akatsuki: /Venus/, jupiterCassini: /Jupiter/, clouds: /cloud/i, marsHeights: /Mars/,
   models: /3D|model/i, gaiaShield: /shield/i, gaiaMission: /The Gaia mission/, saturnRings: /Saturn/, saturnProfile: /Saturn/, uranusRings: /Uranus/, eRing: /E ring|Enceladus/, hexagon: /Saturn/, plutoHaze: /Pluto/, moonOrbits: /orbit|moon/i, borders: /border|Natural Earth/i,
   proxima: /Proxima|ROCKE-3D/, bareRock: /Proxima|Kreidberg/, proximaB: /Proxima/, alphaCen: /Alpha Cen|Akeson/i, nearStars: /Alpha Cen|Proxima|Gaia Collaboration/i, habitable: /greenhouse limits/, s1: /S1|candidate/i, proximaC: /Proxima c/, proximaD: /signal from d\b/,
   eht: /Sagittarius|EHT|Results I/, gravity: /S2/, s301: /S301/, youngStars: /young stars/i, gaiaHoles: /BH10|black hole/i, arms: /Reid|spiral/i, warp: /Poggio|warp/i, gaiaDr3: /gaiadr3/, skyview: /WISE and GALEX/,
@@ -787,7 +787,7 @@ test('The line counts the stars of the study that the filter and the reach of Ex
   const count = part => parseInt(part.replace(',', ''));
   const words = list => {
     const told = list.filter(star => star.isShowcase).length;
-    return `Stars of this study: ${[list.length === 2648 ? '2,648 examined' : number(list.length) + ' of the 2,648 examined', told && told + ' told in detail'].filter(Boolean).sort((a, b) => count(b) - count(a)).join(', ')}.`;
+    return `Stars of this study: ${[list.length === 1806 ? '1,806 examined' : number(list.length) + ' of the 1,806 examined', told && told + ' told in detail'].filter(Boolean).sort((a, b) => count(b) - count(a)).join(', ')}.`;
   };
   // Every star belongs to one kind, and each layer of the map has stars.
   const kinds = MAP_FILTERS.filter(({ key }) => key.startsWith('kind:'));
@@ -799,13 +799,13 @@ test('The line counts the stars of the study that the filter and the reach of Ex
     const proof = read(all), shown = stars.filter(pred), far = shown.filter(star => star.distUncertain && !star.is_benchmark_only).length;
     checkProof(proof, key);
     assert.equal(starsOf([proof]), words(shown), key);
-    assert.equal(proof.what, count < 2648 ? number(count) + ' of the 2,648 examined stars' : '2,648 stars of this study', key);
+    assert.equal(proof.what, count < 1806 ? number(count) + ' of the 1,806 examined stars' : '1,806 stars of this study', key);
     assert.equal(proof.note.includes(`For ${number(far)} of them the distance is uncertain.`), far > 0, key);
     // The same view is counted once.
     assert.equal(read(all), proof, key);
   }
   // In Explore each kind of star has its own reach.
-  assert.equal(cosmic.setWalkableFilter(null), 2648);
+  assert.equal(cosmic.setWalkableFilter(null), 1806);
   uniforms.uExplore.value = 1;
   const { position, aPosLo, aMeta } = points.geometry.attributes, reach = [.83, 5.6, 15.2], sun = vec(.53, .0013, 0);
   for (const away of [.05, .5, 1.5, 3]) {

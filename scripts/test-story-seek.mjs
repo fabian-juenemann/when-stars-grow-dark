@@ -239,7 +239,7 @@ test('Aborted drags use the running time, leave no preview and issue no seek', (
 
 test('Mouse, touch and pen preview once and retain native assistive input', () => {
   for (const [narrow, pointerType] of [[true, 'mouse'], [false, 'touch'], [true, 'pen']]) {
-    const f = fixture(80, narrow);
+    const f = fixture(duration / 5, narrow); // far enough from the finger that it does not take hold of the playhead
     assert(f.send('pointerdown', 118, { pointerType }).defaultPrevented);
     f.send('pointermove', 154, { pointerType });
     assert.ok(f.preview());

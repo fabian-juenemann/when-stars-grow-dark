@@ -72,7 +72,7 @@ import { ESA_CONTEXT, SUN_LANDMARK, ALPHA_CEN_LANDMARK } from './esa-context.js'
 import { SCALE_GIANTS_LANDMARK } from './stage-scale-giants.js';
 import { FILTER_BY_KEY, OBSERVATIONAL_DIP_STAGES, MODEL_LABELS } from './pk1895-data.js';
 import { ARRIVAL_LIMIT, twice, within } from './optional-asset.js';
-import { filmRows, firstCause } from './star-facts.js';
+import { filmRows, firstCause, gasAddsLight } from './star-facts.js';
 import { spokenLine } from './star-voice.js';
 import { setGlobalStarFilter, getGlobalStarFilter, onStarFilterChange, getSharedStarResources } from './star-assets.js';
 
@@ -1559,8 +1559,10 @@ export async function createEngine(canvas, {
   // Baseline-separated event clustering: do NOT split a single long dip along Gaia's ~20-45 day scan gaps.
   // Two dip visits stay in the same event unless a bright baseline point lies between them (or gap > 180 d),
   // while visits within <= 2.5 d always stay grouped so one noisy epoch never splits a 4.2 h FoV pair.
-  function getDipCenters(caseObj, real) {
-    if (dipCache.has(caseObj.id)) return dipCache.get(caseObj.id);
+  // The visits at which the star was faintest, or with up those at which it was brightest.
+  function getDipCenters(caseObj, real, up = false) {
+    const key = up ? caseObj.id + '+' : caseObj.id;
+    if (dipCache.has(key)) return dipCache.get(key);
     const centers = [];
     if (real && Array.isArray(real.t_day) && real.t_day.length > 0) {
       const n = real.t_day.length;
@@ -1578,7 +1580,7 @@ export async function createEngine(canvas, {
       for (let k = 0; k < n; k++) {
         const i = order ? order[k] : k;
         const t = real.t_day[i];
-        const g = real.flux_g[i];
+        const g = up ? 2 - real.flux_g[i] : real.flux_g[i];
         if (!Number.isFinite(t) || !Number.isFinite(g)) continue;
         const mk = !!(real.marked && real.marked[i]);
         const drop = 1 - g;
@@ -1605,7 +1607,7 @@ export async function createEngine(canvas, {
       centers.push({ t: c, firstT: c, lastT: c, minG: 1 - (caseObj.g_depth || 0.1), count: 1 });
     }
     centers.sort((a, b) => a.t - b.t);
-    dipCache.set(caseObj.id, centers);
+    dipCache.set(key, centers);
     return centers;
   }
 
@@ -1750,7 +1752,7 @@ export async function createEngine(canvas, {
         unwrappedPhase = stagePhase;
       }
     } else if (st === 'be-star-envelope' || st === 'known-emission-star') {
-      const dips = getDipCenters(caseObj, real);
+      const dips = getDipCenters(caseObj, real, gasAddsLight({ stageType: st, event_sign: caseObj.event_sign }));
       if (dips.length >= 2) {
         let k = 0;
         for (let i = 0; i < dips.length - 1; i++) {
@@ -2265,6 +2267,8 @@ export async function createEngine(canvas, {
       // The film shows every kind of star.
       if (mapFilter !== 'all') { applyMapFilter('all'); hud.showStarKind?.('all'); }
       hud.setMode('film');
+      // The last sentence of the film is spoken in Explore. Whoever goes back to the film meanwhile does not hear it there.
+      if (audio.voiceKind === 'guide') audio.stopVoice();
       if (time >= duration - 0.1) rewind();
       hasPrevGal = false;
     } else if (next === 'free') {
@@ -2675,6 +2679,8 @@ export async function createEngine(canvas, {
       }, 420);
       // The story of the star before must not go on here.
       if ((!cc || prevId !== targetId) && (audio.voiceKind === 'case' || audio.pendingCaseCue)) audio.stopVoice();
+      // Neither must the last sentence of the film.
+      if (audio.voiceKind === 'guide' && audio.activeCueId === narration.handover?.id) audio.stopVoice();
       if(arrival){
         // Keep the mixer in interactive mode. Do not layer a second focus
         // chime over a flight or a recording about to start.
@@ -2832,6 +2838,7 @@ export async function createEngine(canvas, {
       preCaseReturn = null;
       hud.hideCase();
       hud.setMode('film');
+      if (audio.voiceKind === 'guide') audio.stopVoice(); // at once, not after the next scene has loaded
     }
     if (jumpSeconds > 1.5) {
       transitionVeil = Math.max(transitionVeil, 0.48);
@@ -3885,7 +3892,7 @@ export async function createEngine(canvas, {
     mountScene('hypotheses', hypotheses.scene, { veil: 0 });
     const g = f.flux ?? null;
     hypotheses.update(f.phase, simTime, { camera, dimensions, lens, sky, still: true, approach: false, film: true,
-      orbitYaw: f.yaw, orbitPitch: f.pitch, orbitZoom: f.zoom, pairs: f.pairs, unseen: f.unseen, realFlux: g === null ? null : { g, bp: g, rp: g }, isArc: false });
+      orbitYaw: f.yaw, orbitPitch: f.pitch, orbitZoom: f.zoom, pairs: f.pairs, unseen: f.unseen, glow: f.glow, dust: f.dust, realFlux: g === null ? null : { g, bp: g, rp: g }, isArc: false });
     lens.exposure *= f.light;
     if (f.dim > .002) leadOn(hypotheses.scene, f.dim, [null, starColour(cs), f.last ? LAST_LIGHT : .022, smooth(.25, .8, f.dim)]);
     return f.veil;
@@ -6449,7 +6456,7 @@ export async function createEngine(canvas, {
     },
     refreshActiveCaseLc() {
       if (!activeCaseObj || activeCaseObj.isContext) return;
-      dipCache.delete(activeCaseObj.id);
+      dipCache.delete(activeCaseObj.id); dipCache.delete(activeCaseObj.id + '+');
       const real = getRealLc(activeCaseObj);
       if (real && hypotheses) {
         hypotheses.setCase(getEffectiveCase(activeCaseObj));

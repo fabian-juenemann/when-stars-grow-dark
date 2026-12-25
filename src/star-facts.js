@@ -51,8 +51,9 @@ export function starFacts(star, now) {
   const fault = star.cause_kind === 'measurement', beat = fault ? '' : rhythm(star.period_d), next = fault ? '' : nextDimming(star.next_dimming_utc, star.period_d, now);
   return [
     cause(star),
+    ['Less certain', star.less_certain && 'This story rests on weaker evidence than the others'],
     // If somebody else had this star first, that is said here and not only in the small print.
-    ['Who was first', star.first_en],
+    ['Reported before?', star.first_en],
     ['Could also be', others(star)],
     ['Speaks against it', star.find?.what_speaks_against],
     // One round of a pair often brings two dimmings, so this is not the time between them.
@@ -64,6 +65,11 @@ export function starFacts(star, now) {
 /** Does the report name something that passes in front of the star? Spots, a pulse, a gas disc, an outburst or a fault of the measurement do not,
  * and an open cause names nothing. Stars without a report keep the plain reading of a dip. */
 export const passesInFront = star => !star?.cause_kind || ['eclipsing', 'dust', 'small body'].includes(star.cause_kind);
+/** Was the star reported before, by whom, and what does this study add? For the file that a visitor can save. */
+export function reportedBefore(star) {
+  const row = title => star?.measured?.find(([name]) => name === title), known = row('Known before');
+  return known || star?.first_en ? { answer: star.first_en || null, known_before: known?.[1] || null, source: known?.[2] || null, new_from_this_study: row('New from this study')?.[1] || null } : null;
+}
 /** Whose words the lines are. It stands under them on every star that has them. */
 export const REPORT_NOTE = 'From a report by an AI model. No astronomer has checked it.';
 
@@ -75,8 +81,9 @@ export const firstCause = star => !star.plain_en || star.is_artefact || ['undeci
 /** Do the loaded stars carry reports of their own? Then the filters, the tour and the narration of the first catalogue do not belong to them. */
 export const hasReports = stars => stars.some(s => s.plain_en);
 
-/** The stars of the film with the start of their scene. The film names them by their place among the finds, so it needs the stars with reports. */
-export const filmRows = (narration, stars) => !hasReports(stars) ? [] : (narration.storyStars || []).flatMap(({ rank, scene }) => {
-  const star = stars.find(s => s.showcase_index === rank);
-  return star ? [{ source_id: star.source_id, start: narration.scenes[scene - 1] }] : [];
-});
+/** The stars of the film with the start of their scene. The film names them by their Gaia number, so they need no place among the finds. */
+export const filmRows = (narration, stars) => !hasReports(stars) ? [] : (narration.storyStars || []).flatMap(({ source_id, scene }) =>
+  stars.some(s => s.source_id === source_id) ? [{ source_id, start: narration.scenes[scene - 1] }] : []);
+
+// A disc of gas can also add light. Then the model grows brighter instead of fainter.
+export const gasAddsLight = c => (c?.event_sign === '+' || c?.event_sign === 'brightening') && (c.stageType === 'be-star-envelope' || c.stageType === 'known-emission-star');

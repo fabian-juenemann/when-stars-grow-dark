@@ -196,7 +196,7 @@ async function boot() {
 
   function ensureZtfLightcurves() {
     if (Object.keys(ztfOverlays).length > 0) return Promise.resolve(ztfOverlays);
-    if (!manifest?.ztfLightcurvesFile) return Promise.resolve(ztfOverlays); // the stars of release 2.0 come without them
+    if (!manifest?.ztfLightcurvesFile) return Promise.resolve(ztfOverlays); // the stars of release 2.1 come without them
     if (!ztfPromise) {
       ztfPromise = loadJson(manifest.ztfLightcurvesFile, null)
         .then(data => {

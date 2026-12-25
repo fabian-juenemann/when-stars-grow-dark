@@ -26,7 +26,7 @@ export function createStoryFilm(narration) {
   const at = (scene, line) => cue.get(id(scene, line)).start, to = (scene, line) => cue.get(id(scene, line)).end;
   const S = [0, ...narration.scenes, narration.duration], END = narration.duration;
   // The star of the beginning: the share of its light that was missing, and the days that its two pairs need for one round.
-  const { dip: missing, rounds: [round, faster] } = narration.storyStars[0];
+  const { dip: missing, rounds: [round, faster] } = narration.storyStars[0], { rise } = narration.storyStars[2];
 
   // The way out to the horizon and the fall back, as places on the journey between the Universe (0) and the Sun (28). Both take about nine
   // seconds beyond the Milky Way, without a stop: slow where the many galaxies, their clusters and the web come into the picture.
@@ -75,7 +75,7 @@ export function createStoryFilm(narration) {
 
   // From one of the four stars to the next the way leads through the field of stars, from its place to the place of the other. The words that
   // lead over to the next star are heard on the way.
-  const flights = [[to(8, 7), at(9, 2)], [to(9, 5), at(10, 1)], [to(10, 3), at(11, 1)]].map(([told, next], i) => ({ from: i, to: i + 1, start: told + 1.4, end: next - 1.6 }));
+  const flights = [[to(8, 7), at(9, 2)], [to(9, 5), at(10, 1)], [to(10, 4), at(11, 1)]].map(([told, next], i) => ({ from: i, to: i + 1, start: told + 1.4, end: next - 1.6 }));
 
   const dark = (t, ...cuts) => { let v = 0; for (const [c, before, after] of cuts) v = Math.max(v, t < c ? smooth(c - before, c, t) : 1 - smooth(c, c + after, t)); return v; };
 
@@ -97,9 +97,22 @@ export function createStoryFilm(narration) {
   };
   const tilt = t => { const u = clamp((t - flights[0].end) / (flights[1].start - flights[0].end), 0, 1); return { place: 'star', star: 1, model: 'tilting-orbit', phase: lerp(.04, .96, u), light: 1, yaw: lerp(-.30, .18, u), pitch: lerp(.34, .12, u),
     unseen: smooth(at(9, 4) - .2, at(9, 4) + 1.6, t), zoom: lerp(lerp(.98, .80, glide(flights[0].end, at(9, 4) - .8, t)), 1.24, glide(at(9, 4) - .8, at(9, 4) + 3, t)), veil: 0 }; };
-  const ring = t => { const u = clamp((t - flights[1].end) / (flights[2].start - flights[1].end), 0, 1); return { place: 'star', star: 2, model: 'be-star-envelope', phase: lerp(.06, .72, glide(0, 1, u)), light: 1, yaw: lerp(-.25, .22, u), pitch: lerp(.24, -.02, glide(.15, .9, u)), zoom: lerp(.95, 1.45, glide(.1, 1, u)), veil: 0 }; };
-  const dust = t => { const date = to(11, 3) + .2, u = clamp((t - flights[2].end) / (S[12] - flights[2].end), 0, 1), sink = glide(at(11, 1) + .8, date, t), out = glide(date + .3, S[12] + 1.5, t);
-    return { place: 'star', star: 3, model: 'dust-ring', phase: lerp(lerp(.14, .5, sink), .80, out), light: 1, yaw: lerp(.20, -.16, u), pitch: lerp(lerp(.34, .115, sink), .26, out), zoom: lerp(1.30, .92, sink) * (1 + .4 * out), veil: 0 }; };
+  // The star that grew brighter, three times. At the last sentence the gas appears that probably did it, and the light swells with it once more.
+  const surge = (t, up, top, gone) => smooth(up, top, t) * (1 - smooth(top + .15, gone, t));
+  const flare = t => {
+    const from = flights[1].end, u = clamp((t - from) / (flights[2].start - from), 0, 1), year = to(10, 1) - at(10, 1), again = to(10, 3) - at(10, 3), told = to(10, 4) - at(10, 4);
+    const light = Math.max(surge(t, at(10, 1) + .22 * year, at(10, 1) + .56 * year, to(10, 1) + .7), .6 * surge(t, at(10, 3) + .34 * again, at(10, 3) + .56 * again, at(10, 3) + .76 * again), .6 * surge(t, at(10, 3) + .78 * again, to(10, 3) + .1, to(10, 3) + 1.3));
+    const out = glide(at(10, 4) + .1 * told, to(10, 4) + .9, t), burst = surge(t, at(10, 4) + .12 * told, at(10, 4) + .4 * told, to(10, 4) + 1.4), up = Math.max(light, .6 * burst);
+    return { place: 'star', star: 2, model: 'be-star-envelope', phase: lerp(.2, .66, out), glow: { gas: smooth(at(10, 4), at(10, 4) + .45 * told, t), burst }, flux: 1 + rise * up, light: .72 * (1 + rise * up),
+      yaw: lerp(-.25, .22, u), pitch: lerp(.05, .30, glide(at(10, 4) - 1.5, to(10, 4), t)), zoom: lerp(lerp(1.0, .92, u), 1.5, glide(at(10, 4) - .8, to(10, 4) + .6, t)), veil: 0 };
+  };
+  // A clear white star. Fine dust comes up in front of it, once. Only at "perhaps" the picture goes back, through a short darkness, to what may have made it.
+  const crash = t => {
+    const from = flights[2].end, back = at(11, 4) - .35, u = clamp((t - from) / (S[12] - from), 0, 1), half = lerp(at(11, 4), to(11, 4), .5);
+    const phase = t < back ? lerp(.42, .70, glide(at(11, 1), back, t)) : lerp(lerp(.13, .262, clamp((t - back) / (half - back), 0, 1)), .40, clamp((t - half) / (S[12] + 1.9 - half), 0, 1));
+    const shown = t < back ? lerp(.45 * smooth(at(11, 1) + .2, at(11, 1) + 2.4, t), 1, smooth(at(11, 2) + .8, at(11, 3) + 1, t)) : 1;
+    return { place: 'star', star: 3, model: 'worlds-collide', phase, dust: { shown, rocks: t < back ? 0 : 1 }, light: 1, yaw: lerp(.20, -.16, u), pitch: lerp(.10, .24, glide(from, back, t)), zoom: lerp(1.05, 1.32, glide(at(11, 2), at(11, 4), t)), veil: dark(t, [back, .45, .55]) };
+  };
 
   function stars(t) {
     const flight = flights.find(f => t >= f.start && t < f.end);
@@ -107,7 +120,7 @@ export function createStoryFilm(narration) {
       const { from, to: next, start, end } = flight;
       return { place: 'flight', from, to: next, u: (t - start) / (end - start), veil: 0 };
     }
-    const past = flights.findLast(f => t >= f.end), coming = flights.find(f => t < f.start), f = [pairs, tilt, ring, dust][past ? past.to : 0](t);
+    const past = flights.findLast(f => t >= f.end), coming = flights.find(f => t < f.start), f = [pairs, tilt, flare, crash][past ? past.to : 0](t);
     // The picture draws back from the star before the flight, and the next star grows out of a point.
     if (coming) { const q = clamp((t - coming.start) / 1.25 + 1, 0, 1); f.zoom *= Math.exp(2.3 * q * q); }
     if (past) { f.zoom *= Math.exp(2.3 * Math.exp(-2.2 * (t - past.end))); }
@@ -188,5 +201,5 @@ export function createStoryFilm(narration) {
   // The parts in which the whole picture moves fast: out to the horizon and home to the Earth, into the first star, from star to star, and the
   // last step back. They get all pictures wherever the device draws them evenly, also where the page saves energy.
   const swift = [[S[2] - .5, at(3, 4) + 1], [S[8] - 1.2, S[8] + 1.5], ...flights.map(f => [f.start - 1.3, f.end + 1.2]), [END - STORY_TAIL - .2, END + 1]];
-  return { rehearsal, gentle, swift, models: ['quadruple-system', 'tilting-orbit', 'be-star-envelope', 'dust-ring'], frame, sceneAt, scenes: S.slice(1, 13), home, away, looks, flights, end: END };
+  return { rehearsal, gentle, swift, models: ['quadruple-system', 'tilting-orbit', 'be-star-envelope', 'worlds-collide'], frame, sceneAt, scenes: S.slice(1, 13), home, away, looks, flights, end: END };
 }

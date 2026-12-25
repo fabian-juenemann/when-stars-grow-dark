@@ -1,7 +1,7 @@
 // The lines in the panel of a star: plain words, no date in the past, nothing said without an answer.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { firstCause, nextDimming, passesInFront, reportWords, rhythm, starFacts } from '../src/star-facts.js';
+import { firstCause, nextDimming, passesInFront, reportWords, rhythm, reportedBefore, starFacts } from '../src/star-facts.js';
 
 const now = Date.parse('2027-01-10T00:00:00Z');
 test('A period reads in hours or days', () => {
@@ -36,8 +36,11 @@ test('A star says what it probably is and how sure that is', () => {
   assert.deepEqual(reportWords({ found_en: 'An older text' }), [], 'a star without a report has no such block');
   // Who had it first comes right after the cause. Without a word about it there is no line, and nobody is called first.
   const early = 'Another team reported this rhythm on 1 May 2020 (A and B).';
-  assert.deepEqual(starFacts({ ...both, first_en: early }, now)[1], ['Who was first', early]);
-  assert.ok(!starFacts({ ...both, first_en: '' }, now).some(([name]) => name === 'Who was first'));
+  assert.deepEqual(starFacts({ ...both, first_en: early }, now)[1], ['Reported before?', early]);
+  assert.deepEqual(reportedBefore({ first_en: early, measured: [['Depth', '3 percent', 'ZTF'], ['Known before', 'A pair', 'doi'], ['New from this study', 'A third star', '']] }), { answer: early, known_before: 'A pair', source: 'doi', new_from_this_study: 'A third star' });
+  assert.deepEqual(starFacts({ ...both, less_certain: true }, now)[1], ['Less certain', 'This story rests on weaker evidence than the others']);
+  assert.equal(reportedBefore({ measured: [] }), null);
+  assert.ok(!starFacts({ ...both, first_en: '' }, now).some(([name]) => name === 'Reported before?'));
   // A star without a report keeps its panel.
   assert.deepEqual(starFacts({ event_sign: 'dip', period_d: 3 }, now), []);
   assert.deepEqual(starFacts({ period_d: 3, find: { what_speaks_against: 'Only seen once' } }, now), [['Speaks against it', 'Only seen once']]);

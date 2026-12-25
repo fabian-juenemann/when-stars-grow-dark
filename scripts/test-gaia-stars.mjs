@@ -60,13 +60,13 @@ test('Both files are the ones that the licence notes describe', () => {
   assert.throws(() => readGaiaStars(silent, starTint, { unitLy }), /how exact/);
 });
 
-test('The study file holds every checked star once, and 2,378 of the stars to visit stand where their page says', () => {
+test('The study file holds every checked star once, and 1,619 of the stars to visit stand where their page says', () => {
   const kinds = k => study.kind.filter(v => (v & 7) === k).length;
   assert.deepEqual([study.count, study.placed], [STATS.runList, 41275]);
   assert.deepEqual([0, 1, 2, 3, 4, 5].map(kinds), [STATS.singleEvent, STATS.notADip, STATS.unclassified, STATS.tierB, STATS.tierAPartial, STATS.tierAComplete]);
   const visit = JSON.parse(file('data/walkable_1914_public.json')).stars, sum = v => v.reduce((a, b) => a + b, 0);
   const marked = [...study.kind].map((k, i) => k & MARK.visit ? i : -1).filter(i => i >= 0), placed = marked.filter(i => i < study.placed);
-  assert.deepEqual([marked.length, placed.length, visit.filter(hasPlace).length], [2648, 2378, 2378]);
+  assert.deepEqual([marked.length, placed.length, visit.filter(hasPlace).length], [1806, 1619, 1619]);
   // Every page finds a star of the file in its direction. The file takes the distance from the parallax, the page from a model of Gaia,
   // which lies about 9 per cent nearer in the middle and between half and twice as far for the weakest parallaxes. The page therefore says "about".
   const cells = new Map(), cell = v => v.map(x => Math.round(x * 500)).join(), unit = p => { const r = Math.hypot(...p); return { r, way: p.map(v => v / r) }; }, ratios = [];
@@ -115,11 +115,11 @@ test('Real stars and the computed galaxy are never on screen together, and a fai
   sets.choose('closer'); await turn();
   assert.deepEqual([sets.status, shown(), sets.computed, sets.shown], ['failed', [], 1, '']);
   down.clear(); sets.choose('study'); await turn();
-  // From outside only stars with a measured distance. The 2,648 stars to visit have their own layer.
-  assert.deepEqual([sets.status, shown(), sets.computed, sets.away, sets.count, sets.placed], ['ready', [study.placed - 2378], 0, true, 46337, 41275]);
+  // From outside only stars with a measured distance. The 1,806 stars to visit have their own layer.
+  assert.deepEqual([sets.status, shown(), sets.computed, sets.away, sets.count, sets.placed], ['ready', [study.placed - 1619], 0, true, 46337, 41275]);
   assert.deepEqual([sets.points, sets.model(.5), sets.marked], [false, .5, 1]);
   Object.assign(far, sun);
-  assert.deepEqual([shown(), sets.away], [[study.placed - 2378, study.count - study.placed - 270], false]);
+  assert.deepEqual([shown(), sets.away], [[study.placed - 1619, study.count - study.placed - 187], false]);
   // From the Sun the measured sky map stands behind the real stars, not the model.
   assert.equal(sets.model(.5), 0);
   assert.equal(sets.alone, 0);

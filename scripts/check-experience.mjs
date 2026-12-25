@@ -399,7 +399,7 @@ async function checkPhone() {
   }
   console.log('Landscape safe areas and cinema in Story and Explore passed');
 
-  // The stars of release 2.0 have no recordings, so the interruption meets a long sentence of the film.
+  // The stars of release 2.1 have no recordings, so the interruption meets a long sentence of the film.
   await page.evaluate(t => {
     const { engine } = window.__GAIA_DOKU__;
     engine.setMode('film');

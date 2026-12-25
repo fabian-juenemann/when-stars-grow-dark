@@ -90,9 +90,9 @@ One law draws every star in the visible light view. The colours are measured, th
 
 ## Evidence and limits
 
-The stars to visit come from [release 2.0 of the star catalogue](https://doi.org/10.5281/zenodo.25581101). It gives a temperature from a Gaia model for 2,629 of the 2,648 stars, and the app draws their colour from the colour index without the dust. For 19 stars the report names a hot star and the model says something cooler. Dust can mislead the model, so the app shows neither heat nor size for them and draws them in the colour that the report names. Colours follow approximate anchors informed by the [Pecaut and Mamajek dwarf sequence](https://www.pas.rochester.edu/~emamajek/EEM_dwarf_UBVIJHK_colors_Teff.txt).
+The stars to visit come from [release 2.1 of the star catalogue](https://doi.org/10.5281/zenodo.25637048). It gives a temperature from a Gaia model for 1,792 of the 1,806 stars, and the app draws their colour from the colour index without the dust. For the other 14 the report names a hot star and the model says something cooler. Dust can mislead the model, so the app shows neither heat nor size for them and draws them in the colour that the report names. Colours follow approximate anchors informed by the [Pecaut and Mamajek dwarf sequence](https://www.pas.rochester.edu/~emamajek/EEM_dwarf_UBVIJHK_colors_Teff.txt).
 
-The catalogue also gives a size from the model for 2,593 stars. Heat and size belong to the whole point of light. For a pair of stars they are the values that a single star with the same light would have, and the app says so. The sizes and colours of the stars in a drawn pair follow the words of its report. Where the report names none, they are imagined. No ages are shown. Neither the rhythm of the dimmings nor the number of visits sets the spin of a drawn star.
+It also gives a size from the model for 1,767 of them. Heat and size belong to the whole point of light. For a pair of stars they are the values that a single star with the same light would have, and the app says so. The sizes and colours of the stars in a drawn pair follow the words of its report. Where the report names none, they are imagined. No ages are shown. Neither the rhythm of the dimmings nor the number of visits sets the spin of a drawn star.
 
 ## Integration
 
